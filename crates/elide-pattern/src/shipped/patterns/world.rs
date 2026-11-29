@@ -69,7 +69,10 @@ shipped_pattern!(
     /// checks.
     ///
     /// An uppercase word whose 5th and 6th letters spell a country still passes,
-    /// so a match surfaces only next to a `swift` or `bic` keyword.
+    /// so its score stays below [`ConfidenceThreshold::BASELINE`] unless a nearby
+    /// `swift` or `bic` keyword lifts it.
+    ///
+    /// [`ConfidenceThreshold::BASELINE`]: elide_core::primitive::ConfidenceThreshold::BASELINE
     fn swift_code from "../../../assets/patterns/world/finance/swift_code.toml"
 );
 
