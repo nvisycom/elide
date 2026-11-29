@@ -13,8 +13,11 @@ shipped_pattern!(
     fn ssn from "../../../assets/patterns/us/identity/ssn.toml"
 );
 shipped_pattern!(
-    /// The US driver's license pattern: the union of every state's number
-    /// shape.
+    /// The US driver's license pattern: state shapes with a letter, not bare
+    /// digits.
+    ///
+    /// A bare digit run is left out, as it collides with phone numbers and
+    /// dates.
     fn drivers_license from "../../../assets/patterns/us/identity/drivers_license.toml"
 );
 shipped_pattern!(

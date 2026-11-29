@@ -99,7 +99,7 @@ impl<'a> Lifter<'a> {
     }
 }
 
-/// What every candidate reports: label, score, and coreference handle.
+/// What a candidate reports in any modality: a label, maybe a score and handle.
 #[derive(Debug, Clone)]
 pub struct Finding {
     /// The label the model gave.

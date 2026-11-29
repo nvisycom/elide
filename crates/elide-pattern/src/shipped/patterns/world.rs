@@ -65,8 +65,11 @@ shipped_pattern!(
     fn iban from "../../../assets/patterns/world/finance/iban.toml"
 );
 shipped_pattern!(
-    /// The pattern for SWIFT/BIC codes, validated so plain uppercase words drop
-    /// out.
+    /// The pattern for SWIFT/BIC codes, whose country segment a validator
+    /// checks.
+    ///
+    /// An uppercase word whose 5th and 6th letters spell a country still passes,
+    /// so a match surfaces only next to a `swift` or `bic` keyword.
     fn swift_code from "../../../assets/patterns/world/finance/swift_code.toml"
 );
 

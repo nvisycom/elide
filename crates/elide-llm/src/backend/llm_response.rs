@@ -8,8 +8,6 @@ use crate::modality::LlmModality;
 
 /// What an LLM backend extracted for one call: its candidates, and the model.
 ///
-/// Generic over the modality.
-///
 /// The recognizer localizes each candidate into the source and builds the
 /// final entities, each attributed to the model.
 #[derive(Debug, Clone, Response)]

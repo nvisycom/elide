@@ -136,7 +136,8 @@ pub struct Narrowed {
 /// label.
 ///
 /// No suppression, relabel, or relocation of one, or of an entity in an overlap
-/// cluster with one. A region suppression containing one is refused too.
+/// cluster with one, including a region suppression that covers one. An entity
+/// already suppressed is not narrowed, so an edit touching only those passes.
 #[derive(Debug, Clone, Default)]
 pub struct Protect(HashSet<LabelRef>);
 
