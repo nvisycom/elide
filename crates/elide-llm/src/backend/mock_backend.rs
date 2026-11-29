@@ -11,8 +11,10 @@ use super::{LlmRequest, LlmResponse};
 use crate::candidates::Candidates;
 use crate::modality::LlmModality;
 
-/// An LLM backend that calls no model and returns an empty batch from the
-/// model `mock`, for modality `M`.
+/// An LLM backend that calls no model and answers every call with an empty
+/// batch.
+///
+/// Its answers name the model `mock`, for modality `M`.
 ///
 /// Every recognizer driven by this backend produces zero entities: the
 /// candidate batch is empty. Useful for wiring a pipeline together before a

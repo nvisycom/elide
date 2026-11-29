@@ -1,4 +1,4 @@
-//! Sweden-specific post-match validators.
+//! Post-match validators for Swedish personnummer and organisationsnummer.
 //!
 //! Registered under the [`ValidatorRegistry::builtin`] set with
 //! dotted names, `"se.personnummer"`,

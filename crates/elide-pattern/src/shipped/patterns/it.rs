@@ -32,7 +32,7 @@ shipped_pattern!(
     fn vat_code from "../../../assets/patterns/it/finance/vat_code.toml"
 );
 
-/// Every IT-scoped built-in pattern.
+/// Every built-in Italian pattern: fiscal code, ID card, passport, and more.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![

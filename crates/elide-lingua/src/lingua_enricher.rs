@@ -16,8 +16,7 @@ use crate::lingua_detector::{LinguaDetector, compiled_language};
 /// The `tracing` target of this crate's events.
 const TARGET: &str = "elide_lingua";
 
-/// An enricher that detects the languages of text with the `lingua` crate,
-/// and adds them to the subject for the stages that follow.
+/// Detects the languages of a text with the `lingua` crate, for later stages.
 ///
 /// Its candidate languages are fixed at construction, and its detector is
 /// built once and shared by its clones. A caller that asserts languages

@@ -8,19 +8,21 @@ shipped_pattern!(
     fn bank_routing from "../../../assets/patterns/us/finance/bank_routing.toml"
 );
 shipped_pattern!(
-    /// US Social Security numbers (AAA-GG-SSSS).
+    /// The US Social Security number pattern, as `AAA-GG-SSSS` or nine bare
+    /// digits.
     fn ssn from "../../../assets/patterns/us/identity/ssn.toml"
 );
 shipped_pattern!(
-    /// US driver's license numbers (state-shape union).
+    /// The US driver's license pattern: the union of every state's number
+    /// shape.
     fn drivers_license from "../../../assets/patterns/us/identity/drivers_license.toml"
 );
 shipped_pattern!(
-    /// US passport numbers.
+    /// The US passport number pattern: one letter followed by eight digits.
     fn passport from "../../../assets/patterns/us/identity/passport.toml"
 );
 shipped_pattern!(
-    /// US ZIP and ZIP+4 postal codes.
+    /// The US postal code pattern: a five-digit ZIP code or a ZIP+4 code.
     fn postal_code from "../../../assets/patterns/us/identity/postal_code.toml"
 );
 shipped_pattern!(
@@ -32,7 +34,8 @@ shipped_pattern!(
     fn npi from "../../../assets/patterns/us/health/npi.toml"
 );
 shipped_pattern!(
-    /// US Medicare Beneficiary Identifier (MBI).
+    /// The US Medicare Beneficiary Identifier (MBI) pattern, with or without
+    /// dashes.
     fn mbi from "../../../assets/patterns/us/health/mbi.toml"
 );
 shipped_pattern!(
@@ -47,7 +50,7 @@ shipped_pattern!(
     fn medical_license from "../../../assets/patterns/us/health/medical_license.toml"
 );
 
-/// Every US-scoped built-in pattern.
+/// Every built-in US pattern: SSN, ITIN, passport, ZIP code, NPI, and more.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![

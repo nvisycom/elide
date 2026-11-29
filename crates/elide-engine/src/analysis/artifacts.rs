@@ -66,8 +66,7 @@ impl ModalityTag {
     }
 }
 
-/// The enrichment an analysis produced: every enriched part's artifact, by
-/// [`PartId`].
+/// Every enriched part's artifact from an analysis, by [`PartId`].
 ///
 /// It is keyed exactly as the [`Report`] keys its parts: a named document's own
 /// artifact is under its [`Document::id`](crate::Document::id).

@@ -14,6 +14,7 @@
 //! [`ArtifactSet`]: crate::ArtifactSet
 
 mod digest;
+mod modality;
 mod restorer;
 #[cfg(feature = "schema")]
 mod schema;
@@ -21,5 +22,6 @@ mod serde;
 
 pub use self::digest::Restorable;
 pub(crate) use self::digest::{digest, part_fields};
+pub use self::modality::WireModality;
 pub use self::restorer::Restorer;
 pub(crate) use self::serde::Erased;

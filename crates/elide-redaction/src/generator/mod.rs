@@ -1,5 +1,4 @@
-//! Synthetic-value generators for [`Pseudonymize`], keyed off the
-//! [`Generator`] seam.
+//! Synthetic-value generators for [`Pseudonymize`], behind [`Generator`].
 //!
 //! [`Pseudonymize`]: crate::operators::Pseudonymize
 //! [`Generator`]: elide_core::redaction::Generator

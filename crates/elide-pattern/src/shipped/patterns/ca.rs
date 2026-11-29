@@ -17,7 +17,7 @@ shipped_pattern!(
     fn postal_code from "../../../assets/patterns/ca/contact/postal_code.toml"
 );
 
-/// Every CA-scoped built-in pattern.
+/// Every built-in Canadian pattern: the SIN and the postal code.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![sin(), postal_code()]

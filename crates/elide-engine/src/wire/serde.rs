@@ -969,16 +969,6 @@ mod tests {
         }
     }
 
-    /// The set never holds a part with nothing to carry, so its schema has no
-    /// arm for one: a generated client sees no metadata entry.
-    #[cfg(feature = "schema")]
-    #[test]
-    fn the_artifact_set_schema_has_no_metadata_arm() {
-        let schema = serde_json::to_string(&schemars::schema_for!(ArtifactSet)).unwrap();
-        assert!(schema.contains(r#""const":"text""#), "{schema}");
-        assert!(!schema.contains(r#""const":"metadata""#), "{schema}");
-    }
-
     #[test]
     fn round_trips_a_sole_document_report() {
         let report = Report::new().insert_part::<Text>(doc(), vec![text_entity("EMAIL_ADDRESS")]);
@@ -1314,10 +1304,12 @@ mod tests {
     #[test]
     fn a_null_serializing_artifact_restores_against_its_digest() {
         #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+        #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
         struct Nothing;
         impl ModalityArtifact for Nothing {}
 
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
         struct Bare;
         impl Modality for Bare {
             type Artifact = Nothing;

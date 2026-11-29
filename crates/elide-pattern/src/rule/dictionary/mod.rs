@@ -118,6 +118,10 @@ impl Default for Scoring {
     setter(into, strip_option, prefix = "with"),
     build_fn(private, name = "try_build", error = "UninitializedFieldError")
 )]
+#[builder_struct_attr(
+    doc = "A chainable [`Dictionary`] builder, whose `build` checks the required fields."
+)]
+#[builder_struct_attr(doc = "")]
 #[serde(deny_unknown_fields)]
 pub struct Dictionary {
     /// Human-readable identifier surfaced in trail provenance

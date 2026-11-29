@@ -57,7 +57,7 @@ shipped_dictionary!(
         with text "../../../assets/dictionaries/en/personal/religions.txt"
 );
 
-/// Every English-scoped built-in dictionary.
+/// Every built-in English dictionary: currencies, languages, and nationalities.
 #[must_use]
 pub fn all() -> Vec<Dictionary> {
     vec![

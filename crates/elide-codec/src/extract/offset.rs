@@ -84,8 +84,9 @@ impl OffsetRun {
     }
 }
 
-/// What writing a new value over a text rewrites in its raw bytes: see
-/// [`OffsetMap::rewrite`].
+/// What writing a new value over a text rewrites in its raw bytes.
+///
+/// See [`OffsetMap::rewrite`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rewrite<'v> {
     /// The source-absolute raw range to replace.

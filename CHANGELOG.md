@@ -158,6 +158,12 @@ and this project adheres to
   every artifact as serialized. `Restorer::restore` checks it, and
   `restore_unchecked` skips the check by name. An `AuditHash` reads back
   from its hex (`parse`) or its 32 bytes (`from_bytes`)
+- A `Restorer` registers any `WireModality`, and with the `schema` feature
+  describes what it reads: `Restorer::schema` is the JSON Schema of a
+  report, review, or artifact set with an arm per registered modality, each a
+  named schema (`TextReportPart`) that an OpenAPI `discriminator` on
+  `modality` maps to. The `JsonSchema` impls describe `Restorer::builtin`,
+  every modality compiled in
 - An `ArtifactSet` holds only parts that were enriched or restored. A
   modality with nothing to enrich (metadata) has `NoArtifact`, a type with no
   values, so it never has an entry. `ArtifactSet::is_empty` tells whether a

@@ -18,8 +18,9 @@ use crate::entity::LabelRef;
 use crate::modality::{Hint, Modality, ModalityLocation};
 use crate::primitive::{ComponentId, Confidence};
 
-/// Several detections of the same finding were fused into this one entity,
-/// located at the span that covers them all.
+/// Several detections of the same finding, fused into this one entity.
+///
+/// It is located at the span that covers them all.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
@@ -154,8 +155,8 @@ impl Contested {
     }
 }
 
-/// Detection left this entity out of its findings: a layer rejected it, or
-/// another entity superseded it.
+/// Detection left this entity out: a layer rejected it, or another superseded
+/// it.
 ///
 /// The entity is kept, so the trail says why it is missing, but redaction
 /// leaves it alone unless a reviewer confirms it, see
@@ -211,8 +212,7 @@ impl Dropped {
     }
 }
 
-/// The entity's confidence was rescaled by the factor its recognizer's
-/// calibration gives its label.
+/// The confidence was rescaled by the recognizer's calibration for the label.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

@@ -8,8 +8,9 @@ use uuid::Uuid;
 
 use super::policy::Decision;
 
-/// One reviewer decision about one part of a report: what it changes, and
-/// why. Who made it is named when the review is applied.
+/// One reviewer decision about one part of a report: what it changes, and why.
+///
+/// Who made it is named when the review is applied.
 ///
 /// Built through a [`ReviewPart`](super::ReviewPart), and applied by
 /// [`Orchestrator::review`](crate::Orchestrator::review), which records it on
@@ -34,7 +35,7 @@ pub struct Edit<M: Modality> {
     pub because: Option<Attribution>,
 }
 
-/// What an [`Edit`] changes.
+/// What an [`Edit`] changes: include, suppress, confirm, relabel, or relocate.
 ///
 /// An [`Include`](Self::Include) and a [`Confirm`](Self::Confirm) only add to
 /// what redaction hides: they narrow nothing. The rest can leave content

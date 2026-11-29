@@ -8,8 +8,11 @@ use super::state::State;
 use crate::modality::Modality;
 use crate::primitive::Confidence;
 
-/// The event an [`Entity`](super::Entity) starts from: how sure its finder is,
-/// and what it found (which names who found it), with the entity's identity.
+/// The event an [`Entity`](super::Entity) starts from: what was found, and how
+/// surely.
+///
+/// What was found names who found it, and the birth carries the entity's
+/// identity.
 ///
 /// Only a recognition or a reviewer's inclusion starts an entity, so a birth
 /// holds only one of those, as its [`BirthKind`]. Its id is a fresh

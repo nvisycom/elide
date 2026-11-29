@@ -204,6 +204,18 @@ same findings never digest alike. A review's covers the report it was made
 against and every edit and its reason. `restore_unchecked` skips the check,
 for a value only shown, or one that never left the side that reads it.
 
+With the `schema` feature, the registry that reads a report also describes
+it: `restorer.schema::<Report>(&mut generator)` is the JSON Schema of the
+reports it reads, with an arm for each modality registered and none for any
+other, so a service advertises exactly what it accepts. Each arm is a named
+schema, `TextReportPart` or `ImageReviewPart`, and the union carries an
+OpenAPI discriminator on `modality` mapping each value to its arm, so a
+generated client gets one type per modality. The `JsonSchema` impls of
+`Report`, `Review`, and `ArtifactSet` describe what `Restorer::builtin()`
+reads: every modality compiled in. A modality of your own registers once it
+is a `WireModality`: its locations and artifact serialize, and under
+`schema` they and its marker derive `JsonSchema`.
+
 The analysis also returns `artifacts`: the OCR layouts and transcripts it
 produced. Pass them to `re_analyze` to detect again, under a new scope or
 with another recognizer, without running OCR or speech-to-text a second

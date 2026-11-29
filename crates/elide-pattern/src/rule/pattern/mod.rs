@@ -162,6 +162,10 @@ fn default_score() -> Confidence {
     setter(into, strip_option, prefix = "with"),
     build_fn(private, name = "try_build", error = "UninitializedFieldError")
 )]
+#[builder_struct_attr(
+    doc = "A chainable [`Pattern`] builder, whose `build` checks the required fields."
+)]
+#[builder_struct_attr(doc = "")]
 #[serde(deny_unknown_fields)]
 pub struct Pattern {
     /// Human-readable identifier surfaced in trail provenance (e.g.

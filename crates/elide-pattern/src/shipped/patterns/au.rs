@@ -27,7 +27,7 @@ shipped_pattern!(
     fn tfn from "../../../assets/patterns/au/identity/tfn.toml"
 );
 
-/// Every AU-scoped built-in pattern.
+/// Every built-in Australian pattern: ABN, ACN, Medicare number, and TFN.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![abn(), acn(), medicare(), tfn()]

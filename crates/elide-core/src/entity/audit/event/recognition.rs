@@ -24,8 +24,8 @@ use crate::modality::{Modality, ModalityLocation};
 use crate::primitive::{ComponentId, LanguageTag};
 use crate::redaction::HiddenContentKind;
 
-/// Detail of a pattern or dictionary recognition: what it found, where, and by
-/// which rule.
+/// Detail of a pattern or dictionary recognition: what, where, and by which
+/// rule.
 ///
 /// The [`PatternRule`] in `rule` of the `recognizer` matched `label` at
 /// `location`.
@@ -242,8 +242,7 @@ impl<M: Modality> Flagged<M> {
     }
 }
 
-/// Detail of an annotation: what became known about an entity besides a
-/// decision about it.
+/// Detail of an annotation: what became known about an entity, not a decision.
 ///
 /// Each field that is set gives the entity that value; one left unset keeps
 /// what the entity had. An annotation decides nothing about redaction: it

@@ -1,4 +1,5 @@
-//! The unified model-[`Backend`] contract.
+//! The unified [`Backend`] contract: a request in, a model call, a response
+//! out.
 //!
 //! A model-backed component — LLM/VLM extraction, NER, speech-to-text, OCR —
 //! is a [`Backend`]: it takes a [`Request`], calls a model, and returns

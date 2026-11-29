@@ -24,7 +24,9 @@ use elide::primitive::LanguageTag;
 use elide::recognition::Scope;
 use elide::redaction::operators::{Mask, Remove, Replace};
 use elide::redaction::{Anonymizer, HiddenContentPolicy, Operator, Rule};
-use elide::{Document, Error, ErrorKind, Orchestrator, RegistryDocumentExt, Report, Result};
+use elide::{
+    Document, Error, ErrorKind, Orchestrator, RegistryDocumentExt, Report, Result, WireModality,
+};
 
 #[cfg(all(feature = "image", feature = "llm"))]
 use super::orchestrator::image_analyzer;
@@ -338,9 +340,7 @@ impl Fixture {
         policy: HiddenContentPolicy,
     ) -> Result<PipelineOutcome<M>>
     where
-        M: TextRecognizable,
-        M::Location: serde::Serialize + serde::de::DeserializeOwned,
-        M::Artifact: serde::Serialize + serde::de::DeserializeOwned,
+        M: TextRecognizable + WireModality,
         Replace: Operator<M>,
         Mask: Operator<M>,
     {
@@ -365,9 +365,7 @@ impl Fixture {
         scope: Scope,
     ) -> Result<PipelineOutcome<M>>
     where
-        M: TextRecognizable,
-        M::Location: serde::Serialize + serde::de::DeserializeOwned,
-        M::Artifact: serde::Serialize + serde::de::DeserializeOwned,
+        M: TextRecognizable + WireModality,
         Replace: Operator<M>,
         Mask: Operator<M>,
     {

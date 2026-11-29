@@ -8,7 +8,8 @@ use std::iter;
 
 use super::nif::LETTERS;
 
-/// Return `true` when `value` is a valid Spanish NIE.
+/// Return `true` when `value` is a valid Spanish NIE, its control letter
+/// included.
 ///
 /// An `X`, `Y`, or `Z` prefix + 7 digits + Mod 23 control letter, with optional
 /// `-`.

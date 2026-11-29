@@ -6,8 +6,7 @@ use std::vec;
 use super::Backend;
 use crate::{Error, Result};
 
-/// The caller's side of [`Backend::call_batch`]: a batch call whose answers
-/// are checked against the requests.
+/// The caller's side of [`Backend::call_batch`]: each answer checked.
 ///
 /// `call_batch` promises `responses[i]` answers `requests[i]`, but a provider
 /// reply is a plain list, so nothing holds a backend to it. Every caller that
@@ -50,8 +49,8 @@ pub struct BatchSplit<K, Q> {
     parts: Vec<(K, BatchPart<Q>)>,
 }
 
-/// The requests of one part of a [`BatchSplit`], and where each stood in the
-/// whole batch.
+/// One part of a [`BatchSplit`]: its requests, and where each stood in the
+/// batch.
 pub struct BatchPart<Q> {
     positions: Vec<usize>,
     requests: Vec<Q>,

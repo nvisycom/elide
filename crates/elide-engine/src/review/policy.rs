@@ -56,8 +56,9 @@ where
     }
 }
 
-/// Two policies, both of which must accept an edit, from
-/// [`ReviewPolicy::and`]. The first to refuse decides the error.
+/// Two policies, both of which must accept an edit, from [`ReviewPolicy::and`].
+///
+/// The first to refuse decides the error.
 #[derive(Debug, Clone)]
 pub struct And<A, B>(A, B);
 
@@ -131,10 +132,11 @@ pub struct Narrowed {
     pub label: LabelRef,
 }
 
-/// Refuses every edit that narrows the redaction of an entity of a protected
-/// label: no suppression, relabel, or relocation of one, or of an entity in
-/// an overlap cluster with one. A region suppression containing one is
-/// refused too.
+/// Refuses any edit that narrows the redaction of an entity of a protected
+/// label.
+///
+/// No suppression, relabel, or relocation of one, or of an entity in an overlap
+/// cluster with one. A region suppression containing one is refused too.
 #[derive(Debug, Clone, Default)]
 pub struct Protect(HashSet<LabelRef>);
 

@@ -69,9 +69,10 @@ pub fn jpeg_with_description(description: &str) -> Bytes {
     jpeg_with_tags(false, &[("ImageDescription", description)])
 }
 
-/// A tiny solid-colour JPEG carrying the EXIF text `tags`, each a tag name
-/// (`Artist`, `Make`, `Model`, or `ImageDescription`) and its value, plus a
-/// GPS latitude when `gps`.
+/// A tiny solid-colour JPEG carrying the EXIF text `tags`, and GPS when `gps`.
+///
+/// Each tag is a tag name (`Artist`, `Make`, `Model`, or `ImageDescription`)
+/// and its value; `gps` adds a GPS latitude.
 ///
 /// # Panics
 ///
@@ -97,8 +98,9 @@ pub fn description(jpeg: &[u8]) -> Option<String> {
     text_tag(jpeg, "ImageDescription")
 }
 
-/// The EXIF text tag `name` that `jpeg` carries, if any, for assertions. The
-/// names are those [`jpeg_with_tags`] takes.
+/// The EXIF text tag `name` that `jpeg` carries, if any, for assertions.
+///
+/// The names are those [`jpeg_with_tags`] takes.
 ///
 /// # Panics
 ///
@@ -116,9 +118,10 @@ pub fn text_tag(jpeg: &[u8], name: &str) -> Option<String> {
     Some(value.trim_end_matches('\0').to_owned())
 }
 
-/// The RGBA pixel at (`x`, `y`) of the image `bytes` decode to, for asserting
-/// pixels were redacted. `None` when `bytes` do not decode or the point lies
-/// outside the image.
+/// The RGBA pixel at (`x`, `y`) of the image `bytes` decode to, if any.
+///
+/// For asserting pixels were redacted: `None` when `bytes` do not decode or the
+/// point lies outside the image.
 #[must_use]
 pub fn pixel(bytes: &[u8], x: u32, y: u32) -> Option<[u8; 4]> {
     let image = image::load_from_memory(bytes).ok()?;

@@ -1,4 +1,5 @@
-//! Finland-specific post-match validators.
+//! Post-match validators for Finnish identifiers: the HETU personal identity
+//! code.
 //!
 //! Registered under the [`ValidatorRegistry::builtin`] set with
 //! dotted names, `"fi.hetu"`.

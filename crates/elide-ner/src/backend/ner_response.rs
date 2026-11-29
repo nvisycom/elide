@@ -22,8 +22,7 @@ use elide_core::entity::audit::ModelId;
 use elide_core::primitive::Confidence;
 use hipstr::HipStr;
 
-/// The spans a NER backend predicted for one request, and the model that
-/// predicted them.
+/// What a NER backend predicted for one request: its spans, and the model.
 ///
 /// Each span already carries a canonical [`LabelRef`]; the recognizer applies
 /// its ignore-set before emitting entities, each attributed to the model.

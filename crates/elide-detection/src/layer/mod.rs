@@ -33,8 +33,7 @@ use elide_core::modality::Modality;
 use elide_core::recognition::Context;
 use uuid::Uuid;
 
-/// What one [`Layer`] decided for each entity: kept, rejected, or superseded
-/// by another.
+/// What one [`Layer`] decided per entity: kept, rejected, or superseded.
 ///
 /// A layer records each decision with [`keep`], [`reject`], or [`supersede`];
 /// the analyzer threads the kept entities into the next layer and records a

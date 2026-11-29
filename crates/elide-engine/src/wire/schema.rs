@@ -1,66 +1,249 @@
-//! Hand-written [`JsonSchema`] for [`Report`], [`Review`], and [`ArtifactSet`],
-//! kept in lockstep with their [`Serialize`](super::serde) impls so a generated
-//! schema never drifts from the wire form.
+//! The JSON schema of a [`Report`], a [`Review`], and an [`ArtifactSet`], built
+//! from the modalities a [`Restorer`] reads, so a schema never advertises a
+//! part its registry rejects or leaves out one it reads.
 //!
-//! `Report` serializes through a hand-written `Serialize` (its groups are
-//! type-erased), so schemars cannot derive this. The one open piece is a group's
-//! `entities`, whose element type depends on the sibling `modality` string, a
-//! discriminated union, expressed as `oneOf` over per-modality group arms with a
-//! `discriminator` on `modality`. Each arm is gated on its modality feature, so
-//! the schema enumerates exactly the modalities compiled in (`text` and
-//! `metadata` always).
+//! All three serialize through a hand-written `Serialize` (their parts are
+//! type-erased), so schemars cannot derive these. All three share the
+//! `{ parts: [..] }` shape, and each part entry is a union over modalities:
+//! its `modality` string fixes the type of what it carries. A `Report` entry
+//! carries `entities`, a `Review` entry its `edits`, and an `ArtifactSet` entry
+//! the single `artifact` for that modality. Every entry also carries the part's
+//! `id` (a segment array), so a part is addressed by its full path.
 //!
-//! A round-trip test (in [`serde`](super::serde)'s test module)
-//! validates a serialized report against this schema, turning any drift into a
-//! failing test rather than a lying client.
+//! Each registered modality describes its own arms, one per wire form, through
+//! the [`Describe`] it registers with. An arm is a named schema
+//! (`TextReportPart`, `ImageReviewPart`, `AudioArtifactPart`, ...) with
+//! `modality` pinned to a `const`, and the union is a `oneOf` over references to
+//! them with an OpenAPI `discriminator` on `modality` whose `mapping` names each
+//! arm's reference. The `const` alone selects the arm for a JSON Schema
+//! validator; the mapping lets an OpenAPI client generator resolve each variant
+//! to a named type. A generator that inlines subschemas yields no references,
+//! and then the union has no discriminator, which can only map to references.
+//! A modality with nothing to enrich has no artifact arm.
 //!
-//! All three share the `{ parts: [..] }` shape and the same erasure problem,
-//! so all are expressed the same way, a `oneOf` over per-modality arms. They
-//! differ only in what an arm carries: a `Report` arm holds `entities`, a
-//! `Review` arm its `edits`, and an `ArtifactSet` arm the single `artifact` for
-//! that modality. Every arm also carries the part's `id` (a segment array), so
-//! a part is addressed by its full path.
+//! The [`JsonSchema`] impls describe what [`Restorer::builtin`] reads;
+//! [`Restorer::schema`] describes what any other registry reads.
+//!
+//! A round-trip test (in [`serde`](super::serde)'s test module) validates each
+//! serialized wire form against its schema, turning any drift into a failing
+//! test rather than a lying client.
 //!
 //! [`Report`]: crate::Report
 //! [`Review`]: crate::Review
 //! [`ArtifactSet`]: crate::ArtifactSet
 
+use std::any::TypeId;
 use std::borrow::Cow;
+use std::marker::PhantomData;
 
-#[cfg(feature = "audio")]
-use elide_audio::modality::Audio;
 use elide_core::entity::Entity;
 use elide_core::entity::audit::AuditHash;
-use elide_core::modality::Modality;
-use elide_core::modality::metadata::Metadata;
-#[cfg(feature = "tabular")]
-use elide_core::modality::tabular::Tabular;
-use elide_core::modality::text::Text;
+use elide_core::modality::NoArtifact;
 use elide_core::redaction::{HiddenContent, HiddenContentKind};
-#[cfg(feature = "image")]
-use elide_image::modality::Image;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use serde_json::{Map, Value};
 
+use super::{Restorer, WireModality};
 use crate::analysis::{ArtifactSet, Report};
 use crate::review::{Edit, Review};
 
-/// The `{ id: [string..], modality: "<name>", entities: [Entity<M>] }` arm for
-/// one modality, with `modality` pinned to a `const` so it discriminates the
-/// union. `id` is the part's full [`PartId`](crate::PartId) path as a segment
-/// array.
-fn group_arm<M: Modality>(generator: &mut SchemaGenerator) -> Schema
-where
-    Entity<M>: JsonSchema,
-{
-    let entity = generator.subschema_for::<Entity<M>>();
-    json_schema!({
+/// How a registered modality describes its part arms, one per wire form.
+#[derive(Clone, Copy)]
+pub(super) struct Describe {
+    report: fn(&mut SchemaGenerator) -> Schema,
+    review: fn(&mut SchemaGenerator) -> Schema,
+    artifact: fn(&mut SchemaGenerator) -> Option<Schema>,
+}
+
+impl Describe {
+    /// How modality `M` describes its arms. A modality with nothing to enrich,
+    /// whose artifact is [`NoArtifact`], has no artifact arm: an artifact set
+    /// never holds an entry for it.
+    pub(super) fn of<M: WireModality>() -> Self {
+        Self {
+            report: |generator| generator.subschema_for::<Arm<ReportPart, M>>(),
+            review: |generator| generator.subschema_for::<Arm<ReviewPart, M>>(),
+            artifact: |generator| {
+                (TypeId::of::<M::Artifact>() != TypeId::of::<NoArtifact>())
+                    .then(|| generator.subschema_for::<Arm<ArtifactPart, M>>())
+            },
+        }
+    }
+}
+
+/// What one wire form's part entry carries for modality `M`, besides its `id`
+/// and `modality`.
+trait Carries<M: WireModality> {
+    /// The wire form, as it appears in the arm's schema name.
+    const FORM: &'static str;
+    /// The field the entry carries.
+    const FIELD: &'static str;
+
+    /// The schema of [`FIELD`](Self::FIELD).
+    fn field(generator: &mut SchemaGenerator) -> Schema;
+}
+
+/// A [`Report`] entry carries the part's `entities`.
+enum ReportPart {}
+
+impl<M: WireModality> Carries<M> for ReportPart {
+    const FIELD: &'static str = "entities";
+    const FORM: &'static str = "Report";
+
+    fn field(generator: &mut SchemaGenerator) -> Schema {
+        let entity = generator.subschema_for::<Entity<M>>();
+        json_schema!({ "type": "array", "items": entity })
+    }
+}
+
+/// A [`Review`] entry carries the part's `edits`.
+enum ReviewPart {}
+
+impl<M: WireModality> Carries<M> for ReviewPart {
+    const FIELD: &'static str = "edits";
+    const FORM: &'static str = "Review";
+
+    fn field(generator: &mut SchemaGenerator) -> Schema {
+        let edit = generator.subschema_for::<Edit<M>>();
+        json_schema!({ "type": "array", "items": edit })
+    }
+}
+
+/// An [`ArtifactSet`] entry carries the part's one `artifact`: an image's
+/// `Layout`, an audio clip's `Transcription`.
+enum ArtifactPart {}
+
+impl<M: WireModality> Carries<M> for ArtifactPart {
+    const FIELD: &'static str = "artifact";
+    const FORM: &'static str = "Artifact";
+
+    fn field(generator: &mut SchemaGenerator) -> Schema {
+        generator.subschema_for::<M::Artifact>()
+    }
+}
+
+/// The `{ id: [string..], modality: "<name>", <field>: .. }` arm of form `F`
+/// for modality `M`, named `{M}{F}Part`, with `modality` pinned to a `const`.
+/// `id` is the part's full [`PartId`](crate::PartId) path as a segment array.
+struct Arm<F, M>(PhantomData<(F, M)>);
+
+impl<F: Carries<M>, M: WireModality> JsonSchema for Arm<F, M> {
+    fn schema_name() -> Cow<'static, str> {
+        format!("{}{}Part", M::schema_name(), F::FORM).into()
+    }
+
+    fn schema_id() -> Cow<'static, str> {
+        format!("{}::{}Part<{}>", module_path!(), F::FORM, M::schema_id()).into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "type": "object",
+            "properties": {
+                "id": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+                "modality": { "type": "string", "const": M::NAME },
+                (F::FIELD): F::field(generator),
+            },
+            "required": ["id", "modality", F::FIELD],
+        })
+    }
+}
+
+/// The union of the arms `arm` picks from each modality `registry` reads.
+///
+/// A `oneOf` with a `discriminator` on `modality` mapping each value to its
+/// arm's reference when every arm is one. With no arm, no part matches.
+fn union(
+    registry: &Restorer,
+    generator: &mut SchemaGenerator,
+    arm: impl Fn(Describe, &mut SchemaGenerator) -> Option<Schema>,
+) -> Schema {
+    let arms: Vec<(&str, Schema)> = registry
+        .entries()
+        .into_iter()
+        .filter_map(|(modality, entry)| Some((modality, arm(entry.describe, generator)?)))
+        .collect();
+    if arms.is_empty() {
+        return Schema::from(false);
+    }
+    let mapping: Option<Map<String, Value>> = arms
+        .iter()
+        .map(|(modality, arm)| {
+            let reference = arm.get("$ref")?.as_str()?;
+            Some(((*modality).to_owned(), reference.into()))
+        })
+        .collect();
+    let one_of: Vec<Schema> = arms.into_iter().map(|(_, arm)| arm).collect();
+    match mapping {
+        Some(mapping) => json_schema!({
+            "oneOf": one_of,
+            "discriminator": { "propertyName": "modality", "mapping": mapping },
+        }),
+        None => json_schema!({ "oneOf": one_of }),
+    }
+}
+
+/// The schema of a [`Report`] whose parts `registry` reads.
+pub(super) fn report(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
+    let part = union(registry, generator, |describe, generator| {
+        Some((describe.report)(generator))
+    });
+
+    // One `stripped` entry: the part's path, the item, its kind, and a count.
+    let stripped = json_schema!({
         "type": "object",
         "properties": {
             "id": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-            "modality": { "type": "string", "const": M::NAME },
-            "entities": { "type": "array", "items": entity },
+            "kind": generator.subschema_for::<HiddenContentKind>(),
+            "item": generator.subschema_for::<HiddenContent>(),
+            "count": { "type": "integer", "minimum": 1 },
         },
-        "required": ["id", "modality", "entities"],
+        "required": ["id", "kind", "item", "count"],
+    });
+
+    // `id` is the report's identity, a UUID the digest covers. `stripped`
+    // (output only, ignored on input) lists the hidden content stripped from
+    // each part.
+    json_schema!({
+        "type": "object",
+        "properties": {
+            "id": { "type": "string", "format": "uuid" },
+            "parts": { "type": "array", "items": part },
+            "stripped": { "type": "array", "items": stripped },
+        },
+        "required": ["id", "parts"],
+    })
+}
+
+/// The schema of a [`Review`] whose parts `registry` reads.
+pub(super) fn review(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
+    let part = union(registry, generator, |describe, generator| {
+        Some((describe.review)(generator))
+    });
+
+    // `against` is the digest of the report the review was made against.
+    json_schema!({
+        "type": "object",
+        "properties": {
+            "against": generator.subschema_for::<AuditHash>(),
+            "parts": { "type": "array", "items": part },
+        },
+        "required": ["against", "parts"],
+    })
+}
+
+/// The schema of an [`ArtifactSet`] whose parts `registry` reads.
+pub(super) fn artifact_set(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
+    let part = union(registry, generator, |describe, generator| {
+        (describe.artifact)(generator)
+    });
+
+    json_schema!({
+        "type": "object",
+        "properties": {
+            "parts": { "type": "array", "items": part },
+        },
+        "required": ["parts"],
     })
 }
 
@@ -74,129 +257,8 @@ impl JsonSchema for Report {
     }
 
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        // A group is one of the per-modality arms, discriminated by `modality`.
-        // Only the compiled-in modalities appear.
-        let arms = vec![
-            group_arm::<Text>(generator),
-            group_arm::<Metadata>(generator),
-            #[cfg(feature = "image")]
-            group_arm::<Image>(generator),
-            #[cfg(feature = "audio")]
-            group_arm::<Audio>(generator),
-            #[cfg(feature = "tabular")]
-            group_arm::<Tabular>(generator),
-        ];
-        let group = json_schema!({
-            "oneOf": arms,
-            "discriminator": { "propertyName": "modality" },
-        });
-
-        // One `stripped` entry: the part's path, the item, its kind, and a count.
-        let stripped = json_schema!({
-            "type": "object",
-            "properties": {
-                "id": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-                "kind": generator.subschema_for::<HiddenContentKind>(),
-                "item": generator.subschema_for::<HiddenContent>(),
-                "count": { "type": "integer", "minimum": 1 },
-            },
-            "required": ["id", "kind", "item", "count"],
-        });
-
-        // `parts` is an array of part entries, each a discriminated group;
-        // `stripped` (output only, ignored on input) lists the hidden content
-        // stripped from each part.
-        // `id` is the report's identity, a UUID the digest covers.
-        json_schema!({
-            "type": "object",
-            "properties": {
-                "id": { "type": "string", "format": "uuid" },
-                "parts": { "type": "array", "items": group },
-                "stripped": { "type": "array", "items": stripped },
-            },
-            "required": ["id", "parts"],
-        })
+        Restorer::builtin().schema::<Self>(generator)
     }
-}
-
-/// The `{ id: [string..], modality: "<name>", artifact: <M::Artifact> }` arm for
-/// one modality, with `modality` pinned to a `const` so it discriminates the
-/// union.
-///
-/// The artifact-side counterpart to [`group_arm`]: same discriminated shape,
-/// carrying one modality's enrichment (an image's `Layout`, an audio clip's
-/// `Transcription`) instead of its entities.
-fn artifact_arm<M: Modality>(generator: &mut SchemaGenerator) -> Schema
-where
-    M::Artifact: JsonSchema,
-{
-    let artifact = generator.subschema_for::<M::Artifact>();
-    json_schema!({
-        "type": "object",
-        "properties": {
-            "id": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-            "modality": { "type": "string", "const": M::NAME },
-            "artifact": artifact,
-        },
-        "required": ["id", "modality", "artifact"],
-    })
-}
-
-impl JsonSchema for ArtifactSet {
-    fn schema_name() -> Cow<'static, str> {
-        "ArtifactSet".into()
-    }
-
-    fn schema_id() -> Cow<'static, str> {
-        concat!(module_path!(), "::ArtifactSet").into()
-    }
-
-    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        // One arm per compiled-in modality with something to enrich,
-        // discriminated by `modality`, mirroring `Report`, so a client reads both
-        // halves the same way. Metadata has no arm: its artifact, `NoArtifact`,
-        // has no values, so the set can never hold a metadata entry.
-        let arms = vec![
-            artifact_arm::<Text>(generator),
-            #[cfg(feature = "image")]
-            artifact_arm::<Image>(generator),
-            #[cfg(feature = "audio")]
-            artifact_arm::<Audio>(generator),
-            #[cfg(feature = "tabular")]
-            artifact_arm::<Tabular>(generator),
-        ];
-        let group = json_schema!({
-            "oneOf": arms,
-            "discriminator": { "propertyName": "modality" },
-        });
-
-        // `parts` is an array of part entries.
-        json_schema!({
-            "type": "object",
-            "properties": {
-                "parts": { "type": "array", "items": group },
-            },
-            "required": ["parts"],
-        })
-    }
-}
-
-/// The `{ id: [string..], modality: "<name>", edits: [Edit<M>] }` arm for one
-/// modality, the review-side counterpart to [`group_arm`].
-fn edit_arm<M: Modality>(generator: &mut SchemaGenerator) -> Schema
-where
-    Edit<M>: JsonSchema,
-{
-    let edit = generator.subschema_for::<Edit<M>>();
-    json_schema!({
-        "type": "object",
-        "properties": {
-            "id": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-            "modality": { "type": "string", "const": M::NAME },
-            "edits": { "type": "array", "items": edit },
-        },
-        "required": ["id", "modality", "edits"],
-    })
 }
 
 impl JsonSchema for Review {
@@ -209,32 +271,168 @@ impl JsonSchema for Review {
     }
 
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        // One arm per compiled-in modality, discriminated by `modality`,
-        // mirroring `Report`, so a review layer writes edits the way it reads
-        // entities.
-        let arms = vec![
-            edit_arm::<Text>(generator),
-            edit_arm::<Metadata>(generator),
-            #[cfg(feature = "image")]
-            edit_arm::<Image>(generator),
-            #[cfg(feature = "audio")]
-            edit_arm::<Audio>(generator),
-            #[cfg(feature = "tabular")]
-            edit_arm::<Tabular>(generator),
-        ];
-        let group = json_schema!({
-            "oneOf": arms,
-            "discriminator": { "propertyName": "modality" },
-        });
+        Restorer::builtin().schema::<Self>(generator)
+    }
+}
 
-        // `against` is the digest of the report the review was made against.
-        json_schema!({
-            "type": "object",
-            "properties": {
-                "against": generator.subschema_for::<AuditHash>(),
-                "parts": { "type": "array", "items": group },
-            },
-            "required": ["against", "parts"],
-        })
+impl JsonSchema for ArtifactSet {
+    fn schema_name() -> Cow<'static, str> {
+        "ArtifactSet".into()
+    }
+
+    fn schema_id() -> Cow<'static, str> {
+        concat!(module_path!(), "::ArtifactSet").into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        Restorer::builtin().schema::<Self>(generator)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use elide_core::modality::Modality;
+    use elide_core::modality::metadata::Metadata;
+    use elide_core::modality::text::{Text, Tokens};
+    use schemars::generate::SchemaSettings;
+
+    use super::*;
+    use crate::Restorable;
+    use crate::analysis::test_support::doc;
+
+    /// The `parts` union of `T`'s schema as `registry` describes it, with the
+    /// definitions it refers to, generated under `settings`.
+    fn parts_union<T: Restorable>(
+        registry: &Restorer,
+        settings: SchemaSettings,
+    ) -> (Value, Map<String, Value>) {
+        let mut generator = settings.into_generator();
+        let schema = registry.schema::<T>(&mut generator).to_value();
+        let definitions = generator.take_definitions(true);
+        (schema["properties"]["parts"]["items"].clone(), definitions)
+    }
+
+    /// Whether definitions live under `$defs` or, as an OpenAPI 3.1 document
+    /// keeps them, under `components/schemas`, each wire form's union maps every
+    /// arm's `modality` to a reference that resolves to that arm, so a client
+    /// generator names each variant.
+    #[test]
+    fn every_discriminator_maps_to_its_arm() {
+        let mut openapi = SchemaSettings::draft2020_12();
+        openapi.definitions_path = "#/components/schemas/".into();
+        let registry = Restorer::builtin();
+        for (settings, prefix) in [
+            (SchemaSettings::draft2020_12(), "#/$defs/"),
+            (openapi, "#/components/schemas/"),
+        ] {
+            for (union, definitions) in [
+                parts_union::<Report>(&registry, settings.clone()),
+                parts_union::<Review>(&registry, settings.clone()),
+                parts_union::<ArtifactSet>(&registry, settings),
+            ] {
+                let discriminator = &union["discriminator"];
+                assert_eq!(discriminator["propertyName"], "modality", "{union:#}");
+                let mapping = discriminator["mapping"].as_object().unwrap();
+                let one_of = union["oneOf"].as_array().unwrap();
+                assert_eq!(mapping.len(), one_of.len());
+                for (modality, reference) in mapping {
+                    let name = reference.as_str().unwrap().strip_prefix(prefix).unwrap();
+                    let arm = &definitions[name];
+                    assert_eq!(arm["properties"]["modality"]["const"], *modality);
+                    assert!(one_of.contains(&serde_json::json!({ "$ref": reference })));
+                }
+            }
+        }
+    }
+
+    /// A schema has an arm for each modality its registry reads, and none for
+    /// any other.
+    #[test]
+    fn a_schema_describes_what_its_registry_reads() {
+        let text = Restorer::new().with_modality::<Text>();
+        let (union, definitions) = parts_union::<Report>(&text, SchemaSettings::draft2020_12());
+        let mapping = union["discriminator"]["mapping"].as_object().unwrap();
+        assert_eq!(mapping.keys().collect::<Vec<_>>(), ["text"]);
+        assert!(
+            definitions.contains_key("TextReportPart"),
+            "{definitions:#?}"
+        );
+        assert!(!definitions.contains_key("MetadataReportPart"));
+
+        let both = text.with_modality::<Metadata>();
+        let (union, _) = parts_union::<Review>(&both, SchemaSettings::draft2020_12());
+        let mapping = union["discriminator"]["mapping"].as_object().unwrap();
+        assert_eq!(mapping.keys().collect::<Vec<_>>(), ["metadata", "text"]);
+    }
+
+    /// A modality with nothing to enrich has no artifact arm, so a generated
+    /// client sees no metadata entry in an artifact set.
+    #[test]
+    fn a_modality_with_nothing_to_enrich_has_no_artifact_arm() {
+        let registry = Restorer::new()
+            .with_modality::<Text>()
+            .with_modality::<Metadata>();
+        let (union, definitions) =
+            parts_union::<ArtifactSet>(&registry, SchemaSettings::draft2020_12());
+        let mapping = union["discriminator"]["mapping"].as_object().unwrap();
+        assert_eq!(mapping.keys().collect::<Vec<_>>(), ["text"]);
+        assert!(
+            definitions.contains_key("TextArtifactPart"),
+            "{definitions:#?}"
+        );
+    }
+
+    /// The whole schema of `T` as `registry` describes it, its definitions
+    /// inlined under `$defs`, to validate against.
+    fn root_schema<T: Restorable>(registry: &Restorer) -> Value {
+        let mut generator = SchemaSettings::draft2020_12().into_generator();
+        let mut schema = registry.schema::<T>(&mut generator).to_value();
+        schema["$defs"] = Value::Object(generator.take_definitions(true));
+        schema
+    }
+
+    /// A modality of the caller's own is described by the registry that reads
+    /// it: its part validates against that registry's schema, and the
+    /// built-in schema, whose registry would not read it, rejects it.
+    #[test]
+    fn a_registered_modality_of_your_own_is_described() {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, schemars::JsonSchema)]
+        struct Notes;
+        impl Modality for Notes {
+            type Artifact = <Text as Modality>::Artifact;
+            type Data = <Text as Modality>::Data;
+            type Location = <Text as Modality>::Location;
+            type Replacement = <Text as Modality>::Replacement;
+
+            const NAME: &'static str = "notes";
+        }
+
+        let set = ArtifactSet::new().insert_part::<Notes>(doc(), Tokens::default());
+        let json = serde_json::to_value(&set).unwrap();
+
+        let notes = root_schema::<ArtifactSet>(&Restorer::new().with_modality::<Notes>());
+        if let Err(e) = jsonschema::validate(&notes, &json) {
+            panic!("a notes part does not match its registry's schema: {e}\n{json:#}");
+        }
+        let builtin = root_schema::<ArtifactSet>(&Restorer::builtin());
+        assert!(jsonschema::validate(&builtin, &json).is_err());
+    }
+
+    /// A registry that reads no modality admits no part.
+    #[test]
+    fn an_empty_registry_admits_no_part() {
+        let (union, _) = parts_union::<Report>(&Restorer::new(), SchemaSettings::draft2020_12());
+        assert_eq!(union, Value::Bool(false));
+    }
+
+    /// A generator that inlines subschemas leaves no reference to map, so the
+    /// union has no discriminator.
+    #[test]
+    fn an_inlined_union_has_no_discriminator() {
+        let mut settings = SchemaSettings::draft2020_12();
+        settings.inline_subschemas = true;
+        let (union, _) = parts_union::<Report>(&Restorer::builtin(), settings);
+        assert!(union.get("discriminator").is_none(), "{union:#}");
+        assert!(union["oneOf"][0]["properties"]["modality"]["const"].is_string());
     }
 }

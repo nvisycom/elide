@@ -41,7 +41,7 @@ pub use elide_core::{Component, Error, ErrorKind, Result};
 pub use elide_engine::{
     AnalyzedDocument, And, ArtifactSet, AsDocuments, Change, Document, Edit, Narrowed,
     Orchestrator, Part, PartId, ProposedEdit, Protect, RegistryDocumentExt, Report, RequireReason,
-    Restorable, Restorer, Review, ReviewPart, ReviewPolicy, StrippedItem,
+    Restorable, Restorer, Review, ReviewPart, ReviewPolicy, StrippedItem, WireModality,
 };
 
 pub mod prelude;

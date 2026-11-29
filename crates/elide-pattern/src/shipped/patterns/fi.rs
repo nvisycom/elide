@@ -11,7 +11,7 @@ shipped_pattern!(
     fn hetu from "../../../assets/patterns/fi/identity/hetu.toml"
 );
 
-/// Every FI-scoped built-in pattern.
+/// Every built-in Finnish pattern: the HETU personal identity code.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![hetu()]

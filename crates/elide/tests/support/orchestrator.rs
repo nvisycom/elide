@@ -21,7 +21,7 @@ use elide::recognition::Scope;
 use elide::recognition::pattern::PatternRecognizer;
 use elide::redaction::operators::{Cover, Mask, Remove, Replace};
 use elide::redaction::{Anonymizer, Operator, Rule};
-use elide::{Orchestrator, Result};
+use elide::{Orchestrator, Result, WireModality};
 
 // ---- Fixture builders --------------------------------------------------------
 
@@ -216,9 +216,7 @@ impl TestOrchestrator {
     #[must_use]
     pub fn with_body<M>(mut self, analyzer: Analyzer<M>, anonymizer: Anonymizer<M>) -> Self
     where
-        M: Modality,
-        M::Location: serde::Serialize + serde::de::DeserializeOwned,
-        M::Artifact: serde::Serialize + serde::de::DeserializeOwned,
+        M: WireModality,
     {
         self.inner = self.inner.with_modality::<M>(analyzer, anonymizer);
         self

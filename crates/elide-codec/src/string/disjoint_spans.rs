@@ -4,7 +4,8 @@ use std::ops::Range;
 
 use elide_core::{Error, Result};
 
-/// Check that a batch's byte ranges do not overlap.
+/// Check that a batch's byte ranges do not overlap, so it applies right to
+/// left.
 ///
 /// A text stream applies a batch right to left, so an edit never moves the
 /// ones still to come. Two edits over the same bytes break that: the second

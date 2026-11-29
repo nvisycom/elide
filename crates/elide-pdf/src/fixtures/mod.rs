@@ -43,8 +43,10 @@ pub fn raw_image() -> Bytes {
     drawing(vec![image], Vec::new())
 }
 
-/// A one-page scanned PDF: no text, one 2x2 image of RGB `(200, 200, 200)`
-/// drawn over the whole 100x100pt page.
+/// A one-page scanned PDF: no text, one grey image over the whole page.
+///
+/// The image is 2x2, RGB `(200, 200, 200)`, drawn over the whole 100x100pt
+/// page.
 #[must_use]
 pub fn scanned_image() -> Bytes {
     let mut image = Stream::new(image_dict(2, 2, None), vec![200; 12]);

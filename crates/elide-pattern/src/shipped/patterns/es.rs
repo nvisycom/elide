@@ -6,15 +6,16 @@ use super::shipped_pattern;
 use crate::Pattern;
 
 shipped_pattern!(
-    /// NIF / DNI, 8-digit national ID + Mod 23 letter.
+    /// The Spanish NIF/DNI pattern: an 8-digit national ID and a mod-23 letter.
     fn nif from "../../../assets/patterns/es/identity/nif.toml"
 );
 shipped_pattern!(
-    /// NIE, foreign-resident ID with `X`/`Y`/`Z` prefix.
+    /// The Spanish NIE pattern: a foreign-resident ID with an `X`, `Y`, or `Z`
+    /// prefix.
     fn nie from "../../../assets/patterns/es/identity/nie.toml"
 );
 shipped_pattern!(
-    /// Spanish passport, 3 letters + 6 digits.
+    /// The Spanish passport pattern: three letters followed by six digits.
     fn passport from "../../../assets/patterns/es/identity/passport.toml"
 );
 shipped_pattern!(
@@ -30,7 +31,7 @@ shipped_pattern!(
     fn codigo_postal from "../../../assets/patterns/es/contact/codigo_postal.toml"
 );
 
-/// Every ES-scoped built-in pattern.
+/// Every built-in Spanish pattern: NIF, NIE, CIF, passport, and postal code.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![nif(), nie(), passport(), cif(), codigo_postal()]

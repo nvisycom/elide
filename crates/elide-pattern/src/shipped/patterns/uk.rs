@@ -6,19 +6,21 @@ use super::shipped_pattern;
 use crate::Pattern;
 
 shipped_pattern!(
-    /// UK NHS numbers (10-digit, mod-11 validated).
+    /// The UK NHS number pattern: ten digits with a mod-11 check digit.
     fn nhs from "../../../assets/patterns/uk/identity/nhs.toml"
 );
 shipped_pattern!(
-    /// UK National Insurance numbers (NINO).
+    /// The UK National Insurance number pattern: two letters, six digits, a
+    /// letter.
     fn nino from "../../../assets/patterns/uk/identity/nino.toml"
 );
 shipped_pattern!(
-    /// UK driving licence numbers (DVLA 16-character).
+    /// The UK driving licence number pattern: the 16-character DVLA format.
     fn driving_licence from "../../../assets/patterns/uk/identity/driving_licence.toml"
 );
 shipped_pattern!(
-    /// UK postcodes (BS7666 format, plus GIR 0AA).
+    /// The UK postcode pattern in the BS7666 format, plus the special `GIR
+    /// 0AA`.
     fn postcode from "../../../assets/patterns/uk/contact/postcode.toml"
 );
 shipped_pattern!(
@@ -33,7 +35,7 @@ shipped_pattern!(
     fn passport from "../../../assets/patterns/uk/identity/passport.toml"
 );
 
-/// Every UK-scoped built-in pattern.
+/// Every built-in UK pattern: NHS, NINO, driving licence, postcode, and more.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![

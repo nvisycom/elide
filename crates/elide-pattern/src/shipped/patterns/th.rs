@@ -19,7 +19,7 @@ shipped_pattern!(
     fn postal_code from "../../../assets/patterns/th/contact/postal_code.toml"
 );
 
-/// Every TH-scoped built-in pattern.
+/// Every built-in Thai pattern: the national ID and the postal code.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![national_id(), postal_code()]

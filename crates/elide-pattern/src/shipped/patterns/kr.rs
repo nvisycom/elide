@@ -32,7 +32,7 @@ shipped_pattern!(
     fn driver_license from "../../../assets/patterns/kr/identity/driver_license.toml"
 );
 
-/// Every KR-scoped built-in pattern.
+/// Every built-in South Korean pattern: RRN, FRN, BRN, passport, and licence.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![rrn(), frn(), brn(), passport(), driver_license()]
