@@ -15,8 +15,7 @@ use elide_core::{Component, Result};
 pub use self::calibration::Calibration;
 pub use self::multiplier::Multiplier;
 
-/// Wraps a [`Recognizer`] so that each finding's confidence is scaled by its
-/// [`Calibration`].
+/// Scales each finding of a [`Recognizer`] by its [`Calibration`].
 ///
 /// Calibration describes one recognizer's score shape, so it is attached to
 /// the recognizer itself: no name to match, and a finding is calibrated as

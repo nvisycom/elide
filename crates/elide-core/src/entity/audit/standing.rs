@@ -1,7 +1,8 @@
 //! [`Standing`]: the latest decision on whether an entity is redacted.
 
-/// The latest decision on an entity's audit line about whether it is
-/// redacted: a detection drop, or a reviewer's suppression or confirmation.
+/// Whether an entity is redacted, by the latest decision on its audit line.
+///
+/// That is a detection drop, or a reviewer's suppression or confirmation.
 ///
 /// Read with [`AuditLog::standing`]. An entity no decision touched has none,
 /// and redaction considers it. A relabel or a relocation decides nothing about

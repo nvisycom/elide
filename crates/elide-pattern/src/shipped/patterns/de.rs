@@ -26,7 +26,7 @@ shipped_pattern!(
     fn id_card from "../../../assets/patterns/de/identity/id_card.toml"
 );
 shipped_pattern!(
-    /// Reisepassnummer, ICAO Doc 9303 passport serial.
+    /// The German passport (Reisepassnummer) pattern, an ICAO Doc 9303 serial.
     fn passport from "../../../assets/patterns/de/identity/passport.toml"
 );
 shipped_pattern!(
@@ -43,7 +43,7 @@ shipped_pattern!(
     fn tax_id from "../../../assets/patterns/de/identity/tax_id.toml"
 );
 shipped_pattern!(
-    /// Steuernummer, regional Finanzamt tax number.
+    /// The German Steuernummer pattern: a regional Finanzamt tax number.
     fn tax_number from "../../../assets/patterns/de/identity/tax_number.toml"
 );
 shipped_pattern!(
@@ -62,7 +62,7 @@ shipped_pattern!(
     fn kfz from "../../../assets/patterns/de/vehicle/kfz.toml"
 );
 shipped_pattern!(
-    /// Postleitzahl (PLZ), 5-digit postal code.
+    /// The German Postleitzahl (PLZ) pattern: a five-digit postal code.
     fn plz from "../../../assets/patterns/de/contact/plz.toml"
 );
 shipped_pattern!(
@@ -72,7 +72,7 @@ shipped_pattern!(
     fn handelsregister from "../../../assets/patterns/de/finance/handelsregister.toml"
 );
 
-/// Every DE-scoped built-in pattern.
+/// Every built-in German pattern: identity, health, tax, vehicle, and postal.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![

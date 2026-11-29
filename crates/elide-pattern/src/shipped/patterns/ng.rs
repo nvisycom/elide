@@ -18,7 +18,7 @@ shipped_pattern!(
     fn vehicle_registration from "../../../assets/patterns/ng/vehicle/registration.toml"
 );
 
-/// Every NG-scoped built-in pattern.
+/// Every built-in Nigerian pattern: the NIN and vehicle registration.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![nin(), vehicle_registration()]

@@ -23,7 +23,7 @@ shipped_pattern!(
     fn postal_code from "../../../assets/patterns/sg/contact/postal_code.toml"
 );
 
-/// Every SG-scoped built-in pattern.
+/// Every built-in Singaporean pattern: NRIC, UEN, and postal code.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![nric(), uen(), postal_code()]

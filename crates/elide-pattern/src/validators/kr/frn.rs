@@ -6,7 +6,7 @@
 
 use super::rrn::{WEIGHTS, structural_ok};
 
-/// Return `true` when `value` is a valid FRN.
+/// Return `true` when `value` is a valid Korean foreign registration number.
 pub fn frn(value: &str) -> bool {
     let digits: Vec<u32> = value
         .chars()

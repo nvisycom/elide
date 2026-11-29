@@ -7,8 +7,9 @@ use elide_core::entity::audit::ModelId;
 
 use super::{NerRequest, NerResponse};
 
-/// Mock NER backend: every call returns an empty response, from the model
-/// `mock-ner`.
+/// A NER backend that calls no model and answers every call with no spans.
+///
+/// Its answers name the model `mock-ner`.
 ///
 /// Useful as a test stub, in examples that must run without a model, and
 /// as the default NER backend when the operator wants the recognizer

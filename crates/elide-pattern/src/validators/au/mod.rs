@@ -1,4 +1,4 @@
-//! Australia-specific post-match validators.
+//! Post-match validators for Australian identifiers: ABN, ACN, Medicare, TFN.
 //!
 //! Registered under the [`ValidatorRegistry::builtin`] set with
 //! dotted names, `"au.abn"`, `"au.acn"`, `"au.medicare"`,

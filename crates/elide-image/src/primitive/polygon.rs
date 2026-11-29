@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{Coordinate, Point};
 
-/// A closed polygon, given by its ordered vertices.
+/// A closed polygon, given by its ordered vertices, the last joined to the
+/// first.
 ///
 /// Generic over the coordinate scalar (a [`Coordinate`]).
 ///

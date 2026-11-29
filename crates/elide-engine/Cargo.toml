@@ -77,6 +77,8 @@ elide-core = { workspace = true, features = ["mocks"] }
 elide-codec = { workspace = true, features = ["serde", "mocks"] }
 elide-format = { workspace = true, features = ["serde", "png", "jpeg"] }
 elide-image = { workspace = true, features = ["fixtures"] }
+# The image pipeline test covers frames with `Cover`.
+elide-redaction = { workspace = true, features = ["image"] }
 
 # (De)serialization
 serde_json = { workspace = true, features = [] }

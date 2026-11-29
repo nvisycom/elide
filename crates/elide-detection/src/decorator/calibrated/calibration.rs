@@ -9,8 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use super::Multiplier;
 
-/// A recognizer's confidence multipliers: one for every label, and others for
-/// the labels whose scores run differently.
+/// A recognizer's confidence multipliers: a default, and overrides per label.
+///
+/// The overrides are for the labels whose scores run differently.
 ///
 /// Compensates for score shapes that differ between recognizers, so their
 /// findings compare fairly when overlaps are fused and arbitrated: a regex

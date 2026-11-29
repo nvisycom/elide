@@ -1,4 +1,5 @@
-//! Nigeria-specific post-match validators.
+//! Post-match validators for Nigerian identifiers: the national ID number
+//! (NIN).
 //!
 //! Registered under the [`ValidatorRegistry::builtin`] set with
 //! dotted names, `"ng.nin"`.

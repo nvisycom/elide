@@ -88,8 +88,9 @@ pub struct PseudonymizeKey {
     pub seed: PseudonymizeSeed,
 }
 
-/// What a [`PseudonymizeKey`] groups mentions by: a coreference cluster, or
-/// the value itself when the entity has none.
+/// What a [`PseudonymizeKey`] groups mentions by: a cluster, or the value.
+///
+/// A coreference cluster, or the value itself when the entity has none.
 ///
 /// The two never collide: a cluster named `alice` and a value `alice` are
 /// different seeds, so an unrelated mention of the text cannot take a

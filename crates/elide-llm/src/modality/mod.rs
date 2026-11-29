@@ -44,8 +44,9 @@ const TARGET: &str = "elide_llm::modality";
 /// it.
 const DEFAULT_CONFIDENCE: f64 = 0.5;
 
-/// Builds the entities of one recognizer call: each attributed to the call's
-/// model, with the model's coreference handles scoped to the call.
+/// Builds the entities of one recognizer call, attributed to the call's model.
+///
+/// The model's coreference handles are scoped to the call.
 pub struct Lifter<'a> {
     recognizer: &'a ComponentId,
     model: &'a ModelId,
@@ -98,8 +99,7 @@ impl<'a> Lifter<'a> {
     }
 }
 
-/// What a candidate reports whatever its modality: the label, the model's
-/// score, and its coreference handle.
+/// What a candidate reports in any modality: a label, maybe a score and handle.
 #[derive(Debug, Clone)]
 pub struct Finding {
     /// The label the model gave.

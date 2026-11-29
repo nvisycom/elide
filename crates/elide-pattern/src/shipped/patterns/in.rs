@@ -37,7 +37,7 @@ shipped_pattern!(
     fn vehicle_registration from "../../../assets/patterns/in/vehicle/registration.toml"
 );
 
-/// Every IN-scoped built-in pattern.
+/// Every built-in Indian pattern: Aadhaar, PAN, GSTIN, passport, and more.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![

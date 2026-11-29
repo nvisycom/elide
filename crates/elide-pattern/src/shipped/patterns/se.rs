@@ -23,7 +23,7 @@ shipped_pattern!(
     fn postnummer from "../../../assets/patterns/se/contact/postnummer.toml"
 );
 
-/// Every SE-scoped built-in pattern.
+/// Every built-in Swedish pattern: personal and organisation numbers, postcode.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![personnummer(), organisationsnummer(), postnummer()]

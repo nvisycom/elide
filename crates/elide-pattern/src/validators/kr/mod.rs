@@ -1,4 +1,4 @@
-//! South Korea-specific post-match validators.
+//! Post-match validators for South Korean identifiers: RRN, FRN, BRN, licence.
 //!
 //! Registered under the [`ValidatorRegistry::builtin`] set with
 //! dotted names, `"kr.rrn"`, `"kr.frn"`, `"kr.brn"`,

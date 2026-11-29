@@ -21,8 +21,6 @@ use elide_core::{Error, Result};
 use elide_detection::Analyzer;
 use elide_format::FormatRegistry;
 use elide_redaction::Anonymizer;
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 
 use self::analysis::StrippedRecord;
 pub use self::analysis::{AnalyzedDocument, ArtifactSet, Part, Report, StrippedItem};
@@ -35,7 +33,7 @@ pub use self::review::{
     ReviewPart, ReviewPolicy,
 };
 use self::traversal::{Analyze, PartVisitor, Read, Redact, Walk};
-pub use self::wire::{Restorable, Restorer};
+pub use self::wire::{Restorable, Restorer, WireModality};
 
 /// Drives detection and redaction across a set of documents, part by part.
 ///
@@ -176,9 +174,7 @@ impl Orchestrator {
     #[must_use]
     pub fn with_modality<M>(mut self, analyzer: Analyzer<M>, anonymizer: Anonymizer<M>) -> Self
     where
-        M: Modality,
-        M::Location: Serialize + DeserializeOwned,
-        M::Artifact: Serialize + DeserializeOwned,
+        M: WireModality,
     {
         match self.modality_pipeline_mut::<M>() {
             Some(pipeline) => {
@@ -205,9 +201,7 @@ impl Orchestrator {
     #[must_use]
     pub fn with_analyzer<M>(mut self, analyzer: Analyzer<M>) -> Self
     where
-        M: Modality,
-        M::Location: Serialize + DeserializeOwned,
-        M::Artifact: Serialize + DeserializeOwned,
+        M: WireModality,
     {
         match self.modality_pipeline_mut::<M>() {
             Some(pipeline) => pipeline.analyzer = analyzer,
@@ -228,9 +222,7 @@ impl Orchestrator {
     #[must_use]
     pub fn with_anonymizer<M>(mut self, anonymizer: Anonymizer<M>) -> Self
     where
-        M: Modality,
-        M::Location: Serialize + DeserializeOwned,
-        M::Artifact: Serialize + DeserializeOwned,
+        M: WireModality,
     {
         match self.modality_pipeline_mut::<M>() {
             Some(pipeline) => pipeline.set_anonymizer(anonymizer),
@@ -255,9 +247,7 @@ impl Orchestrator {
     /// Insert `pipeline` for `M` and register its deserialize parser.
     fn insert_pipeline<M>(&mut self, pipeline: ModalityPipeline<M>)
     where
-        M: Modality,
-        M::Location: Serialize + DeserializeOwned,
-        M::Artifact: Serialize + DeserializeOwned,
+        M: WireModality,
     {
         self.pipelines.insert(TypeId::of::<M>(), Box::new(pipeline));
         self.restorer.register::<M>();

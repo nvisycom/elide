@@ -5,8 +5,7 @@ use elide_core::entity::audit::ModelId;
 
 use crate::modality::LayoutRegion;
 
-/// The text an OCR backend recognized in one image, its located regions, and
-/// the model that recognized them.
+/// What an OCR backend recognized in one image: its regions, and the model.
 ///
 /// The [`LayoutRegion`]s come in reading order. They are the core OCR type,
 /// so an enricher folds them into a [`Layout`] and onto the call's artifacts

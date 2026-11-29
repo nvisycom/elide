@@ -5,7 +5,8 @@ use std::fmt;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-/// A confidence multiplier: finite and non-negative.
+/// A confidence multiplier, checked on construction to be finite and
+/// non-negative.
 ///
 /// A negative or NaN multiplier has no meaning as a scale, and an infinite one
 /// turns a zero score into NaN, so neither can be built. A large finite

@@ -41,7 +41,9 @@ pub(crate) fn part_fields<'a>(
 }
 
 /// A value a [`Restorer`](crate::Restorer) reads back, checked against its
-/// digest: a [`Report`], a [`Review`], or an [`ArtifactSet`].
+/// digest.
+///
+/// That is a [`Report`], a [`Review`], or an [`ArtifactSet`].
 ///
 /// Implemented only by those three.
 ///
@@ -54,6 +56,8 @@ impl<T: private::Sealed> Restorable for T {}
 
 pub(crate) mod private {
     use elide_core::Result;
+    #[cfg(feature = "schema")]
+    use schemars::{Schema, SchemaGenerator};
     use serde::Deserializer;
 
     use super::super::Restorer;
@@ -70,5 +74,10 @@ pub(crate) mod private {
 
         /// Parse the value through `registry`, without checking its digest.
         fn parse<'de, D: Deserializer<'de>>(registry: &Restorer, de: D) -> Result<Self>;
+
+        /// The schema of the value's wire form, with a part arm for each
+        /// modality `registry` reads.
+        #[cfg(feature = "schema")]
+        fn schema(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema;
     }
 }

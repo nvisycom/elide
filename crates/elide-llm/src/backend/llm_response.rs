@@ -6,9 +6,7 @@ use elide_core::entity::audit::ModelId;
 use crate::candidates::Candidates;
 use crate::modality::LlmModality;
 
-/// One per-call LLM response from an LLM backend, generic over the
-/// modality: the structured candidate batch the backend extracted, and the
-/// model that produced it.
+/// What an LLM backend extracted for one call: its candidates, and the model.
 ///
 /// The recognizer localizes each candidate into the source and builds the
 /// final entities, each attributed to the model.

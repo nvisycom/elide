@@ -1,7 +1,9 @@
 //! US Social Security Number format validator.
 
-/// Return `true` if `value` is a structurally valid US SSN: `AAA-GG-SSSS`
-/// with `-`, space, or `.` between the parts, or the nine digits run together.
+/// Return `true` if `value` is a structurally valid US SSN.
+///
+/// It is written `AAA-GG-SSSS` with `-`, space, or `.` between the parts, or as
+/// the nine digits run together.
 ///
 /// Validates the three parts as:
 ///

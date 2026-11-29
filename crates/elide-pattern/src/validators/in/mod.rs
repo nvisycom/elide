@@ -1,4 +1,4 @@
-//! India-specific post-match validators.
+//! Post-match validators for Indian identifiers: Aadhaar, PAN, and GSTIN.
 //!
 //! Registered under the [`ValidatorRegistry::builtin`] set with
 //! dotted names, `"in.aadhaar"`, `"in.pan"`, `"in.gstin"`.

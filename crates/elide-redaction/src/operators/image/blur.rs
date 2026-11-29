@@ -7,7 +7,7 @@ use elide_image::modality::{Image, ImageData, ImageReplacement};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-/// Hides an image region under a Gaussian blur.
+/// Hides an image region under a Gaussian blur, which keeps its rough shape.
 ///
 /// The soft visual treatment: the region is smeared but its rough shape
 /// and surroundings stay legible, so the document still reads naturally.

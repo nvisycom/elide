@@ -51,7 +51,7 @@ macro_rules! labels {
         )*
     ) => {
         $(
-            #[doc = $name]
+            #[doc = concat!("Built-in `", $category, "` label: ", $name, ".")]
             pub static $ident: LazyLock<Label> = LazyLock::new(|| {
                 #[allow(unused_mut, unused_assignments)]
                 let mut description: Option<&'static str> = None;

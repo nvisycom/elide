@@ -1,5 +1,5 @@
-//! Filtering: dropping entities outright, below a confidence threshold or
-//! outside the requested catalog.
+//! Layers that drop entities below a threshold or outside the requested
+//! catalog.
 
 use elide_core::Component;
 use elide_core::entity::Entity;
@@ -54,8 +54,9 @@ impl<M: Modality> Layer<M> for ThresholdLayer {
     }
 }
 
-/// The output restriction: drop entities whose label the request's catalog
-/// does not declare.
+/// Drops entities whose label the request's catalog does not declare.
+///
+/// The analyzer runs it as the output restriction, after the caller's layers.
 ///
 /// The analyzer runs it after every other layer, so a strong out-of-catalog
 /// finding can still subsume a weak in-catalog one during reconciliation before

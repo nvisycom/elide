@@ -42,10 +42,11 @@ pub fn pack_parts(parts: &[(&str, &[u8])]) -> Vec<u8> {
 /// The content type of a relationships part.
 const RELATIONSHIPS_TYPE: &str = "application/vnd.openxmlformats-package.relationships+xml";
 
-/// Pack `(part name, content type, bytes)` triples into an OPC package with
-/// its content-types manifest: each part typed by an `Override` naming it, a
-/// relationships part (`.rels`) by the manifest's `Default` for its extension
-/// when its content type is empty.
+/// Pack typed parts into an OPC package with its content-types manifest.
+///
+/// Each part is a `(part name, content type, bytes)` triple, typed by an
+/// `Override` naming it; a relationships part (`.rels`) is typed by the
+/// manifest's `Default` for its extension when its content type is empty.
 ///
 /// # Panics
 ///
@@ -93,7 +94,7 @@ pub fn read_text_part(package: &[u8], name: &str) -> String {
     String::from_utf8(bytes).unwrap_or_else(|_| panic!("part `{name}` is not valid UTF-8"))
 }
 
-/// Every part name in the package, in archive order.
+/// Every part name in the package, in archive order, for asserting its layout.
 ///
 /// Useful to sweep the whole package for leaked values.
 ///
@@ -116,8 +117,9 @@ pub fn part_names(package: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// `package` with the text part `name` rewritten by `edit`, every other part
-/// as it was, in archive order.
+/// `package` with its text part `name` rewritten by `edit`, in archive order.
+///
+/// Every other part is as it was.
 ///
 /// # Panics
 ///

@@ -78,8 +78,10 @@ impl Selected {
     }
 }
 
-/// The redaction *execution*: the entity was hidden by applying the decision
-/// a [`Selected`] event records, at a location.
+/// The redaction *execution*: the entity was hidden as a [`Selected`] event
+/// decided.
+///
+/// It records the location the operator wrote.
 ///
 /// It names that selection event by its hash, so which operator ran, why, and
 /// how much its output leaks are read from the decision itself, see
@@ -130,9 +132,10 @@ impl<M: Modality> Redacted<M> {
     }
 }
 
-/// A reviewer's inclusion: an entity of `label` at `location` that detection
-/// missed (a false negative). It starts the entity's trail, never follows a
-/// birth, and the entity is redacted like any detected one.
+/// A reviewer's inclusion: an entity at `location` that detection missed.
+///
+/// A false negative. It starts the entity's trail, never follows a birth, and
+/// the entity is redacted like any detected one.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
@@ -197,8 +200,7 @@ impl<M: Modality> Included<M> {
     }
 }
 
-/// A reviewer's decision about an entity: they suppressed, confirmed,
-/// relabelled, or relocated it.
+/// A reviewer's decision to suppress, confirm, relabel, or relocate an entity.
 ///
 /// Its provenance is a person's decision, not a recognizer's, so the trail
 /// records who made it, what it set, and *why* (an [`Attribution`], when

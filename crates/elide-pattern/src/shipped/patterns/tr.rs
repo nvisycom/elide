@@ -22,7 +22,7 @@ shipped_pattern!(
     fn posta_kodu from "../../../assets/patterns/tr/contact/posta_kodu.toml"
 );
 
-/// Every TR-scoped built-in pattern.
+/// Every built-in Turkish pattern: TCKN, licence plate, and postal code.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![tckn(), license_plate(), posta_kodu()]

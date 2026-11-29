@@ -39,7 +39,7 @@ shipped_dictionary!(
         with csv "../../../assets/dictionaries/world/finance/currency_codes.csv"
 );
 
-/// Every world-scoped built-in dictionary.
+/// Every built-in world dictionary: cryptocurrencies and currency codes.
 #[must_use]
 pub fn all() -> Vec<Dictionary> {
     vec![

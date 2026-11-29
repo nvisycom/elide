@@ -34,7 +34,7 @@ shipped_pattern!(
     fn nrb from "../../../assets/patterns/pl/finance/nrb.toml"
 );
 
-/// Every PL-scoped built-in pattern.
+/// Every built-in Polish pattern: PESEL, NIP, REGON, NRB, and postal code.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     vec![pesel(), nip(), regon(), kod_pocztowy(), nrb()]

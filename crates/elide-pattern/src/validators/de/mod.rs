@@ -1,4 +1,5 @@
-//! Germany-specific post-match validators.
+//! Post-match validators for German identifiers: tax, health, ID, VAT, and
+//! more.
 //!
 //! Registered under the [`ValidatorRegistry::builtin`] set with
 //! dotted names, `"de.bsnr"`, `"de.lanr"`, `"de.passport"`,

@@ -12,15 +12,26 @@
 use std::any::TypeId;
 use std::collections::HashMap;
 
+#[cfg(feature = "audio")]
+use elide_audio::modality::Audio;
 use elide_core::entity::Entity;
 use elide_core::entity::audit::AuditHash;
-use elide_core::modality::Modality;
+use elide_core::modality::metadata::Metadata;
+#[cfg(feature = "tabular")]
+use elide_core::modality::tabular::Tabular;
+use elide_core::modality::text::Text;
 use elide_core::{Error, Result};
-use serde::Serialize;
-use serde::de::{DeserializeOwned, DeserializeSeed, Deserializer};
+#[cfg(feature = "image")]
+use elide_image::modality::Image;
+#[cfg(feature = "schema")]
+use schemars::{Schema, SchemaGenerator};
+use serde::de::{DeserializeSeed, Deserializer};
 
+use super::WireModality;
 use super::digest::private::Sealed;
 use super::digest::{Restorable, digest};
+#[cfg(feature = "schema")]
+use super::schema::{self, Describe};
 use super::serde::{ArtifactSetSeed, ReportSeed, ReviewSeed};
 use crate::analysis::{ArtifactGroup, ArtifactSet, EntityGroup, Report};
 use crate::review::{Edit, EditGroup, Review};
@@ -32,28 +43,33 @@ pub(super) type Parser<T> =
 
 /// What a registered modality contributes to reconstruction: how to parse its
 /// entities, its review edits, and its artifact, and the modality's
-/// [`TypeId`], which the artifact set stores for the apply path.
+/// [`TypeId`], which the artifact set stores for the apply path. With the
+/// `schema` feature, also how to describe its parts.
 #[derive(Clone, Copy)]
 pub(super) struct ModalityEntry {
     pub(super) parse_entities: Parser<Box<dyn EntityGroup>>,
     pub(super) parse_edits: Parser<Box<dyn EditGroup>>,
     pub(super) parse_artifact: Parser<Box<dyn ArtifactGroup>>,
     pub(super) type_id: TypeId,
+    #[cfg(feature = "schema")]
+    pub(super) describe: Describe,
 }
 
-/// Rebuilds a serialized [`Report`], [`Review`], or [`ArtifactSet`] against
-/// the modalities registered with it.
+/// Reads a serialized [`Report`], [`Review`], or [`ArtifactSet`] back.
+///
+/// It reads each part as one of the modalities registered with it.
 ///
 /// A report's wire form tags each group with its modality name but not the
 /// concrete type, and deserialization is not object-safe, so a bare
 /// `Report: Deserialize` is impossible. Register the modalities the report may
 /// contain with [`with_modality`], keep the report's [digest](Report::digest)
 /// when it is written, then [`restore`] it against that digest. The modalities
-/// registered
-/// here need only be *deserializable*; they need no pipeline, so a review layer
-/// can rebuild a report to show without the engine that produced it. Build one
-/// with [`Report::restorer`], or use the one an [`Orchestrator`] keeps for
-/// its registered modalities ([`Orchestrator::restorer`]).
+/// registered here need only cross the wire, as a [`WireModality`]; they need
+/// no pipeline, so a review layer can rebuild a report to show without the
+/// engine that produced it. Build one with [`Report::restorer`] or
+/// [`builtin`](Self::builtin), or use the one an [`Orchestrator`] keeps for its
+/// registered modalities ([`Orchestrator::restorer`]). With the `schema`
+/// feature, [`schema`](Self::schema) describes what it reads.
 ///
 /// ```
 /// use elide_core::modality::metadata::Metadata;
@@ -90,14 +106,28 @@ impl Restorer {
         Self::default()
     }
 
+    /// A restorer with every built-in modality compiled in registered: text
+    /// and metadata, and image, audio, and tabular with their features.
+    #[must_use]
+    pub fn builtin() -> Self {
+        let restorer = Self::new()
+            .with_modality::<Text>()
+            .with_modality::<Metadata>();
+        #[cfg(feature = "image")]
+        let restorer = restorer.with_modality::<Image>();
+        #[cfg(feature = "audio")]
+        let restorer = restorer.with_modality::<Audio>();
+        #[cfg(feature = "tabular")]
+        let restorer = restorer.with_modality::<Tabular>();
+        restorer
+    }
+
     /// Register modality `M`, so a group tagged with its name deserializes as
     /// it: its entities as `Vec<Entity<M>>`, its artifact as `M::Artifact`.
     #[must_use]
     pub fn with_modality<M>(mut self) -> Self
     where
-        M: Modality,
-        M::Location: Serialize + DeserializeOwned,
-        M::Artifact: Serialize + DeserializeOwned,
+        M: WireModality,
     {
         self.register::<M>();
         self
@@ -106,9 +136,7 @@ impl Restorer {
     /// Register modality `M` in place, keyed by its name.
     pub(crate) fn register<M>(&mut self)
     where
-        M: Modality,
-        M::Location: Serialize + DeserializeOwned,
-        M::Artifact: Serialize + DeserializeOwned,
+        M: WireModality,
     {
         self.entries.insert(
             M::NAME,
@@ -126,8 +154,22 @@ impl Restorer {
                     Ok(Box::new(artifact) as Box<dyn ArtifactGroup>)
                 },
                 type_id: TypeId::of::<M>(),
+                #[cfg(feature = "schema")]
+                describe: Describe::of::<M>(),
             },
         );
+    }
+
+    /// Every registered name and entry, ordered by name.
+    #[cfg(feature = "schema")]
+    pub(super) fn entries(&self) -> Vec<(&'static str, ModalityEntry)> {
+        let mut entries: Vec<_> = self
+            .entries
+            .iter()
+            .map(|(&name, &entry)| (name, entry))
+            .collect();
+        entries.sort_unstable_by_key(|&(name, _)| name);
+        entries
     }
 
     /// The registered name and entry for `modality`, or `None` if it is not
@@ -202,6 +244,32 @@ impl Restorer {
     {
         T::parse(self, deserializer)
     }
+
+    /// The JSON schema of a [`Report`], [`Review`], or [`ArtifactSet`] this
+    /// restorer reads: an arm for each part of a registered modality, and none
+    /// for any other.
+    ///
+    /// The [`JsonSchema`](schemars::JsonSchema) impls describe what a
+    /// [`builtin`](Self::builtin) restorer reads. A deployment that registers
+    /// a modality of its own, or not every built-in one, describes what it
+    /// accepts with this instead.
+    ///
+    /// ```
+    /// use elide_core::modality::text::Text;
+    /// use elide_engine::{Report, Restorer};
+    /// use schemars::SchemaGenerator;
+    ///
+    /// let restorer = Restorer::new().with_modality::<Text>();
+    /// let schema = restorer.schema::<Report>(&mut SchemaGenerator::default());
+    /// let mapping = &schema.as_value()["properties"]["parts"]["items"]["discriminator"]["mapping"];
+    /// assert_eq!(mapping.as_object().unwrap().len(), 1);
+    /// ```
+    #[cfg(feature = "schema")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "schema")))]
+    #[must_use]
+    pub fn schema<T: Restorable>(&self, generator: &mut SchemaGenerator) -> Schema {
+        T::schema(self, generator)
+    }
 }
 
 /// Run `seed` over `deserializer`, a malformed payload an error of kind
@@ -225,6 +293,11 @@ impl Sealed for Report {
     fn parse<'de, D: Deserializer<'de>>(registry: &Restorer, de: D) -> Result<Self> {
         parse(ReportSeed::new(registry), de)
     }
+
+    #[cfg(feature = "schema")]
+    fn schema(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
+        schema::report(registry, generator)
+    }
 }
 
 impl Sealed for Review {
@@ -237,6 +310,11 @@ impl Sealed for Review {
     fn parse<'de, D: Deserializer<'de>>(registry: &Restorer, de: D) -> Result<Self> {
         parse(ReviewSeed::new(registry), de)
     }
+
+    #[cfg(feature = "schema")]
+    fn schema(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
+        schema::review(registry, generator)
+    }
 }
 
 impl Sealed for ArtifactSet {
@@ -248,5 +326,10 @@ impl Sealed for ArtifactSet {
 
     fn parse<'de, D: Deserializer<'de>>(registry: &Restorer, de: D) -> Result<Self> {
         parse(ArtifactSetSeed::new(registry), de)
+    }
+
+    #[cfg(feature = "schema")]
+    fn schema(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
+        schema::artifact_set(registry, generator)
     }
 }

@@ -75,8 +75,7 @@ impl CharacterReferences {
     }
 }
 
-/// A text read from its escaped spelling, and the map back to the source
-/// bytes it was read from.
+/// Text read from its escaped spelling, mapped back to the source bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecodedText {
     /// The text as read.

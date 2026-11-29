@@ -5,8 +5,7 @@ use elide_core::entity::audit::ModelId;
 
 use crate::modality::TranscriptSegment;
 
-/// The transcript an STT backend returns for one clip, its segments, and the
-/// model that transcribed it.
+/// What an STT backend transcribed in one clip: its segments, and the model.
 ///
 /// The [`TranscriptSegment`]s come in backend order (typically source order).
 /// They are the core transcription type, so an enricher folds them into a
