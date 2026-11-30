@@ -21,6 +21,7 @@ mod generator;
 mod hidden_content;
 mod leak_profile;
 mod redactions;
+mod treatment;
 
 use std::sync::Arc;
 
@@ -30,6 +31,7 @@ pub use self::hidden_content::{
 };
 pub use self::leak_profile::LeakProfile;
 pub use self::redactions::Redactions;
+pub use self::treatment::Treatment;
 use crate::Component;
 use crate::entity::Entity;
 use crate::error::Result;
@@ -61,42 +63,38 @@ pub trait Operator<M: Modality>: Component + Send + Sync {
     /// for policy authoring and audit reporting.
     fn leak_profile(&self) -> LeakProfile;
 
-    /// Compute the replacement for `entity`, reading its underlying `data`,
-    /// or `None` to leave it as it is, so nothing is written for it. Pure:
-    /// produces the instruction, does not apply it.
-    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data)
-    -> Result<Option<M::Replacement>>;
-
-    /// [`anonymize`](Self::anonymize), with how much the treatment applied
-    /// leaks.
+    /// What to write for `entity`, reading its underlying `data`, and how
+    /// much it leaks, or `None` to leave it as it is, so nothing is written
+    /// for it. Pure: produces the instruction, does not apply it.
     ///
-    /// An operator that chooses between treatments per value (one with a
-    /// fallback) overrides it to report the one that ran, which can leak less
-    /// than its [`leak_profile`](Self::leak_profile) promises. Every other
-    /// operator applies its one treatment, so the default reports that.
-    async fn treat(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
-        let replacement = self.anonymize(entity, data).await?;
-        Ok(replacement.map(|replacement| Treatment::new(replacement, self.leak_profile())))
+    /// An operator that applies one treatment reports its
+    /// [`leak_profile`](Self::leak_profile), with [`Treatment::declared`]. One
+    /// that chooses per value (one with a fallback) reports the treatment it
+    /// chose, which can leak less than it declares.
+    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>>;
+}
+
+/// What an [`Operator`] writes, for a test: the replacement alone.
+#[cfg(feature = "fixtures")]
+#[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
+#[async_trait::async_trait]
+pub trait OperatorFixture<M: Modality>: Operator<M> {
+    /// The replacement [`anonymize`](Operator::anonymize) gives `entity` over
+    /// `data`, or `None` when it leaves it as it is.
+    ///
+    /// # Panics
+    ///
+    /// When the operator fails.
+    async fn replacement(&self, entity: &Entity<M>, data: &M::Data) -> Option<M::Replacement> {
+        self.anonymize(entity, data)
+            .await
+            .expect("the operator runs")
+            .map(|treatment| treatment.replacement)
     }
 }
 
-/// What an [`Operator`] wrote for an entity, and how much it leaks.
-pub struct Treatment<M: Modality> {
-    /// The instruction for what to write.
-    pub replacement: M::Replacement,
-    /// How much the replacement leaks about the original.
-    pub leak_profile: LeakProfile,
-}
-
-impl<M: Modality> Treatment<M> {
-    /// `replacement`, which leaks as `leak_profile`.
-    pub fn new(replacement: M::Replacement, leak_profile: LeakProfile) -> Self {
-        Self {
-            replacement,
-            leak_profile,
-        }
-    }
-}
+#[cfg(feature = "fixtures")]
+impl<M: Modality, O: Operator<M> + ?Sized> OperatorFixture<M> for O {}
 
 #[async_trait::async_trait]
 impl<M, T> Operator<M> for Box<T>
@@ -108,16 +106,8 @@ where
         (**self).leak_profile()
     }
 
-    async fn anonymize(
-        &self,
-        entity: &Entity<M>,
-        data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
+    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
         (**self).anonymize(entity, data).await
-    }
-
-    async fn treat(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
-        (**self).treat(entity, data).await
     }
 }
 
@@ -131,16 +121,8 @@ where
         (**self).leak_profile()
     }
 
-    async fn anonymize(
-        &self,
-        entity: &Entity<M>,
-        data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
+    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
         (**self).anonymize(entity, data).await
-    }
-
-    async fn treat(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
-        (**self).treat(entity, data).await
     }
 }
 

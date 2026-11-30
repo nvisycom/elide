@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use elide_core::entity::audit::{
-    Attribution, AuditHash, AuditKind, Flagged, Included, Manual, ManualIntent, Model, Pattern,
-    Selected, Standing,
+    Attribution, AuditEvent, AuditHash, AuditKind, Flagged, Included, Manual, ManualIntent, Model,
+    Pattern, Selected, Standing,
 };
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::{Modality, ModalityLocation};
@@ -323,9 +323,13 @@ fn visibility<M: Modality>(entity: &Entity<M>) -> Option<Visibility> {
         Some(Standing::Suppressed) => return Some(Visibility::Disclosed(Disclosure::Suppressed)),
         Some(Standing::Confirmed) | None => {}
     }
+    // Only a redaction of the current decision counts: a later decision to
+    // keep the finding writes no redaction, so an earlier one stays on the
+    // trail.
     if let Some(redaction) = audit.redaction()
         && redaction.leak_profile.withholds()
-        && let Some(selection) = audit.applied_selection()
+        && audit.selection_event().map(AuditEvent::hash) == Some(redaction.selection)
+        && let Some(selection) = audit.selection()
     {
         return Some(Visibility::Withheld(
             selection.clone(),
@@ -347,19 +351,19 @@ fn decisions<M: Modality>(entity: &Entity<M>, into: &mut Vec<Decision>) {
     let mut label: Option<&LabelRef> = None;
     for event in line {
         let (by, action, reason) = match &event.kind {
-            AuditKind::Pattern(Pattern { label: born, .. })
-            | AuditKind::Model(Model { label: born, .. })
-            | AuditKind::Flagged(Flagged { label: born, .. }) => {
-                label = Some(born);
+            AuditKind::Pattern(Pattern { label: found, .. })
+            | AuditKind::Model(Model { label: found, .. })
+            | AuditKind::Flagged(Flagged { label: found, .. }) => {
+                label = Some(found);
                 continue;
             }
             AuditKind::Included(Included {
                 by,
-                label: born,
+                label: found,
                 attribution,
                 ..
             }) => {
-                label = Some(born);
+                label = Some(found);
                 (by, Action::Include, attribution)
             }
             AuditKind::Manual(Manual {
@@ -391,5 +395,53 @@ fn decisions<M: Modality>(entity: &Entity<M>, into: &mut Vec<Decision>) {
             reason: reason.clone(),
             at: event.timestamp,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use elide_core::entity::audit::{AuditEvent, Redacted, RuleMatch};
+    use elide_core::modality::text::{Text, TextLocation};
+    use elide_core::primitive::{ComponentId, Confidence};
+    use elide_core::redaction::LeakProfile;
+
+    use super::*;
+
+    fn selected(operator: &str, leak_profile: LeakProfile) -> Selected {
+        Selected::new(
+            ComponentId::new(operator, "1"),
+            leak_profile,
+            RuleMatch::Fallback,
+        )
+    }
+
+    /// An entity whose redaction a later decision to keep it superseded is
+    /// left visible: only a redaction of the current decision withholds.
+    #[test]
+    fn a_redaction_of_a_superseded_decision_withholds_nothing() {
+        let at = TextLocation::inline(0..4);
+        let mut entity = Entity::<Text>::fixture_at("ssn", at.clone());
+        entity.record(AuditEvent::new(
+            Confidence::MAX,
+            selected("remove", LeakProfile::Irrecoverable),
+        ));
+        let selection = entity.audit().selection_event().unwrap().hash();
+        entity.record(AuditEvent::new(
+            Confidence::MAX,
+            Redacted::new(selection, LeakProfile::Irrecoverable, at),
+        ));
+        assert!(matches!(
+            visibility(&entity),
+            Some(Visibility::Withheld(_, LeakProfile::Irrecoverable))
+        ));
+
+        entity.record(AuditEvent::new(
+            Confidence::MAX,
+            selected("keep", LeakProfile::Exposed),
+        ));
+        assert!(matches!(
+            visibility(&entity),
+            Some(Visibility::Disclosed(Disclosure::Kept { .. }))
+        ));
     }
 }

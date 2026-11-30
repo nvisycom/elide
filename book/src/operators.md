@@ -62,14 +62,20 @@ keeps its surroundings.
 - **Partial**: part of the value survives by design: some of its content (the
   digits a mask keeps, a date's year, a bucket, a blur) or its extent (a
   cover's length, a box's size). `Cover`, `Mask`, `Replace`, `Truncate`,
-  `Clamp`, `GeneralizeDate`, and the image and audio treatments.
+  `GeneralizeDate`, and the image and audio treatments.
 - **Recoverable**: the output stays linked to the original. `AesEncrypt`
   decrypts with its key; `Pseudonymize`'s vault keeps the mapping from each
   original (or coreference cluster) to its surrogate; a hash can be
   brute-forced over a small input space.
 - **Exposed**: the original survives as it was. `Keep` leaves it in place,
-  and a `Replace` template with `{value}` writes it back. A redaction
-  certificate lists such a finding as left visible, not withheld.
+  a `Replace` template with `{value}` writes it back, and `Clamp` passes a
+  value inside its bounds through. A redaction certificate lists such a
+  finding as left visible, not withheld.
+
+The declared profile is the worst an operator does to any value, what a policy
+is checked against. Each value's redaction records what was written for it:
+`Clamp` declares `Exposed`, but a value it buckets is recorded as `Partial`,
+and an operator with a fallback records the side that ran.
 
 Check profiles before you ship a policy: for example, reject a recoverable
 operator on a label your policy says must be destroyed.

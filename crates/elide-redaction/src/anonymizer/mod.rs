@@ -343,7 +343,7 @@ impl<M: Modality> Anonymizer<M> {
             // members keep only their selection, and no redaction is recorded.
             let Some(treatment) = cluster
                 .operator
-                .treat(&entities[cluster.winner], &data)
+                .anonymize(&entities[cluster.winner], &data)
                 .await?
             else {
                 continue;

@@ -154,26 +154,16 @@ mod tests {
     use std::num::NonZeroU32;
     use std::ops::Range;
 
-    use elide_core::entity::audit::{AuditKind, Pattern, PatternRule};
-    use elide_core::entity::{Birth, Entity, LabelRef};
+    use elide_core::entity::audit::AuditKind;
+    use elide_core::entity::{Entity, LabelRef};
     use elide_core::modality::text::{Text, TextLocation};
-    use elide_core::primitive::{ComponentId, Confidence, UnitBoundingBox};
+    use elide_core::primitive::{Confidence, UnitBoundingBox};
 
     use super::*;
     use crate::layer::Run;
 
     fn entity(label: &str, span: Range<usize>, conf: f32) -> Entity<Text> {
-        let loc = TextLocation::inline(span);
-        let confidence = Confidence::new(conf).unwrap();
-        Entity::new(Birth::new(
-            confidence,
-            Pattern::new(
-                ComponentId::new("t", "1"),
-                LabelRef::new(label),
-                loc,
-                PatternRule::default(),
-            ),
-        ))
+        Entity::fixture_conf(label, span, Confidence::new(conf).unwrap())
     }
 
     fn has_kind(entity: &Entity<Text>, f: impl Fn(&AuditKind<Text>) -> bool) -> bool {
@@ -299,15 +289,7 @@ mod tests {
                 [UnitBoundingBox::new(0.0, 0.0, 1.0, 1.0)],
             );
             let confidence = Confidence::new(conf).unwrap();
-            Entity::new(Birth::new(
-                confidence,
-                Pattern::new(
-                    ComponentId::new("t", "1"),
-                    LabelRef::new("EMAIL"),
-                    location,
-                    PatternRule::default(),
-                ),
-            ))
+            Entity::fixture_at_conf("EMAIL", location, confidence)
         };
         let out = FuseLayer::noisy_or().with_grouping(AnyWhere).run(vec![
             on_page(1, 0.9),

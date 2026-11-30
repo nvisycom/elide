@@ -11,7 +11,7 @@
 
 use bytes::Bytes;
 use elide_core::entity::audit::{Model, ModelId};
-use elide_core::entity::{Birth, Entity, LabelCatalog, builtins};
+use elide_core::entity::{Entity, LabelCatalog, builtins};
 use elide_core::modality::metadata::Metadata;
 use elide_core::primitive::{ComponentId, Confidence};
 use elide_core::recognition::{Context, Recognizer, Scope, Subject};
@@ -246,7 +246,7 @@ impl Recognizer<Image> for WholeFrame {
             Dimensions::new(f64::from(dims.width), f64::from(dims.height)),
         );
         let location = ImageLocation::new(bbox);
-        let entity = Entity::new(Birth::new(
+        let entity = Entity::new(
             Confidence::MAX,
             Model::new(
                 ComponentId::new("whole-frame", "1"),
@@ -254,7 +254,7 @@ impl Recognizer<Image> for WholeFrame {
                 location,
                 ModelId::new("model"),
             ),
-        ));
+        );
         Ok(vec![entity])
     }
 }

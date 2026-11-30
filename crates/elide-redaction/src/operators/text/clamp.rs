@@ -5,7 +5,7 @@ use elide_core::entity::Entity;
 use elide_core::modality::TextRedactable;
 use elide_core::modality::text::TextReplacement;
 use elide_core::primitive::{LanguageTag, LocalizedText};
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 use hipstr::HipStr;
 #[cfg(feature = "serde")]
@@ -245,20 +245,18 @@ impl Clamp {
 #[async_trait::async_trait]
 impl<M: TextRedactable> Operator<M> for Clamp {
     fn leak_profile(&self) -> LeakProfile {
-        // In-range values pass through exactly; clamped values collapse to
-        // a bucket. Some of the original survives, so: partial.
-        LeakProfile::Partial
+        // An in-range value passes through exactly, so the profile a caller
+        // can rely on is exposed; `anonymize` reports a clamped one as partial.
+        LeakProfile::Exposed
     }
 
-    async fn anonymize(
-        &self,
-        entity: &Entity<M>,
-        data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
+    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
         // Used on its own, a declined value erases, the safe default.
         Ok(Some(match self.try_anonymize(entity, data).await? {
-            Attempt::Applied(replacement) => replacement,
-            Attempt::Declined => TextReplacement::Removed.into(),
+            Attempt::Applied(treatment) => treatment,
+            Attempt::Declined => {
+                Treatment::new(TextReplacement::Removed.into(), LeakProfile::Irrecoverable)
+            }
         }))
     }
 }
@@ -269,9 +267,21 @@ impl<M: TextRedactable> TryOperator<M> for Clamp {
         &self,
         entity: &Entity<M>,
         data: &M::Data,
-    ) -> Result<Attempt<M::Replacement>> {
-        Ok(match self.render(data.as_ref(), entity.language()) {
-            Some(text) => Attempt::Applied(M::Replacement::from(TextReplacement::replaced(text))),
+    ) -> Result<Attempt<Treatment<M>>> {
+        let value = data.as_ref();
+        Ok(match self.render(value, entity.language()) {
+            Some(text) => {
+                // An in-range value passes through as it was.
+                let leak_profile = if text == value {
+                    LeakProfile::Exposed
+                } else {
+                    LeakProfile::Partial
+                };
+                Attempt::Applied(Treatment::new(
+                    M::Replacement::from(TextReplacement::replaced(text)),
+                    leak_profile,
+                ))
+            }
             None => Attempt::Declined,
         })
     }
@@ -280,7 +290,7 @@ impl<M: TextRedactable> TryOperator<M> for Clamp {
 #[cfg(test)]
 mod tests {
     use elide_core::modality::text::{Text, TextData};
-    use elide_core::primitive::ComponentId;
+    use elide_core::redaction::OperatorFixture;
 
     use super::*;
 
@@ -384,28 +394,13 @@ mod tests {
     async fn bare_operator_erases_a_declined_value() {
         // The Operator impl (not just `render`): a declined value takes the
         // safe default of erasure when the operator is used on its own.
-        use elide_core::entity::audit::{Pattern, PatternRule};
-        use elide_core::entity::{Birth, LabelRef};
-        use elide_core::modality::text::TextLocation;
-        use elide_core::primitive::Confidence;
-
-        let location = TextLocation::inline(0..3);
-        let e: Entity<Text> = Entity::new(Birth::new(
-            Confidence::MAX,
-            Pattern::new(
-                ComponentId::new("t", "1"),
-                LabelRef::new("age"),
-                location.clone(),
-                PatternRule::default(),
-            ),
-        ));
-        let out = Operator::<Text>::anonymize(
+        let e = Entity::fixture("age", 0..3);
+        let out = OperatorFixture::<Text>::replacement(
             &Clamp::new().with_ceiling(90.0, "x"),
             &e,
             &TextData::new("N/A"),
         )
-        .await
-        .unwrap();
+        .await;
         assert_eq!(out, Some(TextReplacement::Removed));
     }
 

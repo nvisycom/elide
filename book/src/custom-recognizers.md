@@ -14,7 +14,6 @@ derives `Component` and implements `Recognizer<M>`:
   answer for several at once.
 
 ```rust
-use elide::entity::Birth;
 use elide::entity::audit::{Pattern, PatternRule};
 use elide::modality::text::TextLocation;
 use elide::prelude::*;
@@ -42,7 +41,7 @@ impl Recognizer<Text> for TicketRecognizer {
                 let location = TextLocation::inline(span.clone());
                 let found = Pattern::new(self.id(), builtins::INTERNAL_ID.to_ref(), location, rule)
                     .with_recognized_range(span);
-                Entity::new(Birth::new(confidence, found))
+                Entity::new(confidence, found)
             })
             .collect();
         Ok(entities)

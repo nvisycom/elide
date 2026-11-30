@@ -3,7 +3,7 @@
 use elide_core::entity::Entity;
 use elide_core::modality::tabular::{Tabular, TabularReplacement};
 use elide_core::modality::text::TextData;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -34,7 +34,10 @@ impl Operator<Tabular> for DropColumn {
         &self,
         _entity: &Entity<Tabular>,
         _data: &TextData,
-    ) -> Result<Option<TabularReplacement>> {
-        Ok(Some(TabularReplacement::ColumnDropped))
+    ) -> Result<Option<Treatment<Tabular>>> {
+        Ok(Some(Treatment::declared(
+            self,
+            TabularReplacement::ColumnDropped,
+        )))
     }
 }

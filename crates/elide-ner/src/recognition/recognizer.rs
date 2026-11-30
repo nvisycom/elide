@@ -19,7 +19,7 @@
 
 use elide_core::backend::{Backend, BackendBatchExt};
 use elide_core::entity::audit::Model;
-use elide_core::entity::{Birth, Entity, Label};
+use elide_core::entity::{Entity, Label};
 use elide_core::modality::TextRecognizable;
 use elide_core::primitive::ComponentId;
 use elide_core::recognition::{Context, Recognizer, Subject};
@@ -183,7 +183,7 @@ fn entities<M: TextRecognizable>(
                 response.model.clone(),
             )
             .with_recognized_range(span.offset.clone());
-            Some(Entity::new(Birth::new(span.confidence, found)))
+            Some(Entity::new(span.confidence, found))
         })
         .collect()
 }

@@ -5,7 +5,7 @@
 use elide_core::entity::Entity;
 use elide_core::modality::TextRedactable;
 use elide_core::modality::text::TextReplacement;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 use jiff::civil::{Date, DateTime, Time};
 #[cfg(feature = "serde")]
@@ -211,15 +211,13 @@ impl<M: TextRedactable> Operator<M> for GeneralizeDate {
         LeakProfile::Partial
     }
 
-    async fn anonymize(
-        &self,
-        entity: &Entity<M>,
-        data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
+    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
         // Used on its own, a declined value erases, the safe default.
         Ok(Some(match self.try_anonymize(entity, data).await? {
-            Attempt::Applied(replacement) => replacement,
-            Attempt::Declined => TextReplacement::Removed.into(),
+            Attempt::Applied(treatment) => treatment,
+            Attempt::Declined => {
+                Treatment::new(TextReplacement::Removed.into(), LeakProfile::Irrecoverable)
+            }
         }))
     }
 }
@@ -230,9 +228,12 @@ impl<M: TextRedactable> TryOperator<M> for GeneralizeDate {
         &self,
         _entity: &Entity<M>,
         data: &M::Data,
-    ) -> Result<Attempt<M::Replacement>> {
+    ) -> Result<Attempt<Treatment<M>>> {
         Ok(match self.render(data.as_ref()) {
-            Some(text) => Attempt::Applied(M::Replacement::from(TextReplacement::replaced(text))),
+            Some(text) => Attempt::Applied(Treatment::declared(
+                self,
+                M::Replacement::from(TextReplacement::replaced(text)),
+            )),
             None => Attempt::Declined,
         })
     }
@@ -241,7 +242,7 @@ impl<M: TextRedactable> TryOperator<M> for GeneralizeDate {
 #[cfg(test)]
 mod tests {
     use elide_core::modality::text::{Text, TextData};
-    use elide_core::primitive::ComponentId;
+    use elide_core::redaction::OperatorFixture;
 
     use super::*;
 
@@ -358,28 +359,13 @@ mod tests {
     async fn bare_operator_erases_a_declined_value() {
         // The Operator impl (not just `render`): a declined value takes the
         // safe default of erasure when the operator is used on its own.
-        use elide_core::entity::audit::{Pattern, PatternRule};
-        use elide_core::entity::{Birth, LabelRef};
-        use elide_core::modality::text::TextLocation;
-        use elide_core::primitive::Confidence;
-
-        let location = TextLocation::inline(0..8);
-        let e: Entity<Text> = Entity::new(Birth::new(
-            Confidence::MAX,
-            Pattern::new(
-                ComponentId::new("t", "1"),
-                LabelRef::new("date_of_birth"),
-                location.clone(),
-                PatternRule::default(),
-            ),
-        ));
-        let out = Operator::<Text>::anonymize(
+        let e = Entity::fixture("date_of_birth", 0..8);
+        let out = OperatorFixture::<Text>::replacement(
             &GeneralizeDate::new(DateGranularity::Year),
             &e,
             &TextData::new("someday"),
         )
-        .await
-        .unwrap();
+        .await;
         assert_eq!(out, Some(TextReplacement::Removed));
     }
 

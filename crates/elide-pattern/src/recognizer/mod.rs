@@ -10,8 +10,8 @@ mod scan;
 
 use std::sync::Arc;
 
+use elide_core::entity::Entity;
 use elide_core::entity::audit::{AuditEvent, Pattern, Refined};
-use elide_core::entity::{Birth, Entity};
 use elide_core::modality::TextRecognizable;
 use elide_core::primitive::{ComponentId, LanguageTag};
 use elide_core::recognition::{Context, Languages, Recognizer, Subject};
@@ -131,7 +131,7 @@ impl PatternRecognizer {
         let location = M::locate(raw.range.clone(), subject.data(), subject.artifact())?;
         let found = Pattern::new(self.id(), raw.label.clone(), location, raw.rule)
             .with_recognized_range(raw.range);
-        Some(Entity::new(Birth::new(raw.score, found)))
+        Some(Entity::new(raw.score, found))
     }
 }
 

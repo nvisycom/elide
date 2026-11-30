@@ -154,22 +154,21 @@ and this project adheres to
 - An `Entity` is its audit trail: everything it says (label, location,
   confidence, recognized range, language, coreference, suppression, the
   operator picked and applied) is read along the trail's `line`, from its
-  birth to its tip, through its own history and not the ones a fusion
-  absorbed. It is born from a `Birth`: who found it, how sure they are, and
-  what they found, a recognition (`Pattern`, `Model`, `Flagged`) or a
-  reviewer's `Included` (`Entity::new(Birth::new(source, confidence, kind))`),
-  read through accessors, and changes only by recording an event (`record`,
-  `record_manual`, `fuse`, `annotate`). A `Manual` decision is a verdict
-  (`Suppress`, `Confirm`) or an amendment (`Relabel`, `Relocate`); an event
-  that starts an entity changes nothing when it follows a birth. A
-  recognition records where it matched in the text it read
-  (`recognized_range` on `Pattern` and `Model`). What becomes known about an
-  entity after its birth is an `Annotated` event: a chunk's finding placed
-  in its document (`lift`), a window's range shifted into the full text, its
-  language, or its coreference cluster.
-  `Entity::from_trail` rebuilds an entity from its trail, and one read back
-  whose fields disagree with its trail is refused. `Entity::digest` is its id
-  and trail tip
+  origin to its tip, through its own history and not the ones a fusion
+  absorbed. It starts from an `Origin`, at a confidence: a recognition
+  (`Pattern`, `Model`, `Flagged`) or a reviewer's `Included`, each naming
+  who found what (`Entity::new(confidence, pattern)`, or `Entity::with_id`
+  for an id chosen beforehand). It is read through accessors, and changes only
+  by recording an event (`record`, `record_manual`, `fuse`, `annotate`). A
+  `Manual` decision is a verdict (`Suppress`, `Confirm`) or an amendment
+  (`Relabel`, `Relocate`); an event that starts an entity changes nothing
+  when it follows its origin. A recognition records where it matched in the
+  text it read (`recognized_range` on `Pattern` and `Model`). What becomes
+  known about an entity after its origin is an `Annotated` event: a chunk's
+  finding placed in its document (`lift`), a window's range shifted into the
+  full text, its language, or its coreference cluster. `Entity::from_trail`
+  rebuilds an entity from its trail, and one read back whose fields disagree
+  with its trail is refused. `Entity::digest` is its id and trail tip
 - A report, applied report, review, or artifact set reads back only against the
   `digest` it had when it was written, kept where its carrier cannot change it.
   A digest names the kind of value it covers; a report's covers its id, every
@@ -214,9 +213,11 @@ and this project adheres to
 - Each operator declares a `LeakProfile`, what its output leaves of the value:
   `Irrecoverable`, `Partial`, `Recoverable` (given a key, a vault, or a
   candidate list against a hash), or `Exposed`, the value as it was, which
-  `Keep` and a `Replace` template with `{value}` leave. An operator with a
-  fallback declares the leakier of its two, and `Operator::treat` reports the
-  profile of the side that ran on a value
+  `Keep` and a `Replace` template with `{value}` leave, and `Clamp` declares,
+  as it passes an in-range value through. An operator with a fallback
+  declares the leakier of its two. `Operator::anonymize` returns a
+  `Treatment`, what to write with how much it leaks: the side of a fallback
+  that ran, and for `Clamp`, exposed in range and partial when bucketed
 - Coreference-aware pseudonymization with a vault for stable replacements, and
   a `Deanonymizer` for reversible operators
 - Every pipeline's anonymizer erases a flagged entity no rule covers, so

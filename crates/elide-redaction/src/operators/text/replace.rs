@@ -3,7 +3,7 @@
 use elide_core::entity::Entity;
 use elide_core::modality::text::TextReplacement;
 use elide_core::modality::{Modality, TextRedactable};
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -116,13 +116,10 @@ impl<M: TextRedactable> Operator<M> for Replace {
         }
     }
 
-    async fn anonymize(
-        &self,
-        entity: &Entity<M>,
-        data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
-        Ok(Some(M::Replacement::from(
-            self.render(entity, data.as_ref()),
+    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
+        Ok(Some(Treatment::declared(
+            self,
+            M::Replacement::from(self.render(entity, data.as_ref())),
         )))
     }
 }

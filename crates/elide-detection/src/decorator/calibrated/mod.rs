@@ -89,7 +89,7 @@ impl<M: Modality, R: Recognizer<M>> Recognizer<M> for Calibrated<R> {
 #[cfg(test)]
 mod tests {
     use elide_core::entity::audit::{AuditKind, Pattern, PatternRule};
-    use elide_core::entity::{Birth, builtins};
+    use elide_core::entity::builtins;
     use elide_core::modality::text::{Text, TextData, TextLocation};
     use elide_core::primitive::{ComponentId, Confidence};
     use elide_core::recognition::Scope;
@@ -115,7 +115,7 @@ mod tests {
             .into_iter()
             .map(|label| {
                 let at = TextLocation::inline(0..4);
-                Entity::new(Birth::new(
+                Entity::new(
                     Confidence::MAX,
                     Pattern::new(
                         ComponentId::new("two-finds", "1"),
@@ -123,7 +123,7 @@ mod tests {
                         at,
                         PatternRule::default(),
                     ),
-                ))
+                )
             })
             .collect())
         }

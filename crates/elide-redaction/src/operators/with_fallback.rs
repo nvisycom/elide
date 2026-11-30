@@ -56,8 +56,8 @@ pub enum Attempt<R> {
 /// [`GeneralizeDate`]: super::GeneralizeDate
 #[async_trait::async_trait]
 pub trait TryOperator<M: Modality>: Operator<M> {
-    /// Compute the replacement for `entity`, or decline when this operator
-    /// doesn't apply to `data`.
+    /// Compute the replacement for `entity` and how much it leaks, or decline
+    /// when this operator doesn't apply to `data`.
     ///
     /// [`Attempt::Declined`] means "not my shape", defer to a fallback. It is
     /// never used for a real failure; that is an `Err`, which aborts the
@@ -66,7 +66,7 @@ pub trait TryOperator<M: Modality>: Operator<M> {
         &self,
         entity: &Entity<M>,
         data: &M::Data,
-    ) -> Result<Attempt<M::Replacement>>;
+    ) -> Result<Attempt<Treatment<M>>>;
 }
 
 /// Runs a [`TryOperator`], falling back to another [`Operator`] if it declines.
@@ -124,22 +124,10 @@ where
             .min(self.fallback.leak_profile())
     }
 
-    async fn anonymize(
-        &self,
-        entity: &Entity<M>,
-        data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
-        let treatment = self.treat(entity, data).await?;
-        Ok(treatment.map(|treatment| treatment.replacement))
-    }
-
-    async fn treat(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
+    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
         match self.primary.try_anonymize(entity, data).await? {
-            Attempt::Applied(replacement) => Ok(Some(Treatment::new(
-                replacement,
-                self.primary.leak_profile(),
-            ))),
-            Attempt::Declined => self.fallback.treat(entity, data).await,
+            Attempt::Applied(treatment) => Ok(Some(treatment)),
+            Attempt::Declined => self.fallback.anonymize(entity, data).await,
         }
     }
 }
@@ -155,33 +143,22 @@ fn composite_id(primary: &ComponentId, fallback: &ComponentId) -> ComponentId {
 
 #[cfg(test)]
 mod tests {
-    use elide_core::entity::audit::{Pattern, PatternRule};
-    use elide_core::entity::{Birth, LabelRef};
-    use elide_core::modality::text::{Text, TextData, TextLocation, TextReplacement};
-    use elide_core::primitive::Confidence;
+
+    use elide_core::modality::text::{Text, TextData, TextReplacement};
+    use elide_core::redaction::OperatorFixture;
 
     use super::*;
-    use crate::operators::{Clamp, Keep, Remove};
-
-    fn entity() -> Entity<Text> {
-        let location = TextLocation::inline(0..3);
-        Entity::new(Birth::new(
-            Confidence::MAX,
-            Pattern::new(
-                ComponentId::new("t", "1"),
-                LabelRef::new("age"),
-                location,
-                PatternRule::default(),
-            ),
-        ))
-    }
+    use crate::operators::{Clamp, Keep, Remove, Truncate};
 
     #[tokio::test]
     async fn primary_result_is_used_when_it_applies() {
         let op = WithFallback::new(Clamp::new().with_ceiling(90.0, "90 or older"), Remove);
-        let out = Operator::<Text>::anonymize(&op, &entity(), &TextData::new("94"))
-            .await
-            .unwrap();
+        let out = OperatorFixture::<Text>::replacement(
+            &op,
+            &Entity::fixture("age", 0..3),
+            &TextData::new("94"),
+        )
+        .await;
         assert_eq!(out, Some(TextReplacement::replaced("90 or older")));
     }
 
@@ -190,9 +167,12 @@ mod tests {
         // A non-number: Clamp declines, so the custom fallback (Keep) runs
         // instead of the safe default (erase), and leaves the value as it is.
         let op = WithFallback::new(Clamp::new().with_ceiling(90.0, "x"), Keep);
-        let out = Operator::<Text>::anonymize(&op, &entity(), &TextData::new("N/A"))
-            .await
-            .unwrap();
+        let out = OperatorFixture::<Text>::replacement(
+            &op,
+            &Entity::fixture("age", 0..3),
+            &TextData::new("N/A"),
+        )
+        .await;
         assert_eq!(out, None);
     }
 
@@ -206,26 +186,41 @@ mod tests {
 
     #[tokio::test]
     async fn leak_profile_is_the_leakier_of_the_two() {
-        // Clamp is Partial, Keep is Exposed (leakier). The pair reports
-        // Exposed, the guarantee a caller can rely on.
-        let op = WithFallback::new(Clamp::new().with_ceiling(90.0, "x"), Keep);
+        // Truncate is Partial, Remove Irrecoverable: the pair reports Partial,
+        // the guarantee a caller can rely on.
+        let op = WithFallback::new(Truncate::suffix(4), Remove);
+        assert_eq!(Operator::<Text>::leak_profile(&op), LeakProfile::Partial);
+        // Keep is Exposed, so a pair with it is too.
+        let op = WithFallback::new(Truncate::suffix(4), Keep);
         assert_eq!(Operator::<Text>::leak_profile(&op), LeakProfile::Exposed);
     }
 
     #[tokio::test]
-    async fn treat_reports_the_profile_of_the_side_that_ran() {
+    async fn the_side_that_ran_reports_its_profile() {
         let op = WithFallback::new(Clamp::new().with_ceiling(90.0, "x"), Keep);
-        let clamped = Operator::<Text>::treat(&op, &entity(), &TextData::new("94"))
-            .await
-            .unwrap()
-            .expect("the clamp applies");
+        let clamped =
+            Operator::<Text>::anonymize(&op, &Entity::fixture("age", 0..3), &TextData::new("94"))
+                .await
+                .unwrap()
+                .expect("the clamp applies");
         assert_eq!(clamped.leak_profile, LeakProfile::Partial);
 
+        let in_range =
+            Operator::<Text>::anonymize(&op, &Entity::fixture("age", 0..3), &TextData::new("73"))
+                .await
+                .unwrap()
+                .expect("the clamp passes it through");
+        assert_eq!(in_range.leak_profile, LeakProfile::Exposed);
+
         let declined = WithFallback::new(Clamp::new().with_ceiling(90.0, "x"), Remove);
-        let removed = Operator::<Text>::treat(&declined, &entity(), &TextData::new("N/A"))
-            .await
-            .unwrap()
-            .expect("the fallback removes it");
+        let removed = Operator::<Text>::anonymize(
+            &declined,
+            &Entity::fixture("age", 0..3),
+            &TextData::new("N/A"),
+        )
+        .await
+        .unwrap()
+        .expect("the fallback removes it");
         assert_eq!(removed.leak_profile, LeakProfile::Irrecoverable);
     }
 }

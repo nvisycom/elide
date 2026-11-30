@@ -10,7 +10,7 @@ use crate::entity::Entity;
 use crate::modality::Modality;
 use crate::modality::text::{Text, TextData, TextReplacement};
 use crate::recognition::{Context, Recognizer, Subject};
-use crate::redaction::{LeakProfile, Operator};
+use crate::redaction::{LeakProfile, Operator, Treatment};
 use crate::{Component, Error, Result};
 
 /// A recognizer that replays a fixed list of entities, ignoring the subject.
@@ -94,7 +94,10 @@ impl Operator<Text> for MockOperator {
         &self,
         _entity: &Entity<Text>,
         _data: &TextData,
-    ) -> Result<Option<TextReplacement>, Error> {
-        Ok(Some(TextReplacement::replaced(self.replacement.clone())))
+    ) -> Result<Option<Treatment<Text>>, Error> {
+        Ok(Some(Treatment::declared(
+            self,
+            TextReplacement::replaced(self.replacement.clone()),
+        )))
     }
 }

@@ -123,7 +123,7 @@ mod tests {
 
     use elide_core::Component;
     use elide_core::entity::audit::{Pattern, PatternRule};
-    use elide_core::entity::{Birth, Entity, LabelRef};
+    use elide_core::entity::{Entity, LabelRef};
     use elide_core::mocks::MockRecognizer;
     use elide_core::modality::text::{Text, TextData, TextLocation};
     use elide_core::primitive::{ComponentId, Confidence};
@@ -137,7 +137,7 @@ mod tests {
         let label = LabelRef::new(label.to_owned());
         let location = TextLocation::inline(0..1);
         let confidence = Confidence::new(confidence).unwrap();
-        Entity::new(Birth::new(
+        Entity::new(
             confidence,
             Pattern::new(
                 ComponentId::new("baseline", "1"),
@@ -148,7 +148,7 @@ mod tests {
                     ..PatternRule::default()
                 },
             ),
-        ))
+        )
     }
 
     /// A recognizer that replays canned entities and counts how often it ran, so

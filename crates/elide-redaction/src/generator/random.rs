@@ -25,28 +25,13 @@ impl<M: TextRedactable> Generator<M> for RandomToken {
 
 #[cfg(test)]
 mod tests {
-    use elide_core::entity::audit::{Pattern, PatternRule};
-    use elide_core::entity::{Birth, LabelRef};
-    use elide_core::modality::text::{Text, TextData, TextLocation};
-    use elide_core::primitive::{ComponentId, Confidence};
+
+    use elide_core::modality::text::TextData;
 
     use super::*;
 
-    fn entity(label: &str) -> Entity<Text> {
-        let location = TextLocation::inline(0..5);
-        Entity::new(Birth::new(
-            Confidence::MAX,
-            Pattern::new(
-                ComponentId::new("test", "1"),
-                LabelRef::new(label),
-                location,
-                PatternRule::default(),
-            ),
-        ))
-    }
-
     fn surrogate(label: &str) -> TextReplacement {
-        let entity = entity(label);
+        let entity = Entity::fixture(label, 0..5);
         RandomToken.generate(&entity, &TextData::new("alice"))
     }
 

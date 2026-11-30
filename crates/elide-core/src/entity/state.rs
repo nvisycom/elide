@@ -13,7 +13,7 @@ use crate::modality::Modality;
 use crate::modality::ModalityLocation;
 use crate::primitive::{Confidence, LanguageTag};
 
-/// What an entity says, read from its trail: set at its birth, and changed by
+/// What an entity says, read from its trail: set at its origin, and changed by
 /// each later event on its line.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -61,7 +61,7 @@ pub(crate) struct State<M: Modality> {
 }
 
 impl<M: Modality> State<M> {
-    /// An entity's state at its birth: `label` at `location`, with
+    /// An entity's state at its origin: `label` at `location`, with
     /// `confidence`, and nothing else known yet.
     pub(crate) fn new(label: LabelRef, location: M::Location, confidence: Confidence) -> Self {
         Self {
@@ -76,7 +76,7 @@ impl<M: Modality> State<M> {
 
     /// The state `event` starts an entity in, when it is a recognition or a
     /// reviewer's inclusion.
-    pub(crate) fn born(event: &AuditEvent<M>) -> Option<Self> {
+    pub(crate) fn originated(event: &AuditEvent<M>) -> Option<Self> {
         let (label, location, range) = match &event.kind {
             AuditKind::Pattern(p) => (&p.label, &p.location, &p.recognized_range),
             AuditKind::Model(m) => (&m.label, &m.location, &m.recognized_range),
@@ -89,11 +89,11 @@ impl<M: Modality> State<M> {
         Some(state)
     }
 
-    /// Take the effect of `event`, which follows the entity's birth on its
+    /// Take the effect of `event`, which follows the entity's origin on its
     /// line: a reviewer's relabel or relocation sets the field it names, a
     /// fusion the fused location, an annotation each field it sets, and every
     /// event the confidence. An event that starts an entity, a recognition or
-    /// an inclusion, changes nothing else past the birth.
+    /// an inclusion, changes nothing else past the origin.
     pub(crate) fn apply(&mut self, event: &AuditEvent<M>) {
         match &event.kind {
             AuditKind::Manual(manual) => match &manual.intent {

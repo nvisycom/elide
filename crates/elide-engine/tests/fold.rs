@@ -11,7 +11,7 @@
 use elide_codec::mocks::{MOCK_EXT, MockPart, decode_mock, encode_mock, mock_format};
 use elide_core::entity::audit::{Pattern, PatternRule};
 use elide_core::entity::builtins::EMAIL_ADDRESS;
-use elide_core::entity::{Birth, Entity, LabelCatalog};
+use elide_core::entity::{Entity, LabelCatalog};
 use elide_core::mocks::MockOperator;
 use elide_core::modality::text::{Text, TextLocation};
 use elide_core::primitive::{ComponentId, Confidence};
@@ -48,7 +48,7 @@ impl Recognizer<Text> for PiiRecognizer {
             let start = from + rel;
             let end = start + PII.len();
             let loc = TextLocation::inline(start..end);
-            entities.push(Entity::new(Birth::new(
+            entities.push(Entity::new(
                 Confidence::MAX,
                 Pattern::new(
                     ComponentId::new("mock-pii", "1"),
@@ -56,7 +56,7 @@ impl Recognizer<Text> for PiiRecognizer {
                     loc.clone(),
                     PatternRule::default(),
                 ),
-            )));
+            ));
             from = end;
         }
         Ok(entities)

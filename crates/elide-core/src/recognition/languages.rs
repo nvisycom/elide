@@ -156,8 +156,8 @@ mod tests {
     use std::ops::Range;
 
     use super::*;
+    use crate::entity::LabelRef;
     use crate::entity::audit::{Pattern, PatternRule};
-    use crate::entity::{Birth, LabelRef};
     use crate::modality::text::{Text, TextLocation};
     use crate::primitive::{ComponentId, Confidence, LanguageClaim, LanguageTag};
 
@@ -175,7 +175,7 @@ mod tests {
             PatternRule::default(),
         )
         .with_recognized_range(range);
-        Entity::new(Birth::new(Confidence::MAX, found))
+        Entity::new(Confidence::MAX, found)
     }
 
     fn lang_of(e: &Entity<Text>) -> Option<String> {

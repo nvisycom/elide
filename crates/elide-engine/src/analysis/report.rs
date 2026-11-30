@@ -95,6 +95,26 @@ impl StrippedRecord {
         }
     }
 
+    /// The record a stripped section lists, as it was written: one entry per
+    /// part and item, so none is added to another.
+    ///
+    /// # Errors
+    ///
+    /// A message naming an item listed twice for one part.
+    pub(crate) fn from_items(items: Vec<StrippedItem>) -> Result<Self, String> {
+        let mut record = Self::default();
+        for item in items {
+            if record.0.contains_key(&(item.part.clone(), item.content)) {
+                return Err(format!(
+                    "stripped item `{:?}` of part `{}` is listed twice",
+                    item.content, item.part
+                ));
+            }
+            record.record(item.part, item.content, item.count);
+        }
+        Ok(record)
+    }
+
     /// Every record, ordered by part then item.
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&PartId, &HiddenContent, usize)> {
         self.0
@@ -305,7 +325,7 @@ mod tests {
     use elide_core::modality::NoArtifact;
     use elide_core::modality::text::{Text, TextLocation};
 
-    use super::super::test_support::{doc, text_entity, text_entity_at as at};
+    use super::super::test_support::doc;
     use super::*;
 
     #[test]
@@ -331,8 +351,8 @@ mod tests {
     /// entity changed beside its trail does not read back at all.
     #[test]
     fn the_digest_covers_every_entity() {
-        let kept = at("EMAIL_ADDRESS", 0..5);
-        let other = at("PERSON_NAME", 6..9);
+        let kept = Entity::fixture("EMAIL_ADDRESS", 0..5);
+        let other = Entity::fixture("PERSON_NAME", 6..9);
         let id = Uuid::now_v7();
         let report = |entities: Vec<Entity<Text>>| {
             let mut report = Report::new()
@@ -376,17 +396,17 @@ mod tests {
         // Another report with the same findings has another identity.
         assert_ne!(
             Report::new()
-                .insert_part::<Text>(doc(), vec![at("EMAIL_ADDRESS", 0..5)])
+                .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..5)])
                 .digest(),
             Report::new()
-                .insert_part::<Text>(doc(), vec![at("EMAIL_ADDRESS", 0..5)])
+                .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..5)])
                 .digest(),
         );
     }
 
     #[test]
     fn a_part_is_read_by_its_id() {
-        let entity = text_entity("EMAIL_ADDRESS");
+        let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
         let part = doc().child("word/media/image1.png");
         let report = Report::new().insert_part::<Text>(part.clone(), vec![entity]);
@@ -401,7 +421,7 @@ mod tests {
 
     #[test]
     fn an_unknown_part_or_another_modality_is_not_found() {
-        let report = Report::new().insert_part::<Text>(doc(), vec![text_entity("X")]);
+        let report = Report::new().insert_part::<Text>(doc(), vec![Entity::fixture("X", 0..4)]);
         let missing = report
             .parts()
             .get::<Text>(&PartId::leaf("missing"))
@@ -426,7 +446,7 @@ mod tests {
 
     #[test]
     fn an_entity_is_reached_in_a_nested_part_by_id_alone() {
-        let entity = text_entity("EMAIL_ADDRESS");
+        let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
         let nested = PartId::leaf("report.docx").child("word/media/image1.png");
         let report = Report::new().insert_part::<Text>(nested, vec![entity]);

@@ -2,13 +2,11 @@
 //! applied is an error, never a part silently left unredacted.
 
 use elide_codec::mocks::{MOCK_EXT, encode_mock, mock_format};
-use elide_core::entity::audit::{Pattern, PatternRule};
+use elide_core::entity::Entity;
 use elide_core::entity::builtins::EMAIL_ADDRESS;
-use elide_core::entity::{Birth, Entity};
 use elide_core::modality::metadata::Metadata;
 use elide_core::modality::text::{Text, TextLocation};
 use elide_core::modality::{Modality, NoArtifact};
-use elide_core::primitive::{ComponentId, Confidence};
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{ErrorKind, Result};
 use elide_engine::{Document, Orchestrator, PartId, Report};
@@ -30,15 +28,7 @@ impl Modality for Unregistered {
 /// An entity of modality `M` over the first four bytes.
 fn entity<M: Modality<Location = TextLocation>>() -> Entity<M> {
     let location = TextLocation::inline(0..4);
-    Entity::new(Birth::new(
-        Confidence::MAX,
-        Pattern::new(
-            ComponentId::new("test", "1"),
-            EMAIL_ADDRESS.to_ref(),
-            location,
-            PatternRule::default(),
-        ),
-    ))
+    Entity::fixture_at(EMAIL_ADDRESS.to_ref(), location)
 }
 
 /// An orchestrator over the mock format and one mock document named `doc.mock`.

@@ -44,7 +44,7 @@ use crate::primitive::{ComponentId, Confidence};
 /// [`kind`] carries the event-specific detail, who acted (read whatever the
 /// kind with [`actor`]), *and* the explanation of why the event happened.
 ///
-/// Each event links to its [`parents`] by their [`hash`]: a birth event (a
+/// Each event links to its [`parents`] by their [`hash`]: an origin event (a
 /// recognition or a reviewer's inclusion) has no parents, a normal step has
 /// one, and a [fusion](crate::entity::Entity::fuse) has several. Its own
 /// [`hash`] folds the payload together with the parents' hashes, so altering
@@ -86,7 +86,7 @@ pub struct AuditEvent<M: Modality> {
     /// Kind of event, with its event-specific detail, who acted, and its
     /// rationale.
     pub kind: AuditKind<M>,
-    /// The events this one follows, by their hash. Empty for a birth event, one
+    /// The events this one follows, by their hash. Empty for an origin event, one
     /// entry for a normal step, several for a fusion. Assigned by [`AuditLog`]
     /// when the event is recorded; read it through [`parents`](Self::parents).
     ///
@@ -199,7 +199,7 @@ impl<M: Modality> AuditEvent<M> {
 
     /// The events this one follows, by their [`hash`](Self::hash).
     ///
-    /// None for a birth event, one for a normal step, several for a fusion.
+    /// None for an origin event, one for a normal step, several for a fusion.
     pub fn parents(&self) -> &[AuditHash] {
         &self.parents
     }

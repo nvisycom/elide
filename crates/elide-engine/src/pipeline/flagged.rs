@@ -6,8 +6,8 @@
 use std::any::{Any, TypeId};
 
 use elide_codec::{FlaggedItem, TypedStream};
+use elide_core::entity::Entity;
 use elide_core::entity::audit::{Attribution, Flagged};
-use elide_core::entity::{Birth, Entity};
 use elide_core::modality::Modality;
 use elide_core::modality::metadata::Metadata;
 use elide_core::modality::text::Text;
@@ -103,7 +103,7 @@ fn selects<M: Modality>(policy: HiddenContentPolicy, scope: &Scope, item: &Flagg
 /// A flagged item is present or it is not, nothing probabilistic to weigh, so
 /// the entity carries [`Confidence::MAX`].
 fn entity<M: Modality>(flagged_by: &ComponentId, item: FlaggedItem<M>) -> Entity<M> {
-    Entity::new(Birth::new(
+    Entity::new(
         Confidence::MAX,
         Flagged::new(
             flagged_by.clone(),
@@ -111,7 +111,7 @@ fn entity<M: Modality>(flagged_by: &ComponentId, item: FlaggedItem<M>) -> Entity
             item.location.clone(),
             item.kind,
         ),
-    ))
+    )
 }
 
 #[cfg(test)]

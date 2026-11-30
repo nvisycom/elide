@@ -10,7 +10,7 @@ use elide_core::modality::metadata::Metadata;
 use elide_core::modality::tabular::{Tabular, TabularReplacement};
 use elide_core::modality::text::{Text, TextReplacement};
 use elide_core::primitive::Color;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 #[cfg(feature = "image")]
 use elide_image::modality::{Image, ImageReplacement};
@@ -66,9 +66,9 @@ macro_rules! covers {
                 &self,
                 _entity: &Entity<$modality>,
                 _data: &<$modality as Modality>::Data,
-            ) -> Result<Option<<$modality as Modality>::Replacement>> {
+            ) -> Result<Option<Treatment<$modality>>> {
                 let $color = self.color;
-                Ok(Some($covered))
+                Ok(Some(Treatment::declared(self, $covered)))
             }
         }
     };
@@ -89,7 +89,7 @@ mod tests {
     use elide_core::entity::Entity;
     use elide_core::modality::text::{Text, TextData, TextReplacement};
     use elide_core::primitive::Color;
-    use elide_core::redaction::Operator;
+    use elide_core::redaction::OperatorFixture;
 
     use super::Cover;
 
@@ -97,9 +97,8 @@ mod tests {
     async fn text_is_covered_in_black_by_default() {
         let entity = Entity::<Text>::fixture("PERSON", 0..8);
         let out = Cover::default()
-            .anonymize(&entity, &TextData::new("Jane Roe"))
-            .await
-            .unwrap();
+            .replacement(&entity, &TextData::new("Jane Roe"))
+            .await;
         assert_eq!(out, Some(TextReplacement::covered(Color::BLACK)));
     }
 
@@ -108,9 +107,8 @@ mod tests {
         let red = Color::rgb(200, 0, 0);
         let entity = Entity::<Text>::fixture("PERSON", 0..8);
         let out = Cover::new(red)
-            .anonymize(&entity, &TextData::new("Jane Roe"))
-            .await
-            .unwrap();
+            .replacement(&entity, &TextData::new("Jane Roe"))
+            .await;
         assert_eq!(out, Some(TextReplacement::covered(red)));
     }
 }

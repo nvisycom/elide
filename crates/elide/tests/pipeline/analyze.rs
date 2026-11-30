@@ -8,7 +8,6 @@ use std::ops::Range;
 use elide::detection::Analyzer;
 use elide::detection::filter::{CatalogFilter, ThresholdLayer};
 use elide::detection::overlap::{FuseLayer, ReconcileLayer};
-use elide::entity::Birth;
 use elide::entity::audit::Pattern;
 use elide::recognition::decorator::calibrated::{Calibrated, Calibration, Multiplier};
 use elide_core::Component;
@@ -29,7 +28,7 @@ fn detected(recognizer: &str, Found(label, span, conf): Found) -> Entity<Text> {
     let label = LabelRef::new(label.to_owned());
     let location = TextLocation::inline(span);
     let confidence = Confidence::new(conf).unwrap();
-    Entity::new(Birth::new(
+    Entity::new(
         confidence,
         Pattern::new(
             ComponentId::new(recognizer.to_owned(), "1"),
@@ -40,7 +39,7 @@ fn detected(recognizer: &str, Found(label, span, conf): Found) -> Entity<Text> {
                 ..PatternRule::default()
             },
         ),
-    ))
+    )
 }
 
 /// Like [`detected`], but the location also carries a raw source reference, the
@@ -159,7 +158,7 @@ async fn analyze_stamps_language_from_recognized_range() {
         PatternRule::default(),
     )
     .with_recognized_range(0..5);
-    let e = Entity::new(Birth::new(Confidence::new(0.9).unwrap(), found));
+    let e = Entity::new(Confidence::new(0.9).unwrap(), found);
 
     let analyzer = Analyzer::<Text>::new().with_recognizer(MockRecognizer::new(vec![e]));
 

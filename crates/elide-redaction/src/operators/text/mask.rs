@@ -4,7 +4,7 @@
 use elide_core::entity::Entity;
 use elide_core::modality::TextRedactable;
 use elide_core::modality::text::TextReplacement;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -92,15 +92,12 @@ impl<M: TextRedactable> Operator<M> for Mask {
         LeakProfile::Partial
     }
 
-    async fn anonymize(
-        &self,
-        _entity: &Entity<M>,
-        data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
+    async fn anonymize(&self, _entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
         let masked = self.render(data.as_ref());
-        Ok(Some(M::Replacement::from(TextReplacement::replaced(
-            masked,
-        ))))
+        Ok(Some(Treatment::declared(
+            self,
+            M::Replacement::from(TextReplacement::replaced(masked)),
+        )))
     }
 }
 

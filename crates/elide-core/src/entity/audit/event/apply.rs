@@ -139,7 +139,7 @@ impl<M: Modality> Redacted<M> {
 
 /// A reviewer's inclusion: an entity at `location` that detection missed.
 ///
-/// A false negative. It starts the entity's trail, never follows a birth, and
+/// A false negative. It starts the entity's trail, never follows an origin, and
 /// the entity is redacted like any detected one.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

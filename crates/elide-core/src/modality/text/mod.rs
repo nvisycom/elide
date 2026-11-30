@@ -48,7 +48,7 @@ impl Entity<Text> {
     /// This is unlike a chunk-to-source lift, which moves only `location`: there
     /// the recognized text (an OCR layout, a transcript) is a genuinely different
     /// coordinate space from the source document, so `recognized_range` stays put
-    /// as the artifact key. The birth event keeps the recognizer's own
+    /// as the artifact key. The origin event keeps the recognizer's own
     /// window-local view, which is genuinely where the match was reported, and
     /// the shift is recorded after it as an [`Annotated`] event.
     #[must_use]
@@ -92,22 +92,9 @@ impl TextRecognizable for Text {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::Birth;
     use crate::entity::audit::{Pattern, PatternRule};
     use crate::primitive::{ComponentId, Confidence};
     use crate::redaction::Redactions;
-
-    fn text_entity(location: TextLocation) -> Entity<Text> {
-        Entity::new(Birth::new(
-            Confidence::MAX,
-            Pattern::new(
-                ComponentId::new("t", "1"),
-                "US_SSN",
-                location,
-                PatternRule::default(),
-            ),
-        ))
-    }
 
     #[test]
     fn entity_offset_shifts_location_and_recognized_range_together() {
@@ -118,7 +105,7 @@ mod tests {
             PatternRule::default(),
         )
         .with_recognized_range(2..5);
-        let entity = Entity::new(Birth::new(Confidence::MAX, found));
+        let entity = Entity::new(Confidence::MAX, found);
         let moved = entity.offset(100).expect("inline location has a span");
         assert_eq!(moved.state.location.range(), Some(&(102..105)));
         assert_eq!(moved.state.recognized_range, Some(102..105));
@@ -127,7 +114,8 @@ mod tests {
     #[test]
     fn entity_offset_of_a_marked_location_is_none() {
         // A reviewer mark has no span, so there is nothing to rebase.
-        let entity = text_entity(TextLocation::marked_source(SourceRef::new(0..5)));
+        let entity =
+            Entity::fixture_at("US_SSN", TextLocation::marked_source(SourceRef::new(0..5)));
         assert!(entity.offset(10).is_none());
     }
 
