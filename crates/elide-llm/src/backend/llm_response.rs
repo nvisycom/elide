@@ -1,7 +1,7 @@
 //! [`LlmResponse`]: per-call output from an LLM backend.
 
 use elide_core::backend::Response;
-use elide_core::entity::audit::ModelId;
+use elide_core::entity::audit::recognition::ModelId;
 
 use crate::candidates::Candidates;
 use crate::modality::LlmModality;

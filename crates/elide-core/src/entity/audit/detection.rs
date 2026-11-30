@@ -1,22 +1,20 @@
-//! Reconciliation payloads: what happened to an entity as detections were
-//! combined and scored, fusion ([`Fused`]), cross-label arbitration
-//! ([`Resolved`] / [`Contested`]), confidence rescaling ([`Calibrated`]),
-//! context-keyword boosting ([`Refined`]), and leaving a finding out
-//! ([`Dropped`]).
-//!
-//! Each payload declares a central `TAG` discriminant byte, written before its
-//! own bytes so two kinds can never hash alike, see the [payloads
-//! overview](super).
+//! What detection did to an entity after it was found: several detections
+//! fused ([`Fused`]), a competing label resolved or left contested
+//! ([`Resolved`] / [`Contested`]), its confidence rescaled ([`Calibrated`]) or
+//! lifted by context ([`Refined`]), what became known about it
+//! ([`Annotated`]), and whether it was left out ([`Dropped`]).
+
+use std::ops::Range;
 
 use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::super::hash::AuditHasher;
-use crate::entity::LabelRef;
+use super::hash::AuditHasher;
+use crate::entity::{EntityCoRef, LabelRef};
 use crate::modality::{Hint, Modality, ModalityLocation};
-use crate::primitive::{ComponentId, Confidence};
+use crate::primitive::{ComponentId, Confidence, LanguageTag};
 
 /// Several detections of the same finding, fused into this one entity.
 ///
@@ -43,7 +41,7 @@ pub struct Fused<M: Modality> {
 }
 
 impl<M: Modality> Fused<M> {
-    /// This kind's discriminant byte (see the [payloads overview](super)).
+    /// This kind's discriminant byte, unique across all kinds.
     pub(crate) const TAG: u8 = 2;
 
     /// The `strategy` fused detections into one at `location`, the union of
@@ -79,7 +77,7 @@ pub struct Resolved {
 }
 
 impl Resolved {
-    /// This kind's discriminant byte (see the [payloads overview](super)).
+    /// This kind's discriminant byte, unique across all kinds.
     pub(crate) const TAG: u8 = 3;
 
     /// The loser of a cross-label arbitration, `competing_id` with its
@@ -127,7 +125,7 @@ pub struct Contested {
 }
 
 impl Contested {
-    /// This kind's discriminant byte (see the [payloads overview](super)).
+    /// This kind's discriminant byte, unique across all kinds.
     pub(crate) const TAG: u8 = 4;
 
     /// The other side of an unresolved cross-label overlap, `competing_id`
@@ -179,7 +177,7 @@ pub struct Dropped {
 }
 
 impl Dropped {
-    /// This kind's discriminant byte (see the [payloads overview](super)).
+    /// This kind's discriminant byte, unique across all kinds.
     pub(crate) const TAG: u8 = 13;
 
     /// A rejection by `by`: the entity was left out on its own account.
@@ -224,7 +222,7 @@ pub struct Calibrated {
 }
 
 impl Calibrated {
-    /// This kind's discriminant byte (see the [payloads overview](super)).
+    /// This kind's discriminant byte, unique across all kinds.
     pub(crate) const TAG: u8 = 5;
 
     /// The `recognizer`'s score rescaled by `factor`.
@@ -275,7 +273,7 @@ pub struct Refined<M: Modality> {
 }
 
 impl<M: Modality> Refined<M> {
-    /// This kind's discriminant byte (see the [payloads overview](super)).
+    /// This kind's discriminant byte, unique across all kinds.
     pub(crate) const TAG: u8 = 6;
 
     /// A refinement fired by the `recognizer`'s `keyword`, with no located
@@ -313,5 +311,120 @@ impl<M: Modality> Refined<M> {
         // payload is auxiliary context and stays out of the hash.
         out.opt(self.hint.as_ref().map(|h| h.location.hash()).as_deref());
         out.opt(self.location.as_ref().map(|l| l.hash()).as_deref());
+    }
+}
+
+/// Detail of an annotation: what became known about an entity, not a decision.
+///
+/// Each field that is set gives the entity that value; one left unset keeps
+/// what the entity had. An annotation decides nothing about redaction: it
+/// places the entity in another coordinate space for the same content (a
+/// chunk's finding in its document, a reviewer's mark resolved to the span it
+/// covers), shifts where it matched in the text it was recognized in, or
+/// describes it (its language, its coreference cluster).
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    serde(bound = "M::Location: Serialize + for<'a> Deserialize<'a>")
+)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        bound = "M: schemars::JsonSchema, M::Location: schemars::JsonSchema",
+        rename = "{M}Annotated"
+    )
+)]
+pub struct Annotated<M: Modality> {
+    /// The entity's location in another coordinate space for the same
+    /// content.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub location: Option<M::Location>,
+    /// The byte range of the match in the text it was recognized in, shifted
+    /// into another coordinate space for that text: a window's finding
+    /// placed in the full text.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub recognized_range: Option<Range<usize>>,
+    /// The language of the entity's surrounding text.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    pub language: Option<LanguageTag>,
+    /// The coreference cluster the entity is one mention of.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub coref: Option<EntityCoRef>,
+}
+
+impl<M: Modality> Default for Annotated<M> {
+    fn default() -> Self {
+        Self {
+            location: None,
+            recognized_range: None,
+            language: None,
+            coref: None,
+        }
+    }
+}
+
+impl<M: Modality> Annotated<M> {
+    /// This kind's discriminant byte, unique across all kinds.
+    pub(crate) const TAG: u8 = 11;
+
+    /// An annotation setting nothing yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Set the location.
+    #[must_use]
+    pub fn with_location(mut self, location: M::Location) -> Self {
+        self.location = Some(location);
+        self
+    }
+
+    /// Set the recognized range.
+    #[must_use]
+    pub fn with_recognized_range(mut self, range: Range<usize>) -> Self {
+        self.recognized_range = Some(range);
+        self
+    }
+
+    /// Set the language.
+    #[must_use]
+    pub fn with_language(mut self, language: LanguageTag) -> Self {
+        self.language = Some(language);
+        self
+    }
+
+    /// Set the coreference cluster.
+    #[must_use]
+    pub fn with_coref(mut self, coref: EntityCoRef) -> Self {
+        self.coref = Some(coref);
+        self
+    }
+
+    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
+        out.opt(
+            self.location
+                .as_ref()
+                .map(ModalityLocation::hash)
+                .as_deref(),
+        );
+        out.range(self.recognized_range.as_ref());
+        out.opt(self.language.as_ref().map(|tag| tag.as_str().as_bytes()));
+        out.opt(self.coref.as_ref().map(|coref| coref.as_str().as_bytes()));
     }
 }

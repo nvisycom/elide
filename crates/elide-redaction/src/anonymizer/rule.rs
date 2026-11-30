@@ -3,7 +3,8 @@
 
 use std::sync::Arc;
 
-use elide_core::entity::audit::{Attribution, RuleMatch};
+use elide_core::entity::audit::Attribution;
+use elide_core::entity::audit::redaction::RuleMatch;
 use elide_core::entity::{Entity, LabelCatalog, LabelRef};
 use elide_core::modality::Modality;
 use elide_core::recognition::Scope;

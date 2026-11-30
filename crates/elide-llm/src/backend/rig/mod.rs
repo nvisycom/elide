@@ -12,7 +12,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use elide_core::Result;
 use elide_core::backend::Backend;
-use elide_core::entity::audit::ModelId;
+use elide_core::entity::audit::recognition::ModelId;
 use elide_core::modality::text::Text;
 use elide_image::modality::{Image, ImageData, ImageFormat};
 use rig::completion::Message;

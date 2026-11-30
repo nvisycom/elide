@@ -2,7 +2,8 @@
 //! entities.
 
 use elide_core::entity::Entity;
-use elide_core::entity::audit::{AuditEvent, Contested, Resolved};
+use elide_core::entity::audit::AuditEvent;
+use elide_core::entity::audit::detection::{Contested, Resolved};
 use elide_core::modality::Modality;
 use elide_core::primitive::ComponentId;
 

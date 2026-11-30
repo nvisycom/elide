@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use aho_corasick::{AhoCorasick, MatchKind};
 use elide_core::entity::LabelCatalog;
-use elide_core::entity::audit::PatternRule;
+use elide_core::entity::audit::recognition::PatternRule;
 use elide_core::{Error, Result};
 use regex::{Error as RegexError, Regex, RegexBuilder, RegexSet, RegexSetBuilder};
 

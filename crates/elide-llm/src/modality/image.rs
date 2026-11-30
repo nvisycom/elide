@@ -44,7 +44,7 @@ impl LlmModality for Image {
 
 #[cfg(test)]
 mod tests {
-    use elide_core::entity::audit::ModelId;
+    use elide_core::entity::audit::recognition::ModelId;
     use elide_core::primitive::ComponentId;
     use elide_image::fixtures;
 

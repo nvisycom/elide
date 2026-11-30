@@ -151,7 +151,7 @@ fn ocr_request<'a>(subject: &'a Subject<Image>, ctx: &'a Context<'_>) -> OcrRequ
 #[cfg(all(test, feature = "fixtures"))]
 mod tests {
     use elide_core::backend::Backend;
-    use elide_core::entity::audit::ModelId;
+    use elide_core::entity::audit::recognition::ModelId;
     use elide_core::modality::TextRecognizable;
     use elide_core::recognition::Scope;
     use elide_core::{Component, ErrorKind};

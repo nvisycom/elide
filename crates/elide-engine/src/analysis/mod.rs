@@ -26,11 +26,12 @@ mod report;
 #[cfg(test)]
 pub(crate) mod test_support {
     #[cfg(feature = "schema")]
-    use elide_core::entity::audit::Included;
+    use elide_core::entity::audit::review::Included;
+    #[cfg(feature = "schema")]
     use elide_core::entity::{Entity, LabelRef};
     #[cfg(feature = "schema")]
-    use elide_core::modality::text::SourceRef;
-    use elide_core::modality::text::{Text, TextLocation};
+    use elide_core::modality::text::{SourceRef, Text, TextLocation};
+    #[cfg(feature = "schema")]
     use elide_core::primitive::Confidence;
 
     use crate::PartId;

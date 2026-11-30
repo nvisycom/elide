@@ -96,14 +96,21 @@ impl StrippedRecord {
     }
 
     /// The record a stripped section lists, as it was written: one entry per
-    /// part and item, so none is added to another.
+    /// part and item, each with a count of at least one, so none is added to
+    /// another.
     ///
     /// # Errors
     ///
-    /// A message naming an item listed twice for one part.
+    /// A message naming an item listed with no count, or twice for one part.
     pub(crate) fn from_items(items: Vec<StrippedItem>) -> Result<Self, String> {
         let mut record = Self::default();
         for item in items {
+            if item.count == 0 {
+                return Err(format!(
+                    "stripped item `{:?}` of part `{}` has no count",
+                    item.content, item.part
+                ));
+            }
             if record.0.contains_key(&(item.part.clone(), item.content)) {
                 return Err(format!(
                     "stripped item `{:?}` of part `{}` is listed twice",

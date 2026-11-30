@@ -39,8 +39,8 @@ impl<M: Modality> AuditLog<M> {
     /// [`Error`] of kind [`ErrorKind::Integrity`](crate::ErrorKind::Integrity) naming the first break. This
     /// is the tamper check to run on a loaded trail.
     ///
-    /// [`Redacted`]: super::Redacted
-    /// [`Selected`]: super::Selected
+    /// [`Redacted`]: super::redaction::Redacted
+    /// [`Selected`]: super::redaction::Selected
     pub fn verify(&self) -> Result<()> {
         let mut seen: Vec<AuditHash> = Vec::with_capacity(self.events.len());
         // Which earlier events are named as a parent by some later event; the

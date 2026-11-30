@@ -18,7 +18,7 @@
 //! [`Recognizer<Text>`]: elide_core::recognition::Recognizer
 
 use elide_core::backend::{Backend, BackendBatchExt};
-use elide_core::entity::audit::Model;
+use elide_core::entity::audit::recognition::Model;
 use elide_core::entity::{Entity, Label};
 use elide_core::modality::TextRecognizable;
 use elide_core::primitive::ComponentId;
@@ -211,7 +211,8 @@ mod tests {
 
     use elide_core::ErrorKind;
     use elide_core::entity::LabelCatalog;
-    use elide_core::entity::audit::{Actor, AuditKind, ModelId};
+    use elide_core::entity::audit::recognition::ModelId;
+    use elide_core::entity::audit::{Actor, AuditKind};
     use elide_core::modality::text::{Text, TextData};
     use elide_core::recognition::Scope;
 

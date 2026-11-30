@@ -6,7 +6,8 @@ use std::ops::Range;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use super::audit::{AuditEvent, AuditKind, ManualIntent};
+use super::audit::review::ManualIntent;
+use super::audit::{AuditEvent, AuditKind};
 use super::{EntityCoRef, LabelRef};
 use crate::modality::Modality;
 #[cfg(feature = "serde")]

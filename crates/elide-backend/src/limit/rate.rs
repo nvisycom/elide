@@ -244,7 +244,7 @@ mod tests {
     use std::sync::{Arc, LazyLock};
 
     use elide_core::backend::{Request, Response};
-    use elide_core::entity::audit::ModelId;
+    use elide_core::entity::audit::recognition::ModelId;
 
     use super::*;
 

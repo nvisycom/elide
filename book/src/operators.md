@@ -82,6 +82,9 @@ operator on a label your policy says must be destroyed.
 
 ## Your own operators
 
-An operator implements `Operator<M>`: its `anonymize` returns the replacement
-to write, or `None` to leave the entity as it is. One that can be undone also
-implements `ReversibleOperator<M>`. Both are in `elide::redaction`.
+An operator implements `Operator<M>`: its `anonymize` returns a `Treatment`,
+the replacement to write with how much it leaks, or `None` to leave the entity
+as it is. An operator that always treats a value the same way builds it with
+`Treatment::declared(self, replacement)`, which records its `leak_profile`. One
+that can be undone also implements `ReversibleOperator<M>`. All are in
+`elide::redaction`.

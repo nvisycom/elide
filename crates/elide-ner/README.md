@@ -26,7 +26,7 @@ use elide_core::recognition::{Context, Recognizer, Scope, Subject};
 use elide_ner::NerRecognizer;
 use elide_ner::backend::NerBackendExt;
 # use elide_core::backend::Backend;
-# use elide_core::entity::audit::ModelId;
+# use elide_core::entity::audit::recognition::ModelId;
 # use elide_ner::backend::{NerRequest, NerResponse, NerSpan};
 #
 # /// Stands in for a real model: finds a person name at the start.

@@ -60,7 +60,7 @@ impl<R: Component> RecognizerExt for R {}
 
 #[cfg(test)]
 mod tests {
-    use elide_core::entity::audit::{Pattern, PatternRule};
+    use elide_core::entity::audit::recognition::{Pattern, PatternRule};
     use elide_core::entity::{Entity, builtins};
     use elide_core::modality::text::{Text, TextData, TextLocation};
     use elide_core::primitive::{ComponentId, Confidence};

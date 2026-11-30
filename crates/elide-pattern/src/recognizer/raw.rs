@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use elide_core::entity::LabelRef;
-use elide_core::entity::audit::PatternRule;
+use elide_core::entity::audit::recognition::PatternRule;
 use elide_core::primitive::Confidence;
 
 /// One pattern/dictionary hit before placement: context lifts its

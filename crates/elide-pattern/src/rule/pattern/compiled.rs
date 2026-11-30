@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use elide_core::entity::LabelRef;
-use elide_core::entity::audit::PatternRule;
+use elide_core::entity::audit::recognition::PatternRule;
 use elide_core::primitive::Confidence;
 use regex::{Match, Regex};
 

@@ -5,7 +5,8 @@
 
 use std::assert_matches;
 
-use elide_core::entity::audit::{AuditKind, ModelId, PatternRule};
+use elide_core::entity::audit::AuditKind;
+use elide_core::entity::audit::recognition::{ModelId, PatternRule};
 use elide_core::entity::{Entity, EntityCoRef, Label, LabelCatalog, LabelLocale, LabelRef};
 use elide_core::modality::Modality;
 use elide_core::primitive::{
@@ -14,7 +15,8 @@ use elide_core::primitive::{
 use elide_core::{Component, Result};
 
 mod fixtures;
-use elide_core::entity::audit::{Fused, Model, Pattern};
+use elide_core::entity::audit::detection::Fused;
+use elide_core::entity::audit::recognition::{Model, Pattern};
 use fixtures::{Text, TextData, TextLocation, TextReplacement};
 
 /// A trivial "highest confidence wins" fusion: the strongest entity absorbs

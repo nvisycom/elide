@@ -3,7 +3,8 @@
 
 use std::assert_matches;
 
-use elide::entity::audit::{AuditEvent, AuditKind, AuditLog, Redacted, RuleMatch, Selected};
+use elide::entity::audit::redaction::{Redacted, RuleMatch, Selected};
+use elide::entity::audit::{AuditEvent, AuditKind, AuditLog};
 use elide::entity::{Entity, LabelRef};
 use elide::modality::text::{Text, TextLocation};
 use elide::primitive::{ComponentId, Confidence};

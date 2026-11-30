@@ -191,6 +191,20 @@ impl From<CitedAttribution> for Attribution {
     }
 }
 
+/// Fold an optional [`Attribution`] into `out`: a presence byte, then the
+/// attribution's own bytes if present. Shared by every payload that carries one.
+pub(super) fn hash_opt(out: &mut AuditHasher, attribution: Option<&Attribution>) {
+    match attribution {
+        Some(attribution) => {
+            out.byte(1);
+            attribution.hash_into(out);
+        }
+        None => {
+            out.byte(0);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

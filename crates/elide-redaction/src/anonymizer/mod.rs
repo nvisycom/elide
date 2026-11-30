@@ -19,7 +19,8 @@ mod rule;
 use std::sync::Arc;
 
 use elide_core::Result;
-use elide_core::entity::audit::{AuditEvent, Redacted, Selected};
+use elide_core::entity::audit::AuditEvent;
+use elide_core::entity::audit::redaction::{Redacted, Selected};
 use elide_core::entity::{Entity, LabelCatalog};
 use elide_core::modality::{DataReader, DataWriter, Modality, ModalityLocation};
 use elide_core::recognition::Scope;
@@ -473,9 +474,10 @@ mod tests {
     use std::assert_matches;
 
     use elide_core::entity::LabelRef;
-    use elide_core::entity::audit::{
-        Attribution, AuditEvent, AuditKind, Flagged, Manual, ManualIntent, RuleMatch,
-    };
+    use elide_core::entity::audit::recognition::Flagged;
+    use elide_core::entity::audit::redaction::RuleMatch;
+    use elide_core::entity::audit::review::{Manual, ManualIntent};
+    use elide_core::entity::audit::{Attribution, AuditEvent, AuditKind};
     use elide_core::modality::text::{Text, TextDoc};
     use elide_core::primitive::{ComponentId, Confidence};
     use elide_core::redaction::HiddenContentKind;

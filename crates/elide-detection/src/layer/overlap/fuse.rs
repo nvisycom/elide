@@ -2,7 +2,7 @@
 
 use elide_core::Component;
 use elide_core::entity::Entity;
-use elide_core::entity::audit::Fused;
+use elide_core::entity::audit::detection::Fused;
 use elide_core::modality::{Modality, ModalityLocation};
 use elide_core::recognition::Context;
 

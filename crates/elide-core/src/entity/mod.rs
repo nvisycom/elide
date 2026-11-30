@@ -19,11 +19,11 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use self::audit::{
-    Annotated, AuditEvent, AuditHash, AuditHasher, AuditLog, Fused, Manual, ManualIntent, Standing,
-};
+use self::audit::detection::{Annotated, Fused};
 #[cfg(any(test, feature = "fixtures"))]
-use self::audit::{Pattern, PatternRule};
+use self::audit::recognition::{Pattern, PatternRule};
+use self::audit::review::{Manual, ManualIntent};
+use self::audit::{AuditEvent, AuditHash, AuditHasher, AuditLog, Standing};
 pub use self::coref::EntityCoRef;
 pub use self::label::{Category, Label, LabelCatalog, LabelLocale, LabelRef, builtins};
 pub use self::origin::Origin;
@@ -302,8 +302,8 @@ impl<M: Modality> Entity<M> {
     /// happened to the entity without changing what it says; a recognition or
     /// an inclusion after the origin is provenance, and changes nothing.
     ///
-    /// [`Manual`]: crate::entity::audit::Manual
-    /// [`Fused`]: crate::entity::audit::Fused
+    /// [`Manual`]: crate::entity::audit::review::Manual
+    /// [`Fused`]: crate::entity::audit::detection::Fused
     pub fn record(&mut self, event: AuditEvent<M>) {
         self.state.apply(&event);
         self.audit.record(event);
@@ -343,10 +343,10 @@ impl<M: Modality> Entity<M> {
     /// event was recorded.
     ///
     /// [`Manual`]: crate::entity::audit::AuditKind::Manual
-    /// [`Suppress`]: audit::ManualIntent::Suppress
-    /// [`Confirm`]: audit::ManualIntent::Confirm
-    /// [`Relabel`]: audit::ManualIntent::Relabel
-    /// [`Relocate`]: audit::ManualIntent::Relocate
+    /// [`Suppress`]: audit::review::ManualIntent::Suppress
+    /// [`Confirm`]: audit::review::ManualIntent::Confirm
+    /// [`Relabel`]: audit::review::ManualIntent::Relabel
+    /// [`Relocate`]: audit::review::ManualIntent::Relocate
     pub fn record_manual(&mut self, manual: Manual<M>) -> bool {
         let repeated = matches!(
             (&manual.intent, self.audit.standing()),
@@ -378,7 +378,7 @@ impl<M: Modality> Entity<M> {
     /// [`audit().dropped()`](crate::entity::audit::AuditLog::dropped), which
     /// says why.
     ///
-    /// [`Dropped`]: crate::entity::audit::Dropped
+    /// [`Dropped`]: crate::entity::audit::detection::Dropped
     #[must_use]
     pub fn is_dropped(&self) -> bool {
         self.audit.dropped().is_some()
@@ -447,10 +447,11 @@ impl Entity<Text> {
 mod tests {
     use std::slice;
 
-    use super::audit::{
-        Attribution, Dropped, Included, ManualIntent, Pattern, PatternRule, Redacted, RuleMatch,
-        Selected,
-    };
+    use super::audit::Attribution;
+    use super::audit::detection::Dropped;
+    use super::audit::recognition::{Pattern, PatternRule};
+    use super::audit::redaction::{Redacted, RuleMatch, Selected};
+    use super::audit::review::{Included, ManualIntent};
     use super::*;
     use crate::ErrorKind;
     use crate::modality::text::{Text, TextLocation};

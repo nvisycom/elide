@@ -2,7 +2,7 @@
 //! checked against a policy and applied in turn.
 
 use elide_core::entity::Entity;
-use elide_core::entity::audit::{Included, Manual, ManualIntent};
+use elide_core::entity::audit::review::{Included, Manual, ManualIntent};
 use elide_core::modality::{Modality, ModalityLocation};
 use elide_core::primitive::Confidence;
 use elide_core::{Error, Result};

@@ -314,7 +314,9 @@ mod tests {
 
     use elide_core::ErrorKind;
     use elide_core::entity::Entity;
-    use elide_core::entity::audit::{AuditEvent, AuditKind, Dropped, Manual, ManualIntent};
+    use elide_core::entity::audit::detection::Dropped;
+    use elide_core::entity::audit::review::{Manual, ManualIntent};
+    use elide_core::entity::audit::{AuditEvent, AuditKind};
     use elide_core::modality::metadata::Metadata;
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::primitive::{ComponentId, Confidence};

@@ -38,7 +38,7 @@ pub(crate) fn derive_response(input: &DeriveInput) -> Result<TokenStream> {
     Ok(quote! {
         #[automatically_derived]
         impl #impl_generics #core::backend::Response for #ident #ty_generics #where_clause {
-            fn model(&self) -> &#core::entity::audit::ModelId {
+            fn model(&self) -> &#core::entity::audit::recognition::ModelId {
                 &self.#model
             }
         }

@@ -26,7 +26,7 @@ between: suppress a false positive, confirm a finding, include a missed one,
 relabel or relocate an entity, each recorded on the entity's audit trail.
 
 ```rust
-# use elide_core::entity::audit::{Pattern, PatternRule};
+# use elide_core::entity::audit::recognition::{Pattern, PatternRule};
 # use elide_core::entity::builtins::EMAIL_ADDRESS;
 # use elide_core::entity::Entity;
 # use elide_core::modality::text::{Text, TextLocation};

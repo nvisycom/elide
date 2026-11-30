@@ -248,7 +248,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use elide_core::Component;
-    use elide_core::entity::audit::{Model, ModelId};
+    use elide_core::entity::audit::recognition::{Model, ModelId};
     use elide_core::entity::{Entity, LabelRef};
     use elide_core::modality::ResolvedHint;
     use elide_core::modality::text::TextLocation;

@@ -14,7 +14,7 @@ derives `Component` and implements `Recognizer<M>`:
   answer for several at once.
 
 ```rust
-use elide::entity::audit::{Pattern, PatternRule};
+use elide::entity::audit::recognition::{Pattern, PatternRule};
 use elide::modality::text::TextLocation;
 use elide::prelude::*;
 use elide::recognition::{Context, Subject};

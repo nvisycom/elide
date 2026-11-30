@@ -7,7 +7,8 @@ use std::any::{Any, TypeId};
 
 use elide_codec::{FlaggedItem, TypedStream};
 use elide_core::entity::Entity;
-use elide_core::entity::audit::{Attribution, Flagged};
+use elide_core::entity::audit::Attribution;
+use elide_core::entity::audit::recognition::Flagged;
 use elide_core::modality::Modality;
 use elide_core::modality::metadata::Metadata;
 use elide_core::modality::text::Text;

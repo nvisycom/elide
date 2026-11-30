@@ -89,7 +89,7 @@ mod tests {
     use std::time::Duration;
 
     use elide_core::backend::{Request, Response};
-    use elide_core::entity::audit::ModelId;
+    use elide_core::entity::audit::recognition::ModelId;
 
     use super::*;
 

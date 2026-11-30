@@ -4,7 +4,7 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use super::hash::AuditHasher;
+use super::super::hash::AuditHasher;
 use crate::entity::LabelRef;
 
 /// Which selection rule bound an operator to an entity: why it was redacted.

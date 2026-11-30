@@ -1,16 +1,16 @@
-//! [`AuditKind`]: the tagged union over the per-kind payload structs (in the
-//! [`recognition`](super::recognition) / [`reconcile`](super::reconcile) /
-//! [`apply`](super::apply) submodules), plus how a kind folds into the
-//! tamper-evident hash.
+//! [`AuditKind`]: the tagged union over the per-kind payload structs, plus how
+//! a kind folds into the tamper-evident hash.
 
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use super::super::hash::AuditHasher;
-use super::{
-    Annotated, Calibrated, Contested, Dropped, Flagged, Fused, Included, Manual, Model, Pattern,
-    Redacted, Refined, Resolved, Selected,
+use super::super::detection::{
+    Annotated, Calibrated, Contested, Dropped, Fused, Refined, Resolved,
 };
+use super::super::hash::AuditHasher;
+use super::super::recognition::{Flagged, Model, Pattern};
+use super::super::redaction::{Redacted, Selected};
+use super::super::review::{Included, Manual};
 use crate::modality::Modality;
 
 /// What kind of [`AuditEvent`] happened, with its event-specific detail.

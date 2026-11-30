@@ -7,7 +7,7 @@
 
 use elide::backend::Backend as BackendTrait;
 use elide::enrichment::stt::{SttEnricher, SttRequest, SttResponse};
-use elide::entity::audit::ModelId;
+use elide::entity::audit::recognition::ModelId;
 use elide::modality::audio::TranscriptSegment;
 use elide::primitive::TimeSpan;
 use elide::{Error, Result};

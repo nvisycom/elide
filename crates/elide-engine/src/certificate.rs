@@ -13,10 +13,10 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use elide_core::entity::audit::{
-    Attribution, AuditEvent, AuditHash, AuditKind, Flagged, Included, Manual, ManualIntent, Model,
-    Pattern, Selected, Standing,
-};
+use elide_core::entity::audit::recognition::{Flagged, Model, Pattern};
+use elide_core::entity::audit::redaction::Selected;
+use elide_core::entity::audit::review::{Included, Manual, ManualIntent};
+use elide_core::entity::audit::{Attribution, AuditEvent, AuditHash, AuditKind, Standing};
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::{Modality, ModalityLocation};
 use elide_core::redaction::LeakProfile;
@@ -400,7 +400,8 @@ fn decisions<M: Modality>(entity: &Entity<M>, into: &mut Vec<Decision>) {
 
 #[cfg(test)]
 mod tests {
-    use elide_core::entity::audit::{AuditEvent, Redacted, RuleMatch};
+    use elide_core::entity::audit::AuditEvent;
+    use elide_core::entity::audit::redaction::{Redacted, RuleMatch};
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::primitive::{ComponentId, Confidence};
     use elide_core::redaction::LeakProfile;

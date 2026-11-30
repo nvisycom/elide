@@ -691,18 +691,17 @@ impl<'de> Visitor<'de> for ReviewSeed<'_> {
 #[cfg(test)]
 mod tests {
     use elide_core::ErrorKind;
-    #[cfg(feature = "image")]
-    use elide_core::entity::Entity;
-    use elide_core::entity::LabelRef;
     #[cfg(feature = "schema")]
     use elide_core::entity::audit::Attribution;
-    use elide_core::entity::audit::{Manual, ManualIntent};
+    use elide_core::entity::audit::review::{Manual, ManualIntent};
+    use elide_core::entity::{Entity, LabelRef};
     use elide_core::modality::metadata::Metadata;
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::modality::{Modality, ModalityArtifact};
     use elide_core::redaction::HiddenContent;
     #[cfg(feature = "image")]
     use elide_image::modality::{Image, ImageLocation, Layout, LayoutRegion};
+    #[cfg(feature = "image")]
     use elide_image::primitive::{BoundingBox, Dimensions, Point};
 
     use super::*;
@@ -909,6 +908,16 @@ mod tests {
             panic!("an item listed twice is refused");
         };
         assert!(repeated.to_string().contains("listed twice"), "{repeated}");
+
+        let mut value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let stripped = value["stripped"].as_array_mut().unwrap();
+        let mut empty = stripped[0].clone();
+        empty["count"] = serde_json::json!(0);
+        stripped.insert(0, empty);
+        let Err(uncounted) = registry.restore_unchecked::<Report, _>(value) else {
+            panic!("an item with no count is refused");
+        };
+        assert!(uncounted.to_string().contains("no count"), "{uncounted}");
     }
 
     /// A nested part serializes its full path as a segment array, so a part
