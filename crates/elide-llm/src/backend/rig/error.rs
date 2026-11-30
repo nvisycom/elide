@@ -177,14 +177,15 @@ fn io_kind(err: &(dyn StdError + 'static)) -> Option<io::ErrorKind> {
     None
 }
 
-/// The error for an HTTP client failure: a client that could not be built
-/// is configuration, as sending again fails the same way; anything else is a
+/// The error for an HTTP client failure: one the client calls permanent (a
+/// request it cannot send as it is, a client that could not be built) is
+/// configuration, as sending again fails the same way; anything else is a
 /// transport failure.
 fn http(err: &HttpClientError) -> Error {
     match err {
-        HttpClientError::Unbuilt(e) => Error::Request(match io_kind(e.as_ref()) {
-            Some(kind) => Fault::new(format!("the HTTP client could not be built: {kind}")),
-            None => Fault::new("the HTTP client could not be built"),
+        HttpClientError::Permanent(e) => Error::Request(match io_kind(e.as_ref()) {
+            Some(kind) => Fault::new(format!("the HTTP request cannot be sent: {kind}")),
+            None => Fault::new("the HTTP request cannot be sent"),
         }),
         err => Error::Transport(transport(err)),
     }
@@ -200,12 +201,10 @@ fn transport(err: &HttpClientError) -> Fault {
             Fault::new("the provider answered with a failure status").with_status(status.as_u16())
         }
         HttpClientError::Protocol(e) => Fault::new(format!("an HTTP protocol error: {e}")),
-        HttpClientError::Instance(e) => match io_kind(e.as_ref()) {
+        HttpClientError::Transient(e) => match io_kind(e.as_ref()) {
             Some(kind) => Fault::new(format!("the HTTP client failed: {kind}")),
             None => Fault::new("the HTTP client failed"),
         },
-        HttpClientError::InvalidHeaderValue(_) => Fault::new("an invalid header value"),
-        HttpClientError::NoHeaders => Fault::new("the response had no headers"),
         HttpClientError::StreamEnded => Fault::new("the response stream ended"),
         HttpClientError::InvalidContentType(_) => {
             Fault::new("the response had an unexpected content type")
@@ -439,23 +438,23 @@ mod tests {
     #[error("error sending request for url (https://api.example/?key={SECRET})")]
     struct ClientFailure(#[source] io::Error);
 
-    /// A client that could not be built is configuration, not a transport
+    /// A failure the client calls permanent is configuration, not a transport
     /// failure to retry: sending again fails the same way.
     #[test]
-    fn an_unbuilt_client_is_configuration() {
+    fn a_permanent_client_failure_is_configuration() {
         let failure = ClientFailure(io::Error::from(io::ErrorKind::NotFound));
-        let display = assert_content_free(HttpClientError::Unbuilt(Box::new(failure)));
-        assert!(display.contains("could not be built"), "{display}");
-        let err = Error::from(HttpClientError::Unbuilt(Box::new(ClientFailure(
-            io::Error::from(io::ErrorKind::NotFound),
+        let display = assert_content_free(HttpClientError::permanent(failure));
+        assert!(display.contains("cannot be sent"), "{display}");
+        let err = Error::from(HttpClientError::permanent(ClientFailure(io::Error::from(
+            io::ErrorKind::NotFound,
         ))));
         assert_eq!(CoreError::from(err).kind(), ErrorKind::Configuration);
     }
 
     #[test]
-    fn a_client_failure_keeps_its_io_kind_not_its_message() {
+    fn a_transient_client_failure_keeps_its_io_kind_not_its_message() {
         let failure = ClientFailure(io::Error::from(io::ErrorKind::ConnectionRefused));
-        let display = assert_content_free(HttpClientError::instance(failure));
+        let display = assert_content_free(HttpClientError::transient(failure));
         assert!(display.contains("connection refused"), "{display}");
     }
 
