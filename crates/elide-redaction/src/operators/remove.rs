@@ -9,7 +9,7 @@ use elide_core::modality::metadata::Metadata;
 #[cfg(feature = "tabular")]
 use elide_core::modality::tabular::{Tabular, TabularReplacement};
 use elide_core::modality::text::{Text, TextReplacement};
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -43,8 +43,8 @@ macro_rules! removes {
                 &self,
                 _entity: &Entity<$modality>,
                 _data: &<$modality as Modality>::Data,
-            ) -> Result<Option<<$modality as Modality>::Replacement>> {
-                Ok(Some($removed))
+            ) -> Result<Option<Treatment<$modality>>> {
+                Ok(Some(Treatment::declared(self, $removed)))
             }
         }
     };
@@ -62,7 +62,7 @@ removes!(Audio => AudioReplacement::Removed);
 mod tests {
     use elide_core::entity::Entity;
     use elide_core::modality::text::{Text, TextData, TextReplacement};
-    use elide_core::redaction::{LeakProfile, Operator};
+    use elide_core::redaction::{LeakProfile, Operator, OperatorFixture};
 
     use super::Remove;
 
@@ -70,9 +70,8 @@ mod tests {
     async fn text_is_removed() {
         let entity = Entity::<Text>::fixture("PERSON", 0..8);
         let out = Remove
-            .anonymize(&entity, &TextData::new("Jane Roe"))
-            .await
-            .unwrap();
+            .replacement(&entity, &TextData::new("Jane Roe"))
+            .await;
         assert_eq!(out, Some(TextReplacement::Removed));
         assert_eq!(
             Operator::<Text>::leak_profile(&Remove),

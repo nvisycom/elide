@@ -1,7 +1,7 @@
 //! [`Blur`]: Gaussian-blur the matched image region.
 
 use elide_core::entity::Entity;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Error, Result};
 use elide_image::modality::{Image, ImageData, ImageReplacement};
 #[cfg(feature = "serde")]
@@ -85,17 +85,19 @@ impl Operator<Image> for Blur {
         &self,
         _entity: &Entity<Image>,
         _data: &ImageData,
-    ) -> Result<Option<ImageReplacement>> {
-        Ok(Some(ImageReplacement::Blurred { sigma: self.sigma }))
+    ) -> Result<Option<Treatment<Image>>> {
+        Ok(Some(Treatment::declared(
+            self,
+            ImageReplacement::Blurred { sigma: self.sigma },
+        )))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use elide_core::entity::audit::{Pattern, PatternRule};
-    use elide_core::entity::{Birth, Entity, LabelRef};
-    use elide_core::primitive::{ComponentId, Confidence};
-    use elide_core::redaction::Operator;
+
+    use elide_core::entity::Entity;
+    use elide_core::redaction::OperatorFixture;
     use elide_image::modality::{Image, ImageData, ImageLocation, ImageReplacement};
     use elide_image::primitive::{BoundingBox, Color, Dimensions, Point};
 
@@ -105,15 +107,7 @@ mod tests {
     fn image_entity() -> (Entity<Image>, ImageData) {
         let bbox = BoundingBox::from_origin(Point::new(0.0, 0.0), Dimensions::new(2.0, 2.0));
         let location = ImageLocation::new(bbox);
-        let entity = Entity::new(Birth::new(
-            Confidence::MAX,
-            Pattern::new(
-                ComponentId::new("t", "1"),
-                LabelRef::new("FACE"),
-                location,
-                PatternRule::default(),
-            ),
-        ));
+        let entity = Entity::fixture_at("FACE", location);
         let data = elide_image::fixtures::blank_image_data();
         (entity, data)
     }
@@ -122,24 +116,13 @@ mod tests {
     async fn image_operators_emit_their_replacement() {
         let (entity, data) = image_entity();
 
-        let blur = Blur::new(8.0)
-            .unwrap()
-            .anonymize(&entity, &data)
-            .await
-            .unwrap();
+        let blur = Blur::new(8.0).unwrap().replacement(&entity, &data).await;
         assert_eq!(blur, Some(ImageReplacement::Blurred { sigma: 8.0 }));
 
-        let pix = Pixelate::new(10)
-            .unwrap()
-            .anonymize(&entity, &data)
-            .await
-            .unwrap();
+        let pix = Pixelate::new(10).unwrap().replacement(&entity, &data).await;
         assert_eq!(pix, Some(ImageReplacement::Pixelated { block_size: 10 }));
 
-        let white = Cover::new(Color::WHITE)
-            .anonymize(&entity, &data)
-            .await
-            .unwrap();
+        let white = Cover::new(Color::WHITE).replacement(&entity, &data).await;
         assert_eq!(
             white,
             Some(ImageReplacement::Covered {

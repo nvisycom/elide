@@ -5,7 +5,8 @@
 
 use std::assert_matches;
 
-use elide_core::entity::audit::{AuditKind, ModelId, PatternRule};
+use elide_core::entity::audit::AuditKind;
+use elide_core::entity::audit::recognition::{ModelId, PatternRule};
 use elide_core::entity::{Entity, EntityCoRef, Label, LabelCatalog, LabelLocale, LabelRef};
 use elide_core::modality::Modality;
 use elide_core::primitive::{
@@ -14,8 +15,8 @@ use elide_core::primitive::{
 use elide_core::{Component, Result};
 
 mod fixtures;
-use elide_core::entity::Birth;
-use elide_core::entity::audit::{Fused, Model, Pattern};
+use elide_core::entity::audit::detection::Fused;
+use elide_core::entity::audit::recognition::{Model, Pattern};
 use fixtures::{Text, TextData, TextLocation, TextReplacement};
 
 /// A trivial "highest confidence wins" fusion: the strongest entity absorbs
@@ -39,7 +40,7 @@ fn two_recognizers_fuse_into_one() {
 
     // Recognizer 1: a regex pattern.
     let pattern_conf = Confidence::new(0.8).unwrap();
-    let pattern = Entity::new(Birth::new(
+    let pattern = Entity::new(
         pattern_conf,
         Pattern::new(
             ComponentId::new("us-phone-pattern", "1"),
@@ -51,11 +52,11 @@ fn two_recognizers_fuse_into_one() {
                 validator: Some("luhn".into()),
             },
         ),
-    ));
+    );
 
     // Recognizer 2: an NER model, slightly different span, higher confidence.
     let ner_conf = Confidence::new(0.95).unwrap();
-    let ner = Entity::new(Birth::new(
+    let ner = Entity::new(
         ner_conf,
         Model::new(
             ComponentId::new("ner-model", "1"),
@@ -66,7 +67,7 @@ fn two_recognizers_fuse_into_one() {
                 version: Some("2024.1".into()),
             },
         ),
-    ));
+    );
 
     // Fuse both into one audited entity.
     let entity = fuse_max_confidence(vec![pattern, ner]);
@@ -259,7 +260,7 @@ fn a_detected_language_never_filters() {
 #[test]
 fn operator_trait_shape() {
     use elide_core::primitive::ComponentId;
-    use elide_core::redaction::{LeakProfile, Operator};
+    use elide_core::redaction::{LeakProfile, Operator, Treatment};
 
     /// A trivial `[LABEL]`-style replace operator, to exercise the
     /// trait shape and the pure `Replacement` model.
@@ -277,18 +278,19 @@ fn operator_trait_shape() {
             &self,
             entity: &Entity<Text>,
             _data: &TextData,
-        ) -> Result<Option<TextReplacement>> {
+        ) -> Result<Option<Treatment<Text>>> {
             // Pure: computes the replacement, mutates nothing.
-            Ok(Some(TextReplacement::Replaced(format!(
-                "[{}]",
-                entity.label().as_str()
-            ))))
+            Ok(Some(Treatment::declared(
+                self,
+                TextReplacement::Replaced(format!("[{}]", entity.label().as_str())),
+            )))
         }
     }
 
     let op = Replace;
     assert_eq!(op.id(), ComponentId::new("replace", "1.0.0"));
     assert_eq!(op.leak_profile(), LeakProfile::Partial);
+    assert!(LeakProfile::Exposed < LeakProfile::Recoverable);
     assert!(LeakProfile::Recoverable < LeakProfile::Irrecoverable);
 
     // Both replacement variants are constructible.

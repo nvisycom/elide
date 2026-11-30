@@ -124,12 +124,12 @@ Section 5.
 
 ## 3. The Leak Profile
 
-Every operator must declare a leak profile, a three-way classification of how
+Every operator must declare a leak profile, a four-way classification of how
 much of the original value survives the transformation: its content, or its
 extent. Where the value sat (which sentence, cell, or second of audio) is not
 counted, since every treatment keeps its surroundings. This is the property a
 privacy engineer most needs to reason about, so the toolkit makes it part of the
-operator contract rather than an emergent property of configuration. The three
+operator contract rather than an emergent property of configuration. The four
 levels are concepts, not configuration knobs:
 
 - **Irrecoverable.** Nothing of the value survives, neither its content nor its
@@ -146,16 +146,20 @@ levels are concepts, not configuration knobs:
 - **Recoverable.** The original is recoverable from the output given the right
   metadata: an encryption key, a token vault, a pseudonym map, or, in the case
   of an unsalted hash over a small plaintext space, a candidate list to brute
-  force against. A passthrough is trivially recoverable because it changes
-  nothing. A hash is classified recoverable rather than irrecoverable precisely
-  because a small or guessable input domain makes the digest reversible by
-  enumeration.
+  force against. A hash is classified recoverable rather than irrecoverable
+  precisely because a small or guessable input domain makes the digest
+  reversible by enumeration.
+- **Exposed.** The value itself survives, as it was. A passthrough exposes it
+  because it changes nothing, and a template that writes the value back
+  exposes it too. It is the one level at which nothing is withheld, so a
+  redaction certificate lists such a finding as left visible rather than
+  withheld.
 
 The taxonomy maps onto the familiar privacy vocabulary without adopting its
 ambiguity. Suppression and strong anonymization correspond to the irrecoverable
 level. Format-preserving masking and tokenized replacement correspond to the
-partial level. Reversible pseudonymization and any passthrough correspond to the
-recoverable level. Because the profile is declared per operator, a caller can
+partial level. Reversible pseudonymization corresponds to the recoverable level,
+and a passthrough to the exposed level. Because the profile is declared per operator, a caller can
 refuse to deploy any operator weaker than a chosen threshold without inspecting
 each operator's internals.
 

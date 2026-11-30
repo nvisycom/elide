@@ -20,7 +20,7 @@ use crate::{Error, Result};
 /// page-aware) rather than this document's text.
 ///
 /// [`write_at`]: DataWriter::write_at
-/// [`TextLocation::page`]: TextLocation::page
+/// [`TextLocation::page`]: crate::modality::ModalityLocation::page
 pub struct TextDoc {
     text: String,
     fail_writes: bool,

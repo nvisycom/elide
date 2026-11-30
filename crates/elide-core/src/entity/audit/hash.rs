@@ -20,7 +20,7 @@ use crate::{Error, Result};
 /// every event downstream of it. Displays and (with the `serde` feature)
 /// (de)serializes as lowercase hex, and [parses](FromStr) back from it.
 ///
-/// The all-zero hash is [`GENESIS`](AuditHash::GENESIS), the link a birth event
+/// The all-zero hash is [`GENESIS`](AuditHash::GENESIS), the link an origin event
 /// (one with no parents) chains from.
 ///
 /// [`AuditLog`]: crate::entity::audit::AuditLog
@@ -35,7 +35,7 @@ use crate::{Error, Result};
 pub struct AuditHash(#[cfg_attr(feature = "schema", schemars(with = "String"))] HexBytes);
 
 impl AuditHash {
-    /// The genesis link: the all-zero hash a birth event chains from.
+    /// The genesis link: the all-zero hash an origin event chains from.
     pub const GENESIS: Self = Self(HexBytes([0u8; 32]));
 
     /// The hash with the raw 32 digest `bytes`, as [`as_bytes`](Self::as_bytes)

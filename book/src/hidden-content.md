@@ -154,7 +154,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let analyzed = orchestrator
         .analyze(&mut document)
         .await?;
-    for item in analyzed.report.stripped() {
+    for item in analyzed.report.parts().stripped() {
         // e.g. ["report.docx", "word/comments.xml"]: Comment (collaboration) x3
         println!(
             "{:?}: {:?} ({:?}) x{}",
@@ -175,10 +175,11 @@ a PDF's `/Info`, an ID3 tag, and an HTML `<meta>` field are all
 (`Preview`, `ExternalReference`, `ActiveContent`, `Fingerprint`, `Remnant`,
 `Unextracted`, `EmbeddedObject`) are always stripped.
 
-The audit is output only: it records what a run saw, never a decision to
-edit, so `anonymize_with` returns the audit of its own run whatever report it
-was given, and a report read back from JSON carries none until it is applied.
-Serialized, the report carries it beside its entities, as `stripped`:
+The audit records what a run saw, never a decision to edit, so
+`anonymize_with` returns the audit of its own run whatever report it was
+given. Serialized, the report carries it beside its entities, as `stripped`,
+and reads it back under its digest, so a review in another process sees the
+removals as they were recorded:
 
 ```json
 { "id": ["report.docx", "word/comments.xml"], "kind": "collaboration", "item": "comment", "count": 3 }

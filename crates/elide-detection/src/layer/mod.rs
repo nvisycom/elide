@@ -39,7 +39,7 @@ use uuid::Uuid;
 /// the analyzer threads the kept entities into the next layer and records a
 /// [`Dropped`] event naming the layer on each of the rest.
 ///
-/// [`Dropped`]: elide_core::entity::audit::Dropped
+/// [`Dropped`]: elide_core::entity::audit::detection::Dropped
 /// [`keep`]: Self::keep
 /// [`reject`]: Self::reject
 /// [`supersede`]: Self::supersede

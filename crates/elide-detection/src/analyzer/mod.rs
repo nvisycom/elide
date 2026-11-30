@@ -29,7 +29,8 @@ use std::sync::Arc;
 
 use elide_core::enrichment::Enricher;
 use elide_core::entity::Entity;
-use elide_core::entity::audit::{AuditEvent, Dropped};
+use elide_core::entity::audit::AuditEvent;
+use elide_core::entity::audit::detection::Dropped;
 use elide_core::modality::{Chunk, ChunkReader, Modality};
 use elide_core::recognition::{Context, Recognizer, Scope, Subject};
 use elide_core::{Component, Error, Result};
@@ -385,8 +386,10 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use elide_core::entity::audit::{AuditEvent, Calibrated, Pattern, PatternRule};
-    use elide_core::entity::{Birth, Entity, Label, LabelCatalog, LabelRef};
+    use elide_core::entity::audit::AuditEvent;
+    use elide_core::entity::audit::detection::Calibrated;
+    use elide_core::entity::audit::recognition::{Pattern, PatternRule};
+    use elide_core::entity::{Entity, Label, LabelCatalog, LabelRef};
     use elide_core::mocks::MockRecognizer;
     use elide_core::modality::Chunk;
     use elide_core::modality::text::{Text, TextData, TextLocation};
@@ -455,7 +458,7 @@ mod tests {
         let label = LabelRef::new(label.to_owned());
         let location = TextLocation::inline(loc.0..loc.1);
         let confidence = Confidence::new(0.9).unwrap();
-        Entity::new(Birth::new(
+        Entity::new(
             confidence,
             Pattern::new(
                 ComponentId::new("mock", "1"),
@@ -466,7 +469,7 @@ mod tests {
                     ..PatternRule::default()
                 },
             ),
-        ))
+        )
     }
 
     fn scope_for(ids: &[&str]) -> Scope {

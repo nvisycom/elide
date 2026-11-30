@@ -3,6 +3,7 @@
 #![doc = include_str!("../README.md")]
 
 mod analysis;
+pub mod certificate;
 mod document;
 mod part_id;
 mod pipeline;
@@ -23,7 +24,10 @@ use elide_format::FormatRegistry;
 use elide_redaction::Anonymizer;
 
 use self::analysis::StrippedRecord;
-pub use self::analysis::{AnalyzedDocument, ArtifactSet, Part, Report, StrippedItem};
+pub use self::analysis::{
+    AnalyzedDocument, AppliedReport, ArtifactSet, Part, Parts, Report, StrippedItem,
+};
+pub use self::certificate::Certificate;
 pub use self::document::{AsDocuments, Document, RegistryDocumentExt};
 pub use self::part_id::PartId;
 use self::pipeline::{ErasedPipeline, ModalityPipeline, metadata};
@@ -295,7 +299,7 @@ impl Orchestrator {
     /// pipeline analyzes it. A document or part with no matching pipeline (or
     /// that no codec can decode) passes through untouched.
     ///
-    /// Read a part with [`Report::part`] keyed by its [`PartId`], and change
+    /// Read a part with [`Report::parts`] keyed by its [`PartId`], and change
     /// what it says with a [`Review`] applied by [`review`](Self::review)
     /// before applying. A document's own content is keyed by
     /// [`Document::id`].
@@ -402,10 +406,10 @@ impl Orchestrator {
     /// document re-encodes (carrying its *own* redaction) before the level
     /// above writes it.
     ///
-    /// Returns the report, now applied: redaction stamps a redaction event into
-    /// each entity's provenance, so the returned report's entities carry the full
-    /// audit trail (recognition through redaction), serialize it to hand the
-    /// audit to a caller.
+    /// Returns the [`AppliedReport`]: redaction stamps a redaction event into
+    /// each entity's provenance, so its entities carry the full audit trail
+    /// (recognition through redaction). Serialize it to hand the audit to a
+    /// caller.
     ///
     /// # Errors
     ///
@@ -419,7 +423,7 @@ impl Orchestrator {
         &self,
         mut documents: impl AsDocuments,
         mut report: Report,
-    ) -> Result<Report> {
+    ) -> Result<AppliedReport> {
         let documents = documents.as_documents_mut();
         // Applying mutates the entities (each gains a redaction event), so it
         // happens on `report`'s own groups, which are returned as the audit
@@ -451,7 +455,7 @@ impl Orchestrator {
             )));
         }
         report.set_stripped(stripped);
-        Ok(report)
+        Ok(AppliedReport(report))
     }
 
     /// Apply `review`, made by `by`, to `report`, under the orchestrator's
@@ -461,7 +465,7 @@ impl Orchestrator {
     /// carries what was decided and why, never who decided it, so it cannot
     /// speak for anyone else. Each edit is recorded on the entities it touches,
     /// naming `by` and the edit's reason, and sets what it changes: an include
-    /// adds an entity, born from an `Included` event, a relabel or relocation
+    /// adds an entity, started by an `Included` event, a relabel or relocation
     /// changes the entity's label or location, and a suppression or a
     /// confirmation decides whether it is redacted, each as a `Manual` event.
     /// Edits apply in order, each checked against the policy as the edits
@@ -561,7 +565,7 @@ impl Orchestrator {
     /// Detect and redact a whole set of documents in one call, with no review.
     ///
     /// Convenience: [`analyze`] then [`anonymize_with`] with no editing step.
-    /// Returns the applied [`Report`], whose entities carry the full audit
+    /// Returns the [`AppliedReport`], whose entities carry the full audit
     /// trail (recognition through redaction).
     ///
     /// Use the two phases directly when you need to inspect or edit the
@@ -570,7 +574,7 @@ impl Orchestrator {
     ///
     /// [`analyze`]: Self::analyze
     /// [`anonymize_with`]: Self::anonymize_with
-    pub async fn anonymize(&self, mut documents: impl AsDocuments) -> Result<Report> {
+    pub async fn anonymize(&self, mut documents: impl AsDocuments) -> Result<AppliedReport> {
         // Resolve the slice once, then reuse it across both phases (a
         // `&mut [Document]` is itself `AsDocuments`).
         let documents = documents.as_documents_mut();

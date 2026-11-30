@@ -219,7 +219,7 @@ mod tests {
     use std::collections::HashMap;
 
     use elide_core::entity::LabelRef;
-    use elide_core::entity::audit::PatternRule;
+    use elide_core::entity::audit::recognition::PatternRule;
 
     use super::*;
     use crate::context::matching::SubstringMatcher;

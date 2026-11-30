@@ -18,7 +18,7 @@ use std::ops::Range;
 
 use elide_core::backend::Response;
 use elide_core::entity::LabelRef;
-use elide_core::entity::audit::ModelId;
+use elide_core::entity::audit::recognition::ModelId;
 use elide_core::primitive::Confidence;
 use hipstr::HipStr;
 

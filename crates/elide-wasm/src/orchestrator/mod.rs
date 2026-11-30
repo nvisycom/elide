@@ -207,6 +207,7 @@ async fn run(pipeline: &Orchestrator, bytes: Vec<u8>, hint: Option<String>) -> R
     let entities = to_entities(&report, values);
 
     let stripped = report
+        .parts()
         .stripped()
         .map(|item| Stripped {
             part: item.part.segments().map(str::to_owned).collect(),

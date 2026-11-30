@@ -10,7 +10,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::TextRedactable;
 use elide_core::modality::text::{TextData, TextReplacement};
-use elide_core::redaction::{LeakProfile, Operator, ReversibleOperator};
+use elide_core::redaction::{LeakProfile, Operator, ReversibleOperator, Treatment};
 use elide_core::{Component, Error, Result};
 #[cfg(feature = "serde")]
 use serde::Serialize;
@@ -150,15 +150,12 @@ impl<M: TextRedactable> Operator<M> for AesEncrypt {
         LeakProfile::Recoverable
     }
 
-    async fn anonymize(
-        &self,
-        entity: &Entity<M>,
-        data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
+    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
         let ciphertext = self.encrypt_str(entity.label(), data.as_ref())?;
-        Ok(Some(M::Replacement::from(TextReplacement::replaced(
-            ciphertext,
-        ))))
+        Ok(Some(Treatment::declared(
+            self,
+            M::Replacement::from(TextReplacement::replaced(ciphertext)),
+        )))
     }
 }
 
@@ -184,26 +181,11 @@ impl<M: TextRedactable<Data = TextData>> ReversibleOperator<M> for AesEncrypt {
 #[cfg(test)]
 mod tests {
     use elide_core::ErrorKind;
-    use elide_core::entity::Birth;
-    use elide_core::entity::audit::{Pattern, PatternRule};
     use elide_core::modality::text::{Text, TextLocation};
-    use elide_core::primitive::{ComponentId, Confidence};
+    use elide_core::redaction::OperatorFixture;
     use zeroize::Zeroizing;
 
     use super::*;
-
-    fn entity() -> Entity<Text> {
-        let location = TextLocation::inline(0..5);
-        Entity::new(Birth::new(
-            Confidence::MAX,
-            Pattern::new(
-                ComponentId::new("t", "1"),
-                LabelRef::new("email_address"),
-                location,
-                PatternRule::default(),
-            ),
-        ))
-    }
 
     fn encryptor() -> AesEncrypt {
         AesEncrypt::with_key([7u8; 32].to_vec())
@@ -211,16 +193,15 @@ mod tests {
 
     /// The ciphertext `op` writes for `value` under `entity`.
     async fn encrypt(op: &AesEncrypt, entity: &Entity<Text>, value: &str) -> TextReplacement {
-        op.anonymize(entity, &TextData::new(value))
+        op.replacement(entity, &TextData::new(value))
             .await
-            .unwrap()
             .expect("encrypt writes a replacement")
     }
 
     #[tokio::test]
     async fn round_trips_through_encrypt_then_decrypt() {
         let op = encryptor();
-        let e = entity();
+        let e = Entity::fixture("email_address", 0..5);
 
         let replacement = encrypt(&op, &e, "alice@example.com").await;
         let recovered = op.deanonymize(&e, &replacement).await.unwrap();
@@ -230,7 +211,7 @@ mod tests {
     #[tokio::test]
     async fn equal_plaintexts_get_distinct_ciphertexts() {
         let op = encryptor();
-        let e = entity();
+        let e = Entity::fixture("email_address", 0..5);
 
         let a = encrypt(&op, &e, "secret").await;
         let b = encrypt(&op, &e, "secret").await;
@@ -239,7 +220,7 @@ mod tests {
 
     #[tokio::test]
     async fn wrong_key_does_not_recover() {
-        let e = entity();
+        let e = Entity::fixture("email_address", 0..5);
         let replacement = encrypt(&encryptor(), &e, "secret").await;
 
         let other = AesEncrypt::with_key([9u8; 32].to_vec());
@@ -252,7 +233,10 @@ mod tests {
         // error at apply time, not truncate or panic.
         let op = AesEncrypt::with_key(vec![0u8; 16]);
         let err = op
-            .anonymize(&entity(), &TextData::new("secret"))
+            .anonymize(
+                &Entity::fixture("email_address", 0..5),
+                &TextData::new("secret"),
+            )
             .await
             .unwrap_err();
         assert_eq!(err.kind(), ErrorKind::Redaction);
@@ -277,27 +261,11 @@ mod tests {
 
         let card = {
             let loc = TextLocation::inline(0..5);
-            Entity::<Text>::new(Birth::new(
-                Confidence::MAX,
-                Pattern::new(
-                    ComponentId::new("t", "1"),
-                    LabelRef::new("payment_card"),
-                    loc,
-                    PatternRule::default(),
-                ),
-            ))
+            Entity::<Text>::fixture_at("payment_card", loc)
         };
         let ssn = {
             let loc = TextLocation::inline(0..5);
-            Entity::<Text>::new(Birth::new(
-                Confidence::MAX,
-                Pattern::new(
-                    ComponentId::new("t", "1"),
-                    LabelRef::new("ssn"),
-                    loc,
-                    PatternRule::default(),
-                ),
-            ))
+            Entity::<Text>::fixture_at("ssn", loc)
         };
 
         let replacement = encrypt(&op, &card, "secret").await;

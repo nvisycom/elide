@@ -26,9 +26,9 @@ between: suppress a false positive, confirm a finding, include a missed one,
 relabel or relocate an entity, each recorded on the entity's audit trail.
 
 ```rust
-# use elide_core::entity::audit::{Pattern, PatternRule};
+# use elide_core::entity::audit::recognition::{Pattern, PatternRule};
 # use elide_core::entity::builtins::EMAIL_ADDRESS;
-# use elide_core::entity::{Birth, Entity};
+# use elide_core::entity::Entity;
 # use elide_core::modality::text::{Text, TextLocation};
 # use elide_core::primitive::Confidence;
 # use elide_core::recognition::{Context, Recognizer, Subject};
@@ -49,7 +49,7 @@ relabel or relocate an entity, each recorded on the entity's audit trail.
 #         Ok(text.find("jane@example.com").map(|start| {
 #             let location = TextLocation::inline(start..start + 16);
 #             let found = Pattern::new(self.id(), EMAIL_ADDRESS.to_ref(), location, PatternRule::default());
-#             Entity::new(Birth::new(Confidence::MAX, found))
+#             Entity::new(Confidence::MAX, found)
 #         }).into_iter().collect())
 #     }
 # }
@@ -82,11 +82,11 @@ let mut document = registry
 
 // Detect, review the findings, then apply them.
 let analyzed = orchestrator.analyze(&mut document).await?;
-let part = analyzed.report.part::<Text>(&document.id())?;
+let part = analyzed.report.parts().get::<Text>(&document.id())?;
 assert_eq!(part.entities().len(), 1);
 let applied = orchestrator.anonymize_with(&mut document, analyzed.report).await?;
 // The applied report records how each entity was hidden.
-assert!(applied.part::<Text>(&document.id())?.entities()[0].is_redacted());
+assert!(applied.parts().get::<Text>(&document.id())?.entities()[0].is_redacted());
 
 let redacted = document.document.encode()?;
 assert!(!String::from_utf8_lossy(redacted.as_bytes()).contains("jane@"));

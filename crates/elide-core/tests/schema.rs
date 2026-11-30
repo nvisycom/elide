@@ -10,10 +10,13 @@
 use std::num::NonZeroU32;
 
 use elide_core::entity::Entity;
-use elide_core::entity::audit::{
-    Annotated, AuditEvent, AuditLog, Calibrated, Contested, Flagged, Fused, Included, Manual,
-    Model, Pattern, Redacted, Refined, Resolved, Selected,
+use elide_core::entity::audit::detection::{
+    Annotated, Calibrated, Contested, Fused, Refined, Resolved,
 };
+use elide_core::entity::audit::recognition::{Flagged, Model, Pattern};
+use elide_core::entity::audit::redaction::{Redacted, Selected};
+use elide_core::entity::audit::review::{Included, Manual};
+use elide_core::entity::audit::{AuditEvent, AuditLog};
 use elide_core::modality::text::{SourceRef, Text, TextLocation};
 use elide_core::primitive::UnitBoundingBox;
 use elide_core::recognition::Scope;

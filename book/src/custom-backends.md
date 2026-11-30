@@ -14,7 +14,7 @@ score.
 
 ```rust
 use elide::backend::Backend;
-use elide::entity::audit::ModelId;
+use elide::entity::audit::recognition::ModelId;
 use elide::prelude::*;
 use elide::recognition::ner::NerRecognizer;
 use elide::recognition::ner::backend::{NerRequest, NerResponse, NerSpan};

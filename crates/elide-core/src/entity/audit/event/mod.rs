@@ -1,33 +1,22 @@
 //! A single [`AuditEvent`] in an entity's life: its spine (confidence,
 //! timestamp), its [`AuditKind`], and its tamper-evident links.
 //!
-//! The per-kind detail lives in the [payload](self) submodules, grouped by
-//! role: [`recognition`] (a recognizer matched), [`reconcile`] (detections were
-//! combined and scored), and [`apply`] (the redaction decision and a reviewer's
-//! work). Each payload owns its fields, its `new` / `with_*` builders, its
-//! central `TAG` discriminant, and how it folds into the hash. Who acted is a
-//! payload field typed to what can act there: a component for a recognition,
-//! a reconciliation, or an operator's pick, a reviewer for their decisions.
+//! The per-kind detail lives in the payload modules, by the stage that records
+//! it: [`recognition`](super::recognition), [`detection`](super::detection),
+//! [`review`](super::review), and [`redaction`](super::redaction). Each payload
+//! owns its fields, its `new` / `with_*` builders, its central `TAG`
+//! discriminant, written before its own bytes so two kinds never hash alike,
+//! and how it folds into the hash. Who acted is a payload field typed to what
+//! can act there: a component for a recognition, a detection step, or an
+//! operator's pick, a reviewer for their decisions.
 
 mod kind;
-
-/// Application payloads: the redaction decision and its execution, and a
-/// reviewer's inclusions and decisions.
-pub mod apply;
-/// Recognition payloads: a pattern or model recognizer matched an entity.
-pub mod recognition;
-/// Reconciliation payloads: fusion, cross-label arbitration, calibration, and
-/// context boosting.
-pub mod reconcile;
 
 use jiff::Timestamp;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-pub use self::apply::{Included, Manual, ManualIntent, Redacted, Selected};
 pub use self::kind::AuditKind;
-pub use self::recognition::{Annotated, Flagged, Model, ModelId, Pattern, PatternRule};
-pub use self::reconcile::{Calibrated, Contested, Dropped, Fused, Refined, Resolved};
 use super::AuditHash;
 use super::hash::AuditHasher;
 use crate::modality::Modality;
@@ -44,7 +33,7 @@ use crate::primitive::{ComponentId, Confidence};
 /// [`kind`] carries the event-specific detail, who acted (read whatever the
 /// kind with [`actor`]), *and* the explanation of why the event happened.
 ///
-/// Each event links to its [`parents`] by their [`hash`]: a birth event (a
+/// Each event links to its [`parents`] by their [`hash`]: an origin event (a
 /// recognition or a reviewer's inclusion) has no parents, a normal step has
 /// one, and a [fusion](crate::entity::Entity::fuse) has several. Its own
 /// [`hash`] folds the payload together with the parents' hashes, so altering
@@ -86,7 +75,7 @@ pub struct AuditEvent<M: Modality> {
     /// Kind of event, with its event-specific detail, who acted, and its
     /// rationale.
     pub kind: AuditKind<M>,
-    /// The events this one follows, by their hash. Empty for a birth event, one
+    /// The events this one follows, by their hash. Empty for an origin event, one
     /// entry for a normal step, several for a fusion. Assigned by [`AuditLog`]
     /// when the event is recorded; read it through [`parents`](Self::parents).
     ///
@@ -199,7 +188,7 @@ impl<M: Modality> AuditEvent<M> {
 
     /// The events this one follows, by their [`hash`](Self::hash).
     ///
-    /// None for a birth event, one for a normal step, several for a fusion.
+    /// None for an origin event, one for a normal step, several for a fusion.
     pub fn parents(&self) -> &[AuditHash] {
         &self.parents
     }

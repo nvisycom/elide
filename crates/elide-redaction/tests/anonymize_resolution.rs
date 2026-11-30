@@ -5,7 +5,9 @@
 
 mod fixtures;
 
-use elide_core::entity::audit::{Attribution, CitedAttribution, FreeformAttribution, RuleMatch};
+use elide_core::entity::audit::Attribution;
+use elide_core::entity::audit::attribution::{CitedAttribution, FreeformAttribution};
+use elide_core::entity::audit::redaction::RuleMatch;
 use elide_core::entity::{Entity, EntityCoRef, Label, LabelCatalog, LabelRef};
 use elide_core::modality::text::Text;
 use elide_core::primitive::{Confidence, ConfidenceThreshold};

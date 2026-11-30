@@ -26,7 +26,7 @@ use elide_core::modality::text::{Text, TextData};
 use elide_core::recognition::{Context, Recognizer, Scope, Subject};
 use elide_llm::LlmRecognizer;
 # use elide_core::backend::Backend;
-# use elide_core::entity::audit::ModelId;
+# use elide_core::entity::audit::recognition::ModelId;
 # use elide_llm::backend::{LlmRequest, LlmResponse};
 # use elide_llm::candidates::{Candidates, TextCandidate};
 #

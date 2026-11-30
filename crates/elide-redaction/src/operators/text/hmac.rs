@@ -9,7 +9,7 @@ use std::sync::Arc;
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::TextRedactable;
 use elide_core::modality::text::TextReplacement;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 use hmac::{Hmac, KeyInit, Mac};
 #[cfg(feature = "serde")]
@@ -106,45 +106,27 @@ impl<M: TextRedactable> Operator<M> for HmacHash {
         LeakProfile::Recoverable
     }
 
-    async fn anonymize(
-        &self,
-        entity: &Entity<M>,
-        data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
+    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
         let digest = self.digest(entity.label(), data.as_ref())?;
-        Ok(Some(M::Replacement::from(TextReplacement::replaced(
-            digest,
-        ))))
+        Ok(Some(Treatment::declared(
+            self,
+            M::Replacement::from(TextReplacement::replaced(digest)),
+        )))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use elide_core::entity::Birth;
-    use elide_core::entity::audit::{Pattern, PatternRule};
-    use elide_core::modality::text::{Text, TextData, TextLocation};
-    use elide_core::primitive::{ComponentId, Confidence};
+
+    use elide_core::modality::text::TextData;
     use zeroize::Zeroizing;
 
     use super::*;
 
-    fn entity(label: &str) -> Entity<Text> {
-        let location = TextLocation::inline(0..5);
-        Entity::new(Birth::new(
-            Confidence::MAX,
-            Pattern::new(
-                ComponentId::new("t", "1"),
-                LabelRef::new(label),
-                location,
-                PatternRule::default(),
-            ),
-        ))
-    }
-
     #[tokio::test]
     async fn digest_is_stable_for_a_fixed_key() {
         let op = HmacHash::sha256(b"secret-key".to_vec());
-        let e = entity("payment_card");
+        let e = Entity::fixture("payment_card", 0..5);
         let a = op
             .anonymize(&e, &TextData::new("4111111111111234"))
             .await
@@ -158,7 +140,7 @@ mod tests {
 
     #[tokio::test]
     async fn digest_changes_with_the_key() {
-        let e = entity("payment_card");
+        let e = Entity::fixture("payment_card", 0..5);
         let value = TextData::new("4111111111111234");
         let a = HmacHash::sha256(b"key-a".to_vec())
             .anonymize(&e, &value)
@@ -176,7 +158,7 @@ mod tests {
         // Our dispatch must route each constructor to its own variant, a
         // swap bug would make both digests identical. (The digest *widths*
         // are a property of the sha2 crate, so we don't assert them here.)
-        let e = entity("payment_card");
+        let e = Entity::fixture("payment_card", 0..5);
         let value = TextData::new("4111111111111234");
         let s256 = HmacHash::sha256(b"k".to_vec())
             .anonymize(&e, &value)
@@ -199,8 +181,14 @@ mod tests {
         }
         let op = HmacHash::new(Sha2Algorithm::Sha256, Arc::new(PerLabel));
         let value = TextData::new("same-value");
-        let a = op.anonymize(&entity("payment_card"), &value).await.unwrap();
-        let b = op.anonymize(&entity("ssn"), &value).await.unwrap();
+        let a = op
+            .anonymize(&Entity::fixture("payment_card", 0..5), &value)
+            .await
+            .unwrap();
+        let b = op
+            .anonymize(&Entity::fixture("ssn", 0..5), &value)
+            .await
+            .unwrap();
         assert_ne!(
             a, b,
             "distinct labels draw distinct keys, so distinct digests"

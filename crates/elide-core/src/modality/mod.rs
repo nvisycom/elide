@@ -26,6 +26,7 @@
 
 use std::cmp::Ordering;
 use std::fmt;
+use std::num::NonZeroU32;
 
 #[cfg(feature = "metadata")]
 pub mod metadata;
@@ -182,6 +183,14 @@ pub trait ModalityLocation: Clone + fmt::Debug + Send + Sync + 'static {
     /// (start/end offsets, box corners, …) in a fixed order, so the same
     /// location always yields the same bytes.
     fn hash(&self) -> Vec<u8>;
+
+    /// The 1-based page this location sits on, for a modality whose
+    /// documents are paged, such as a rendered PDF page or a scan.
+    ///
+    /// `None` by default, and for a location with no page.
+    fn page(&self) -> Option<NonZeroU32> {
+        None
+    }
 }
 
 /// The instruction a codec applies to hide an entity in its modality.

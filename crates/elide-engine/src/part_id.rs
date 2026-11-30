@@ -11,6 +11,8 @@
 use std::fmt;
 
 use elide_codec::LocalId;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use smallvec::{SmallVec, smallvec};
 
 /// A path from a named document to one part, a segment per level.
@@ -102,6 +104,24 @@ impl fmt::Display for PartId {
     }
 }
 
+impl Serialize for PartId {
+    /// Serialize as its segment array, top-level container first.
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.segments())
+    }
+}
+
+impl<'de> Deserialize<'de> for PartId {
+    /// Deserialize from its segment array, which must hold at least one.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let segments = Vec::<String>::deserialize(deserializer)?;
+        if segments.is_empty() {
+            return Err(D::Error::custom("part id must have at least one segment"));
+        }
+        Ok(Self::from_segments(segments))
+    }
+}
+
 impl From<&'static str> for PartId {
     fn from(id: &'static str) -> Self {
         Self::leaf(id)
@@ -117,6 +137,17 @@ impl From<String> for PartId {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_reads_back_from_its_segments_and_never_empty() {
+        let id = PartId::leaf("bundle.zip")
+            .child("a.docx")
+            .child("word/document.xml");
+        let json = serde_json::to_string(&id).unwrap();
+        assert_eq!(json, r#"["bundle.zip","a.docx","word/document.xml"]"#);
+        assert_eq!(serde_json::from_str::<PartId>(&json).unwrap(), id);
+        assert!(serde_json::from_str::<PartId>("[]").is_err());
+    }
 
     #[test]
     fn a_leaf_is_a_one_segment_depth_1_path() {

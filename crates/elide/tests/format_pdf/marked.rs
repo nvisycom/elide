@@ -6,6 +6,7 @@ use std::num::NonZeroU32;
 
 use elide::codec::FormatRegistry;
 use elide::entity::{LabelRef, builtins};
+use elide::modality::ModalityLocation;
 use elide::modality::text::{Marked, Text, TextLocation};
 use elide::primitive::UnitBoundingBox;
 use elide::redaction::HiddenContentPolicy;
@@ -40,7 +41,7 @@ async fn drawn(
         .document(DOC, FIXTURE.source, HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut document).await?.report;
-    let part = report.part::<Text>(&document.id())?;
+    let part = report.parts().get::<Text>(&document.id())?;
     let location = &part
         .entities()
         .iter()

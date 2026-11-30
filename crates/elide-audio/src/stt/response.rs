@@ -1,7 +1,7 @@
 //! [`SttResponse`]: what an STT backend returns.
 
 use elide_core::backend::Response;
-use elide_core::entity::audit::ModelId;
+use elide_core::entity::audit::recognition::ModelId;
 
 use crate::modality::TranscriptSegment;
 

@@ -9,7 +9,7 @@
 //! inference the app supplies.
 
 use elide::backend::Backend as BackendTrait;
-use elide::entity::audit::ModelId;
+use elide::entity::audit::recognition::ModelId;
 use elide::recognition::ner::NerRecognizer;
 use elide::recognition::ner::backend::{NerRequest, NerResponse, NerSpan};
 use elide::{Error, Result};

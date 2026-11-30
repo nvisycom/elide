@@ -3,7 +3,7 @@
 use elide_core::entity::Entity;
 use elide_core::modality::tabular::{Tabular, TabularReplacement};
 use elide_core::modality::text::TextData;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -34,43 +34,38 @@ impl Operator<Tabular> for DropRow {
         &self,
         _entity: &Entity<Tabular>,
         _data: &TextData,
-    ) -> Result<Option<TabularReplacement>> {
-        Ok(Some(TabularReplacement::RowDropped))
+    ) -> Result<Option<Treatment<Tabular>>> {
+        Ok(Some(Treatment::declared(
+            self,
+            TabularReplacement::RowDropped,
+        )))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use elide_core::entity::audit::{Pattern, PatternRule};
-    use elide_core::entity::{Birth, Entity, LabelRef};
+
+    use elide_core::entity::Entity;
     use elide_core::modality::tabular::TabularLocation;
-    use elide_core::primitive::{ComponentId, Confidence};
+    use elide_core::redaction::OperatorFixture;
 
     use super::*;
     use crate::operators::DropColumn;
 
     fn entity() -> Entity<Tabular> {
         let location = TabularLocation::new(1, 0);
-        Entity::new(Birth::new(
-            Confidence::MAX,
-            Pattern::new(
-                ComponentId::new("t", "1"),
-                LabelRef::new("PERSON"),
-                location,
-                PatternRule::default(),
-            ),
-        ))
+        Entity::fixture_at("PERSON", location)
     }
 
     #[tokio::test]
     async fn drop_operators_emit_their_structural_variant() {
         let data = TextData::new("Bob");
         assert_eq!(
-            DropRow.anonymize(&entity(), &data).await.unwrap(),
+            DropRow.replacement(&entity(), &data).await,
             Some(TabularReplacement::RowDropped)
         );
         assert_eq!(
-            DropColumn.anonymize(&entity(), &data).await.unwrap(),
+            DropColumn.replacement(&entity(), &data).await,
             Some(TabularReplacement::ColumnDropped)
         );
     }

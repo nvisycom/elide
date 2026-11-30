@@ -43,6 +43,7 @@ uuid = { workspace = true, features = ["v4", "js"] }
 [dev-dependencies]
 # Internal crates
 elide = { path = "../elide", default-features = false, features = ["tabular"] }
+elide-core = { workspace = true, features = ["fixtures"] }
 
 # Async runtime & parallelism
 tokio = { workspace = true, features = ["macros", "rt"] }

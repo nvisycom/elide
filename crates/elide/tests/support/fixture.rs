@@ -249,13 +249,15 @@ impl Fixture {
 
         let report = orchestrator.analyze(&mut document).await?.report;
         let entities: Vec<Entity<Audio>> = report
-            .part::<Audio>(&document.id())
+            .parts()
+            .get::<Audio>(&document.id())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
         self.write_entities(&report);
         let applied = orchestrator.anonymize_with(&mut document, report).await?;
         let audited: Vec<Entity<Audio>> = applied
-            .part::<Audio>(&document.id())
+            .parts()
+            .get::<Audio>(&document.id())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
 
@@ -305,13 +307,15 @@ impl Fixture {
 
         let report = orchestrator.analyze(&mut document).await?.report;
         let entities: Vec<Entity<Image>> = report
-            .part::<Image>(&document.id())
+            .parts()
+            .get::<Image>(&document.id())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
         self.write_entities(&report);
         let applied = orchestrator.anonymize_with(&mut document, report).await?;
         let audited: Vec<Entity<Image>> = applied
-            .part::<Image>(&document.id())
+            .parts()
+            .get::<Image>(&document.id())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
 
@@ -392,7 +396,8 @@ impl Fixture {
         // the document's own entities out, then apply with no editing.
         let report = orchestrator.analyze(&mut document).await?.report;
         let entities: Vec<Entity<M>> = report
-            .part::<M>(&document.id())
+            .parts()
+            .get::<M>(&document.id())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
         // Write the detected entities as JSON for inspection before the
@@ -402,7 +407,8 @@ impl Fixture {
         // The returned report's entities now carry the redaction event ,
         // the post-redaction audit trail.
         let audited: Vec<Entity<M>> = applied
-            .part::<M>(&document.id())
+            .parts()
+            .get::<M>(&document.id())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
 

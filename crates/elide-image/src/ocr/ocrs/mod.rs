@@ -20,7 +20,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use elide_core::backend::Backend;
-use elide_core::entity::audit::ModelId;
+use elide_core::entity::audit::recognition::ModelId;
 use elide_core::{Error, Result};
 
 use self::engine::Engine;

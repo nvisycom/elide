@@ -44,7 +44,8 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
         .await?;
     let report = orchestrator.analyze(&mut doc).await?.report;
     let detected = report
-        .part::<Text>(&doc.id())
+        .parts()
+        .get::<Text>(&doc.id())
         .ok()
         .map(|part| part.entities())
         .expect("text content")
@@ -58,7 +59,8 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
 
     // Same entities, same modality, audit trail intact.
     let body = rebuilt
-        .part::<Text>(&doc.id())
+        .parts()
+        .get::<Text>(&doc.id())
         .ok()
         .map(|part| part.entities())
         .expect("content reconstructed as Text");
@@ -76,7 +78,8 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
         .await?;
     let applied = orchestrator.anonymize_with(&mut doc2, rebuilt).await?;
     for entity in applied
-        .part::<Text>(&doc2.id())
+        .parts()
+        .get::<Text>(&doc2.id())
         .ok()
         .map(|part| part.entities())
         .expect("applied content")
@@ -132,7 +135,8 @@ async fn report_deserializer_rebuilds_a_report_standalone() -> Result<()> {
         .await?;
     let report = orchestrator.analyze(&mut doc).await?.report;
     let detected = report
-        .part::<Text>(&doc.id())
+        .parts()
+        .get::<Text>(&doc.id())
         .ok()
         .map(|part| part.entities())
         .expect("text content")
@@ -148,7 +152,8 @@ async fn report_deserializer_rebuilds_a_report_standalone() -> Result<()> {
 
     assert_eq!(
         rebuilt
-            .part::<Text>(&doc.id())
+            .parts()
+            .get::<Text>(&doc.id())
             .ok()
             .map(|part| part.entities())
             .expect("content reconstructed")
@@ -184,7 +189,8 @@ async fn split_pipeline_halves_detect_and_redact() -> Result<()> {
     let applied = orchestrator.anonymize(&mut doc).await?;
 
     let body = applied
-        .part::<Text>(&doc.id())
+        .parts()
+        .get::<Text>(&doc.id())
         .ok()
         .map(|part| part.entities())
         .expect("text content");

@@ -13,16 +13,16 @@
 pub enum Standing {
     /// Detection left the entity out of its findings, a [`Dropped`] event.
     ///
-    /// [`Dropped`]: crate::entity::audit::Dropped
+    /// [`Dropped`]: crate::entity::audit::detection::Dropped
     Dropped,
     /// A reviewer marked it a false positive, a [`Suppress`].
     ///
-    /// [`Suppress`]: crate::entity::audit::ManualIntent::Suppress
+    /// [`Suppress`]: crate::entity::audit::review::ManualIntent::Suppress
     Suppressed,
     /// A reviewer marked it a true finding, a [`Confirm`], taking back any
     /// drop or suppression before it.
     ///
-    /// [`Confirm`]: crate::entity::audit::ManualIntent::Confirm
+    /// [`Confirm`]: crate::entity::audit::review::ManualIntent::Confirm
     Confirmed,
 }
 

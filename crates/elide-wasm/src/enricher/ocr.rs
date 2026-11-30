@@ -12,7 +12,7 @@
 use elide::Result;
 use elide::backend::Backend as BackendTrait;
 use elide::enrichment::ocr::{OcrEnricher, OcrRequest, OcrResponse};
-use elide::entity::audit::ModelId;
+use elide::entity::audit::recognition::ModelId;
 use elide::modality::image::{ImageLocation, LayoutRegion};
 use elide::primitive::{BoundingBox, Confidence, Dimensions, Point};
 use js_sys::{Array, Uint8Array};

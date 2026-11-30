@@ -138,7 +138,7 @@ Elide ships a wider operator catalogue as first-class typed operators: `Mask`,
 generator (synthetic replacement is built-in, not a custom hook), plus
 per-modality operators: `Blur`/`Pixelate` for images, `Beep`
 for audio, and `DropColumn`/`DropRow` for tabular data. Each operator declares a
-**leak profile** (irrecoverable / partial / recoverable), and reversibility is a
+**leak profile** (irrecoverable / partial / recoverable / exposed), and reversibility is a
 trait boundary: `AesEncrypt` implements the reversible contract (AES-256-GCM with
 a pluggable key provider) and `Deanonymizer` recovers through it;
 `Pseudonymize` uses a vault plus a generator. Reversibility for image and audio

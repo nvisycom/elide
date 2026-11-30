@@ -248,8 +248,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use elide_core::Component;
-    use elide_core::entity::audit::{Model, ModelId};
-    use elide_core::entity::{Birth, Entity, LabelRef};
+    use elide_core::entity::audit::recognition::{Model, ModelId};
+    use elide_core::entity::{Entity, LabelRef};
     use elide_core::modality::ResolvedHint;
     use elide_core::modality::text::TextLocation;
     use elide_core::primitive::{ComponentId, Confidence, LanguageClaim, LanguageTag};
@@ -300,7 +300,7 @@ mod tests {
                 ModelId::new("model"),
             )
             .with_recognized_range(span);
-            Entity::new(Birth::new(confidence, found))
+            Entity::new(confidence, found)
         }
     }
 

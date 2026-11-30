@@ -31,25 +31,22 @@ use std::collections::{BTreeMap, HashMap};
 use elide_core::entity::Entity;
 use elide_core::entity::audit::AuditHash;
 use elide_core::modality::Modality;
-use elide_core::redaction::HiddenContent;
-use elide_core::{Error, Result};
-use serde::Serialize;
-use serde::de::DeserializeOwned;
+use elide_core::redaction::{HiddenContent, HiddenContentKind};
+use serde::de::{DeserializeOwned, Error as _};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uuid::Uuid;
 
 use super::group::EntityGroup;
-use super::part::Part;
+use super::parts::Parts;
 use crate::PartId;
-use crate::wire::{Restorer, digest, part_fields};
+use crate::wire::{Restorer, digest, part_fields, stripped_fields};
 
 /// The detected entities of a document set, reviewed before apply.
 ///
 /// Returned by [`analyze`] and consumed by [`anonymize_with`]. Every part,
 /// each named document's own content (keyed by [`Document::id`]), and every
-/// container part within one, is keyed by its [`PartId`] path. Read a part as
-/// modality `M` with [`part`]; the view resolves the part and checks its
-/// modality once. To reach an entity when only its [`id`] is known, use
-/// [`entity_anywhere`].
+/// container part within one, is keyed by its [`PartId`] path, and read through
+/// [`parts`](Self::parts).
 ///
 /// A report changes only through a [`Review`](crate::Review) applied by
 /// [`Orchestrator::review`], which checks each edit against the
@@ -67,10 +64,7 @@ use crate::wire::{Restorer, digest, part_fields};
 /// [`analyze`]: crate::Orchestrator::analyze
 /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
 /// [`Orchestrator::review`]: crate::Orchestrator::review
-/// [`part`]: Report::part
 /// [`Document::id`]: crate::Document::id
-/// [`id`]: elide_core::entity::Entity::id
-/// [`entity_anywhere`]: Report::entity_anywhere
 /// [`new`]: Report::new
 /// [`insert_part`]: Report::insert_part
 #[must_use = "a report is the record of what was found and, once applied, of what was redacted"]
@@ -101,6 +95,33 @@ impl StrippedRecord {
         }
     }
 
+    /// The record a stripped section lists, as it was written: one entry per
+    /// part and item, each with a count of at least one, so none is added to
+    /// another.
+    ///
+    /// # Errors
+    ///
+    /// A message naming an item listed with no count, or twice for one part.
+    pub(crate) fn from_items(items: Vec<StrippedItem>) -> Result<Self, String> {
+        let mut record = Self::default();
+        for item in items {
+            if item.count == 0 {
+                return Err(format!(
+                    "stripped item `{:?}` of part `{}` has no count",
+                    item.content, item.part
+                ));
+            }
+            if record.0.contains_key(&(item.part.clone(), item.content)) {
+                return Err(format!(
+                    "stripped item `{:?}` of part `{}` is listed twice",
+                    item.content, item.part
+                ));
+            }
+            record.record(item.part, item.content, item.count);
+        }
+        Ok(record)
+    }
+
     /// Every record, ordered by part then item.
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&PartId, &HiddenContent, usize)> {
         self.0
@@ -112,7 +133,10 @@ impl StrippedRecord {
 /// One item of hidden content stripped from a document: where, what, how many.
 ///
 /// As a [`Report`] records it. Never the stripped value itself, so the report
-/// can be shared without shipping what was removed.
+/// can be shared without shipping what was removed. It serializes as
+/// `{ id, kind, item, count }`, its part's path as `id` and the item's
+/// [kind](HiddenContent::kind) beside it, so a consumer can group entries
+/// without its own table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StrippedItem {
     /// The part it was stripped from: a document's own path, or a part within
@@ -123,6 +147,51 @@ pub struct StrippedItem {
     /// How many were stripped: elements, parts, blocks, or objects, as the
     /// format counts them.
     pub count: usize,
+}
+
+impl Serialize for StrippedItem {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Wire<'a> {
+            id: &'a PartId,
+            kind: HiddenContentKind,
+            item: HiddenContent,
+            count: usize,
+        }
+        Wire {
+            id: &self.part,
+            kind: self.content.kind(),
+            item: self.content,
+            count: self.count,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for StrippedItem {
+    /// Deserialize from `{ id, kind, item, count }`, refusing a `kind` that is
+    /// not the item's.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Wire {
+            id: PartId,
+            kind: HiddenContentKind,
+            item: HiddenContent,
+            count: usize,
+        }
+        let wire = Wire::deserialize(deserializer)?;
+        if wire.kind != wire.item.kind() {
+            return Err(D::Error::custom(format!(
+                "stripped item kind `{:?}` is not the kind of `{:?}`",
+                wire.kind, wire.item
+            )));
+        }
+        Ok(Self {
+            part: wire.id,
+            content: wire.item,
+            count: wire.count,
+        })
+    }
 }
 
 impl Default for Report {
@@ -164,7 +233,7 @@ impl Report {
     /// let digest = written.digest();
     /// let json = serde_json::to_string(&written)?;
     /// let report: Report = restorer.restore(&digest, &mut serde_json::Deserializer::from_str(&json))?;
-    /// assert_eq!(report.part_ids().count(), 0);
+    /// assert_eq!(report.parts().ids().count(), 0);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
@@ -175,31 +244,9 @@ impl Report {
         Restorer::new()
     }
 
-    /// Every item of hidden content stripped from the documents, ordered by part
-    /// then item.
-    ///
-    /// The section is output only: a record of what a walk over the documents
-    /// saw, never a decision a reviewer edits, so it is serialized but never
-    /// read back. [`analyze`] fills it, so the removals can be reviewed before
-    /// anything is redacted, and [`anonymize_with`] replaces it with what its
-    /// own walk saw, so the applied report is the audit of that run whatever
-    /// report was passed in.
-    ///
-    /// [`analyze`]: crate::Orchestrator::analyze
-    /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
-    pub fn stripped(&self) -> impl Iterator<Item = StrippedItem> + '_ {
-        self.stripped
-            .iter()
-            .map(|(part, content, count)| StrippedItem {
-                part: part.clone(),
-                content: *content,
-                count,
-            })
-    }
-
-    /// The items of hidden content stripped from the part `id` itself.
-    pub fn part_stripped<'a>(&'a self, id: &'a PartId) -> impl Iterator<Item = StrippedItem> + 'a {
-        self.stripped().filter(move |item| &item.part == id)
+    /// Every part of the report, to read.
+    pub fn parts(&self) -> Parts<'_> {
+        Parts::new(&self.parts, &self.stripped)
     }
 
     /// Replace the stripped section with the `record` a walk built.
@@ -227,8 +274,7 @@ impl Report {
     /// depend on the order the report was built or serialized in. A part with
     /// no entities is left out: dropping one hides nothing, and a restorer
     /// skips one whose modality it does not know. The
-    /// [stripped](Self::stripped) section is left out, as it is never read
-    /// back.
+    /// [stripped](Parts::stripped) section is covered after the parts.
     ///
     /// [`analyze`]: crate::Orchestrator::analyze
     /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
@@ -245,7 +291,8 @@ impl Report {
     }
 
     /// The fields the report's digest covers: its id, then each part with
-    /// entities, by path, with its modality and its entities' digests by id.
+    /// entities, by path, with its modality and its entities' digests by id,
+    /// then the stripped section.
     pub(crate) fn digest_fields(&self) -> Vec<Vec<u8>> {
         let mut fields = vec![self.id.as_bytes().to_vec()];
         fields.extend(part_fields(
@@ -258,6 +305,7 @@ impl Report {
                     (id, entities.modality_name(), body)
                 }),
         ));
+        fields.extend(stripped_fields(self.parts().stripped()));
         fields
     }
 
@@ -275,56 +323,6 @@ impl Report {
         self.parts.insert(id, Box::new(entities));
         self
     }
-
-    /// The part `id`, as modality `M`, to read.
-    ///
-    /// # Errors
-    ///
-    /// [`NotFound`](elide_core::ErrorKind::NotFound) when the report holds no
-    /// part `id`, or holds it as another modality.
-    pub fn part<M: Modality>(&self, id: &PartId) -> Result<Part<'_, M>> {
-        let part = self
-            .parts
-            .get(id)
-            .ok_or_else(|| Error::not_found(format!("the report holds no part `{id}`")))?;
-        Ok(Part::new(typed::<M>(id, part.as_ref())?))
-    }
-
-    /// Find an entity of modality `M` by its [`id`] in any part, read-only.
-    ///
-    /// For a caller that holds an entity's id but not the part it lives in.
-    /// Parts of another modality are skipped.
-    ///
-    /// [`id`]: elide_core::entity::Entity::id
-    pub fn entity_anywhere<M: Modality>(&self, id: Uuid) -> Option<&Entity<M>> {
-        self.parts
-            .iter()
-            .filter_map(|(part_id, part)| typed::<M>(part_id, part.as_ref()).ok())
-            .find_map(|entities| entities.iter().find(|entity| entity.id() == id))
-    }
-
-    /// The [`PartId`]s of the parts the report carries, paired with each part's
-    /// modality name ([`Modality::NAME`], the tag the wire form carries), for a
-    /// caller enumerating what's editable. Includes every named document's own
-    /// depth-1 part as well as any nested container parts.
-    pub fn part_ids(&self) -> impl Iterator<Item = (&PartId, &'static str)> {
-        self.parts
-            .iter()
-            .map(|(id, part)| (id, part.modality_name()))
-    }
-}
-
-/// The entities of `part` (keyed `id`), as modality `M`.
-fn typed<'p, M: Modality>(id: &PartId, part: &'p dyn EntityGroup) -> Result<&'p [Entity<M>]> {
-    part.as_any()
-        .downcast_ref::<Vec<Entity<M>>>()
-        .map(Vec::as_slice)
-        .ok_or_else(|| mismatch::<M>(id))
-}
-
-/// The error for a part `id` that is not of modality `M`.
-fn mismatch<M: Modality>(id: &PartId) -> Error {
-    Error::not_found(format!("part `{id}` is not {}", M::NAME))
 }
 
 #[cfg(test)]
@@ -334,16 +332,34 @@ mod tests {
     use elide_core::modality::NoArtifact;
     use elide_core::modality::text::{Text, TextLocation};
 
-    use super::super::test_support::{doc, text_entity, text_entity_at as at};
+    use super::super::test_support::doc;
     use super::*;
+
+    #[test]
+    fn a_stripped_item_reads_back_only_with_its_own_kind() {
+        let item = StrippedItem {
+            part: doc(),
+            content: HiddenContent::Comment,
+            count: 2,
+        };
+        let json = serde_json::to_value(&item).unwrap();
+        assert_eq!(
+            serde_json::from_value::<StrippedItem>(json.clone()).unwrap(),
+            item
+        );
+
+        let mut other = json;
+        other["kind"] = serde_json::to_value(HiddenContent::Properties.kind()).unwrap();
+        assert!(serde_json::from_value::<StrippedItem>(other).is_err());
+    }
 
     /// The digest moves with an entity dropped, and does not move with the
     /// order the entities were built in, or with a part holding none; an
     /// entity changed beside its trail does not read back at all.
     #[test]
     fn the_digest_covers_every_entity() {
-        let kept = at("EMAIL_ADDRESS", 0..5);
-        let other = at("PERSON_NAME", 6..9);
+        let kept = Entity::fixture("EMAIL_ADDRESS", 0..5);
+        let other = Entity::fixture("PERSON_NAME", 6..9);
         let id = Uuid::now_v7();
         let report = |entities: Vec<Entity<Text>>| {
             let mut report = Report::new()
@@ -387,22 +403,22 @@ mod tests {
         // Another report with the same findings has another identity.
         assert_ne!(
             Report::new()
-                .insert_part::<Text>(doc(), vec![at("EMAIL_ADDRESS", 0..5)])
+                .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..5)])
                 .digest(),
             Report::new()
-                .insert_part::<Text>(doc(), vec![at("EMAIL_ADDRESS", 0..5)])
+                .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..5)])
                 .digest(),
         );
     }
 
     #[test]
     fn a_part_is_read_by_its_id() {
-        let entity = text_entity("EMAIL_ADDRESS");
+        let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
         let part = doc().child("word/media/image1.png");
         let report = Report::new().insert_part::<Text>(part.clone(), vec![entity]);
 
-        let read = report.part::<Text>(&part).unwrap();
+        let read = report.parts().get::<Text>(&part).unwrap();
         assert_eq!(read.entities().len(), 1);
         assert_eq!(
             *read.entity(id).unwrap().label(),
@@ -412,8 +428,11 @@ mod tests {
 
     #[test]
     fn an_unknown_part_or_another_modality_is_not_found() {
-        let report = Report::new().insert_part::<Text>(doc(), vec![text_entity("X")]);
-        let missing = report.part::<Text>(&PartId::leaf("missing")).unwrap_err();
+        let report = Report::new().insert_part::<Text>(doc(), vec![Entity::fixture("X", 0..4)]);
+        let missing = report
+            .parts()
+            .get::<Text>(&PartId::leaf("missing"))
+            .unwrap_err();
         assert_eq!(missing.kind(), ErrorKind::NotFound);
 
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -427,24 +446,25 @@ mod tests {
             const NAME: &'static str = "other";
         }
         assert_eq!(
-            report.part::<Other>(&doc()).unwrap_err().kind(),
+            report.parts().get::<Other>(&doc()).unwrap_err().kind(),
             ErrorKind::NotFound,
         );
     }
 
     #[test]
-    fn entity_anywhere_reaches_a_nested_part_by_id_alone() {
-        let entity = text_entity("EMAIL_ADDRESS");
+    fn an_entity_is_reached_in_a_nested_part_by_id_alone() {
+        let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
         let nested = PartId::leaf("report.docx").child("word/media/image1.png");
         let report = Report::new().insert_part::<Text>(nested, vec![entity]);
 
         assert_eq!(
             report
-                .entity_anywhere::<Text>(id)
+                .parts()
+                .entity::<Text>(id)
                 .map(|e| e.label().as_str()),
             Some("EMAIL_ADDRESS"),
         );
-        assert!(report.entity_anywhere::<Text>(Uuid::now_v7()).is_none());
+        assert!(report.parts().entity::<Text>(Uuid::now_v7()).is_none());
     }
 }

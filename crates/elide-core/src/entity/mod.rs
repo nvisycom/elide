@@ -7,9 +7,9 @@
 //! taxonomy and the [`EntityCoRef`] coreference identifier.
 
 pub mod audit;
-mod birth;
 mod coref;
 mod label;
+mod origin;
 mod state;
 
 use std::collections::HashSet;
@@ -19,19 +19,19 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use self::audit::{
-    Annotated, AuditEvent, AuditHash, AuditHasher, AuditLog, Fused, Manual, ManualIntent, Standing,
-};
-#[cfg(feature = "fixtures")]
-use self::audit::{Pattern, PatternRule};
-pub use self::birth::{Birth, BirthKind};
+use self::audit::detection::{Annotated, Fused};
+#[cfg(any(test, feature = "fixtures"))]
+use self::audit::recognition::{Pattern, PatternRule};
+use self::audit::review::{Manual, ManualIntent};
+use self::audit::{AuditEvent, AuditHash, AuditHasher, AuditLog, Standing};
 pub use self::coref::EntityCoRef;
 pub use self::label::{Category, Label, LabelCatalog, LabelLocale, LabelRef, builtins};
+pub use self::origin::Origin;
 use self::state::State;
-#[cfg(feature = "fixtures")]
+#[cfg(any(test, feature = "fixtures"))]
 use crate::modality::text::{Text, TextLocation};
 use crate::modality::{Modality, ModalityLocation};
-#[cfg(feature = "fixtures")]
+#[cfg(any(test, feature = "fixtures"))]
 use crate::primitive::ComponentId;
 use crate::primitive::{Confidence, LanguageTag};
 use crate::{Error, Result};
@@ -46,14 +46,14 @@ use crate::{Error, Result};
 /// # The entity is its trail
 ///
 /// Everything an entity says is what its [`audit`] trail records, read along
-/// the trail's [line](AuditLog::line) from its birth to its tip: its label,
+/// the trail's [line](AuditLog::line) from its origin to its tip: its label,
 /// location, and confidence, where it matched in the recognized text, its
 /// language and coreference cluster, whether detection dropped it or a
 /// reviewer suppressed it, and the operator picked and applied. The fields are that reading, kept as it
 /// changes: an entity changes only by recording an event, and an entity read
 /// back whose fields disagree with its trail is refused.
 ///
-/// A recognizer emits an entity born from a single recognition
+/// A recognizer emits an entity started by a single recognition
 /// [`AuditEvent`] (its own finding). When several recognizers find the same
 /// thing, a fusion step (in `elide-detection`) combines their entities into
 /// one: the survivor's [`location`] and [`confidence`] are the *fused*
@@ -134,20 +134,25 @@ impl<M: Modality> TryFrom<EntityWire<M>> for Entity<M> {
 }
 
 impl<M: Modality> Entity<M> {
-    /// The entity `birth` starts: what it found, recorded as the first event
-    /// of its trail.
-    pub fn new(birth: Birth<M>) -> Self {
-        let mut audit = AuditLog::default();
-        audit.record(birth.event);
-        Self {
-            id: birth.id,
-            state: birth.state,
-            audit,
-        }
+    /// The entity `origin` starts, found at `confidence`, recorded as the
+    /// first event of its trail. Its id is a fresh time-ordered UUIDv7.
+    pub fn new(confidence: Confidence, origin: impl Into<Origin<M>>) -> Self {
+        Self::with_id(Uuid::now_v7(), confidence, origin)
     }
 
-    /// The entity `id` its trail `audit` records: born from the trail's first
-    /// event on its [line](AuditLog::line), with every later event on it
+    /// Like [`new`](Self::new), with an `id` chosen beforehand, such as the
+    /// id a review gave the entity it includes.
+    pub fn with_id(id: Uuid, confidence: Confidence, origin: impl Into<Origin<M>>) -> Self {
+        let event = AuditEvent::new(confidence, origin.into().into_kind());
+        let state =
+            State::originated(&event).expect("a recognition or an inclusion starts an entity");
+        let mut audit = AuditLog::default();
+        audit.record(event);
+        Self { id, state, audit }
+    }
+
+    /// The entity `id` its trail `audit` records: started from the trail's
+    /// first event on its [line](AuditLog::line), with every later event on it
     /// applied in turn.
     ///
     /// # Errors
@@ -157,12 +162,12 @@ impl<M: Modality> Entity<M> {
     pub fn from_trail(id: Uuid, audit: AuditLog<M>) -> Result<Self> {
         let mut line: Vec<_> = audit.line().collect();
         line.reverse();
-        let Some((birth, rest)) = line.split_first() else {
+        let Some((origin, rest)) = line.split_first() else {
             return Err(Error::integrity(format!(
                 "entity `{id}` has no audit trail"
             )));
         };
-        let Some(mut state) = State::born(birth) else {
+        let Some(mut state) = State::originated(origin) else {
             return Err(Error::integrity(format!(
                 "entity `{id}`'s trail does not start with a recognition or an inclusion"
             )));
@@ -295,10 +300,10 @@ impl<M: Modality> Entity<M> {
     /// sets the field it names, a [`Fused`] event the fused location, and an
     /// [`Annotated`] event each field it sets. Every other event records what
     /// happened to the entity without changing what it says; a recognition or
-    /// an inclusion after the birth is provenance, and changes nothing.
+    /// an inclusion after the origin is provenance, and changes nothing.
     ///
-    /// [`Manual`]: crate::entity::audit::Manual
-    /// [`Fused`]: crate::entity::audit::Fused
+    /// [`Manual`]: crate::entity::audit::review::Manual
+    /// [`Fused`]: crate::entity::audit::detection::Fused
     pub fn record(&mut self, event: AuditEvent<M>) {
         self.state.apply(&event);
         self.audit.record(event);
@@ -338,10 +343,10 @@ impl<M: Modality> Entity<M> {
     /// event was recorded.
     ///
     /// [`Manual`]: crate::entity::audit::AuditKind::Manual
-    /// [`Suppress`]: audit::ManualIntent::Suppress
-    /// [`Confirm`]: audit::ManualIntent::Confirm
-    /// [`Relabel`]: audit::ManualIntent::Relabel
-    /// [`Relocate`]: audit::ManualIntent::Relocate
+    /// [`Suppress`]: audit::review::ManualIntent::Suppress
+    /// [`Confirm`]: audit::review::ManualIntent::Confirm
+    /// [`Relabel`]: audit::review::ManualIntent::Relabel
+    /// [`Relocate`]: audit::review::ManualIntent::Relocate
     pub fn record_manual(&mut self, manual: Manual<M>) -> bool {
         let repeated = matches!(
             (&manual.intent, self.audit.standing()),
@@ -373,7 +378,7 @@ impl<M: Modality> Entity<M> {
     /// [`audit().dropped()`](crate::entity::audit::AuditLog::dropped), which
     /// says why.
     ///
-    /// [`Dropped`]: crate::entity::audit::Dropped
+    /// [`Dropped`]: crate::entity::audit::detection::Dropped
     #[must_use]
     pub fn is_dropped(&self) -> bool {
         self.audit.dropped().is_some()
@@ -391,12 +396,41 @@ impl<M: Modality> Entity<M> {
 }
 
 /// Test fixtures, behind the `fixtures` feature.
-#[cfg(feature = "fixtures")]
+#[cfg(any(test, feature = "fixtures"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
+impl<M: Modality> Entity<M> {
+    /// A test entity for `label` at `location`.
+    ///
+    /// Started by a pattern recognition at `Confidence::MAX`, the standard test
+    /// fixture.
+    pub fn fixture_at(label: impl Into<LabelRef>, location: M::Location) -> Self {
+        Self::fixture_at_conf(label, location, Confidence::MAX)
+    }
+
+    /// Like [`fixture_at`](Self::fixture_at), but at an explicit `confidence`,
+    /// for confidence-gated tests.
+    pub fn fixture_at_conf(
+        label: impl Into<LabelRef>,
+        location: M::Location,
+        confidence: Confidence,
+    ) -> Self {
+        let found = Pattern::new(
+            ComponentId::new("test", "1"),
+            label,
+            location,
+            PatternRule::default(),
+        );
+        Entity::new(confidence, found)
+    }
+}
+
+/// Text test fixtures, behind the `fixtures` feature.
+#[cfg(any(test, feature = "fixtures"))]
 #[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
 impl Entity<Text> {
     /// A test text entity for `label` over the byte range `span`.
     ///
-    /// Born from a pattern recognition at `Confidence::MAX`, the standard test
+    /// Started by a pattern recognition at `Confidence::MAX`, the standard test
     /// fixture.
     pub fn fixture(label: &str, span: Range<usize>) -> Self {
         Self::fixture_conf(label, span, Confidence::MAX)
@@ -405,15 +439,7 @@ impl Entity<Text> {
     /// Like [`fixture`](Self::fixture), but at an explicit `confidence`, for
     /// confidence-gated selection tests.
     pub fn fixture_conf(label: &str, span: Range<usize>, confidence: Confidence) -> Self {
-        let location = TextLocation::inline(span);
-        let label = LabelRef::new(label.to_owned());
-        let found = Pattern::new(
-            ComponentId::new("test", "1"),
-            label,
-            location,
-            PatternRule::default(),
-        );
-        Entity::new(Birth::new(confidence, found))
+        Self::fixture_at_conf(label.to_owned(), TextLocation::inline(span), confidence)
     }
 }
 
@@ -421,38 +447,25 @@ impl Entity<Text> {
 mod tests {
     use std::slice;
 
-    use super::audit::{
-        Attribution, Dropped, Included, ManualIntent, Pattern, PatternRule, Redacted, RuleMatch,
-        Selected,
-    };
+    use super::audit::Attribution;
+    use super::audit::detection::Dropped;
+    use super::audit::recognition::{Pattern, PatternRule};
+    use super::audit::redaction::{Redacted, RuleMatch, Selected};
+    use super::audit::review::{Included, ManualIntent};
     use super::*;
     use crate::ErrorKind;
     use crate::modality::text::{Text, TextLocation};
     use crate::primitive::ComponentId;
     use crate::redaction::LeakProfile;
 
-    fn text_entity() -> Entity<Text> {
-        let loc = TextLocation::inline(0..5);
-        let conf = Confidence::MAX;
-        Entity::new(Birth::new(
-            conf,
-            Pattern::new(
-                ComponentId::new("t", "1"),
-                "NAME",
-                loc,
-                PatternRule::default(),
-            ),
-        ))
-    }
-
-    /// Two recognizers' findings fused: swapping the sibling births leaves a
+    /// Two recognizers' findings fused: swapping the sibling origins leaves a
     /// trail that verifies, with the same tip, the same line, and so the same
     /// entity and digest: nothing is read by the order events are stored in.
     #[test]
     fn the_order_of_sibling_events_does_not_count() {
         let loc = TextLocation::inline(0..5);
         let conf = Confidence::MAX;
-        let survivor = Entity::<Text>::new(Birth::new(
+        let survivor = Entity::<Text>::new(
             conf,
             Pattern::new(
                 ComponentId::new("a", "1"),
@@ -460,8 +473,8 @@ mod tests {
                 loc.clone(),
                 PatternRule::default(),
             ),
-        ));
-        let other = Entity::<Text>::new(Birth::new(
+        );
+        let other = Entity::<Text>::new(
             conf,
             Pattern::new(
                 ComponentId::new("b", "1"),
@@ -469,7 +482,7 @@ mod tests {
                 loc.clone(),
                 PatternRule::default(),
             ),
-        ));
+        );
         let mut fused = survivor.clone();
         fused.fuse(
             slice::from_ref(&other),
@@ -503,7 +516,7 @@ mod tests {
             PatternRule::default(),
         )
         .with_recognized_range(0..5);
-        let mut entity = Entity::new(Birth::new(Confidence::MAX, found))
+        let mut entity = Entity::new(Confidence::MAX, found)
             .with_coref(EntityCoRef::new("c1"))
             .with_language("en".parse().unwrap());
         entity.lift(TextLocation::inline(10..15));
@@ -551,7 +564,7 @@ mod tests {
     #[cfg(feature = "serde")]
     #[test]
     fn an_entity_disagreeing_with_its_trail_is_refused() {
-        let entity = text_entity();
+        let entity = Entity::fixture("NAME", 0..5);
         let mut json = serde_json::to_value(&entity).unwrap();
         assert!(serde_json::from_value::<Entity<Text>>(json.clone()).is_ok());
         json["label"] = serde_json::json!("PUBLIC");
@@ -563,7 +576,7 @@ mod tests {
         let loc = TextLocation::inline(0..5);
         let low = Confidence::new(0.4).unwrap();
         let high = Confidence::new(0.8).unwrap();
-        let mut entity = Entity::<Text>::new(Birth::new(
+        let mut entity = Entity::<Text>::new(
             low,
             Pattern::new(
                 ComponentId::new("a", "1"),
@@ -571,7 +584,7 @@ mod tests {
                 loc.clone(),
                 PatternRule::default(),
             ),
-        ));
+        );
         entity.record(AuditEvent::new(
             high,
             Pattern::new(
@@ -586,11 +599,11 @@ mod tests {
         assert!(entity.audit.verify().is_ok());
     }
 
-    /// A recognition after the birth is provenance: it scores the entity but
+    /// A recognition after the origin is provenance: it scores the entity but
     /// does not relabel or move it.
     #[test]
     fn a_later_recognition_does_not_relabel() {
-        let mut entity = text_entity();
+        let mut entity = Entity::fixture("NAME", 0..5);
         let elsewhere = TextLocation::inline(20..30);
         entity.record(AuditEvent::new(
             Confidence::MAX,
@@ -609,7 +622,7 @@ mod tests {
 
     #[test]
     fn a_manual_suppression_suppresses() {
-        let mut entity = text_entity();
+        let mut entity = Entity::fixture("NAME", 0..5);
         let loc = entity.state.location.clone();
         assert!(
             entity.record_manual(
@@ -624,7 +637,7 @@ mod tests {
     /// the drop stays on the trail as why detection left it out.
     #[test]
     fn a_drop_suppresses_until_a_reviewer_confirms() {
-        let mut entity = text_entity();
+        let mut entity = Entity::fixture("NAME", 0..5);
         let loc = entity.state.location.clone();
         let by = ComponentId::new("threshold", "1");
         let confidence = entity.confidence();
@@ -652,7 +665,7 @@ mod tests {
     /// confirming it again takes that drop back.
     #[test]
     fn a_confirmation_after_a_later_drop_records() {
-        let mut entity = text_entity();
+        let mut entity = Entity::fixture("NAME", 0..5);
         let loc = entity.state.location.clone();
         let confidence = entity.confidence();
         entity.record_manual(Manual::new("reviewer", ManualIntent::Confirm, loc.clone()));
@@ -672,7 +685,7 @@ mod tests {
     /// they set, without suppressing the entity.
     #[test]
     fn an_amendment_sets_its_field_and_records_it() {
-        let mut entity = text_entity();
+        let mut entity = Entity::fixture("NAME", 0..5);
         let moved = TextLocation::inline(1..4);
         assert!(
             entity.record_manual(
@@ -698,12 +711,12 @@ mod tests {
         assert!(entity.audit.verify().is_ok());
     }
 
-    /// An inclusion after the birth is provenance, like a repeat recognition:
+    /// An inclusion after the origin is provenance, like a repeat recognition:
     /// it changes nothing but the confidence, and the trail replays to the
     /// same entity.
     #[test]
     fn a_late_inclusion_changes_nothing() {
-        let mut entity = text_entity();
+        let mut entity = Entity::fixture("NAME", 0..5);
         let (label, location) = (entity.label().clone(), entity.location().clone());
         entity.record(AuditEvent::new(
             Confidence::MAX,
@@ -719,7 +732,7 @@ mod tests {
     /// and returns false, so re-applying a suppression does not grow the trail.
     #[test]
     fn record_manual_suppress_is_idempotent() {
-        let mut entity = text_entity();
+        let mut entity = Entity::fixture("NAME", 0..5);
         assert!(
             entity.record_manual(Manual::new(
                 "reviewer-7",
@@ -750,7 +763,7 @@ mod tests {
     /// fused trail still verifies.
     #[test]
     fn fusing_shared_trails_keeps_each_event_once() {
-        let mut base = text_entity();
+        let mut base = Entity::fixture("NAME", 0..5);
         let absorbed = [base.clone(), base.clone()];
         let conf = base.state.confidence;
         let location = base.state.location.clone();
@@ -760,7 +773,7 @@ mod tests {
             conf,
         );
 
-        assert_eq!(base.audit.events().len(), 2, "one birth, one fusion");
+        assert_eq!(base.audit.events().len(), 2, "one origin, one fusion");
         assert!(base.audit.verify().is_ok());
     }
 
@@ -768,8 +781,8 @@ mod tests {
     /// back as itself.
     #[test]
     fn fusing_leaves_the_absorbed_whole() {
-        let mut base = text_entity();
-        let other = text_entity();
+        let mut base = Entity::fixture("NAME", 0..5);
+        let other = Entity::fixture("NAME", 0..5);
         let conf = base.state.confidence;
         let location = base.state.location.clone();
         base.fuse(
@@ -797,9 +810,9 @@ mod tests {
             entity.record(AuditEvent::new(Confidence::MAX, selection));
             entity.audit.selection_event().unwrap().hash()
         };
-        let mut absorbed = text_entity();
+        let mut absorbed = Entity::fixture("NAME", 0..5);
         let theirs = pick(&mut absorbed);
-        let mut base = text_entity();
+        let mut base = Entity::fixture("NAME", 0..5);
         let location = base.state.location.clone();
         base.fuse(
             &[absorbed],
@@ -808,7 +821,7 @@ mod tests {
         );
         base.record(AuditEvent::new(
             Confidence::MAX,
-            Redacted::new(theirs, location),
+            Redacted::new(theirs, LeakProfile::Irrecoverable, location),
         ));
 
         assert!(base.audit.verify().is_err());
@@ -819,7 +832,7 @@ mod tests {
     /// event is on the trail without its effect on the entity.
     #[test]
     fn a_recorded_decision_takes_effect() {
-        let mut entity = text_entity();
+        let mut entity = Entity::fixture("NAME", 0..5);
         let moved = TextLocation::inline(2..4);
         entity.record(AuditEvent::new(
             entity.state.confidence,
@@ -845,7 +858,7 @@ mod tests {
     /// decides nothing about redaction, so the earlier `Suppress` still stands.
     #[test]
     fn an_amendment_after_a_suppression_stays_suppressed() {
-        let mut entity = text_entity();
+        let mut entity = Entity::fixture("NAME", 0..5);
         let loc = entity.state.location.clone();
         entity.record_manual(Manual::new(
             "reviewer-7",

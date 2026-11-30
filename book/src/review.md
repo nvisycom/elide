@@ -4,7 +4,8 @@ Automatic detection is not perfect, and many redaction workflows have a
 person check its work: drop a false positive, add something it missed. The
 orchestrator splits a redaction in two for this. `analyze` finds entities
 and returns a `Report`; `anonymize_with` applies a report. Between them, a
-reviewer's decisions arrive as a `Review`, which `review` applies.
+reviewer's decisions arrive as a `Review`, which `review` applies, and the
+[certificate](certificates.md) of the applied report records each of them.
 
 ```rust,no_run
 use elide::entity::audit::Attribution;
@@ -26,8 +27,9 @@ let mut report = analyzed.report;
 
 // Show the reviewer what was found, and collect their decisions.
 let mut review = Review::new(&report);
-for (part, _) in report.part_ids() {
-    let Ok(view) = report.part::<Text>(part) else { continue };
+let parts = report.parts();
+for (part, _) in parts.ids() {
+    let Ok(view) = parts.get::<Text>(part) else { continue };
     for entity in view.entities() {
         println!("{part}: {} at {:?}", entity.label().as_str(), entity.location());
         # let reviewer_says_not_sensitive = *entity.label() == builtins::ADDRESS.to_ref();
@@ -51,17 +53,16 @@ review
 // policy accepts them all, or none.
 orchestrator.review(&mut report, &review, "reviewer-7")?;
 
-// The applied report carries each entity's trail, every decision included:
-// keep it. Its digest covers the entities, not the stripped section.
+// The applied report carries each entity's trail, every decision included,
+// and its certificate shows them.
 let applied = orchestrator.anonymize_with(&mut document, report).await?;
-std::fs::write("contract.report.json", serde_json::to_vec(&applied)?)?;
-println!("report digest: {}", applied.digest());
+println!("{:?}", applied.certificate());
 # Ok(())
 # }
 ```
 
-A report keeps each part's entities apart, keyed by `PartId`. `part` reads
-one as a modality; a document's own content is keyed by `document.id()`, and
+A report keeps each part's entities apart, keyed by `PartId`. `parts().get`
+reads one as a modality; a document's own content is keyed by `document.id()`, and
 its container parts beneath it. A review edits parts the same way: `part` on
 a review takes the edits for one part, which can:
 
@@ -173,11 +174,13 @@ shown is the plan that runs; after one, pick again to update it. An unchanged
 pick is not recorded twice.
 
 Applying records a `Redacted` event naming, by its hash, the `Selected` event
-it applied, and the location the operator wrote. If an edit changed the
-decision since the pick, a new `Selected` event is recorded first and the
-`Redacted` event names that one. `audit.applied_selection()` reads what a
-redaction ran, and `verify` rejects a `Redacted` event that names no earlier
-`Selected` event.
+it applied, how much what the operator wrote leaks, and where. An operator
+with a fallback is picked by the leakier of its two sides, and its `Redacted`
+event records the side that ran on the value. If an edit changed the decision
+since the pick, a new `Selected` event is recorded first and the `Redacted`
+event names that one. `audit.applied_selection()` reads what a redaction ran,
+and `verify` rejects a `Redacted` event that names no earlier `Selected`
+event, or leaks more than it allows.
 
 ## Across processes
 
@@ -211,10 +214,10 @@ other, so a service advertises exactly what it accepts. Each arm is a named
 schema, `TextReportPart` or `ImageReviewPart`, and the union carries an
 OpenAPI discriminator on `modality` mapping each value to its arm, so a
 generated client gets one type per modality. The `JsonSchema` impls of
-`Report`, `Review`, and `ArtifactSet` describe what `Restorer::builtin()`
-reads: every modality compiled in. A modality of your own registers once it
-is a `WireModality`: its locations and artifact serialize, and under
-`schema` they and its marker derive `JsonSchema`.
+`Report`, `AppliedReport`, `Review`, and `ArtifactSet` describe what
+`Restorer::builtin()` reads: every modality compiled in. A modality of your
+own registers once it is a `WireModality`: its locations and artifact
+serialize, and under `schema` they and its marker derive `JsonSchema`.
 
 The analysis also returns `artifacts`: the OCR layouts and transcripts it
 produced. Pass them to `re_analyze` to detect again, under a new scope or

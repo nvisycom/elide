@@ -9,8 +9,8 @@ mod image;
 mod localize;
 mod text;
 
-use elide_core::entity::audit::{Model, ModelId};
-use elide_core::entity::{Birth, Entity, EntityCoRef, LabelRef};
+use elide_core::entity::audit::recognition::{Model, ModelId};
+use elide_core::entity::{Entity, EntityCoRef, LabelRef};
 use elide_core::modality::Modality;
 use elide_core::primitive::{ComponentId, Confidence};
 use schemars::JsonSchema;
@@ -85,10 +85,10 @@ impl<'a> Lifter<'a> {
             return None;
         };
         let label = LabelRef::new(finding.label);
-        let entity = Entity::new(Birth::new(
+        let entity = Entity::new(
             confidence,
             Model::new(self.recognizer.clone(), label, location, self.model.clone()),
-        ));
+        );
         // The model groups mentions of the same real-world entity under a
         // shared handle; scoped to this call, it is the entity's coreference
         // cluster.

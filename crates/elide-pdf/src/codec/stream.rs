@@ -6,7 +6,7 @@ use std::ops::Range;
 use elide_codec::Stream;
 use elide_codec::string::ContiguousSpan;
 use elide_core::modality::text::{Marked, Text, TextData, TextLocation, TextReplacement};
-use elide_core::modality::{Chunk, DataReader, DataWriter};
+use elide_core::modality::{Chunk, DataReader, DataWriter, ModalityLocation};
 use elide_core::primitive::UnitBoundingBox;
 use elide_core::redaction::Redactions;
 use elide_core::{Component, Error, Result};

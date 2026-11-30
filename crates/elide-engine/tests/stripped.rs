@@ -35,7 +35,8 @@ async fn an_unreadable_embedding_is_reported_before_it_is_removed() -> Result<()
     let analyzed = orchestrator.analyze(&mut documents).await?;
     let reported: Vec<HiddenContent> = analyzed
         .report
-        .part_stripped(&unreadable)
+        .parts()
+        .stripped_from(&unreadable)
         .map(|item| item.content)
         .collect();
     assert_eq!(reported, [HiddenContent::Unreadable]);
@@ -44,7 +45,7 @@ async fn an_unreadable_embedding_is_reported_before_it_is_removed() -> Result<()
     let applied = orchestrator
         .anonymize_with(&mut documents, Report::new())
         .await?;
-    assert_eq!(applied.part_stripped(&unreadable).count(), 1);
+    assert_eq!(applied.parts().stripped_from(&unreadable).count(), 1);
     let out = documents[0].document.encode()?;
     assert!(
         !out.as_bytes()

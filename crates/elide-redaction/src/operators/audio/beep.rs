@@ -2,7 +2,7 @@
 
 use elide_audio::modality::{Audio, AudioData, AudioReplacement, Waveform};
 use elide_core::entity::Entity;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Error, Result};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -124,12 +124,15 @@ impl Operator<Audio> for Beep {
         &self,
         _entity: &Entity<Audio>,
         _data: &AudioData,
-    ) -> Result<Option<AudioReplacement>> {
-        Ok(Some(AudioReplacement::Beeped {
-            hz: self.hz,
-            amplitude: self.amplitude,
-            waveform: self.waveform,
-        }))
+    ) -> Result<Option<Treatment<Audio>>> {
+        Ok(Some(Treatment::declared(
+            self,
+            AudioReplacement::Beeped {
+                hz: self.hz,
+                amplitude: self.amplitude,
+                waveform: self.waveform,
+            },
+        )))
     }
 }
 
@@ -137,31 +140,21 @@ impl Operator<Audio> for Beep {
 mod tests {
     use elide_audio::modality::AudioLocation;
     use elide_audio::primitive::TimeSpan;
-    use elide_core::entity::audit::{Pattern, PatternRule};
-    use elide_core::entity::{Birth, Entity, LabelRef};
-    use elide_core::primitive::{ComponentId, Confidence};
+    use elide_core::entity::Entity;
+    use elide_core::redaction::OperatorFixture;
 
     use super::*;
 
     fn audio_entity() -> Entity<Audio> {
         let location = AudioLocation::new(TimeSpan::from_millis(0, 100));
-        Entity::new(Birth::new(
-            Confidence::MAX,
-            Pattern::new(
-                ComponentId::new("t", "1"),
-                LabelRef::new("PERSON"),
-                location,
-                PatternRule::default(),
-            ),
-        ))
+        Entity::fixture_at("PERSON", location)
     }
 
     #[tokio::test]
     async fn default_is_a_1khz_sine() {
         let out = Beep::default()
-            .anonymize(&audio_entity(), &elide_audio::fixtures::blank_audio_data())
-            .await
-            .unwrap();
+            .replacement(&audio_entity(), &elide_audio::fixtures::blank_audio_data())
+            .await;
         assert_eq!(
             out,
             Some(AudioReplacement::Beeped {
@@ -178,9 +171,8 @@ mod tests {
             .unwrap()
             .with_amplitude(0.25)
             .with_waveform(Waveform::Square)
-            .anonymize(&audio_entity(), &elide_audio::fixtures::blank_audio_data())
-            .await
-            .unwrap();
+            .replacement(&audio_entity(), &elide_audio::fixtures::blank_audio_data())
+            .await;
         assert_eq!(
             out,
             Some(AudioReplacement::Beeped {

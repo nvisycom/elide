@@ -3,10 +3,9 @@
 
 use std::assert_matches;
 
-use elide::entity::audit::{
-    AuditEvent, AuditKind, AuditLog, Pattern, PatternRule, Redacted, RuleMatch, Selected,
-};
-use elide::entity::{Birth, Entity, LabelRef};
+use elide::entity::audit::redaction::{Redacted, RuleMatch, Selected};
+use elide::entity::audit::{AuditEvent, AuditKind, AuditLog};
+use elide::entity::{Entity, LabelRef};
 use elide::modality::text::{Text, TextLocation};
 use elide::primitive::{ComponentId, Confidence};
 use elide::redaction::LeakProfile;
@@ -21,20 +20,16 @@ fn redacted_entity(label: &str) -> Entity<Text> {
         LeakProfile::Irrecoverable,
         RuleMatch::Fallback,
     );
-    let mut entity = Entity::new(Birth::new(
-        conf,
-        Pattern::new(
-            ComponentId::new("t", "1"),
-            LabelRef::new(label),
-            location,
-            PatternRule::default(),
-        ),
-    ));
+    let mut entity = Entity::fixture_at_conf(LabelRef::new(label), location, conf);
     entity.record(AuditEvent::new(conf, selection));
     let picked = entity.audit().selection_event().unwrap().hash();
     entity.record(AuditEvent::new(
         conf,
-        Redacted::new(picked, TextLocation::inline(0..5)),
+        Redacted::new(
+            picked,
+            LeakProfile::Irrecoverable,
+            TextLocation::inline(0..5),
+        ),
     ));
     entity
 }
@@ -98,14 +93,14 @@ fn appending_a_valid_tail_event_breaks_verification() {
     assert!(serde_json::from_value::<AuditLog<Text>>(serde_json::json!(forged)).is_err());
 }
 
-/// Splicing a self-consistent birth (parentless) event from *another* trail
+/// Splicing a self-consistent origin (parentless) event from *another* trail
 /// into the middle is caught on read: its hash is referenced by nothing here, so it is
 /// an extra sink.
 #[cfg(feature = "serde")]
 #[test]
 fn inserting_an_orphan_event_breaks_verification() {
     let victim = serde_json::to_value(redacted_entity("EMAIL_ADDRESS").audit()).unwrap();
-    // A different entity's birth event: distinct hash, parentless, valid on its
+    // A different entity's origin event: distinct hash, parentless, valid on its
     // own, but unrelated to the victim trail.
     let foreign = serde_json::to_value(redacted_entity("PHONE_NUMBER").audit()).unwrap();
     let foreign_birth = foreign.as_array().unwrap()[0].clone();

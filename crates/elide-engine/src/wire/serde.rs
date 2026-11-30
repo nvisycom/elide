@@ -35,7 +35,6 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use elide_core::entity::audit::AuditHash;
-use elide_core::redaction::{HiddenContent, HiddenContentKind};
 use serde::de::{
     DeserializeSeed, Deserializer, Error as DeError, IgnoredAny, IntoDeserializer, MapAccess,
     SeqAccess, Visitor,
@@ -46,19 +45,11 @@ use uuid::Uuid;
 
 use super::restorer::{ModalityEntry, Parser, Restorer};
 use crate::PartId;
-use crate::analysis::{ArtifactGroup, ArtifactSet, EntityGroup, ModalityTag, Report};
+use crate::analysis::{
+    AppliedReport, ArtifactGroup, ArtifactSet, EntityGroup, ModalityTag, Report, StrippedItem,
+    StrippedRecord,
+};
 use crate::review::{EditGroup, Review};
-
-/// A part's [`PartId`] path serialized as a segment array, the wire key. A
-/// path is never string-joined (a segment can contain any delimiter), so it
-/// rides as a list of strings.
-struct PathField<'a>(&'a PartId);
-
-impl Serialize for PathField<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_seq(self.0.segments())
-    }
-}
 
 /// A type-erased value (a part's entities or artifact) serialized through
 /// erasure.
@@ -74,7 +65,7 @@ impl<T: erased_serde::Serialize + ?Sized> Serialize for Erased<'_, T> {
 /// the entities parse back as.
 #[derive(serde::Serialize)]
 struct PartEntry<'a> {
-    id: PathField<'a>,
+    id: &'a PartId,
     modality: &'static str,
     entities: Erased<'a, dyn EntityGroup>,
 }
@@ -83,21 +74,9 @@ struct PartEntry<'a> {
 /// `M::Artifact` the artifact parses back as.
 #[derive(serde::Serialize)]
 struct ArtifactEntry<'a> {
-    id: PathField<'a>,
+    id: &'a PartId,
     modality: &'static str,
     artifact: Erased<'a, dyn ArtifactGroup>,
-}
-
-/// One entry of a report's `stripped` section on the wire: the part's path, the
-/// item stripped, its kind, and how many. `kind` is derived from `item`; it
-/// rides along so a consumer can group entries without its own table. The
-/// section is output only, so it is never read back.
-#[derive(serde::Serialize)]
-struct StrippedEntry<'a> {
-    id: PathField<'a>,
-    kind: HiddenContentKind,
-    item: HiddenContent,
-    count: usize,
 }
 
 /// The whole report on the wire.
@@ -106,7 +85,8 @@ struct StrippedEntry<'a> {
 struct ReportWire<'a> {
     id: Uuid,
     parts: Vec<PartEntry<'a>>,
-    stripped: Vec<StrippedEntry<'a>>,
+    /// Output only, so never read back.
+    stripped: Vec<StrippedItem>,
 }
 
 /// The whole artifact set on the wire.
@@ -114,6 +94,13 @@ struct ReportWire<'a> {
 #[serde(rename = "ArtifactSet")]
 struct ArtifactSetWire<'a> {
     parts: Vec<ArtifactEntry<'a>>,
+}
+
+impl Serialize for AppliedReport {
+    /// Serialize as the [`Report`] it was applied from.
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
 }
 
 impl Serialize for Report {
@@ -126,22 +113,13 @@ impl Serialize for Report {
             .parts
             .iter()
             .map(|(id, entities)| PartEntry {
-                id: PathField(id),
+                id,
                 modality: entities.modality_name(),
                 entities: Erased(entities.as_ref()),
             })
             .collect();
-        parts.sort_unstable_by(|a, b| a.id.0.cmp(b.id.0));
-        let stripped = self
-            .stripped
-            .iter()
-            .map(|(part, content, count)| StrippedEntry {
-                id: PathField(part),
-                kind: content.kind(),
-                item: *content,
-                count,
-            })
-            .collect();
+        parts.sort_unstable_by(|a, b| a.id.cmp(b.id));
+        let stripped = self.parts().stripped().collect();
         ReportWire {
             id: self.id,
             parts,
@@ -155,7 +133,7 @@ impl Serialize for Report {
 /// edits parse back as.
 #[derive(serde::Serialize)]
 struct EditEntry<'a> {
-    id: PathField<'a>,
+    id: &'a PartId,
     modality: &'static str,
     edits: Erased<'a, dyn EditGroup>,
 }
@@ -176,7 +154,7 @@ impl Serialize for Review {
             .parts
             .iter()
             .map(|(id, edits)| EditEntry {
-                id: PathField(id),
+                id,
                 modality: edits.modality_name(),
                 edits: Erased(edits.as_ref()),
             })
@@ -199,12 +177,12 @@ impl Serialize for ArtifactSet {
             .parts
             .iter()
             .map(|(id, entry)| ArtifactEntry {
-                id: PathField(id),
+                id,
                 modality: entry.modality.name,
                 artifact: Erased(entry.artifact.as_ref()),
             })
             .collect();
-        parts.sort_unstable_by(|a, b| a.id.0.cmp(b.id.0));
+        parts.sort_unstable_by(|a, b| a.id.cmp(b.id));
         ArtifactSetWire { parts }.serialize(serializer)
     }
 }
@@ -258,8 +236,21 @@ pub(super) trait Leaf {
     /// requires it; one that does not ignores an `id` field.
     fn set_id(_set: &mut Self::Set, _id: Uuid) {}
 
+    /// Store the set's `stripped` section read from the wire. Only a set that
+    /// [carries one](Self::HAS_STRIPPED) is given one.
+    ///
+    /// # Errors
+    ///
+    /// A message when the section is not one the set could have written.
+    fn set_stripped(_set: &mut Self::Set, _items: Vec<StrippedItem>) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Whether the set carries an `id` of its own, which must then be present.
     const HAS_ID: bool = false;
+
+    /// Whether the set carries a `stripped` section, read back when present.
+    const HAS_STRIPPED: bool = false;
 }
 
 /// The report leaf: a group's `entities` reconstruct as a boxed
@@ -275,6 +266,7 @@ impl Leaf for EntityLeaf {
     const GROUP_EXPECTING: &'static str = "a { id, modality, entities } part entry";
     const GROUP_NAME: &'static str = "PartEntry";
     const HAS_ID: bool = true;
+    const HAS_STRIPPED: bool = true;
     const SET_EXPECTING: &'static str = "a { parts: [..] } report";
     const SET_FIELDS: &'static [&'static str] = &["id", "parts", "stripped"];
     const SET_NAME: &'static str = "Report";
@@ -294,6 +286,11 @@ impl Leaf for EntityLeaf {
 
     fn set_id(report: &mut Report, id: Uuid) {
         report.id = id;
+    }
+
+    fn set_stripped(report: &mut Report, items: Vec<StrippedItem>) -> Result<(), String> {
+        report.set_stripped(StrippedRecord::from_items(items)?);
+        Ok(())
     }
 }
 
@@ -467,7 +464,7 @@ impl<'de, L: Leaf> Visitor<'de> for PartEntrySeed<'_, L> {
         // the payload can arrive before `modality`. Buffer all three, then resolve
         // the parser and parse the payload after the map is fully read. Unknown
         // fields are ignored (as at the set level) so the format can grow.
-        let mut id: Option<Vec<String>> = None;
+        let mut id: Option<PartId> = None;
         let mut modality: Option<String> = None;
         let mut payload: Option<Value> = None;
         while let Some(key) = map.next_key::<String>()? {
@@ -493,11 +490,7 @@ impl<'de, L: Leaf> Visitor<'de> for PartEntrySeed<'_, L> {
                 map.next_value::<IgnoredAny>()?;
             }
         }
-        let segments = id.ok_or_else(|| DeError::missing_field("id"))?;
-        if segments.is_empty() {
-            return Err(DeError::custom("part id must have at least one segment"));
-        }
-        let part_id = PartId::from_segments(segments);
+        let part_id = id.ok_or_else(|| DeError::missing_field("id"))?;
         let name = modality.ok_or_else(|| DeError::missing_field("modality"))?;
         // An absent payload field is `Value::Unit` (the same value a JSON `null`
         // yields), so `Leaf::parse` decides what a missing payload means for its
@@ -600,6 +593,7 @@ impl<'de, L: Leaf> Visitor<'de> for SetSeed<'_, L> {
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<L::Set, A::Error> {
         let mut set: Option<L::Set> = None;
         let mut id: Option<Uuid> = None;
+        let mut stripped: Option<Vec<StrippedItem>> = None;
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
                 "parts" => {
@@ -614,16 +608,23 @@ impl<'de, L: Leaf> Visitor<'de> for SetSeed<'_, L> {
                     }
                     id = Some(map.next_value()?);
                 }
-                // Any field other than `parts` is ignored, so a wire form
-                // carrying derived output (a report's `stripped` section) still
-                // deserializes. `parts` is optional: a set with no parts is
-                // valid.
+                "stripped" if L::HAS_STRIPPED => {
+                    if stripped.is_some() {
+                        return Err(DeError::duplicate_field("stripped"));
+                    }
+                    stripped = Some(map.next_value()?);
+                }
+                // Any other field is ignored. `parts` is optional: a set with
+                // no parts is valid.
                 _ => {
                     map.next_value::<IgnoredAny>()?;
                 }
             }
         }
         let mut set = set.unwrap_or_default();
+        if let Some(items) = stripped {
+            L::set_stripped(&mut set, items).map_err(DeError::custom)?;
+        }
         if L::HAS_ID {
             L::set_id(&mut set, id.ok_or_else(|| DeError::missing_field("id"))?);
         }
@@ -690,13 +691,14 @@ impl<'de> Visitor<'de> for ReviewSeed<'_> {
 #[cfg(test)]
 mod tests {
     use elide_core::ErrorKind;
-    use elide_core::entity::LabelRef;
     #[cfg(feature = "schema")]
     use elide_core::entity::audit::Attribution;
-    use elide_core::entity::audit::{Manual, ManualIntent};
+    use elide_core::entity::audit::review::{Manual, ManualIntent};
+    use elide_core::entity::{Entity, LabelRef};
     use elide_core::modality::metadata::Metadata;
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::modality::{Modality, ModalityArtifact};
+    use elide_core::redaction::HiddenContent;
     #[cfg(feature = "image")]
     use elide_image::modality::{Image, ImageLocation, Layout, LayoutRegion};
     #[cfg(feature = "image")]
@@ -705,9 +707,9 @@ mod tests {
     use super::*;
     use crate::PartId;
     use crate::analysis::StrippedRecord;
+    use crate::analysis::test_support::doc;
     #[cfg(feature = "schema")]
     use crate::analysis::test_support::source_only_entity;
-    use crate::analysis::test_support::{doc, text_entity};
 
     /// A registry with `Text` registered, the unit under test needs only the
     /// group parsers, not a full orchestrator.
@@ -728,7 +730,8 @@ mod tests {
     /// trail was altered in transit does not read back at all.
     #[test]
     fn a_report_reads_back_only_with_intact_trails() {
-        let report = Report::new().insert_part::<Text>(doc(), vec![text_entity("EMAIL_ADDRESS")]);
+        let report =
+            Report::new().insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
         assert_eq!(
             round_trip(&report, &text_registry()).digest(),
             report.digest()
@@ -747,7 +750,7 @@ mod tests {
 
     #[test]
     fn checked_restore_rejects_a_valid_but_shortened_entity_trail() {
-        let original = text_entity("EMAIL_ADDRESS");
+        let original = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let mut reviewed = original.clone();
         reviewed.record_manual(Manual::new(
             "reviewer-7",
@@ -760,13 +763,13 @@ mod tests {
         let mut wire = serde_json::to_value(&report).unwrap();
 
         let intact: Report = registry.restore(&expected, wire.clone()).unwrap();
-        assert!(intact.part::<Text>(&doc()).unwrap().entities()[0].is_suppressed());
+        assert!(intact.parts().get::<Text>(&doc()).unwrap().entities()[0].is_suppressed());
 
         // Replace the reviewed entity with its intact pre-review version,
         // retaining both the report ID and entity ID.
         wire["parts"][0]["entities"][0] = serde_json::to_value(&original).unwrap();
         let unchecked: Report = registry.restore_unchecked(wire.clone()).unwrap();
-        let part = unchecked.part::<Text>(&doc()).unwrap();
+        let part = unchecked.parts().get::<Text>(&doc()).unwrap();
         assert!(!part.entities()[0].is_suppressed());
         assert!(part.entities()[0].audit().verify().is_ok());
 
@@ -817,7 +820,8 @@ mod tests {
         // The `{ parts: [..] }` shape is exercised end to end (with a real
         // container) in the docx integration test; here we check the entry shape
         // and the empty-parts case directly.
-        let report = Report::new().insert_part::<Text>(doc(), vec![text_entity("EMAIL_ADDRESS")]);
+        let report =
+            Report::new().insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
 
         let value = serde_json::to_value(&report).unwrap();
         // parts is an array of `{ id, modality, entities }` entries.
@@ -833,7 +837,7 @@ mod tests {
     }
 
     #[test]
-    fn the_stripped_section_is_written_but_never_read_back() {
+    fn the_stripped_section_is_written_by_kind_and_item_and_read_back() {
         let mut record = StrippedRecord::default();
         record.record(
             PartId::leaf("report.docx").child("word/comments.xml"),
@@ -853,7 +857,67 @@ mod tests {
                 "count": 3,
             }])
         );
-        assert_eq!(round_trip(&report, &text_registry()).stripped().count(), 0);
+        assert_eq!(
+            round_trip(&report, &text_registry())
+                .parts()
+                .stripped()
+                .collect::<Vec<_>>(),
+            report.parts().stripped().collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_report_reads_its_stripped_section_back_under_its_digest() {
+        let mut record = StrippedRecord::default();
+        record.record(
+            PartId::leaf("report.docx").child("word/comments.xml"),
+            HiddenContent::Comment,
+            3,
+        );
+        let mut report =
+            Report::new().insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
+        report.set_stripped(record);
+        let applied = AppliedReport(report);
+        let registry = text_registry();
+        let json = serde_json::to_string(&applied).unwrap();
+
+        let back: AppliedReport = registry
+            .restore(
+                &applied.digest(),
+                &mut serde_json::Deserializer::from_str(&json),
+            )
+            .unwrap();
+        assert_eq!(
+            back.parts().stripped().collect::<Vec<_>>(),
+            applied.parts().stripped().collect::<Vec<_>>()
+        );
+        assert_eq!(back.certificate(), applied.certificate());
+
+        let tampered = json.replace("\"count\":3", "\"count\":1");
+        assert_ne!(tampered, json);
+        let refused = registry.restore::<AppliedReport, _>(
+            &applied.digest(),
+            &mut serde_json::Deserializer::from_str(&tampered),
+        );
+        assert!(refused.is_err(), "a changed stripped section is refused");
+
+        let mut value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let stripped = value["stripped"].as_array_mut().unwrap();
+        stripped.push(stripped[0].clone());
+        let Err(repeated) = registry.restore_unchecked::<Report, _>(value) else {
+            panic!("an item listed twice is refused");
+        };
+        assert!(repeated.to_string().contains("listed twice"), "{repeated}");
+
+        let mut value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let stripped = value["stripped"].as_array_mut().unwrap();
+        let mut empty = stripped[0].clone();
+        empty["count"] = serde_json::json!(0);
+        stripped.insert(0, empty);
+        let Err(uncounted) = registry.restore_unchecked::<Report, _>(value) else {
+            panic!("an item with no count is refused");
+        };
+        assert!(uncounted.to_string().contains("no count"), "{uncounted}");
     }
 
     /// A nested part serializes its full path as a segment array, so a part
@@ -862,7 +926,8 @@ mod tests {
     #[test]
     fn serializes_a_nested_path_as_a_segment_array() {
         let nested = PartId::leaf("scan-A.docx").child("word/media/image1.png");
-        let report = Report::new().insert_part::<Text>(nested, vec![text_entity("EMAIL_ADDRESS")]);
+        let report =
+            Report::new().insert_part::<Text>(nested, vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
 
         let value = serde_json::to_value(&report).unwrap();
         assert_eq!(
@@ -887,11 +952,14 @@ mod tests {
                 doc(),
                 // A decoded finding and a source-only reviewer add: both coordinate
                 // arms must validate against the schema on the wire.
-                vec![text_entity("EMAIL_ADDRESS"), source_only_entity("US_SSN")],
+                vec![
+                    Entity::fixture("EMAIL_ADDRESS", 0..4),
+                    source_only_entity("US_SSN"),
+                ],
             )
             .insert_part::<Text>(
                 doc().child("word/media/image1.png"),
-                vec![text_entity("PHONE_NUMBER")],
+                vec![Entity::fixture("PHONE_NUMBER", 0..4)],
             );
 
         for report in [
@@ -913,7 +981,7 @@ mod tests {
     #[test]
     fn serialized_reviews_validate_against_the_schema() {
         let schema = serde_json::to_value(schemars::schema_for!(Review)).unwrap();
-        let entity = text_entity("EMAIL_ADDRESS");
+        let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
         let report = Report::new().insert_part::<Text>(doc(), vec![entity]);
 
@@ -971,11 +1039,13 @@ mod tests {
 
     #[test]
     fn round_trips_a_sole_document_report() {
-        let report = Report::new().insert_part::<Text>(doc(), vec![text_entity("EMAIL_ADDRESS")]);
+        let report =
+            Report::new().insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
         let back = round_trip(&report, &text_registry());
 
         let entities = back
-            .part::<Text>(&doc())
+            .parts()
+            .get::<Text>(&doc())
             .expect("sole document reconstructed")
             .entities();
         assert_eq!(entities.len(), 1);
@@ -990,7 +1060,8 @@ mod tests {
     /// no analyzers, anonymizers, or codec registry.
     #[test]
     fn report_deserializer_rebuilds_without_an_orchestrator() {
-        let report = Report::new().insert_part::<Text>(doc(), vec![text_entity("EMAIL_ADDRESS")]);
+        let report =
+            Report::new().insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
         let json = serde_json::to_string(&report).unwrap();
 
         let mut de = serde_json::Deserializer::from_str(&json);
@@ -999,7 +1070,8 @@ mod tests {
             .restore(&report.digest(), &mut de)
             .expect("rebuilt");
         let entities = back
-            .part::<Text>(&doc())
+            .parts()
+            .get::<Text>(&doc())
             .expect("sole document reconstructed")
             .entities();
         assert_eq!(*entities[0].label(), LabelRef::new("EMAIL_ADDRESS"));
@@ -1010,13 +1082,17 @@ mod tests {
         // A document with a nested container part, its full path must survive.
         let nested = doc().child("word/media/image1.png");
         let report = Report::new()
-            .insert_part::<Text>(doc(), vec![text_entity("A")])
-            .insert_part::<Text>(nested.clone(), vec![text_entity("B")]);
+            .insert_part::<Text>(doc(), vec![Entity::fixture("A", 0..4)])
+            .insert_part::<Text>(nested.clone(), vec![Entity::fixture("B", 0..4)]);
         let back = round_trip(&report, &text_registry());
 
-        assert!(back.part::<Text>(&doc()).is_ok(), "the document present");
+        assert!(
+            back.parts().get::<Text>(&doc()).is_ok(),
+            "the document present"
+        );
         let p = back
-            .part::<Text>(&nested)
+            .parts()
+            .get::<Text>(&nested)
             .expect("nested part reconstructed by its full path")
             .entities();
         assert_eq!(p.len(), 1);
@@ -1031,18 +1107,20 @@ mod tests {
         let a = PartId::leaf("scan-A.docx").child("word/media/image1.png");
         let b = PartId::leaf("scan-B.docx").child("word/media/image1.png");
         let report = Report::new()
-            .insert_part::<Text>(a.clone(), vec![text_entity("A")])
-            .insert_part::<Text>(b.clone(), vec![text_entity("B")]);
+            .insert_part::<Text>(a.clone(), vec![Entity::fixture("A", 0..4)])
+            .insert_part::<Text>(b.clone(), vec![Entity::fixture("B", 0..4)]);
         let back = round_trip(&report, &text_registry());
 
         assert_eq!(
-            back.part::<Text>(&a)
+            back.parts()
+                .get::<Text>(&a)
                 .ok()
                 .map(|p| p.entities()[0].label().as_str()),
             Some("A"),
         );
         assert_eq!(
-            back.part::<Text>(&b)
+            back.parts()
+                .get::<Text>(&b)
                 .ok()
                 .map(|p| p.entities()[0].label().as_str()),
             Some("B"),
@@ -1098,7 +1176,8 @@ mod tests {
     fn entry_fields_may_arrive_in_any_order() {
         // A real entity array, with `entities` before `modality` and `id` last,
         // the reverse of what we emit.
-        let entities = serde_json::to_string(&vec![text_entity("EMAIL_ADDRESS")]).unwrap();
+        let entities =
+            serde_json::to_string(&vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]).unwrap();
         let json = format!(
             r#"{{"parts":[{{"entities":{entities},"modality":"text","id":["document"]}}],"id":"01960000-0000-7000-8000-000000000000"}}"#
         );
@@ -1108,7 +1187,8 @@ mod tests {
             Err(e) => panic!("key order must not matter: {e}"),
         };
         let entities = report
-            .part::<Text>(&doc())
+            .parts()
+            .get::<Text>(&doc())
             .expect("entry reconstructed")
             .entities();
         assert_eq!(entities.len(), 1, "the buffered entity survived reordering");

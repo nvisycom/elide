@@ -44,8 +44,7 @@ AES-256-GCM ciphertext. A `Deanonymizer` with the same key decrypts it in
 place:
 
 ```rust
-use elide::entity::Birth;
-use elide::entity::audit::Included;
+use elide::entity::audit::review::Included;
 use elide::modality::text::TextLocation;
 use elide::prelude::operators::*;
 use elide::prelude::*;
@@ -79,7 +78,7 @@ Anonymizer::<Text>::new()
 // Later, by whoever holds the key: an entity for each ciphertext in the
 // redacted document, under the label it was encrypted with, included by them.
 let located = Included::new("key-holder", builtins::EMAIL_ADDRESS.to_ref(), TextLocation::inline(ciphertext));
-let encrypted: Entity<Text> = Entity::new(Birth::new(Confidence::MAX, located));
+let encrypted: Entity<Text> = Entity::new(Confidence::MAX, located);
 
 Deanonymizer::<Text>::new()
     .with_label(builtins::EMAIL_ADDRESS.to_ref(), AesEncrypt::with_key(key))

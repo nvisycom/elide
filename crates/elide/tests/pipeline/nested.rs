@@ -72,7 +72,8 @@ async fn a_set_treats_each_file_as_a_named_part() -> Result<()> {
     // two has two depth-1 parts (not one privileged body).
     let tops: Vec<_> = analyzed
         .report
-        .part_ids()
+        .parts()
+        .ids()
         .filter(|(id, _)| id.depth() == 1)
         .map(|(id, _)| id.to_string())
         .collect();
@@ -95,7 +96,7 @@ async fn a_set_treats_each_file_as_a_named_part() -> Result<()> {
     let report = orchestrator
         .anonymize_with(&mut documents, analyzed.report)
         .await?;
-    assert!(!report.part_ids().collect::<Vec<_>>().is_empty());
+    assert!(!report.parts().ids().collect::<Vec<_>>().is_empty());
     for file in &documents {
         assert!(
             !file.document.encode()?.as_bytes().is_empty(),
@@ -137,7 +138,8 @@ async fn a_set_redacts_each_files_own_content() -> Result<()> {
         let id = PartId::leaf(name);
         let entities = analyzed
             .report
-            .part::<Text>(&id)
+            .parts()
+            .get::<Text>(&id)
             .ok()
             .map(|part| part.entities())
             .unwrap_or_else(|| panic!("{name}'s body reconstructs as Text"));
@@ -200,7 +202,8 @@ async fn a_nested_container_keeps_its_own_redaction_when_a_descendant_folds() ->
     // container with its own body), and leaf (depth 3).
     let depths: Vec<usize> = analyzed
         .report
-        .part_ids()
+        .parts()
+        .ids()
         .map(|(id, _)| id.depth())
         .collect();
     assert!(

@@ -7,7 +7,7 @@ use elide_core::entity::Entity;
 use elide_core::modality::text::TextReplacement;
 use elide_core::modality::{Modality, TextRedactable};
 use elide_core::primitive::LanguageTag;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 
 use crate::synth::Draw;
@@ -91,13 +91,12 @@ where
         LeakProfile::Partial.min(self.fallback.leak_profile())
     }
 
-    async fn anonymize(
-        &self,
-        entity: &Entity<M>,
-        data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
+    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
         match self.try_generate(entity, data.as_ref()) {
-            Some(value) => Ok(Some(M::Replacement::from(TextReplacement::replaced(value)))),
+            Some(value) => Ok(Some(Treatment::new(
+                M::Replacement::from(TextReplacement::replaced(value)),
+                LeakProfile::Partial,
+            ))),
             None => self.fallback.anonymize(entity, data).await,
         }
     }
@@ -108,12 +107,10 @@ mod tests {
     use std::collections::HashSet;
 
     use elide::redaction::operators::{Mask, Replace};
-    use elide_core::entity::audit::{Pattern, PatternRule};
-    use elide_core::entity::{Birth, EntityCoRef, LabelRef};
-    use elide_core::modality::Modality;
+    use elide_core::entity::{EntityCoRef, LabelRef};
     use elide_core::modality::tabular::{Tabular, TabularLocation, TabularReplacement};
     use elide_core::modality::text::{Text, TextData, TextLocation};
-    use elide_core::primitive::{ComponentId, Confidence};
+    use elide_core::redaction::OperatorFixture;
 
     use super::*;
 
@@ -132,27 +129,15 @@ mod tests {
         Fake::new(Mask::stars())
     }
 
-    /// An entity a test pattern found as `label` at `location`.
-    fn born<M: Modality>(label: LabelRef, location: M::Location) -> Entity<M> {
-        Entity::new(Birth::new(
-            Confidence::MAX,
-            Pattern::new(
-                ComponentId::new("test", "1"),
-                label,
-                location,
-                PatternRule::default(),
-            ),
-        ))
-    }
-
     /// Build a Text entity over the full span of `source` so
     /// offsets are self-documenting.
     fn entity_over(label: LabelRef, source: &str) -> Entity<Text> {
-        born(label, TextLocation::inline(0..source.len()))
+        Entity::fixture_at(label, TextLocation::inline(0..source.len()))
     }
 
     fn coref_entity(label: LabelRef, source: &str, coref_id: &str) -> Entity<Text> {
-        born(label, TextLocation::inline(0..source.len())).with_coref(EntityCoRef::new(coref_id))
+        Entity::fixture_at(label, TextLocation::inline(0..source.len()))
+            .with_coref(EntityCoRef::new(coref_id))
     }
 
     #[tokio::test]
@@ -163,7 +148,7 @@ mod tests {
         let op = Fake::new(Replace::new("[redacted]"));
         let source = TextData::new("hypertension");
         let entity = entity_over(diagnosis(), source.as_str());
-        let out = op.anonymize(&entity, &source).await.unwrap();
+        let out = op.replacement(&entity, &source).await;
         assert_eq!(out, Some(TextReplacement::replaced("[redacted]")));
     }
 
@@ -179,7 +164,7 @@ mod tests {
         );
         assert_eq!(
             Operator::<Text>::leak_profile(&Fake::new(Keep)),
-            LeakProfile::Recoverable
+            LeakProfile::Exposed
         );
     }
 
@@ -188,7 +173,7 @@ mod tests {
         let op = Fake::new(Mask::stars());
         let source = TextData::new("hypertension");
         let entity = entity_over(diagnosis(), source.as_str());
-        let out = op.anonymize(&entity, &source).await.unwrap();
+        let out = op.replacement(&entity, &source).await;
         assert_eq!(out, Some(TextReplacement::replaced("************")));
     }
 
@@ -197,8 +182,8 @@ mod tests {
         let op = fake().with_seed(42);
         let source = TextData::new("alice");
         let entity = entity_over(person_name(), source.as_str());
-        let a = op.anonymize(&entity, &source).await.unwrap();
-        let b = op.anonymize(&entity, &source).await.unwrap();
+        let a = op.replacement(&entity, &source).await;
+        let b = op.replacement(&entity, &source).await;
         assert_eq!(a, b);
     }
 
@@ -206,12 +191,12 @@ mod tests {
     async fn entity_language_overrides_default() {
         let op = fake();
         let source = TextData::new("名前");
-        let entity = born::<Text>(
+        let entity = Entity::<Text>::fixture_at(
             person_name(),
             TextLocation::inline(0..source.as_str().len()),
         )
         .with_language("ja".parse().unwrap());
-        let out = op.anonymize(&entity, &source).await.unwrap();
+        let out = op.replacement(&entity, &source).await;
         let Some(TextReplacement::Replaced(value)) = out else {
             panic!("expected Replaced variant");
         };
@@ -223,7 +208,7 @@ mod tests {
         let op = fake().with_default_language("ja".parse().unwrap());
         let source = TextData::new("name");
         let entity = entity_over(person_name(), source.as_str());
-        let out = op.anonymize(&entity, &source).await.unwrap();
+        let out = op.replacement(&entity, &source).await;
         let Some(TextReplacement::Replaced(value)) = out else {
             panic!("expected Replaced variant");
         };
@@ -236,11 +221,11 @@ mod tests {
         let source = TextData::new("alice");
         let a = coref_entity(person_name(), source.as_str(), "ENTITY_42");
         let b = coref_entity(person_name(), source.as_str(), "ENTITY_42");
-        let out_a = op.anonymize(&a, &source).await.unwrap();
-        let out_b = op.anonymize(&b, &source).await.unwrap();
+        let out_a = op.replacement(&a, &source).await;
+        let out_b = op.replacement(&b, &source).await;
         assert_eq!(out_a, out_b);
         let c = coref_entity(person_name(), source.as_str(), "ENTITY_99");
-        let out_c = op.anonymize(&c, &source).await.unwrap();
+        let out_c = op.replacement(&c, &source).await;
         assert_ne!(
             out_a, out_c,
             "different coref id should yield different fake"
@@ -254,7 +239,7 @@ mod tests {
         let mut outputs: HashSet<String> = HashSet::new();
         for _ in 0..32 {
             let entity = entity_over(person_name(), source.as_str());
-            let out = op.anonymize(&entity, &source).await.unwrap();
+            let out = op.replacement(&entity, &source).await;
             let Some(TextReplacement::Replaced(value)) = out else {
                 panic!("expected Replaced");
             };
@@ -270,7 +255,7 @@ mod tests {
     #[tokio::test]
     async fn tabular_impl_emits_cell_replaced() {
         let op = fake();
-        let entity = born::<Tabular>(
+        let entity = Entity::<Tabular>::fixture_at(
             person_name(),
             TabularLocation {
                 row_index: 0u32,
@@ -280,10 +265,12 @@ mod tests {
                 sheet_name: None,
             },
         );
-        let out =
-            <Fake<Mask> as Operator<Tabular>>::anonymize(&op, &entity, &TextData::new("alice"))
-                .await
-                .unwrap();
+        let out = <Fake<Mask> as OperatorFixture<Tabular>>::replacement(
+            &op,
+            &entity,
+            &TextData::new("alice"),
+        )
+        .await;
         let Some(TabularReplacement::CellRedacted(TextReplacement::Replaced(value))) = out else {
             panic!("expected CellRedacted(Replaced)");
         };

@@ -1,16 +1,9 @@
-//! Recognition payloads: a [`Pattern`] or [`Model`] recognizer matched an
-//! entity, each carrying the [`label`](Pattern::label) it found, the match
-//! [`location`](Pattern::location), and what matched ([`PatternRule`] /
-//! [`ModelId`]), or a format's stream [`Flagged`] an item of hidden content;
-//! and an [`Annotated`] event, what became known about an entity after.
+//! What starts an entity's trail: a [`Pattern`] or [`Model`] recognizer
+//! matched it, or a format's stream [`Flagged`] an item of hidden content.
 //!
-//! A recognition names the component that made it: the recognizer, or the
-//! stream that flagged the item. An annotation names none: it records a fact
-//! about the entity, not a decision anything made.
-//!
-//! Each payload declares a central `TAG` discriminant byte, written before its
-//! own bytes so two kinds can never hash alike, see the [payloads
-//! overview](super).
+//! Each carries the label it found and where, and names the component that
+//! made it. What matched is recorded beside it: the [`PatternRule`] or the
+//! [`ModelId`].
 
 use std::ops::Range;
 
@@ -18,10 +11,10 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use super::super::hash::AuditHasher;
-use crate::entity::{EntityCoRef, LabelRef};
+use super::hash::AuditHasher;
+use crate::entity::LabelRef;
 use crate::modality::{Modality, ModalityLocation};
-use crate::primitive::{ComponentId, LanguageTag};
+use crate::primitive::ComponentId;
 use crate::redaction::HiddenContentKind;
 
 /// Detail of a pattern or dictionary recognition: what, where, and by which
@@ -65,7 +58,7 @@ pub struct Pattern<M: Modality> {
 
 impl<M: Modality> Pattern<M> {
     /// This kind's discriminant byte, unique across all kinds, written before
-    /// the payload's own bytes (see the [payloads overview](super)).
+    /// the payload's own bytes.
     pub(crate) const TAG: u8 = 0;
 
     /// The `recognizer`'s `rule` matched `label` at `location`.
@@ -142,7 +135,7 @@ pub struct Model<M: Modality> {
 }
 
 impl<M: Modality> Model<M> {
-    /// This kind's discriminant byte (see the [payloads overview](super)).
+    /// This kind's discriminant byte, unique across all kinds.
     pub(crate) const TAG: u8 = 1;
 
     /// The `recognizer`, asking `model`, matched `label` at `location`.
@@ -215,7 +208,7 @@ pub struct Flagged<M: Modality> {
 }
 
 impl<M: Modality> Flagged<M> {
-    /// This kind's discriminant byte (see the [payloads overview](super)).
+    /// This kind's discriminant byte, unique across all kinds.
     pub(crate) const TAG: u8 = 10;
 
     /// An item of hidden content of kind `content`, flagged as `label` at
@@ -239,121 +232,6 @@ impl<M: Modality> Flagged<M> {
         out.bytes(self.label.as_str().as_bytes());
         out.bytes(&self.location.hash());
         out.byte(self.content as u8);
-    }
-}
-
-/// Detail of an annotation: what became known about an entity, not a decision.
-///
-/// Each field that is set gives the entity that value; one left unset keeps
-/// what the entity had. An annotation decides nothing about redaction: it
-/// places the entity in another coordinate space for the same content (a
-/// chunk's finding in its document, a reviewer's mark resolved to the span it
-/// covers), shifts where it matched in the text it was recognized in, or
-/// describes it (its language, its coreference cluster).
-#[derive(Debug, Clone)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(
-    feature = "serde",
-    serde(bound = "M::Location: Serialize + for<'a> Deserialize<'a>")
-)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[cfg_attr(
-    feature = "schema",
-    schemars(
-        bound = "M: schemars::JsonSchema, M::Location: schemars::JsonSchema",
-        rename = "{M}Annotated"
-    )
-)]
-pub struct Annotated<M: Modality> {
-    /// The entity's location in another coordinate space for the same
-    /// content.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, skip_serializing_if = "Option::is_none")
-    )]
-    pub location: Option<M::Location>,
-    /// The byte range of the match in the text it was recognized in, shifted
-    /// into another coordinate space for that text: a window's finding
-    /// placed in the full text.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, skip_serializing_if = "Option::is_none")
-    )]
-    pub recognized_range: Option<Range<usize>>,
-    /// The language of the entity's surrounding text.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, skip_serializing_if = "Option::is_none")
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
-    pub language: Option<LanguageTag>,
-    /// The coreference cluster the entity is one mention of.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, skip_serializing_if = "Option::is_none")
-    )]
-    pub coref: Option<EntityCoRef>,
-}
-
-impl<M: Modality> Default for Annotated<M> {
-    fn default() -> Self {
-        Self {
-            location: None,
-            recognized_range: None,
-            language: None,
-            coref: None,
-        }
-    }
-}
-
-impl<M: Modality> Annotated<M> {
-    /// This kind's discriminant byte (see the [payloads overview](super)).
-    pub(crate) const TAG: u8 = 11;
-
-    /// An annotation setting nothing yet.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Set the location.
-    #[must_use]
-    pub fn with_location(mut self, location: M::Location) -> Self {
-        self.location = Some(location);
-        self
-    }
-
-    /// Set the recognized range.
-    #[must_use]
-    pub fn with_recognized_range(mut self, range: Range<usize>) -> Self {
-        self.recognized_range = Some(range);
-        self
-    }
-
-    /// Set the language.
-    #[must_use]
-    pub fn with_language(mut self, language: LanguageTag) -> Self {
-        self.language = Some(language);
-        self
-    }
-
-    /// Set the coreference cluster.
-    #[must_use]
-    pub fn with_coref(mut self, coref: EntityCoRef) -> Self {
-        self.coref = Some(coref);
-        self
-    }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.opt(
-            self.location
-                .as_ref()
-                .map(ModalityLocation::hash)
-                .as_deref(),
-        );
-        out.range(self.recognized_range.as_ref());
-        out.opt(self.language.as_ref().map(|tag| tag.as_str().as_bytes()));
-        out.opt(self.coref.as_ref().map(|coref| coref.as_str().as_bytes()));
     }
 }
 

@@ -6,7 +6,9 @@
 //! in the re-encoded document.
 
 use std::assert_matches;
+use std::num::NonZeroU32;
 
+use elide::certificate::Disclosure;
 use elide::codec::FormatRegistry;
 use elide::entity::audit::AuditKind;
 use elide::entity::{LabelCatalog, builtins};
@@ -123,7 +125,7 @@ async fn born_digital_pdf_detects_and_redacts() -> Result<()> {
 /// A `Keep` rule leaves its entity's text in the PDF while the rest is
 /// removed: keeping writes nothing, so no glyph is deleted for it.
 #[tokio::test]
-async fn kept_text_stays_in_the_pdf() -> Result<()> {
+async fn kept_text_stays_in_the_pdf_and_its_certificate_shows_it() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let orchestrator = TestOrchestrator::bare()
         .with_registry(registry.clone())
@@ -138,7 +140,7 @@ async fn kept_text_stays_in_the_pdf() -> Result<()> {
     let mut document = registry
         .document("doc.pdf", FIXTURE.source, HiddenContentPolicy::default())
         .await?;
-    let _applied = orchestrator.anonymize(&mut document).await?;
+    let applied = orchestrator.anonymize(&mut document).await?;
 
     let redacted = extracted_text(document.document.encode()?.as_bytes()).await?;
     assert!(
@@ -146,5 +148,23 @@ async fn kept_text_stays_in_the_pdf() -> Result<()> {
         "the kept email was removed: {redacted}"
     );
     assert!(!redacted.contains("555-0142"), "the phone number survived");
+
+    // The certificate shows the kept email as left visible, and every finding
+    // on the page it sits on.
+    let certificate = applied.certificate();
+    let document = &certificate.documents[0];
+    let page = NonZeroU32::new(1);
+    assert!(document.disclosed.iter().any(|disclosed| {
+        disclosed.finding.label == builtins::EMAIL_ADDRESS.to_ref()
+            && matches!(disclosed.why, Disclosure::Kept { .. })
+    }));
+    assert!(!document.withheld.is_empty());
+    assert_eq!(document.pages(), Vec::from_iter(page));
+    assert!(
+        document
+            .disclosed
+            .iter()
+            .all(|disclosed| disclosed.finding.page == page)
+    );
     Ok(())
 }

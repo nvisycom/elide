@@ -5,9 +5,9 @@
 //! nest.
 
 use elide_codec::mocks::{MOCK_EXT, MockPart, encode_mock, mock_format};
-use elide_core::entity::audit::{Pattern, PatternRule};
+use elide_core::entity::audit::recognition::{Pattern, PatternRule};
 use elide_core::entity::builtins::EMAIL_ADDRESS;
-use elide_core::entity::{Birth, Entity, LabelCatalog};
+use elide_core::entity::{Entity, LabelCatalog};
 use elide_core::mocks::MockOperator;
 use elide_core::modality::text::{Text, TextLocation};
 use elide_core::primitive::{ComponentId, Confidence};
@@ -39,7 +39,7 @@ impl Recognizer<Text> for PiiRecognizer {
             .match_indices(PII)
             .map(|(start, _)| {
                 let location = TextLocation::inline(start..start + PII.len());
-                Entity::new(Birth::new(
+                Entity::new(
                     Confidence::MAX,
                     Pattern::new(
                         ComponentId::new("mock-pii", "1"),
@@ -47,7 +47,7 @@ impl Recognizer<Text> for PiiRecognizer {
                         location,
                         PatternRule::default(),
                     ),
-                ))
+                )
             })
             .collect())
     }
@@ -93,11 +93,12 @@ async fn entities_read_back_as_what_they_cover_at_every_level() -> Result<()> {
     let mut locations: Vec<(PartId, TextLocation)> = Vec::new();
     let ids: Vec<PartId> = analyzed
         .report
-        .part_ids()
+        .parts()
+        .ids()
         .map(|(id, _)| id.clone())
         .collect();
     for id in ids {
-        for entity in analyzed.report.part::<Text>(&id)?.entities() {
+        for entity in analyzed.report.parts().get::<Text>(&id)?.entities() {
             locations.push((id.clone(), entity.location().clone()));
         }
     }
@@ -117,7 +118,7 @@ async fn entities_read_back_as_what_they_cover_at_every_level() -> Result<()> {
     let report = orchestrator
         .anonymize_with(&mut documents, analyzed.report)
         .await?;
-    assert_eq!(report.part_ids().count(), depths.len());
+    assert_eq!(report.parts().ids().count(), depths.len());
     Ok(())
 }
 

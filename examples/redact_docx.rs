@@ -115,12 +115,13 @@ fn print_report(report: &Report) {
     // Each part's id, then its entities read back by whichever typed accessor
     // matches its modality (text content vs. an embedded image).
     let mut any_part = false;
-    for (id, _) in report.part_ids() {
+    let parts = report.parts();
+    for (id, _) in parts.ids() {
         any_part = true;
-        let n = report
-            .part::<Text>(id)
+        let n = parts
+            .get::<Text>(id)
             .map(|part| part.entities().len())
-            .or_else(|_| report.part::<Image>(id).map(|part| part.entities().len()))
+            .or_else(|_| parts.get::<Image>(id).map(|part| part.entities().len()))
             .unwrap_or(0);
         println!("part {id}: {n} entities");
     }

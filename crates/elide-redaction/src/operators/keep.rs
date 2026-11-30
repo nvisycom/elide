@@ -2,7 +2,7 @@
 
 use elide_core::entity::Entity;
 use elide_core::modality::Modality;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -27,26 +27,25 @@ pub struct Keep;
 
 #[async_trait::async_trait]
 impl<M: Modality> Operator<M> for Keep {
-    /// The original value is unchanged: strictly the most leaky profile.
+    /// The original value is unchanged.
     fn leak_profile(&self) -> LeakProfile {
-        LeakProfile::Recoverable
+        LeakProfile::Exposed
     }
 
     async fn anonymize(
         &self,
         _entity: &Entity<M>,
         _data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
+    ) -> Result<Option<Treatment<M>>> {
         Ok(None)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use elide_core::entity::audit::{Pattern, PatternRule};
-    use elide_core::entity::{Birth, Entity, LabelRef};
+
+    use elide_core::entity::Entity;
     use elide_core::modality::text::{Text, TextData, TextLocation};
-    use elide_core::primitive::{ComponentId, Confidence};
     use elide_core::redaction::Operator;
 
     use super::Keep;
@@ -54,15 +53,7 @@ mod tests {
     #[tokio::test]
     async fn keep_writes_nothing() {
         let location = TextLocation::inline(0..6);
-        let entity: Entity<Text> = Entity::new(Birth::new(
-            Confidence::MAX,
-            Pattern::new(
-                ComponentId::new("t", "1"),
-                LabelRef::new("AMOUNT"),
-                location.clone(),
-                PatternRule::default(),
-            ),
-        ));
+        let entity: Entity<Text> = Entity::fixture_at("AMOUNT", location.clone());
         let out = Keep
             .anonymize(&entity, &TextData::new("$1,000"))
             .await

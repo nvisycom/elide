@@ -1,7 +1,7 @@
 //! [`Pixelate`]: mosaic-pixelate the matched image region.
 
 use elide_core::entity::Entity;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Error, Result};
 use elide_image::modality::{Image, ImageData, ImageReplacement};
 #[cfg(feature = "serde")]
@@ -86,9 +86,12 @@ impl Operator<Image> for Pixelate {
         &self,
         _entity: &Entity<Image>,
         _data: &ImageData,
-    ) -> Result<Option<ImageReplacement>> {
-        Ok(Some(ImageReplacement::Pixelated {
-            block_size: self.block_size,
-        }))
+    ) -> Result<Option<Treatment<Image>>> {
+        Ok(Some(Treatment::declared(
+            self,
+            ImageReplacement::Pixelated {
+                block_size: self.block_size,
+            },
+        )))
     }
 }

@@ -94,9 +94,12 @@ and this project adheres to
 
 #### Review
 
-- A `Report` is read through typed part views, keyed by `PartId` (a
-  document's own content by `Document::id`): `part` returns a `Part`
-  (`entities`, `entity`, `suppressed`, `unsuppressed`)
+- A `Report` and an `AppliedReport` are read the same way, through `parts()`,
+  a `Parts` view keyed by `PartId` (a document's own content by
+  `Document::id`): `get` returns a typed `Part` (`entities`, `entity`,
+  `suppressed`, `unsuppressed`), `entity` finds an entity by id in any part,
+  `ids` lists each part with its modality, and `stripped` and `stripped_from`
+  read the hidden content stripped
 - A reviewer's decisions are a `Review`, made against one version of a
   report and applied by `Orchestrator::review`: `include`, `relabel`,
   `relocate`, `suppress`, `suppress_within`, and `confirm`, each with its
@@ -123,47 +126,68 @@ and this project adheres to
 - `Orchestrator::pick` records on every entity the operator `anonymize_with`
   will apply, as a `Selected` event, so a review can show the plan before
   anything is applied. Applying records a `Redacted` event naming the
-  `Selected` event it ran
+  `Selected` event it ran and how much what it wrote leaks, which `verify`
+  rejects when leakier than the selection allows
 - A reviewer can mark text by where it sits rather than by span: raw bytes in
   a part (DOCX, PPTX, HTML, XML, JSON, TXT) or a region of a rendered
   PDF page. Applying the report resolves each mark to the text it covers
-- Applying a report returns it applied, with each entity's redaction record;
-  a `Report` is `#[must_use]`, so dropping that record is a warning
+- Applying a report returns an `AppliedReport`, the record of what was
+  redacted: read-only, so it is never reviewed or applied again, and
+  `#[must_use]`, so dropping it is a warning. It serializes as a report does
+  and reads back only as an applied report, against its own digest
+- `AppliedReport::certificate` reads a redaction `Certificate` from the
+  record, one entry per document and none of the values withheld: each
+  finding withheld, with its part, page, label, how much what replaced it
+  leaks, and the operator, rule, and policy reason that hid it; each left visible, with why (a reviewer
+  suppressed it, the policy kept it, or no rule matched it); every reviewer
+  decision with the finding's id, its reviewer, reason, and time (a relabel
+  with both labels); and the hidden content stripped. `Document::reviewers`
+  reads each reviewer's count and time span from the decisions, and
+  `Document::pages` the pages with a finding withheld. Each document names
+  when its last finding was redacted, and the certificate names the report's
+  id and the applied report's digest. A finding detection dropped is left
+  out.
+  What only a deployment knows (the policy's name, file hashes, who uploaded
+  or released a document) is the deployment's to add around it
 - Audit events record what each decision set: a recognition its label and
-  location, a fusion the merged location, a redaction the location it wrote
+  location, a fusion the merged location, a redaction the location it wrote.
+  `entity::audit` holds the trail (`AuditLog`, `AuditEvent`, `AuditKind`),
+  and each event's payload sits in the module of the stage that records it:
+  `recognition`, `detection`, `review`, and `redaction`, with the stated
+  reasons in `attribution`
 - An `Entity` is its audit trail: everything it says (label, location,
   confidence, recognized range, language, coreference, suppression, the
   operator picked and applied) is read along the trail's `line`, from its
-  birth to its tip, through its own history and not the ones a fusion
-  absorbed. It is born from a `Birth`: who found it, how sure they are, and
-  what they found, a recognition (`Pattern`, `Model`, `Flagged`) or a
-  reviewer's `Included` (`Entity::new(Birth::new(source, confidence, kind))`),
-  read through accessors, and changes only by recording an event (`record`,
-  `record_manual`, `fuse`, `annotate`). A `Manual` decision is a verdict
-  (`Suppress`, `Confirm`) or an amendment (`Relabel`, `Relocate`); an event
-  that starts an entity changes nothing when it follows a birth. A
-  recognition records where it matched in the text it read
-  (`recognized_range` on `Pattern` and `Model`). What becomes known about an
-  entity after its birth is an `Annotated` event: a chunk's finding placed
-  in its document (`lift`), a window's range shifted into the full text, its
-  language, or its coreference cluster.
-  `Entity::from_trail` rebuilds an entity from its trail, and one read back
-  whose fields disagree with its trail is refused. `Entity::digest` is its id
-  and trail tip
-- A report, review, or artifact set reads back only against the `digest` it
-  had when it was written, kept where its carrier cannot change it.
-  A digest names the kind of value it covers; a report's covers its id and
-  every entity's fields and audit trail, by part and entity id; a review's
-  the report version it was made against and every edit; an artifact set's
-  every artifact as serialized. `Restorer::restore` checks it, and
-  `restore_unchecked` skips the check by name. An `AuditHash` reads back
-  from its hex (`parse`) or its 32 bytes (`from_bytes`)
+  origin to its tip, through its own history and not the ones a fusion
+  absorbed. It starts from an `Origin`, at a confidence: a recognition
+  (`Pattern`, `Model`, `Flagged`) or a reviewer's `Included`, each naming
+  who found what (`Entity::new(confidence, pattern)`, or `Entity::with_id`
+  for an id chosen beforehand). It is read through accessors, and changes only
+  by recording an event (`record`, `record_manual`, `fuse`, `annotate`). A
+  `Manual` decision is a verdict (`Suppress`, `Confirm`) or an amendment
+  (`Relabel`, `Relocate`); an event that starts an entity changes nothing
+  when it follows its origin. A recognition records where it matched in the
+  text it read (`recognized_range` on `Pattern` and `Model`). What becomes
+  known about an entity after its origin is an `Annotated` event: a chunk's
+  finding placed in its document (`lift`), a window's range shifted into the
+  full text, its language, or its coreference cluster. `Entity::from_trail`
+  rebuilds an entity from its trail, and one read back whose fields disagree
+  with its trail is refused. `Entity::digest` is its id and trail tip
+- A report, applied report, review, or artifact set reads back only against the
+  `digest` it had when it was written, kept where its carrier cannot change it.
+  A digest names the kind of value it covers; a report's covers its id, every
+  entity's fields and audit trail, by part and entity id, and the hidden
+  content stripped, which is read back with it; a review's the report
+  version it was made against and every edit; an artifact set's every artifact
+  as serialized. `Restorer::restore` checks it, and `restore_unchecked` skips
+  the check by name. An `AuditHash` reads back from its hex (`parse`) or its 32
+  bytes (`from_bytes`)
 - A `Restorer` registers any `WireModality`, and with the `schema` feature
-  describes what it reads: `Restorer::schema` is the JSON Schema of a
-  report, review, or artifact set with an arm per registered modality, each a
-  named schema (`TextReportPart`) that an OpenAPI `discriminator` on
-  `modality` maps to. The `JsonSchema` impls describe `Restorer::builtin`,
-  every modality compiled in
+  describes what it reads: `Restorer::schema` is the JSON Schema of a report,
+  applied report, review, or artifact set with an arm per registered modality,
+  each a named schema (`TextReportPart`) that an OpenAPI `discriminator` on
+  `modality` maps to. The `JsonSchema` impls describe `Restorer::builtin`, every
+  modality compiled in
 - An `ArtifactSet` holds only parts that were enriched or restored. A
   modality with nothing to enrich (metadata) has `NoArtifact`, a type with no
   values, so it never has an entry. `ArtifactSet::is_empty` tells whether a
@@ -190,6 +214,14 @@ and this project adheres to
   in an image, silence in audio), the box drawn in a color of the rule's choosing,
   black by default, and `Keep` writes nothing, so a kept entity is left
   exactly as it was in every format and is recorded as selected, not redacted
+- Each operator declares a `LeakProfile`, what its output leaves of the value:
+  `Irrecoverable`, `Partial`, `Recoverable` (given a key, a vault, or a
+  candidate list against a hash), or `Exposed`, the value as it was, which
+  `Keep` and a `Replace` template with `{value}` leave, and `Clamp` declares,
+  as it passes an in-range value through. An operator with a fallback
+  declares the leakier of its two. `Operator::anonymize` returns a
+  `Treatment`, what to write with how much it leaks: the side of a fallback
+  that ran, and for `Clamp`, exposed in range and partial when bucketed
 - Coreference-aware pseudonymization with a vault for stable replacements, and
   a `Deanonymizer` for reversible operators
 - Every pipeline's anonymizer erases a flagged entity no rule covers, so
@@ -207,7 +239,7 @@ and this project adheres to
   catalog declares: each metadata field, each office comment, comment or
   revision author, and tracked deletion, each markup comment, and each HTML
   `<meta>` field, recorded as a `Flagged` audit event naming its kind
-- Every stripped item is recorded on the `Report` (`stripped()`) by part,
+- Every stripped item is recorded on the `Report` (`parts().stripped()`) by part,
   item, and count in the format-neutral `HiddenContent` vocabulary
 - Metadata is a modality of its own (`Metadata`): an image's EXIF and an
   office document's core, app, and custom properties are keyed text fields

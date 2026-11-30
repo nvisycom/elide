@@ -6,7 +6,7 @@
 use elide_core::entity::Entity;
 use elide_core::modality::TextRedactable;
 use elide_core::modality::text::TextReplacement;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -86,15 +86,13 @@ impl<M: TextRedactable> Operator<M> for Truncate {
         LeakProfile::Partial
     }
 
-    async fn anonymize(
-        &self,
-        entity: &Entity<M>,
-        data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
+    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
         // Used on its own, a declined value erases, the safe default.
         Ok(Some(match self.try_anonymize(entity, data).await? {
-            Attempt::Applied(replacement) => replacement,
-            Attempt::Declined => TextReplacement::Removed.into(),
+            Attempt::Applied(treatment) => treatment,
+            Attempt::Declined => {
+                Treatment::new(TextReplacement::Removed.into(), LeakProfile::Irrecoverable)
+            }
         }))
     }
 }
@@ -105,9 +103,12 @@ impl<M: TextRedactable> TryOperator<M> for Truncate {
         &self,
         _entity: &Entity<M>,
         data: &M::Data,
-    ) -> Result<Attempt<M::Replacement>> {
+    ) -> Result<Attempt<Treatment<M>>> {
         Ok(match self.render(data.as_ref()) {
-            Some(text) => Attempt::Applied(M::Replacement::from(TextReplacement::replaced(text))),
+            Some(text) => Attempt::Applied(Treatment::declared(
+                self,
+                M::Replacement::from(TextReplacement::replaced(text)),
+            )),
             None => Attempt::Declined,
         })
     }
@@ -115,6 +116,8 @@ impl<M: TextRedactable> TryOperator<M> for Truncate {
 
 #[cfg(test)]
 mod tests {
+    use elide_core::redaction::OperatorFixture;
+
     use super::*;
 
     #[test]
@@ -149,15 +152,12 @@ mod tests {
 
         let entity = Entity::<Text>::fixture("PAN", 0..4);
         let data = TextData::new("1234");
-        let alone = Operator::<Text>::anonymize(&Truncate::suffix(4), &entity, &data)
-            .await
-            .unwrap();
+        let alone =
+            OperatorFixture::<Text>::replacement(&Truncate::suffix(4), &entity, &data).await;
         assert_eq!(alone, Some(TextReplacement::Removed));
 
         let masked = WithFallback::new(Truncate::suffix(4), Mask::stars());
-        let out = Operator::<Text>::anonymize(&masked, &entity, &data)
-            .await
-            .unwrap();
+        let out = OperatorFixture::<Text>::replacement(&masked, &entity, &data).await;
         assert_eq!(out, Some(TextReplacement::replaced("****")));
     }
 

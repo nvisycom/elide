@@ -4,7 +4,7 @@
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::text::TextReplacement;
 use elide_core::modality::{Modality, TextRedactable};
-use elide_core::redaction::{Generator, LeakProfile, Operator};
+use elide_core::redaction::{Generator, LeakProfile, Operator, Treatment};
 use elide_core::{Component, Error, Result};
 
 use crate::vault::Vault;
@@ -126,11 +126,7 @@ where
         LeakProfile::Recoverable
     }
 
-    async fn anonymize(
-        &self,
-        entity: &Entity<M>,
-        data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
+    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
         let key = PseudonymizeKey {
             label: entity.label().clone(),
             seed: PseudonymizeSeed::of(entity, data.as_ref()),
@@ -148,16 +144,18 @@ where
                     })
             })
             .await?;
-        Ok(Some(M::Replacement::from(surrogate)))
+        Ok(Some(Treatment::declared(
+            self,
+            M::Replacement::from(surrogate),
+        )))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use elide_core::entity::audit::{Pattern, PatternRule};
-    use elide_core::entity::{Birth, EntityCoRef, LabelRef};
+
+    use elide_core::entity::{EntityCoRef, LabelRef};
     use elide_core::modality::text::{Text, TextData, TextLocation};
-    use elide_core::primitive::{ComponentId, Confidence};
 
     use super::*;
     use crate::generator::RandomToken;
@@ -165,15 +163,7 @@ mod tests {
 
     fn entity(label: &str, coref: Option<&str>) -> Entity<Text> {
         let location = TextLocation::inline(0..1);
-        let entity = Entity::new(Birth::new(
-            Confidence::MAX,
-            Pattern::new(
-                ComponentId::new("t", "1"),
-                LabelRef::new(label),
-                location,
-                PatternRule::default(),
-            ),
-        ));
+        let entity = Entity::fixture_at(LabelRef::new(label), location);
         match coref {
             Some(c) => entity.with_coref(EntityCoRef::new(c.to_owned())),
             None => entity,

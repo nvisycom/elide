@@ -3,7 +3,7 @@
 use elide_core::entity::Entity;
 use elide_core::modality::text::TextReplacement;
 use elide_core::modality::{Modality, TextRedactable};
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -102,9 +102,12 @@ impl Replace {
 #[async_trait::async_trait]
 impl<M: TextRedactable> Operator<M> for Replace {
     fn leak_profile(&self) -> LeakProfile {
-        if self.template.contains(VALUE) || self.template.contains(COREF) {
-            // `{value}` writes the original back, and a coreference id can
-            // embed the recognizer's handle, which may echo the mention.
+        if self.template.contains(VALUE) {
+            // `{value}` writes the original back.
+            LeakProfile::Exposed
+        } else if self.template.contains(COREF) {
+            // A coreference id can embed the recognizer's handle, which may
+            // echo the mention.
             LeakProfile::Recoverable
         } else {
             // Position and length of the rewritten span stay observable even
@@ -113,13 +116,10 @@ impl<M: TextRedactable> Operator<M> for Replace {
         }
     }
 
-    async fn anonymize(
-        &self,
-        entity: &Entity<M>,
-        data: &M::Data,
-    ) -> Result<Option<M::Replacement>> {
-        Ok(Some(M::Replacement::from(
-            self.render(entity, data.as_ref()),
+    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
+        Ok(Some(Treatment::declared(
+            self,
+            M::Replacement::from(self.render(entity, data.as_ref())),
         )))
     }
 }
@@ -158,12 +158,13 @@ mod tests {
         );
     }
 
-    /// A template that can write the original back leaks it.
+    /// A `{value}` template writes the original back, and a `{coref}` one can
+    /// echo it through the recognizer's handle.
     #[test]
-    fn a_value_or_coref_template_is_recoverable() {
+    fn a_value_template_exposes_and_a_coref_template_is_recoverable() {
         let profile = |template: &str| Operator::<Text>::leak_profile(&Replace::new(template));
         assert_eq!(profile("[{label}]"), LeakProfile::Partial);
-        assert_eq!(profile("<{value}>"), LeakProfile::Recoverable);
+        assert_eq!(profile("<{value}>"), LeakProfile::Exposed);
         assert_eq!(profile("[{label}:{coref}]"), LeakProfile::Recoverable);
     }
 }

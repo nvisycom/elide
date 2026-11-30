@@ -65,6 +65,7 @@ serde_json = { workspace = true, features = [], optional = true }
 
 # Primitive datatypes
 bytes = { workspace = true, features = [] }
+jiff = { workspace = true, features = [] }
 smallvec = { workspace = true, features = [] }
 uuid = { workspace = true, features = [] }
 
@@ -73,7 +74,7 @@ schemars = { workspace = true, features = [], optional = true }
 
 [dev-dependencies]
 # Internal crates
-elide-core = { workspace = true, features = ["mocks"] }
+elide-core = { workspace = true, features = ["fixtures", "mocks"] }
 elide-codec = { workspace = true, features = ["serde", "mocks"] }
 elide-format = { workspace = true, features = ["serde", "png", "jpeg"] }
 elide-image = { workspace = true, features = ["fixtures"] }
