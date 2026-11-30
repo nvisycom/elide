@@ -19,6 +19,7 @@ use elide_core::entity::audit::{
 };
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::{Modality, ModalityLocation};
+use elide_core::redaction::LeakProfile;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -134,9 +135,12 @@ pub struct Withheld {
     /// The finding.
     #[serde(flatten)]
     pub finding: Finding,
-    /// The decision that hid it: the operator and how much its output leaks,
-    /// the rule that chose it, and the policy's reason.
+    /// The decision that hid it: the operator, the rule that chose it, and
+    /// the policy's reason.
     pub selection: Selected,
+    /// How much what was written in its place leaks. It can leak less than
+    /// the selection's profile, when the operator's fallback did not run.
+    pub leak_profile: LeakProfile,
 }
 
 /// A finding the output leaves visible.
@@ -259,8 +263,12 @@ impl Ledger {
                 label: entity.label().clone(),
             };
             match visibility(entity) {
-                Some(Visibility::Withheld(selection)) => {
-                    document.withheld.push(Withheld { finding, selection });
+                Some(Visibility::Withheld(selection, leak_profile)) => {
+                    document.withheld.push(Withheld {
+                        finding,
+                        selection,
+                        leak_profile,
+                    });
                 }
                 Some(Visibility::Disclosed(why)) => {
                     document.disclosed.push(Disclosed { finding, why });
@@ -302,7 +310,7 @@ impl Ledger {
 
 /// Whether the output hides a finding, and on what decision.
 enum Visibility {
-    Withheld(Selected),
+    Withheld(Selected, LeakProfile),
     Disclosed(Disclosure),
 }
 
@@ -315,10 +323,14 @@ fn visibility<M: Modality>(entity: &Entity<M>) -> Option<Visibility> {
         Some(Standing::Suppressed) => return Some(Visibility::Disclosed(Disclosure::Suppressed)),
         Some(Standing::Confirmed) | None => {}
     }
-    if let Some(selection) = audit.applied_selection()
-        && selection.leak_profile.withholds()
+    if let Some(redaction) = audit.redaction()
+        && redaction.leak_profile.withholds()
+        && let Some(selection) = audit.applied_selection()
     {
-        return Some(Visibility::Withheld(selection.clone()));
+        return Some(Visibility::Withheld(
+            selection.clone(),
+            redaction.leak_profile,
+        ));
     }
     Some(Visibility::Disclosed(match audit.selection() {
         Some(selection) => Disclosure::Kept {

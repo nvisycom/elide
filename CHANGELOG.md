@@ -126,7 +126,8 @@ and this project adheres to
 - `Orchestrator::pick` records on every entity the operator `anonymize_with`
   will apply, as a `Selected` event, so a review can show the plan before
   anything is applied. Applying records a `Redacted` event naming the
-  `Selected` event it ran
+  `Selected` event it ran and how much what it wrote leaks, which `verify`
+  rejects when leakier than the selection allows
 - A reviewer can mark text by where it sits rather than by span: raw bytes in
   a part (DOCX, PPTX, HTML, XML, JSON, TXT) or a region of a rendered
   PDF page. Applying the report resolves each mark to the text it covers
@@ -136,8 +137,8 @@ and this project adheres to
   and reads back only as an applied report, against its own digest
 - `AppliedReport::certificate` reads a redaction `Certificate` from the
   record, one entry per document and none of the values withheld: each
-  finding withheld, with its part, page, label, and the operator, rule, and
-  policy reason that hid it; each left visible, with why (a reviewer
+  finding withheld, with its part, page, label, how much what replaced it
+  leaks, and the operator, rule, and policy reason that hid it; each left visible, with why (a reviewer
   suppressed it, the policy kept it, or no rule matched it); every reviewer
   decision with the finding's id, its reviewer, reason, and time (a relabel
   with both labels); and the hidden content stripped. `Document::reviewers`
@@ -171,8 +172,9 @@ and this project adheres to
   and trail tip
 - A report, applied report, review, or artifact set reads back only against the
   `digest` it had when it was written, kept where its carrier cannot change it.
-  A digest names the kind of value it covers; a report's covers its id and every
-  entity's fields and audit trail, by part and entity id; a review's the report
+  A digest names the kind of value it covers; a report's covers its id, every
+  entity's fields and audit trail, by part and entity id, and the hidden
+  content stripped, which is read back with it; a review's the report
   version it was made against and every edit; an artifact set's every artifact
   as serialized. `Restorer::restore` checks it, and `restore_unchecked` skips
   the check by name. An `AuditHash` reads back from its hex (`parse`) or its 32
@@ -212,7 +214,9 @@ and this project adheres to
 - Each operator declares a `LeakProfile`, what its output leaves of the value:
   `Irrecoverable`, `Partial`, `Recoverable` (given a key, a vault, or a
   candidate list against a hash), or `Exposed`, the value as it was, which
-  `Keep` and a `Replace` template with `{value}` leave
+  `Keep` and a `Replace` template with `{value}` leave. An operator with a
+  fallback declares the leakier of its two, and `Operator::treat` reports the
+  profile of the side that ran on a value
 - Coreference-aware pseudonymization with a vault for stable replacements, and
   a `Deanonymizer` for reversible operators
 - Every pipeline's anonymizer erases a flagged entity no rule covers, so

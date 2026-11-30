@@ -4,7 +4,7 @@
 
 use elide_core::entity::audit::AuditHash;
 
-use crate::PartId;
+use crate::{PartId, StrippedItem};
 
 /// The digest of `value`: of its fields, its type's name first.
 pub(crate) fn digest<T: Restorable>(value: &T) -> AuditHash {
@@ -36,6 +36,24 @@ pub(crate) fn part_fields<'a>(
         fields.push(modality.as_bytes().to_vec());
         fields.push((body.len() as u64).to_le_bytes().to_vec());
         fields.extend(body);
+    }
+    fields
+}
+
+/// The digest fields of a `stripped` section, after a marker no part's fields
+/// start with, each item's part path, item, and count, in the section's order.
+pub(crate) fn stripped_fields(stripped: impl IntoIterator<Item = StrippedItem>) -> Vec<Vec<u8>> {
+    let mut fields = vec![b"hidden content stripped".to_vec()];
+    for item in stripped {
+        let segments: Vec<&str> = item.part.segments().collect();
+        fields.push((segments.len() as u64).to_le_bytes().to_vec());
+        fields.extend(segments.iter().map(|segment| segment.as_bytes().to_vec()));
+        let name = match serde_value::to_value(item.content) {
+            Ok(serde_value::Value::String(name)) => name,
+            _ => unreachable!("hidden content serializes as its name"),
+        };
+        fields.push(name.into_bytes());
+        fields.push((item.count as u64).to_le_bytes().to_vec());
     }
     fields
 }

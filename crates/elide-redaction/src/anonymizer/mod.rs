@@ -341,9 +341,9 @@ impl<M: Modality> Anonymizer<M> {
             // operator was resolved from, since operators may read its fields.
             // `None` leaves the span as it is: nothing is hidden, so the
             // members keep only their selection, and no redaction is recorded.
-            let Some(replacement) = cluster
+            let Some(treatment) = cluster
                 .operator
-                .anonymize(&entities[cluster.winner], &data)
+                .treat(&entities[cluster.winner], &data)
                 .await?
             else {
                 continue;
@@ -360,11 +360,11 @@ impl<M: Modality> Anonymizer<M> {
                     .hash();
                 let event = AuditEvent::new(
                     entities[i].confidence(),
-                    Redacted::new(selection, location.clone()),
+                    Redacted::new(selection, treatment.leak_profile, location.clone()),
                 );
                 pending.push((i, event));
             }
-            redactions.push(location, replacement);
+            redactions.push(location, treatment.replacement);
         }
         // The write is the point of no return: only once it lands do the audit
         // events become true, so record them here rather than in the loop.

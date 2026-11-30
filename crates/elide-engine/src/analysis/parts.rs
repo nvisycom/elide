@@ -81,12 +81,13 @@ impl<'r> Parts<'r> {
     /// Every item of hidden content stripped from the documents, ordered by
     /// part then item.
     ///
-    /// The section is output only: a record of what a walk over the documents
-    /// saw, never a decision a reviewer edits, so it is serialized but never
-    /// read back. [`analyze`] fills it, so the removals can be reviewed before
-    /// anything is redacted, and [`anonymize_with`] replaces it with what its
-    /// own walk saw, so an [`AppliedReport`] is the audit of that run whatever
-    /// report was passed in.
+    /// The section is a record of what a walk over the documents saw, never a
+    /// decision a reviewer edits. [`analyze`] fills it, so the removals can be
+    /// reviewed before anything is redacted, and [`anonymize_with`] replaces it
+    /// with what its own walk saw, so an [`AppliedReport`] is the audit of that
+    /// run whatever report was passed in. Both are read back with the
+    /// report, and its digest covers them, so a review in another process
+    /// sees what will be removed as it was recorded.
     ///
     /// [`analyze`]: crate::Orchestrator::analyze
     /// [`anonymize_with`]: crate::Orchestrator::anonymize_with

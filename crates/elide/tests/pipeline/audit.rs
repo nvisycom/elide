@@ -34,7 +34,11 @@ fn redacted_entity(label: &str) -> Entity<Text> {
     let picked = entity.audit().selection_event().unwrap().hash();
     entity.record(AuditEvent::new(
         conf,
-        Redacted::new(picked, TextLocation::inline(0..5)),
+        Redacted::new(
+            picked,
+            LeakProfile::Irrecoverable,
+            TextLocation::inline(0..5),
+        ),
     ));
     entity
 }

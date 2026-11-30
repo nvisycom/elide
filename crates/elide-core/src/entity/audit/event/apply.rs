@@ -81,11 +81,12 @@ impl Selected {
 /// The redaction *execution*: the entity was hidden as a [`Selected`] event
 /// decided.
 ///
-/// It records the location the operator wrote.
+/// It records how much what the operator wrote leaks, and where it wrote.
 ///
-/// It names that selection event by its hash, so which operator ran, why, and
-/// how much its output leaks are read from the decision itself, see
-/// [`AuditLog::applied_selection`]. [`AuditLog::verify`] checks the link names
+/// It names that selection event by its hash, so which operator ran and why
+/// are read from the decision itself, see [`AuditLog::applied_selection`]. Its
+/// own leak profile is the treatment that ran, which can leak less than the
+/// decision's when the operator has a fallback. [`AuditLog::verify`] checks the link names
 /// an earlier selection event on the same trail. `location` is where the
 /// operator wrote: the entity's location, with a mark resolved to the span it
 /// covers.
@@ -109,6 +110,8 @@ impl Selected {
 pub struct Redacted<M: Modality> {
     /// The hash of the [`Selected`] event this redaction applied.
     pub selection: AuditHash,
+    /// How much what the operator wrote leaks about the original.
+    pub leak_profile: LeakProfile,
     /// Where the operator wrote.
     pub location: M::Location,
 }
@@ -117,17 +120,19 @@ impl<M: Modality> Redacted<M> {
     /// This kind's discriminant byte (see the [payloads overview](super)).
     pub(crate) const TAG: u8 = 7;
 
-    /// A redaction applying the [`Selected`] event whose hash is `selection`
-    /// at `location`.
-    pub fn new(selection: AuditHash, location: M::Location) -> Self {
+    /// A redaction applying the [`Selected`] event whose hash is `selection`,
+    /// which wrote at `location` what leaks as `leak_profile`.
+    pub fn new(selection: AuditHash, leak_profile: LeakProfile, location: M::Location) -> Self {
         Self {
             selection,
+            leak_profile,
             location,
         }
     }
 
     pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
         out.raw(self.selection.as_bytes());
+        out.byte(self.leak_profile as u8);
         out.bytes(&self.location.hash());
     }
 }

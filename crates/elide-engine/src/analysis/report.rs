@@ -39,7 +39,7 @@ use uuid::Uuid;
 use super::group::EntityGroup;
 use super::parts::Parts;
 use crate::PartId;
-use crate::wire::{Restorer, digest, part_fields};
+use crate::wire::{Restorer, digest, part_fields, stripped_fields};
 
 /// The detected entities of a document set, reviewed before apply.
 ///
@@ -247,8 +247,7 @@ impl Report {
     /// depend on the order the report was built or serialized in. A part with
     /// no entities is left out: dropping one hides nothing, and a restorer
     /// skips one whose modality it does not know. The
-    /// [stripped](Parts::stripped) section is left out, as it is never read
-    /// back.
+    /// [stripped](Parts::stripped) section is covered after the parts.
     ///
     /// [`analyze`]: crate::Orchestrator::analyze
     /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
@@ -265,7 +264,8 @@ impl Report {
     }
 
     /// The fields the report's digest covers: its id, then each part with
-    /// entities, by path, with its modality and its entities' digests by id.
+    /// entities, by path, with its modality and its entities' digests by id,
+    /// then the stripped section.
     pub(crate) fn digest_fields(&self) -> Vec<Vec<u8>> {
         let mut fields = vec![self.id.as_bytes().to_vec()];
         fields.extend(part_fields(
@@ -278,6 +278,7 @@ impl Report {
                     (id, entities.modality_name(), body)
                 }),
         ));
+        fields.extend(stripped_fields(self.parts().stripped()));
         fields
     }
 

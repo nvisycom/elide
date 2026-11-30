@@ -26,7 +26,7 @@
 use elide_core::entity::Entity;
 use elide_core::modality::Modality;
 use elide_core::primitive::ComponentId;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 
 /// What a [`TryOperator`] did with a value: applied, or declined it.
@@ -129,9 +129,17 @@ where
         entity: &Entity<M>,
         data: &M::Data,
     ) -> Result<Option<M::Replacement>> {
+        let treatment = self.treat(entity, data).await?;
+        Ok(treatment.map(|treatment| treatment.replacement))
+    }
+
+    async fn treat(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
         match self.primary.try_anonymize(entity, data).await? {
-            Attempt::Applied(replacement) => Ok(Some(replacement)),
-            Attempt::Declined => self.fallback.anonymize(entity, data).await,
+            Attempt::Applied(replacement) => Ok(Some(Treatment::new(
+                replacement,
+                self.primary.leak_profile(),
+            ))),
+            Attempt::Declined => self.fallback.treat(entity, data).await,
         }
     }
 }
@@ -202,5 +210,22 @@ mod tests {
         // Exposed, the guarantee a caller can rely on.
         let op = WithFallback::new(Clamp::new().with_ceiling(90.0, "x"), Keep);
         assert_eq!(Operator::<Text>::leak_profile(&op), LeakProfile::Exposed);
+    }
+
+    #[tokio::test]
+    async fn treat_reports_the_profile_of_the_side_that_ran() {
+        let op = WithFallback::new(Clamp::new().with_ceiling(90.0, "x"), Keep);
+        let clamped = Operator::<Text>::treat(&op, &entity(), &TextData::new("94"))
+            .await
+            .unwrap()
+            .expect("the clamp applies");
+        assert_eq!(clamped.leak_profile, LeakProfile::Partial);
+
+        let declined = WithFallback::new(Clamp::new().with_ceiling(90.0, "x"), Remove);
+        let removed = Operator::<Text>::treat(&declined, &entity(), &TextData::new("N/A"))
+            .await
+            .unwrap()
+            .expect("the fallback removes it");
+        assert_eq!(removed.leak_profile, LeakProfile::Irrecoverable);
     }
 }

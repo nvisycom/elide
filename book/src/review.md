@@ -174,11 +174,13 @@ shown is the plan that runs; after one, pick again to update it. An unchanged
 pick is not recorded twice.
 
 Applying records a `Redacted` event naming, by its hash, the `Selected` event
-it applied, and the location the operator wrote. If an edit changed the
-decision since the pick, a new `Selected` event is recorded first and the
-`Redacted` event names that one. `audit.applied_selection()` reads what a
-redaction ran, and `verify` rejects a `Redacted` event that names no earlier
-`Selected` event.
+it applied, how much what the operator wrote leaks, and where. An operator
+with a fallback is picked by the leakier of its two sides, and its `Redacted`
+event records the side that ran on the value. If an edit changed the decision
+since the pick, a new `Selected` event is recorded first and the `Redacted`
+event names that one. `audit.applied_selection()` reads what a redaction ran,
+and `verify` rejects a `Redacted` event that names no earlier `Selected`
+event, or leaks more than it allows.
 
 ## Across processes
 

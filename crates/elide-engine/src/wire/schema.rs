@@ -192,8 +192,8 @@ pub(super) fn report(registry: &Restorer, generator: &mut SchemaGenerator) -> Sc
     });
 
     // `id` is the report's identity, a UUID the digest covers. `stripped`
-    // (output only, ignored on input) lists the hidden content stripped from
-    // each part.
+    // lists the hidden content stripped from each part, which the digest
+    // covers too.
     json_schema!({
         "type": "object",
         "properties": {

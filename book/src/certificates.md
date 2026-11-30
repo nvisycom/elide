@@ -55,11 +55,16 @@ and the applied report's digest, so it can be checked against the record it
 came from, and one entry per document. Each document lists:
 
 - **Withheld:** each finding the output hides, with its part, page, and
-  label, and the operator, rule, and policy reason that hid it. It names no
-  span or box, which would narrow down what was there.
+  label, how much what replaced it leaks, and the operator, rule, and policy
+  reason that hid it. It names no span or box, which would narrow down what
+  was there.
 - **Disclosed:** each finding left visible, and why: a reviewer suppressed it,
-  the policy kept it (an operator whose `LeakProfile` is `Exposed`, such as
-  `Keep`), or no rule matched it.
+  the policy kept it (with an operator that writes the value as it was, such
+  as `Keep`), or no rule matched it.
+
+A finding is withheld by what was written in its place, not by what the
+operator could have written: under `WithFallback::new(Clamp::new(), Keep)`, a
+number the clamp bucketed is withheld, and a value it declined, kept.
 - **Decisions:** every reviewer decision, naming its finding by id, with who
   made it, the reason given, and when. A relabel records the label it
   replaced.

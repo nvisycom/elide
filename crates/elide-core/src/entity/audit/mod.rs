@@ -411,12 +411,21 @@ impl<M: Modality> AuditLog<M> {
                 )));
             }
             if let AuditKind::Redacted(redaction) = &event.kind {
-                let applied = self.ancestry(Some(index)).skip(1).any(|e| {
-                    e.hash == redaction.selection && matches!(e.kind, AuditKind::Selected(_))
-                });
-                if !applied {
+                let applied = self
+                    .ancestry(Some(index))
+                    .skip(1)
+                    .find_map(|e| match &e.kind {
+                        AuditKind::Selected(s) if e.hash == redaction.selection => Some(s),
+                        _ => None,
+                    });
+                let Some(applied) = applied else {
                     return Err(Error::integrity(format!(
                         "audit event at index {index} is a redaction naming no selection on its line"
+                    )));
+                };
+                if redaction.leak_profile < applied.leak_profile {
+                    return Err(Error::integrity(format!(
+                        "audit event at index {index} is a redaction leakier than its selection allows"
                     )));
                 }
             }
@@ -567,7 +576,7 @@ mod tests {
         let selection = log.selection_event().unwrap().hash();
         log.record(fixed(AuditEvent::new(
             conf,
-            Redacted::new(selection, at.clone()),
+            Redacted::new(selection, LeakProfile::Partial, at.clone()),
         )));
         log.record(fixed(AuditEvent::new(
             conf,
@@ -624,14 +633,14 @@ mod tests {
         "c329b980514479ea43c950bfaf9ea77bf6de78b66328f48390e01ad424b29e65", // calibrated
         "b592be88fecbacc023d89af9ee79c622dd40859156af0bb2c6e6686e150e9db1", // refined
         "bdf46e52a6464a89da992b840da73b135d1265e7e8e074d8450f41bd2ed4702f", // selected
-        "433674ea13f96c60ec205f3da8f26b204c592607f18eccf730d2302824515ad5", // redacted
-        "7f4686d5f2e2440fbb4c2e0743453b2ef83218c60a580d9e89dc5dff771c3563", // included
-        "46179a522eb352466ff327d490ff1e0eeb8612c8fe52200842713de3782d2b40", // relabel
-        "848361f818e23c142523b51f225813fc0086a86d88332d0054a2feb8a85c48f8", // relocate
-        "38d103ef6d1483984a3587eccb3e45910d080f22b7f466d0497e0368e7b9d767", // suppress
-        "da2d60651f9cfc27dbb80aba5a8d20c10feab87bfcfd8453747046a63d42b213", // confirm
-        "f6edb32333835bc8ddf2ec13d032b8c6eeb4981a1ef95d609e5dc5eab6d49bf9", // annotated
-        "832d36b09d32d718f434a2070d516ce5cd46f0f2c2b41afe46767e23c240f881", // dropped
+        "35d407b62edadfbb4a5bdd79ab9964a0a71bfc4624f83a629ef83db23e01af20", // redacted
+        "c1487343e94a33987e6392023691a3713d5e4f40540d14d7771c1f8528a7955d", // included
+        "a252245c2c1eea7e36c7c2672e95e492d95348e7c3cc7a97fdd419057ac4bdbc", // relabel
+        "383cd6e676465b3a15063c165856a6dc8a1ff997d3310f0b3177a1c15fb291de", // relocate
+        "4f2eca9e7e825a2e06818fe6711991aa63349636a83d242f6f142af7a9427d0c", // suppress
+        "49eed6aba9e2a41590ea9e3db8487b7e5afbeb011d9aacddb0f47bb3224497d1", // confirm
+        "ffc730400d3ca72de1861987f3a79bfb376804f8853ba4baa44128172b2a4cce", // annotated
+        "f4aa9dd68bc2589ce8abafbd2177581087440624b2ae2d51f85d328420aabf8a", // dropped
     ];
 
     /// Every event names who acted, typed to what can act there: a component
@@ -740,9 +749,57 @@ mod tests {
             ),
         ));
         let detection = log.events()[0].hash();
-        log.record(AuditEvent::new(conf, Redacted::new(detection, at)));
+        log.record(AuditEvent::new(
+            conf,
+            Redacted::new(detection, LeakProfile::Irrecoverable, at),
+        ));
 
         assert!(log.applied_selection().is_none());
         assert!(log.verify().is_err());
+    }
+
+    /// A redaction can leak less than its selection promised (a fallback's
+    /// safer side ran), never more.
+    #[test]
+    fn a_redaction_leakier_than_its_selection_breaks_verification() {
+        let conf = Confidence::new(0.5).unwrap();
+        let at = TextLocation::inline(0..2);
+        let trail = |promised: LeakProfile, applied: LeakProfile| {
+            let mut log = AuditLog::<Text>::default();
+            log.record(AuditEvent::new(
+                conf,
+                Pattern::new(
+                    ComponentId::new("t", "1"),
+                    "ssn",
+                    at.clone(),
+                    PatternRule::default(),
+                ),
+            ));
+            log.record(AuditEvent::new(
+                conf,
+                Selected::new(
+                    ComponentId::new("clamp-or-else-keep", "1"),
+                    promised,
+                    RuleMatch::Fallback,
+                ),
+            ));
+            let selection = log.selection_event().unwrap().hash();
+            log.record(AuditEvent::new(
+                conf,
+                Redacted::new(selection, applied, at.clone()),
+            ));
+            log
+        };
+
+        assert!(
+            trail(LeakProfile::Exposed, LeakProfile::Partial)
+                .verify()
+                .is_ok()
+        );
+        assert!(
+            trail(LeakProfile::Partial, LeakProfile::Exposed)
+                .verify()
+                .is_err()
+        );
     }
 }

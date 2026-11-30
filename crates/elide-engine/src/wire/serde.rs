@@ -47,6 +47,7 @@ use super::restorer::{ModalityEntry, Parser, Restorer};
 use crate::PartId;
 use crate::analysis::{
     AppliedReport, ArtifactGroup, ArtifactSet, EntityGroup, ModalityTag, Report, StrippedItem,
+    StrippedRecord,
 };
 use crate::review::{EditGroup, Review};
 
@@ -235,8 +236,15 @@ pub(super) trait Leaf {
     /// requires it; one that does not ignores an `id` field.
     fn set_id(_set: &mut Self::Set, _id: Uuid) {}
 
+    /// Store the set's `stripped` section read from the wire. Only a set that
+    /// [carries one](Self::HAS_STRIPPED) is given one.
+    fn set_stripped(_set: &mut Self::Set, _items: Vec<StrippedItem>) {}
+
     /// Whether the set carries an `id` of its own, which must then be present.
     const HAS_ID: bool = false;
+
+    /// Whether the set carries a `stripped` section, read back when present.
+    const HAS_STRIPPED: bool = false;
 }
 
 /// The report leaf: a group's `entities` reconstruct as a boxed
@@ -252,6 +260,7 @@ impl Leaf for EntityLeaf {
     const GROUP_EXPECTING: &'static str = "a { id, modality, entities } part entry";
     const GROUP_NAME: &'static str = "PartEntry";
     const HAS_ID: bool = true;
+    const HAS_STRIPPED: bool = true;
     const SET_EXPECTING: &'static str = "a { parts: [..] } report";
     const SET_FIELDS: &'static [&'static str] = &["id", "parts", "stripped"];
     const SET_NAME: &'static str = "Report";
@@ -271,6 +280,14 @@ impl Leaf for EntityLeaf {
 
     fn set_id(report: &mut Report, id: Uuid) {
         report.id = id;
+    }
+
+    fn set_stripped(report: &mut Report, items: Vec<StrippedItem>) {
+        let mut record = StrippedRecord::default();
+        for item in items {
+            record.record(item.part, item.content, item.count);
+        }
+        report.set_stripped(record);
     }
 }
 
@@ -573,6 +590,7 @@ impl<'de, L: Leaf> Visitor<'de> for SetSeed<'_, L> {
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<L::Set, A::Error> {
         let mut set: Option<L::Set> = None;
         let mut id: Option<Uuid> = None;
+        let mut stripped: Option<Vec<StrippedItem>> = None;
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
                 "parts" => {
@@ -587,16 +605,23 @@ impl<'de, L: Leaf> Visitor<'de> for SetSeed<'_, L> {
                     }
                     id = Some(map.next_value()?);
                 }
-                // Any field other than `parts` is ignored, so a wire form
-                // carrying derived output (a report's `stripped` section) still
-                // deserializes. `parts` is optional: a set with no parts is
-                // valid.
+                "stripped" if L::HAS_STRIPPED => {
+                    if stripped.is_some() {
+                        return Err(DeError::duplicate_field("stripped"));
+                    }
+                    stripped = Some(map.next_value()?);
+                }
+                // Any other field is ignored. `parts` is optional: a set with
+                // no parts is valid.
                 _ => {
                     map.next_value::<IgnoredAny>()?;
                 }
             }
         }
         let mut set = set.unwrap_or_default();
+        if let Some(items) = stripped {
+            L::set_stripped(&mut set, items);
+        }
         if L::HAS_ID {
             L::set_id(&mut set, id.ok_or_else(|| DeError::missing_field("id"))?);
         }
@@ -807,7 +832,7 @@ mod tests {
     }
 
     #[test]
-    fn the_stripped_section_is_written_but_never_read_back() {
+    fn the_stripped_section_is_written_by_kind_and_item_and_read_back() {
         let mut record = StrippedRecord::default();
         record.record(
             PartId::leaf("report.docx").child("word/comments.xml"),
@@ -831,9 +856,45 @@ mod tests {
             round_trip(&report, &text_registry())
                 .parts()
                 .stripped()
-                .count(),
-            0
+                .collect::<Vec<_>>(),
+            report.parts().stripped().collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn a_report_reads_its_stripped_section_back_under_its_digest() {
+        let mut record = StrippedRecord::default();
+        record.record(
+            PartId::leaf("report.docx").child("word/comments.xml"),
+            HiddenContent::Comment,
+            3,
+        );
+        let mut report =
+            Report::new().insert_part::<Text>(doc(), vec![text_entity("EMAIL_ADDRESS")]);
+        report.set_stripped(record);
+        let applied = AppliedReport(report);
+        let registry = text_registry();
+        let json = serde_json::to_string(&applied).unwrap();
+
+        let back: AppliedReport = registry
+            .restore(
+                &applied.digest(),
+                &mut serde_json::Deserializer::from_str(&json),
+            )
+            .unwrap();
+        assert_eq!(
+            back.parts().stripped().collect::<Vec<_>>(),
+            applied.parts().stripped().collect::<Vec<_>>()
+        );
+        assert_eq!(back.certificate(), applied.certificate());
+
+        let tampered = json.replace("\"count\":3", "\"count\":1");
+        assert_ne!(tampered, json);
+        let refused = registry.restore::<AppliedReport, _>(
+            &applied.digest(),
+            &mut serde_json::Deserializer::from_str(&tampered),
+        );
+        assert!(refused.is_err(), "a changed stripped section is refused");
     }
 
     /// A nested part serializes its full path as a segment array, so a part

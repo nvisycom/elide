@@ -66,6 +66,36 @@ pub trait Operator<M: Modality>: Component + Send + Sync {
     /// produces the instruction, does not apply it.
     async fn anonymize(&self, entity: &Entity<M>, data: &M::Data)
     -> Result<Option<M::Replacement>>;
+
+    /// [`anonymize`](Self::anonymize), with how much the treatment applied
+    /// leaks.
+    ///
+    /// An operator that chooses between treatments per value (one with a
+    /// fallback) overrides it to report the one that ran, which can leak less
+    /// than its [`leak_profile`](Self::leak_profile) promises. Every other
+    /// operator applies its one treatment, so the default reports that.
+    async fn treat(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
+        let replacement = self.anonymize(entity, data).await?;
+        Ok(replacement.map(|replacement| Treatment::new(replacement, self.leak_profile())))
+    }
+}
+
+/// What an [`Operator`] wrote for an entity, and how much it leaks.
+pub struct Treatment<M: Modality> {
+    /// The instruction for what to write.
+    pub replacement: M::Replacement,
+    /// How much the replacement leaks about the original.
+    pub leak_profile: LeakProfile,
+}
+
+impl<M: Modality> Treatment<M> {
+    /// `replacement`, which leaks as `leak_profile`.
+    pub fn new(replacement: M::Replacement, leak_profile: LeakProfile) -> Self {
+        Self {
+            replacement,
+            leak_profile,
+        }
+    }
 }
 
 #[async_trait::async_trait]
@@ -85,6 +115,10 @@ where
     ) -> Result<Option<M::Replacement>> {
         (**self).anonymize(entity, data).await
     }
+
+    async fn treat(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
+        (**self).treat(entity, data).await
+    }
 }
 
 #[async_trait::async_trait]
@@ -103,6 +137,10 @@ where
         data: &M::Data,
     ) -> Result<Option<M::Replacement>> {
         (**self).anonymize(entity, data).await
+    }
+
+    async fn treat(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
+        (**self).treat(entity, data).await
     }
 }
 

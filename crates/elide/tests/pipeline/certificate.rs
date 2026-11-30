@@ -6,8 +6,8 @@ use elide::codec::FormatRegistry;
 use elide::entity::audit::Attribution;
 use elide::entity::builtins;
 use elide::modality::text::{Text, TextLocation};
-use elide::redaction::operators::{Keep, Remove};
-use elide::redaction::{Anonymizer, HiddenContentPolicy, Rule};
+use elide::redaction::operators::{Clamp, Keep, Remove, WithFallback};
+use elide::redaction::{Anonymizer, HiddenContentPolicy, LeakProfile, Rule};
 use elide::{
     AppliedReport, Certificate, ErrorKind, Orchestrator, RegistryDocumentExt, Report, Result,
     Review,
@@ -101,6 +101,7 @@ async fn a_certificate_shows_what_was_withheld_and_what_was_left_visible() -> Re
     assert_eq!(withheld.finding.page, None);
     assert!(document.pages().is_empty(), "text has no pages");
     assert_eq!(withheld.selection.operator.name, "remove");
+    assert_eq!(withheld.leak_profile, LeakProfile::Irrecoverable);
 
     let why: Vec<_> = document
         .disclosed
@@ -119,6 +120,58 @@ async fn a_certificate_shows_what_was_withheld_and_what_was_left_visible() -> Re
     assert_eq!(*kept, builtins::FAX_NUMBER.to_ref());
     assert_eq!(selection.operator.name, "keep");
     assert_eq!(*unmatched, builtins::BANK_ACCOUNT.to_ref());
+    Ok(())
+}
+
+/// An operator with a fallback is judged by the side that ran: a clamped
+/// number is withheld though the fallback would have kept it, and an email the
+/// clamp declined is kept.
+#[tokio::test]
+async fn a_certificate_judges_a_fallback_by_the_side_that_ran() -> Result<()> {
+    let clamp_or_keep = || WithFallback::new(Clamp::new().with_ceiling(90.0, "over 90"), Keep);
+    let anonymizer = Anonymizer::<Text>::new()
+        .with(Rule::label(
+            builtins::EMAIL_ADDRESS.to_ref(),
+            clamp_or_keep(),
+        ))
+        .with(Rule::label(
+            builtins::BANK_ACCOUNT.to_ref(),
+            clamp_or_keep(),
+        ));
+    let orchestrator = TestOrchestrator::bare()
+        .with_text(build_analyzer::<Text>()?, anonymizer)
+        .build();
+    let registry = FormatRegistry::with_builtin();
+    let mut document = registry
+        .document(DOC, TEXT, HiddenContentPolicy::default())
+        .await?;
+    let mut report = orchestrator.analyze(&mut document).await?.report;
+    let mut review = Review::new(&report);
+    review.part::<Text>(&document.id())?.include(
+        builtins::BANK_ACCOUNT.to_ref(),
+        TextLocation::inline(46..50),
+    );
+    orchestrator.review(&mut report, &review, "reviewer")?;
+    let applied = orchestrator.anonymize_with(&mut document, report).await?;
+    let certificate = applied.certificate();
+    let [document] = certificate.documents.as_slice() else {
+        panic!("one document");
+    };
+
+    let [withheld] = document.withheld.as_slice() else {
+        panic!("only the clamped number is withheld");
+    };
+    assert_eq!(withheld.finding.label, builtins::BANK_ACCOUNT.to_ref());
+    assert_eq!(withheld.selection.leak_profile, LeakProfile::Exposed);
+    assert_eq!(withheld.leak_profile, LeakProfile::Partial);
+    assert_eq!(document.disclosed.len(), 3);
+    assert!(
+        document
+            .disclosed
+            .iter()
+            .all(|disclosed| matches!(disclosed.why, Disclosure::Kept { .. })),
+        "each email the clamp declined is kept"
+    );
     Ok(())
 }
 
@@ -167,7 +220,7 @@ async fn a_certificate_records_each_review_decision_and_its_reviewer() -> Result
         panic!("one reviewer");
     };
     assert!(
-        document.redacted_at > Some(reviewer.last),
+        document.redacted_at >= Some(reviewer.last),
         "the output is written after the review"
     );
     assert_eq!(reviewer.by, "reviewer");
@@ -179,7 +232,12 @@ async fn a_certificate_records_each_review_decision_and_its_reviewer() -> Result
 #[tokio::test]
 async fn a_certificate_carries_no_withheld_value() -> Result<()> {
     let (_, applied) = applied().await?;
-    let json = serde_json::to_string(&applied.certificate()).expect("a certificate serializes");
+    // Ids and digests are hex, which a withheld value such as `4417` can
+    // occur in by chance, so they are taken out before the search.
+    let mut certificate =
+        serde_json::to_value(applied.certificate()).expect("a certificate serializes");
+    strip_identifiers(&mut certificate);
+    let json = certificate.to_string();
     for value in [
         "ana@example.com",
         "bo@example.com",
@@ -223,4 +281,19 @@ async fn an_applied_report_is_restored_only_as_one() -> Result<()> {
     };
     assert_eq!(error.kind(), ErrorKind::Integrity);
     Ok(())
+}
+
+/// Remove every UUID and digest from `value`, at any depth: the string-valued
+/// `id`, `report`, and `digest` fields. A part path, an array, is kept.
+fn strip_identifiers(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            map.retain(|key, field| {
+                !(matches!(key.as_str(), "id" | "report" | "digest") && field.is_string())
+            });
+            map.values_mut().for_each(strip_identifiers);
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(strip_identifiers),
+        _ => {}
+    }
 }

@@ -808,7 +808,7 @@ mod tests {
         );
         base.record(AuditEvent::new(
             Confidence::MAX,
-            Redacted::new(theirs, location),
+            Redacted::new(theirs, LeakProfile::Irrecoverable, location),
         ));
 
         assert!(base.audit.verify().is_err());

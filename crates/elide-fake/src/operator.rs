@@ -7,7 +7,7 @@ use elide_core::entity::Entity;
 use elide_core::modality::text::TextReplacement;
 use elide_core::modality::{Modality, TextRedactable};
 use elide_core::primitive::LanguageTag;
-use elide_core::redaction::{LeakProfile, Operator};
+use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
 
 use crate::synth::Draw;
@@ -96,9 +96,17 @@ where
         entity: &Entity<M>,
         data: &M::Data,
     ) -> Result<Option<M::Replacement>> {
+        let treatment = self.treat(entity, data).await?;
+        Ok(treatment.map(|treatment| treatment.replacement))
+    }
+
+    async fn treat(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
         match self.try_generate(entity, data.as_ref()) {
-            Some(value) => Ok(Some(M::Replacement::from(TextReplacement::replaced(value)))),
-            None => self.fallback.anonymize(entity, data).await,
+            Some(value) => Ok(Some(Treatment::new(
+                M::Replacement::from(TextReplacement::replaced(value)),
+                LeakProfile::Partial,
+            ))),
+            None => self.fallback.treat(entity, data).await,
         }
     }
 }
