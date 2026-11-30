@@ -8,9 +8,9 @@ use uuid::Uuid;
 
 /// One part of a report, typed to its modality, for reading its entities.
 ///
-/// Returned by [`Report::part`].
+/// Returned by [`Parts::get`].
 ///
-/// [`Report::part`]: super::Report::part
+/// [`Parts::get`]: super::Parts::get
 #[derive(Debug, Clone, Copy)]
 pub struct Part<'r, M: Modality> {
     entities: &'r [Entity<M>],

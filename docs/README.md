@@ -76,7 +76,7 @@ They are conceptual definitions, not references to any particular interface.
   assigned an operator, picked by the caller's rules, that emits the
   replacement value for that entity.
 - **Leak profile**: the classification of how much a redaction leaves
-  observable: irrecoverable, partial, or recoverable.
+  observable: irrecoverable, partial, recoverable, or exposed.
 - **Anonymization**: a redaction that severs the link between the redacted
   document and the original entity in a way the toolkit itself cannot reverse.
 - **Pseudonymization**: a redaction that substitutes the entity for a token or

@@ -35,7 +35,8 @@ async fn a_mark_on_raw_part_bytes_is_redacted() -> Result<()> {
         .await?;
     let report = orchestrator.analyze(&mut document).await?.report;
     let refs = report
-        .part::<Text>(&document.id())?
+        .parts()
+        .get::<Text>(&document.id())?
         .entities()
         .iter()
         .filter(|entity| *entity.label() == builtins::EMAIL_ADDRESS.to_ref())
@@ -57,7 +58,7 @@ async fn a_mark_on_raw_part_bytes_is_redacted() -> Result<()> {
 
     let body = body_xml(document.document.encode()?.as_bytes());
     assert!(!body.contains(EMAIL), "the marked email survived");
-    let entities = applied.part::<Text>(&document.id())?.entities();
+    let entities = applied.parts().get::<Text>(&document.id())?.entities();
     assert!(entities[0].is_redacted());
     Ok(())
 }

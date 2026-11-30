@@ -46,7 +46,7 @@ async fn a_mark_is_redacted() -> Result<()> {
         "the marked number survived: {out}"
     );
     assert!(out.contains("today"), "{out}");
-    let entities = applied.part::<Text>(&document.id())?.entities();
+    let entities = applied.parts().get::<Text>(&document.id())?.entities();
     assert!(entities[0].is_redacted());
     assert!(
         entities[0].location().range().is_some(),
@@ -83,7 +83,7 @@ async fn a_suppressed_mark_is_not_resolved() -> Result<()> {
     let mark = TextLocation::marked_source(SourceRef::new(0..1));
     let part = PartId::from(NAME);
     let mut report = included(&part, builtins::PHONE_NUMBER.to_ref(), mark);
-    let id = report.part::<Text>(&part)?.entities()[0].id();
+    let id = report.parts().get::<Text>(&part)?.entities()[0].id();
     let mut review = Review::new(&report);
     review.part::<Text>(&part)?.suppress(id);
     let orchestrator = orchestrator(&registry)?;

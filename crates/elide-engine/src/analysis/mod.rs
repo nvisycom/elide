@@ -15,9 +15,11 @@
 //! The crate-internal type-erased storage the views share lives in `group`;
 //! how they cross a process boundary lives in [`wire`](crate::wire).
 
+mod applied;
 mod artifacts;
 mod group;
 mod part;
+mod parts;
 mod report;
 
 /// Shared helpers for the analysis and review unit tests.
@@ -71,10 +73,12 @@ pub(crate) mod test_support {
     }
 }
 
+pub use self::applied::AppliedReport;
 pub use self::artifacts::ArtifactSet;
 pub(crate) use self::artifacts::ModalityTag;
 pub(crate) use self::group::{ArtifactGroup, EntityGroup, ErasedGroup, GroupItem};
 pub use self::part::Part;
+pub use self::parts::Parts;
 pub(crate) use self::report::StrippedRecord;
 pub use self::report::{Report, StrippedItem};
 

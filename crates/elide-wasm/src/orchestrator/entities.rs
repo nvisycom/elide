@@ -12,14 +12,14 @@ use std::ops::Range;
 
 use elide::entity::Entity as RustEntity;
 use elide::entity::audit::AuditKind;
-use elide::modality::Modality;
 use elide::modality::audio::{Audio, Transcription};
 use elide::modality::image::{Image, Layout};
 use elide::modality::metadata::Metadata;
 use elide::modality::tabular::Tabular;
 use elide::modality::text::{Text, TextLocation};
+use elide::modality::{Modality, ModalityLocation};
 use elide::primitive::Confidence;
-use elide::{AnalyzedDocument, Document, Orchestrator, PartId, Report};
+use elide::{AnalyzedDocument, AppliedReport, Document, Orchestrator, PartId, Parts, Report};
 
 use super::report::{Dropped, Entity, Location, Rect, Redaction, Rendered, Source, Span};
 
@@ -35,15 +35,15 @@ pub(super) struct Matched {
 pub(super) type Values = HashMap<String, Matched>;
 
 /// The entities of modality `M` in `report`, each with its part, in part order.
-fn entities_of<M: Modality>(report: &Report) -> Vec<(PartId, &RustEntity<M>)> {
-    let mut ids: Vec<&PartId> = report
-        .part_ids()
+fn entities_of<M: Modality>(parts: Parts<'_>) -> Vec<(PartId, &RustEntity<M>)> {
+    let mut ids: Vec<&PartId> = parts
+        .ids()
         .filter(|(_, name)| *name == M::NAME)
         .map(|(id, _)| id)
         .collect();
     ids.sort_unstable();
     ids.into_iter()
-        .filter_map(|id| Some((id, report.part::<M>(id).ok()?.entities())))
+        .filter_map(|id| Some((id, parts.get::<M>(id).ok()?.entities())))
         .flat_map(|(id, entities)| entities.iter().map(move |entity| (id.clone(), entity)))
         .collect()
 }
@@ -106,7 +106,7 @@ impl Reader<'_> {
     async fn text(&mut self) {
         let mut groups: Vec<TextGroup<'_>> = Vec::new();
         let mut index: HashMap<(PartId, Option<NonZeroU32>), usize> = HashMap::new();
-        for (part, entity) in entities_of::<Text>(self.report) {
+        for (part, entity) in entities_of::<Text>(self.report.parts()) {
             // A hidden item flagged whole has no span of its own to read.
             let Some(span) = entity.location().range() else {
                 continue;
@@ -176,7 +176,7 @@ impl Reader<'_> {
     where
         M: Modality<Data: AsRef<str>>,
     {
-        let entities = entities_of::<M>(self.report);
+        let entities = entities_of::<M>(self.report.parts());
         let locations: Vec<(PartId, M::Location)> = entities
             .iter()
             .map(|(part, entity)| (part.clone(), entity.location().clone()))
@@ -222,7 +222,7 @@ fn read_recognized<M: Modality>(
     text: fn(&M::Artifact) -> &str,
     values: &mut Values,
 ) {
-    for (part, entity) in entities_of::<M>(&analyzed.report) {
+    for (part, entity) in entities_of::<M>(analyzed.report.parts()) {
         let Some(artifact) = analyzed.artifacts.part::<M>(&part) else {
             continue;
         };
@@ -244,7 +244,7 @@ fn read_recognized<M: Modality>(
 }
 
 /// Every entity of the applied `report`, with what `values` holds of each.
-pub(super) fn to_entities(report: &Report, values: Values) -> Vec<Entity> {
+pub(super) fn to_entities(report: &AppliedReport, values: Values) -> Vec<Entity> {
     let mut out = Collected {
         report,
         values,
@@ -300,7 +300,7 @@ pub(super) fn to_entities(report: &Report, values: Values) -> Vec<Entity> {
 
 /// The entities of a report being converted, with what was read of each.
 struct Collected<'a> {
-    report: &'a Report,
+    report: &'a AppliedReport,
     values: Values,
     entities: Vec<Entity>,
 }
@@ -309,7 +309,7 @@ impl Collected<'_> {
     /// Append modality `M`'s entities, in part order, each located by
     /// `locate` from the entity and its UTF-16 span.
     fn push<M: Modality>(&mut self, locate: impl Fn(&RustEntity<M>, Option<Span>) -> Location) {
-        for (part, entity) in entities_of::<M>(self.report) {
+        for (part, entity) in entities_of::<M>(self.report.parts()) {
             let id = entity.id().to_string();
             let (value, utf16) = match self.values.remove(&id) {
                 Some(matched) => (Some(matched.value), matched.utf16),

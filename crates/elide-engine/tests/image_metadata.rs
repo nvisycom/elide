@@ -83,9 +83,9 @@ async fn labelled_fields_are_detected_and_erased_with_nothing_configured() {
 
     // The `#exif` stream was reached: a depth-2 part exists.
     assert!(
-        analyzed.report.part_ids().any(|(id, _)| id.depth() == 2),
+        analyzed.report.parts().ids().any(|(id, _)| id.depth() == 2),
         "the #exif stream should be analyzed; parts: {:?}",
-        analyzed.report.part_ids().collect::<Vec<_>>()
+        analyzed.report.parts().ids().collect::<Vec<_>>()
     );
 
     let _applied = orchestrator

@@ -1,6 +1,6 @@
-//! [`Restorable`]: a report, a review, or an artifact set, which a
-//! [`Restorer`](crate::Restorer) reads back against the digest it had when it
-//! was written, and the fields that digest covers.
+//! [`Restorable`]: a report, applied or not, a review, or an artifact set,
+//! which a [`Restorer`](crate::Restorer) reads back against the digest it had
+//! when it was written, and the fields that digest covers.
 
 use elide_core::entity::audit::AuditHash;
 
@@ -43,11 +43,13 @@ pub(crate) fn part_fields<'a>(
 /// A value a [`Restorer`](crate::Restorer) reads back, checked against its
 /// digest.
 ///
-/// That is a [`Report`], a [`Review`], or an [`ArtifactSet`].
+/// That is a [`Report`], an [`AppliedReport`], a [`Review`], or an
+/// [`ArtifactSet`].
 ///
-/// Implemented only by those three.
+/// Implemented only by those four.
 ///
 /// [`Report`]: crate::Report
+/// [`AppliedReport`]: crate::AppliedReport
 /// [`Review`]: crate::Review
 /// [`ArtifactSet`]: crate::ArtifactSet
 pub trait Restorable: private::Sealed {}

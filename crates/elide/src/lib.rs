@@ -32,6 +32,10 @@ pub use async_trait::async_trait;
 pub use elide_core::entity;
 #[doc(inline)]
 pub use elide_core::{Component, Error, ErrorKind, Result};
+#[cfg(feature = "engine")]
+#[cfg_attr(docsrs, doc(cfg(feature = "engine")))]
+#[doc(inline)]
+pub use elide_engine::certificate;
 // The orchestration engine (`Orchestrator`, `Report`, `Review`, …), a
 // small curated set, re-exported flat at the root under the `engine` feature.
 // `engine` implies `codec` (the orchestrator decodes through it) and serde.
@@ -39,9 +43,10 @@ pub use elide_core::{Component, Error, ErrorKind, Result};
 #[cfg_attr(docsrs, doc(cfg(feature = "engine")))]
 #[doc(inline)]
 pub use elide_engine::{
-    AnalyzedDocument, And, ArtifactSet, AsDocuments, Change, Document, Edit, Narrowed,
-    Orchestrator, Part, PartId, ProposedEdit, Protect, RegistryDocumentExt, Report, RequireReason,
-    Restorable, Restorer, Review, ReviewPart, ReviewPolicy, StrippedItem, WireModality,
+    AnalyzedDocument, And, AppliedReport, ArtifactSet, AsDocuments, Certificate, Change, Document,
+    Edit, Narrowed, Orchestrator, Part, PartId, Parts, ProposedEdit, Protect, RegistryDocumentExt,
+    Report, RequireReason, Restorable, Restorer, Review, ReviewPart, ReviewPolicy, StrippedItem,
+    WireModality,
 };
 
 pub mod prelude;
@@ -96,6 +101,7 @@ mod book {
         Containers: "containers.md",
         HiddenContent: "hidden-content.md",
         Review: "review.md",
+        Certificates: "certificates.md",
         Metadata: "metadata.md",
         Images: "images.md",
         Audio: "audio.md",

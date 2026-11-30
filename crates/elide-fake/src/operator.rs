@@ -179,7 +179,7 @@ mod tests {
         );
         assert_eq!(
             Operator::<Text>::leak_profile(&Fake::new(Keep)),
-            LeakProfile::Recoverable
+            LeakProfile::Exposed
         );
     }
 

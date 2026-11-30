@@ -120,6 +120,8 @@ pub struct Redaction {
 #[derive(Serialize, Tsify, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
 pub enum LeakProfile {
+    /// The value survives as it was: nothing is hidden.
+    Exposed,
     /// The value can be recovered given the right metadata: an encryption key,
     /// or the candidates against a hash.
     Recoverable,
@@ -133,6 +135,7 @@ pub enum LeakProfile {
 impl From<RustLeakProfile> for LeakProfile {
     fn from(profile: RustLeakProfile) -> Self {
         match profile {
+            RustLeakProfile::Exposed => Self::Exposed,
             RustLeakProfile::Recoverable => Self::Recoverable,
             RustLeakProfile::Partial => Self::Partial,
             RustLeakProfile::Irrecoverable => Self::Irrecoverable,

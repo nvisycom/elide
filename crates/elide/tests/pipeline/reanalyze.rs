@@ -42,7 +42,8 @@ fn orchestrator(registry: FormatRegistry, backend: MockBackend) -> Result<Orches
 fn image_entities(analyzed: &elide::AnalyzedDocument) -> Vec<Entity<Image>> {
     analyzed
         .report
-        .part::<Image>(&PartId::leaf(DOC))
+        .parts()
+        .get::<Image>(&PartId::leaf(DOC))
         .ok()
         .map(|part| part.entities())
         .map(<[_]>::to_vec)

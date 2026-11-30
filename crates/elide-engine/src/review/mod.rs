@@ -363,7 +363,7 @@ mod tests {
             .include("PERSON_NAME", TextLocation::inline(4..12));
         apply(&mut report, &review).unwrap();
 
-        let part = report.part::<Text>(&doc()).unwrap();
+        let part = report.parts().get::<Text>(&doc()).unwrap();
         let [entity] = part.entities() else {
             panic!("one entity");
         };
@@ -399,7 +399,7 @@ mod tests {
         let id = part.include("PERSON_NAME", TextLocation::inline(4..12));
         part.relabel(id, "ORGANIZATION");
         apply(&mut report, &review).unwrap();
-        let included = report.entity_anywhere::<Text>(id).unwrap();
+        let included = report.parts().entity::<Text>(id).unwrap();
         assert_eq!(*included.label(), LabelRef::new("ORGANIZATION"));
 
         // An include may not reuse an id the report holds, in its own part or
@@ -435,7 +435,7 @@ mod tests {
             .relocate(id, TextLocation::inline(1..3));
         apply(&mut report, &review).unwrap();
 
-        let entity = report.entity_anywhere::<Text>(id).unwrap();
+        let entity = report.parts().entity::<Text>(id).unwrap();
         assert_eq!(*entity.label(), LabelRef::new("PHONE_NUMBER"));
         assert_eq!(*entity.location(), TextLocation::inline(1..3));
         assert_eq!(
@@ -474,7 +474,7 @@ mod tests {
             .suppress_within(region.clone());
         apply(&mut report, &review).unwrap();
 
-        let part = report.part::<Text>(&doc()).unwrap();
+        let part = report.parts().get::<Text>(&doc()).unwrap();
         let suppressed = ids.map(|id| part.entity(id).unwrap().is_suppressed());
         assert_eq!(suppressed, [true, false, false]);
         let recorded = decisions(part.entity(ids[0]).unwrap());
@@ -546,12 +546,12 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.kind(), ErrorKind::Refused);
         assert_eq!(report.digest(), before);
-        assert!(!report.part::<Text>(&doc()).unwrap().entities()[0].is_suppressed());
+        assert!(!report.parts().get::<Text>(&doc()).unwrap().entities()[0].is_suppressed());
 
         // The same review can still be applied when both edits are accepted.
         apply(&mut report, &review).unwrap();
         for part in [doc(), nested] {
-            assert!(report.part::<Text>(&part).unwrap().entities()[0].is_suppressed());
+            assert!(report.parts().get::<Text>(&part).unwrap().entities()[0].is_suppressed());
         }
     }
 
@@ -566,7 +566,7 @@ mod tests {
 
         let err = apply(&mut other, &review).unwrap_err();
         assert_eq!(err.kind(), ErrorKind::Integrity);
-        assert!(!other.part::<Text>(&doc()).unwrap().entities()[0].is_suppressed());
+        assert!(!other.parts().get::<Text>(&doc()).unwrap().entities()[0].is_suppressed());
     }
 
     #[test]
@@ -602,7 +602,7 @@ mod tests {
             let err = apply(&mut report, &loaded).unwrap_err();
             assert_eq!(err.kind(), ErrorKind::MalformedInput);
             assert_eq!(report.digest(), before);
-            assert!(report.part::<Text>(&nested).is_err());
+            assert!(report.parts().get::<Text>(&nested).is_err());
         }
     }
 
@@ -757,7 +757,7 @@ mod tests {
         apply(&mut report, &suppress_bridge).unwrap();
 
         relocation(&report).apply(&mut report, reviewer).unwrap();
-        let part = report.part::<Text>(&doc()).unwrap();
+        let part = report.parts().get::<Text>(&doc()).unwrap();
         let moved = part
             .entities()
             .iter()
@@ -855,7 +855,7 @@ mod tests {
             .include("SSN", TextLocation::inline(20..30));
 
         apply(&mut report, &review).unwrap();
-        assert_eq!(report.part::<Text>(&a).unwrap().entities().len(), 2);
+        assert_eq!(report.parts().get::<Text>(&a).unwrap().entities().len(), 2);
     }
 
     /// The actor is the one the review is applied by, and must be named.
@@ -887,7 +887,7 @@ mod tests {
                 },
             )
             .unwrap();
-        let entity = report.entity_anywhere::<Text>(id).unwrap();
+        let entity = report.parts().entity::<Text>(id).unwrap();
         assert_eq!(decisions(entity)[0].0, "lead-2");
     }
 
@@ -930,7 +930,7 @@ mod tests {
             let mut review = Review::new(report);
             edit(&mut review.part::<Text>(&doc()).unwrap());
             apply(report, &review).unwrap();
-            report.entity_anywhere::<Text>(id).unwrap().is_suppressed()
+            report.parts().entity::<Text>(id).unwrap().is_suppressed()
         };
 
         assert!(verdict(&mut report, &|part| {
@@ -946,7 +946,7 @@ mod tests {
             "the latest verdict wins",
         );
 
-        let entity = report.entity_anywhere::<Text>(id).unwrap();
+        let entity = report.parts().entity::<Text>(id).unwrap();
         let decision = |intent| ("reviewer-7".to_owned(), intent, location.clone());
         assert_eq!(
             decisions(entity),
@@ -971,7 +971,7 @@ mod tests {
         review.part::<Text>(&doc()).unwrap().confirm(id).confirm(id);
         apply(&mut report, &review).unwrap();
 
-        let entity = report.entity_anywhere::<Text>(id).unwrap();
+        let entity = report.parts().entity::<Text>(id).unwrap();
         assert!(!entity.is_suppressed());
         assert_eq!(entity.audit().verdict(), Some(&ManualIntent::Confirm));
         assert_eq!(decisions(entity).len(), 1);
@@ -987,13 +987,13 @@ mod tests {
         entity.record(AuditEvent::new(confidence, dropped.clone()));
         let id = entity.id();
         let mut report = Report::new().insert_part::<Text>(doc(), vec![entity]);
-        assert!(report.entity_anywhere::<Text>(id).unwrap().is_suppressed());
+        assert!(report.parts().entity::<Text>(id).unwrap().is_suppressed());
 
         let mut review = Review::new(&report);
         review.part::<Text>(&doc()).unwrap().confirm(id);
         apply(&mut report, &review).unwrap();
 
-        let entity = report.entity_anywhere::<Text>(id).unwrap();
+        let entity = report.parts().entity::<Text>(id).unwrap();
         assert!(!entity.is_suppressed());
         assert_eq!(entity.audit().dropped(), Some(&dropped));
     }
@@ -1051,7 +1051,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            *report.entity_anywhere::<Text>(id).unwrap().label(),
+            *report.parts().entity::<Text>(id).unwrap().label(),
             LabelRef::new("PUBLIC_ID")
         );
     }
@@ -1083,7 +1083,7 @@ mod tests {
             .include("PERSON_NAME", TextLocation::inline(0..4));
 
         apply(&mut report, &review).unwrap();
-        assert!(report.entity_anywhere::<Text>(id).is_some());
+        assert!(report.parts().entity::<Text>(id).is_some());
     }
 
     /// A closure is a policy: here, only a lead may narrow, and it sees which

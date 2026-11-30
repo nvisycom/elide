@@ -6,7 +6,8 @@
 //! type-erased), so schemars cannot derive these. All three share the
 //! `{ parts: [..] }` shape, and each part entry is a union over modalities:
 //! its `modality` string fixes the type of what it carries. A `Report` entry
-//! carries `entities`, a `Review` entry its `edits`, and an `ArtifactSet` entry
+//! carries `entities` (as does an `AppliedReport`, which shares its shape), a
+//! `Review` entry its `edits`, and an `ArtifactSet` entry
 //! the single `artifact` for that modality. Every entry also carries the part's
 //! `id` (a segment array), so a part is addressed by its full path.
 //!
@@ -44,7 +45,8 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde_json::{Map, Value};
 
 use super::{Restorer, WireModality};
-use crate::analysis::{ArtifactSet, Report};
+use crate::PartId;
+use crate::analysis::{AppliedReport, ArtifactSet, Report, StrippedItem};
 use crate::review::{Edit, Review};
 
 /// How a registered modality describes its part arms, one per wire form.
@@ -140,7 +142,7 @@ impl<F: Carries<M>, M: WireModality> JsonSchema for Arm<F, M> {
         json_schema!({
             "type": "object",
             "properties": {
-                "id": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+                "id": generator.subschema_for::<PartId>(),
                 "modality": { "type": "string", "const": M::NAME },
                 (F::FIELD): F::field(generator),
             },
@@ -189,18 +191,6 @@ pub(super) fn report(registry: &Restorer, generator: &mut SchemaGenerator) -> Sc
         Some((describe.report)(generator))
     });
 
-    // One `stripped` entry: the part's path, the item, its kind, and a count.
-    let stripped = json_schema!({
-        "type": "object",
-        "properties": {
-            "id": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-            "kind": generator.subschema_for::<HiddenContentKind>(),
-            "item": generator.subschema_for::<HiddenContent>(),
-            "count": { "type": "integer", "minimum": 1 },
-        },
-        "required": ["id", "kind", "item", "count"],
-    });
-
     // `id` is the report's identity, a UUID the digest covers. `stripped`
     // (output only, ignored on input) lists the hidden content stripped from
     // each part.
@@ -209,7 +199,7 @@ pub(super) fn report(registry: &Restorer, generator: &mut SchemaGenerator) -> Sc
         "properties": {
             "id": { "type": "string", "format": "uuid" },
             "parts": { "type": "array", "items": part },
-            "stripped": { "type": "array", "items": stripped },
+            "stripped": { "type": "array", "items": generator.subschema_for::<StrippedItem>() },
         },
         "required": ["id", "parts"],
     })
@@ -245,6 +235,61 @@ pub(super) fn artifact_set(registry: &Restorer, generator: &mut SchemaGenerator)
         },
         "required": ["parts"],
     })
+}
+
+impl JsonSchema for PartId {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        "PartId".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 1,
+        })
+    }
+}
+
+impl JsonSchema for StrippedItem {
+    fn schema_name() -> Cow<'static, str> {
+        "StrippedItem".into()
+    }
+
+    fn schema_id() -> Cow<'static, str> {
+        concat!(module_path!(), "::StrippedItem").into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "type": "object",
+            "properties": {
+                "id": generator.subschema_for::<PartId>(),
+                "kind": generator.subschema_for::<HiddenContentKind>(),
+                "item": generator.subschema_for::<HiddenContent>(),
+                "count": { "type": "integer", "minimum": 1 },
+            },
+            "required": ["id", "kind", "item", "count"],
+        })
+    }
+}
+
+impl JsonSchema for AppliedReport {
+    fn schema_name() -> Cow<'static, str> {
+        "AppliedReport".into()
+    }
+
+    fn schema_id() -> Cow<'static, str> {
+        concat!(module_path!(), "::AppliedReport").into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        Restorer::builtin().schema::<Self>(generator)
+    }
 }
 
 impl JsonSchema for Report {

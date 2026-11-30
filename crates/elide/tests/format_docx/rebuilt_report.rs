@@ -34,7 +34,8 @@ async fn rebuilt_report_redacts_via_redecode() -> Result<()> {
         .await?;
     let report = orchestrator.analyze(&mut doc).await?.report;
     let body = report
-        .part::<Text>(&doc.id())
+        .parts()
+        .get::<Text>(&doc.id())
         .ok()
         .map(|part| part.entities())
         .map(|v| v.to_vec())
@@ -65,7 +66,8 @@ async fn rebuilt_report_redacts_via_redecode() -> Result<()> {
     // report had no cached handles): the applied body entities redaction
     // considers each end with a redaction event.
     let audited: Vec<_> = applied
-        .part::<Text>(&doc2.id())
+        .parts()
+        .get::<Text>(&doc2.id())
         .ok()
         .map(|part| part.unsuppressed().cloned().collect())
         .unwrap_or_default();

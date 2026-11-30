@@ -623,15 +623,15 @@ mod tests {
         "b4113bebb3017512ed3d1c54c4b9acb84579146562b8231c1bad2da343a319ec", // contested
         "c329b980514479ea43c950bfaf9ea77bf6de78b66328f48390e01ad424b29e65", // calibrated
         "b592be88fecbacc023d89af9ee79c622dd40859156af0bb2c6e6686e150e9db1", // refined
-        "4c2f24a604205f745169f37e6e352e236387717e44daf829af45cfe0076de9e6", // selected
-        "d90ef0b3be51086674f4583edbad08bcae1708dce1c8cd4cec5110b2979fd0ec", // redacted
-        "3c1cc961d9251c5be695c63516e4c93e9217656ab01030293c7e540a82ba32e2", // included
-        "d3dfbae44d77ae1ec050efa18eb6f424ee94f73a8801fad75cce730be793cfec", // relabel
-        "35e5e428c24a13b1b59269ae731ec6c0072b2e15778402b69a542c12fe68e04f", // relocate
-        "16de49740a3034fb6ab821e78c956bca340978408c2c97d18c1081b50e839e06", // suppress
-        "45c9c2fa56492f1c499c0a6d6200ac12bcedd0cf0246428c22754ad82f85b3c1", // confirm
-        "d5c1329549dda76f3af99f59d0f91eb74248b94b67352e7981eb9ba401a7d2c9", // annotated
-        "39f091c4df87414cb2b6ad6a2ed612564c1f2edb5d92dfbef7fb561c848e1509", // dropped
+        "bdf46e52a6464a89da992b840da73b135d1265e7e8e074d8450f41bd2ed4702f", // selected
+        "433674ea13f96c60ec205f3da8f26b204c592607f18eccf730d2302824515ad5", // redacted
+        "7f4686d5f2e2440fbb4c2e0743453b2ef83218c60a580d9e89dc5dff771c3563", // included
+        "46179a522eb352466ff327d490ff1e0eeb8612c8fe52200842713de3782d2b40", // relabel
+        "848361f818e23c142523b51f225813fc0086a86d88332d0054a2feb8a85c48f8", // relocate
+        "38d103ef6d1483984a3587eccb3e45910d080f22b7f466d0497e0368e7b9d767", // suppress
+        "da2d60651f9cfc27dbb80aba5a8d20c10feab87bfcfd8453747046a63d42b213", // confirm
+        "f6edb32333835bc8ddf2ec13d032b8c6eeb4981a1ef95d609e5dc5eab6d49bf9", // annotated
+        "832d36b09d32d718f434a2070d516ce5cd46f0f2c2b41afe46767e23c240f881", // dropped
     ];
 
     /// Every event names who acted, typed to what can act there: a component

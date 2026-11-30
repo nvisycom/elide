@@ -154,7 +154,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let analyzed = orchestrator
         .analyze(&mut document)
         .await?;
-    for item in analyzed.report.stripped() {
+    for item in analyzed.report.parts().stripped() {
         // e.g. ["report.docx", "word/comments.xml"]: Comment (collaboration) x3
         println!(
             "{:?}: {:?} ({:?}) x{}",

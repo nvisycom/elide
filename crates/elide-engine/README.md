@@ -82,11 +82,11 @@ let mut document = registry
 
 // Detect, review the findings, then apply them.
 let analyzed = orchestrator.analyze(&mut document).await?;
-let part = analyzed.report.part::<Text>(&document.id())?;
+let part = analyzed.report.parts().get::<Text>(&document.id())?;
 assert_eq!(part.entities().len(), 1);
 let applied = orchestrator.anonymize_with(&mut document, analyzed.report).await?;
 // The applied report records how each entity was hidden.
-assert!(applied.part::<Text>(&document.id())?.entities()[0].is_redacted());
+assert!(applied.parts().get::<Text>(&document.id())?.entities()[0].is_redacted());
 
 let redacted = document.document.encode()?;
 assert!(!String::from_utf8_lossy(redacted.as_bytes()).contains("jane@"));

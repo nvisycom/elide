@@ -3,6 +3,7 @@
 
 mod analyze;
 mod audit;
+mod certificate;
 mod context;
 mod nested;
 mod pick;

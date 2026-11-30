@@ -66,8 +66,10 @@ keeps its surroundings.
 - **Recoverable**: the output stays linked to the original. `AesEncrypt`
   decrypts with its key; `Pseudonymize`'s vault keeps the mapping from each
   original (or coreference cluster) to its surrogate; a hash can be
-  brute-forced over a small input space; `Keep` leaves the original in place,
-  and a `Replace` template with `{value}` writes it back.
+  brute-forced over a small input space.
+- **Exposed**: the original survives as it was. `Keep` leaves it in place,
+  and a `Replace` template with `{value}` writes it back. A redaction
+  certificate lists such a finding as left visible, not withheld.
 
 Check profiles before you ship a policy: for example, reject a recoverable
 operator on a label your policy says must be destroyed.

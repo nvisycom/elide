@@ -72,6 +72,10 @@ impl ImageLocation {
 }
 
 impl ModalityLocation for ImageLocation {
+    fn page(&self) -> Option<NonZeroU32> {
+        self.page
+    }
+
     fn overlap(&self, other: &Self) -> Overlap {
         // Regions on different pages never overlap, even with identical
         // coordinates.

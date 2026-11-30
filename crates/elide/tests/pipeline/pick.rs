@@ -46,7 +46,8 @@ async fn anonymize_records_reviewable_body_picks() -> Result<()> {
     let report = orchestrator.anonymize_with(&mut doc, report).await?;
 
     let body: Vec<_> = report
-        .part::<Text>(&doc.id())
+        .parts()
+        .get::<Text>(&doc.id())
         .ok()
         .map(|part| part.unsuppressed().collect())
         .expect("the docx body is text and its pipeline is registered");
@@ -108,7 +109,8 @@ async fn pick_previews_the_plan_anonymize_with_follows() -> Result<()> {
     orchestrator.pick(&mut report)?;
 
     let planned: Vec<(uuid::Uuid, String)> = report
-        .part::<Text>(&doc.id())?
+        .parts()
+        .get::<Text>(&doc.id())?
         .unsuppressed()
         .map(|entity| {
             let selection = entity.audit().selection().expect("every entity is planned");
@@ -124,7 +126,8 @@ async fn pick_previews_the_plan_anonymize_with_follows() -> Result<()> {
     // Picking again records nothing new.
     let events = |report: &Report| -> usize {
         report
-            .part::<Text>(&doc.id())
+            .parts()
+            .get::<Text>(&doc.id())
             .map(|part| {
                 part.entities()
                     .iter()
@@ -138,7 +141,7 @@ async fn pick_previews_the_plan_anonymize_with_follows() -> Result<()> {
     assert_eq!(events(&report), before, "a repeated pick adds nothing");
 
     let applied = orchestrator.anonymize_with(&mut doc, report).await?;
-    let body = applied.part::<Text>(&doc.id())?;
+    let body = applied.parts().get::<Text>(&doc.id())?;
     for (id, operator) in planned {
         let entity = body.entity(id).expect("the planned entity is still there");
         let selections = entity
@@ -178,11 +181,12 @@ async fn anonymize_over_an_empty_part_records_nothing() -> Result<()> {
 
     let report = orchestrator.anonymize_with(&mut doc, report).await?;
     assert!(
-        report.part_ids().all(|(id, _)| id.depth() > 1),
+        report.parts().ids().all(|(id, _)| id.depth() > 1),
         "the report carries no document own-content, only the nested image part",
     );
     let part = report
-        .part::<Image>(&image)
+        .parts()
+        .get::<Image>(&image)
         .ok()
         .map(|part| part.entities())
         .expect("the image part routes to the image pipeline");

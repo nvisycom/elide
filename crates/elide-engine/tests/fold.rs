@@ -117,7 +117,8 @@ async fn nested_container_keeps_its_own_redaction_with_an_extensionless_id() -> 
     // Every level's body is reached (outer depth 1, inner depth 2, leaf depth 3).
     let depths: Vec<usize> = analyzed
         .report
-        .part_ids()
+        .parts()
+        .ids()
         .map(|(id, _)| id.depth())
         .collect();
     assert!(

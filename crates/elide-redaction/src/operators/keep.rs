@@ -27,9 +27,9 @@ pub struct Keep;
 
 #[async_trait::async_trait]
 impl<M: Modality> Operator<M> for Keep {
-    /// The original value is unchanged: strictly the most leaky profile.
+    /// The original value is unchanged.
     fn leak_profile(&self) -> LeakProfile {
-        LeakProfile::Recoverable
+        LeakProfile::Exposed
     }
 
     async fn anonymize(

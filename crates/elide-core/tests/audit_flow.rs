@@ -289,6 +289,7 @@ fn operator_trait_shape() {
     let op = Replace;
     assert_eq!(op.id(), ComponentId::new("replace", "1.0.0"));
     assert_eq!(op.leak_profile(), LeakProfile::Partial);
+    assert!(LeakProfile::Exposed < LeakProfile::Recoverable);
     assert!(LeakProfile::Recoverable < LeakProfile::Irrecoverable);
 
     // Both replacement variants are constructible.

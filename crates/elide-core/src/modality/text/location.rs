@@ -279,16 +279,6 @@ impl TextLocation {
         }
     }
 
-    /// The 1-based page the span is rendered on, if it has a rendered anchor.
-    #[must_use]
-    pub fn page(&self) -> Option<NonZeroU32> {
-        match self {
-            TextLocation::Detected(Detected::Rendered { page, .. })
-            | TextLocation::Marked(Marked::Rendered { page, .. }) => Some(*page),
-            _ => None,
-        }
-    }
-
     /// Whether this is a reviewer's mark (no decoded span).
     #[must_use]
     pub const fn is_marked(&self) -> bool {
@@ -337,6 +327,15 @@ fn normalize_refs(refs: impl IntoIterator<Item = SourceRef>) -> Option<Vec<Sourc
 }
 
 impl ModalityLocation for TextLocation {
+    /// The page the span is rendered on, when it has a rendered anchor.
+    fn page(&self) -> Option<NonZeroU32> {
+        match self {
+            TextLocation::Detected(Detected::Rendered { page, .. })
+            | TextLocation::Marked(Marked::Rendered { page, .. }) => Some(*page),
+            _ => None,
+        }
+    }
+
     fn overlap(&self, other: &Self) -> Overlap {
         // A span is page-local, so two spans only share a coordinate space when
         // they are on the same rendered page (both unpaged, or equal page). Spans

@@ -93,11 +93,12 @@ async fn entities_read_back_as_what_they_cover_at_every_level() -> Result<()> {
     let mut locations: Vec<(PartId, TextLocation)> = Vec::new();
     let ids: Vec<PartId> = analyzed
         .report
-        .part_ids()
+        .parts()
+        .ids()
         .map(|(id, _)| id.clone())
         .collect();
     for id in ids {
-        for entity in analyzed.report.part::<Text>(&id)?.entities() {
+        for entity in analyzed.report.parts().get::<Text>(&id)?.entities() {
             locations.push((id.clone(), entity.location().clone()));
         }
     }
@@ -117,7 +118,7 @@ async fn entities_read_back_as_what_they_cover_at_every_level() -> Result<()> {
     let report = orchestrator
         .anonymize_with(&mut documents, analyzed.report)
         .await?;
-    assert_eq!(report.part_ids().count(), depths.len());
+    assert_eq!(report.parts().ids().count(), depths.len());
     Ok(())
 }
 

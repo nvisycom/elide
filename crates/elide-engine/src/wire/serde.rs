@@ -35,7 +35,6 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use elide_core::entity::audit::AuditHash;
-use elide_core::redaction::{HiddenContent, HiddenContentKind};
 use serde::de::{
     DeserializeSeed, Deserializer, Error as DeError, IgnoredAny, IntoDeserializer, MapAccess,
     SeqAccess, Visitor,
@@ -46,19 +45,10 @@ use uuid::Uuid;
 
 use super::restorer::{ModalityEntry, Parser, Restorer};
 use crate::PartId;
-use crate::analysis::{ArtifactGroup, ArtifactSet, EntityGroup, ModalityTag, Report};
+use crate::analysis::{
+    AppliedReport, ArtifactGroup, ArtifactSet, EntityGroup, ModalityTag, Report, StrippedItem,
+};
 use crate::review::{EditGroup, Review};
-
-/// A part's [`PartId`] path serialized as a segment array, the wire key. A
-/// path is never string-joined (a segment can contain any delimiter), so it
-/// rides as a list of strings.
-struct PathField<'a>(&'a PartId);
-
-impl Serialize for PathField<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_seq(self.0.segments())
-    }
-}
 
 /// A type-erased value (a part's entities or artifact) serialized through
 /// erasure.
@@ -74,7 +64,7 @@ impl<T: erased_serde::Serialize + ?Sized> Serialize for Erased<'_, T> {
 /// the entities parse back as.
 #[derive(serde::Serialize)]
 struct PartEntry<'a> {
-    id: PathField<'a>,
+    id: &'a PartId,
     modality: &'static str,
     entities: Erased<'a, dyn EntityGroup>,
 }
@@ -83,21 +73,9 @@ struct PartEntry<'a> {
 /// `M::Artifact` the artifact parses back as.
 #[derive(serde::Serialize)]
 struct ArtifactEntry<'a> {
-    id: PathField<'a>,
+    id: &'a PartId,
     modality: &'static str,
     artifact: Erased<'a, dyn ArtifactGroup>,
-}
-
-/// One entry of a report's `stripped` section on the wire: the part's path, the
-/// item stripped, its kind, and how many. `kind` is derived from `item`; it
-/// rides along so a consumer can group entries without its own table. The
-/// section is output only, so it is never read back.
-#[derive(serde::Serialize)]
-struct StrippedEntry<'a> {
-    id: PathField<'a>,
-    kind: HiddenContentKind,
-    item: HiddenContent,
-    count: usize,
 }
 
 /// The whole report on the wire.
@@ -106,7 +84,8 @@ struct StrippedEntry<'a> {
 struct ReportWire<'a> {
     id: Uuid,
     parts: Vec<PartEntry<'a>>,
-    stripped: Vec<StrippedEntry<'a>>,
+    /// Output only, so never read back.
+    stripped: Vec<StrippedItem>,
 }
 
 /// The whole artifact set on the wire.
@@ -114,6 +93,13 @@ struct ReportWire<'a> {
 #[serde(rename = "ArtifactSet")]
 struct ArtifactSetWire<'a> {
     parts: Vec<ArtifactEntry<'a>>,
+}
+
+impl Serialize for AppliedReport {
+    /// Serialize as the [`Report`] it was applied from.
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
 }
 
 impl Serialize for Report {
@@ -126,22 +112,13 @@ impl Serialize for Report {
             .parts
             .iter()
             .map(|(id, entities)| PartEntry {
-                id: PathField(id),
+                id,
                 modality: entities.modality_name(),
                 entities: Erased(entities.as_ref()),
             })
             .collect();
-        parts.sort_unstable_by(|a, b| a.id.0.cmp(b.id.0));
-        let stripped = self
-            .stripped
-            .iter()
-            .map(|(part, content, count)| StrippedEntry {
-                id: PathField(part),
-                kind: content.kind(),
-                item: *content,
-                count,
-            })
-            .collect();
+        parts.sort_unstable_by(|a, b| a.id.cmp(b.id));
+        let stripped = self.parts().stripped().collect();
         ReportWire {
             id: self.id,
             parts,
@@ -155,7 +132,7 @@ impl Serialize for Report {
 /// edits parse back as.
 #[derive(serde::Serialize)]
 struct EditEntry<'a> {
-    id: PathField<'a>,
+    id: &'a PartId,
     modality: &'static str,
     edits: Erased<'a, dyn EditGroup>,
 }
@@ -176,7 +153,7 @@ impl Serialize for Review {
             .parts
             .iter()
             .map(|(id, edits)| EditEntry {
-                id: PathField(id),
+                id,
                 modality: edits.modality_name(),
                 edits: Erased(edits.as_ref()),
             })
@@ -199,12 +176,12 @@ impl Serialize for ArtifactSet {
             .parts
             .iter()
             .map(|(id, entry)| ArtifactEntry {
-                id: PathField(id),
+                id,
                 modality: entry.modality.name,
                 artifact: Erased(entry.artifact.as_ref()),
             })
             .collect();
-        parts.sort_unstable_by(|a, b| a.id.0.cmp(b.id.0));
+        parts.sort_unstable_by(|a, b| a.id.cmp(b.id));
         ArtifactSetWire { parts }.serialize(serializer)
     }
 }
@@ -467,7 +444,7 @@ impl<'de, L: Leaf> Visitor<'de> for PartEntrySeed<'_, L> {
         // the payload can arrive before `modality`. Buffer all three, then resolve
         // the parser and parse the payload after the map is fully read. Unknown
         // fields are ignored (as at the set level) so the format can grow.
-        let mut id: Option<Vec<String>> = None;
+        let mut id: Option<PartId> = None;
         let mut modality: Option<String> = None;
         let mut payload: Option<Value> = None;
         while let Some(key) = map.next_key::<String>()? {
@@ -493,11 +470,7 @@ impl<'de, L: Leaf> Visitor<'de> for PartEntrySeed<'_, L> {
                 map.next_value::<IgnoredAny>()?;
             }
         }
-        let segments = id.ok_or_else(|| DeError::missing_field("id"))?;
-        if segments.is_empty() {
-            return Err(DeError::custom("part id must have at least one segment"));
-        }
-        let part_id = PartId::from_segments(segments);
+        let part_id = id.ok_or_else(|| DeError::missing_field("id"))?;
         let name = modality.ok_or_else(|| DeError::missing_field("modality"))?;
         // An absent payload field is `Value::Unit` (the same value a JSON `null`
         // yields), so `Leaf::parse` decides what a missing payload means for its
@@ -697,6 +670,7 @@ mod tests {
     use elide_core::modality::metadata::Metadata;
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::modality::{Modality, ModalityArtifact};
+    use elide_core::redaction::HiddenContent;
     #[cfg(feature = "image")]
     use elide_image::modality::{Image, ImageLocation, Layout, LayoutRegion};
     #[cfg(feature = "image")]
@@ -760,13 +734,13 @@ mod tests {
         let mut wire = serde_json::to_value(&report).unwrap();
 
         let intact: Report = registry.restore(&expected, wire.clone()).unwrap();
-        assert!(intact.part::<Text>(&doc()).unwrap().entities()[0].is_suppressed());
+        assert!(intact.parts().get::<Text>(&doc()).unwrap().entities()[0].is_suppressed());
 
         // Replace the reviewed entity with its intact pre-review version,
         // retaining both the report ID and entity ID.
         wire["parts"][0]["entities"][0] = serde_json::to_value(&original).unwrap();
         let unchecked: Report = registry.restore_unchecked(wire.clone()).unwrap();
-        let part = unchecked.part::<Text>(&doc()).unwrap();
+        let part = unchecked.parts().get::<Text>(&doc()).unwrap();
         assert!(!part.entities()[0].is_suppressed());
         assert!(part.entities()[0].audit().verify().is_ok());
 
@@ -853,7 +827,13 @@ mod tests {
                 "count": 3,
             }])
         );
-        assert_eq!(round_trip(&report, &text_registry()).stripped().count(), 0);
+        assert_eq!(
+            round_trip(&report, &text_registry())
+                .parts()
+                .stripped()
+                .count(),
+            0
+        );
     }
 
     /// A nested part serializes its full path as a segment array, so a part
@@ -975,7 +955,8 @@ mod tests {
         let back = round_trip(&report, &text_registry());
 
         let entities = back
-            .part::<Text>(&doc())
+            .parts()
+            .get::<Text>(&doc())
             .expect("sole document reconstructed")
             .entities();
         assert_eq!(entities.len(), 1);
@@ -999,7 +980,8 @@ mod tests {
             .restore(&report.digest(), &mut de)
             .expect("rebuilt");
         let entities = back
-            .part::<Text>(&doc())
+            .parts()
+            .get::<Text>(&doc())
             .expect("sole document reconstructed")
             .entities();
         assert_eq!(*entities[0].label(), LabelRef::new("EMAIL_ADDRESS"));
@@ -1014,9 +996,13 @@ mod tests {
             .insert_part::<Text>(nested.clone(), vec![text_entity("B")]);
         let back = round_trip(&report, &text_registry());
 
-        assert!(back.part::<Text>(&doc()).is_ok(), "the document present");
+        assert!(
+            back.parts().get::<Text>(&doc()).is_ok(),
+            "the document present"
+        );
         let p = back
-            .part::<Text>(&nested)
+            .parts()
+            .get::<Text>(&nested)
             .expect("nested part reconstructed by its full path")
             .entities();
         assert_eq!(p.len(), 1);
@@ -1036,13 +1022,15 @@ mod tests {
         let back = round_trip(&report, &text_registry());
 
         assert_eq!(
-            back.part::<Text>(&a)
+            back.parts()
+                .get::<Text>(&a)
                 .ok()
                 .map(|p| p.entities()[0].label().as_str()),
             Some("A"),
         );
         assert_eq!(
-            back.part::<Text>(&b)
+            back.parts()
+                .get::<Text>(&b)
                 .ok()
                 .map(|p| p.entities()[0].label().as_str()),
             Some("B"),
@@ -1108,7 +1096,8 @@ mod tests {
             Err(e) => panic!("key order must not matter: {e}"),
         };
         let entities = report
-            .part::<Text>(&doc())
+            .parts()
+            .get::<Text>(&doc())
             .expect("entry reconstructed")
             .entities();
         assert_eq!(entities.len(), 1, "the buffered entity survived reordering");

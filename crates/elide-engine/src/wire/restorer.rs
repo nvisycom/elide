@@ -33,7 +33,7 @@ use super::digest::{Restorable, digest};
 #[cfg(feature = "schema")]
 use super::schema::{self, Describe};
 use super::serde::{ArtifactSetSeed, ReportSeed, ReviewSeed};
-use crate::analysis::{ArtifactGroup, ArtifactSet, EntityGroup, Report};
+use crate::analysis::{AppliedReport, ArtifactGroup, ArtifactSet, EntityGroup, Report};
 use crate::review::{Edit, EditGroup, Review};
 
 /// Parses one erased value as the concrete `T` a modality registered: its
@@ -55,7 +55,8 @@ pub(super) struct ModalityEntry {
     pub(super) describe: Describe,
 }
 
-/// Reads a serialized [`Report`], [`Review`], or [`ArtifactSet`] back.
+/// Reads a serialized [`Report`], [`AppliedReport`], [`Review`], or
+/// [`ArtifactSet`] back.
 ///
 /// It reads each part as one of the modalities registered with it.
 ///
@@ -292,6 +293,23 @@ impl Sealed for Report {
 
     fn parse<'de, D: Deserializer<'de>>(registry: &Restorer, de: D) -> Result<Self> {
         parse(ReportSeed::new(registry), de)
+    }
+
+    #[cfg(feature = "schema")]
+    fn schema(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
+        schema::report(registry, generator)
+    }
+}
+
+impl Sealed for AppliedReport {
+    const NAME: &'static str = "applied report";
+
+    fn digest_fields(&self) -> Vec<Vec<u8>> {
+        self.0.digest_fields()
+    }
+
+    fn parse<'de, D: Deserializer<'de>>(registry: &Restorer, de: D) -> Result<Self> {
+        <Report as Sealed>::parse(registry, de).map(Self)
     }
 
     #[cfg(feature = "schema")]

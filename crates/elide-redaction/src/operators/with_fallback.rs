@@ -198,12 +198,9 @@ mod tests {
 
     #[tokio::test]
     async fn leak_profile_is_the_leakier_of_the_two() {
-        // Clamp is Partial, Keep is Recoverable (leakier). The pair reports
-        // Recoverable, the guarantee a caller can rely on.
+        // Clamp is Partial, Keep is Exposed (leakier). The pair reports
+        // Exposed, the guarantee a caller can rely on.
         let op = WithFallback::new(Clamp::new().with_ceiling(90.0, "x"), Keep);
-        assert_eq!(
-            Operator::<Text>::leak_profile(&op),
-            LeakProfile::Recoverable
-        );
+        assert_eq!(Operator::<Text>::leak_profile(&op), LeakProfile::Exposed);
     }
 }

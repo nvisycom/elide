@@ -1275,6 +1275,7 @@ dependencies = [
  "elide-image",
  "elide-redaction",
  "erased-serde",
+ "jiff",
  "jsonschema",
  "schemars",
  "serde",
