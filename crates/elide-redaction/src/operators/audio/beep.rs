@@ -112,7 +112,6 @@ impl Default for Beep {
     }
 }
 
-#[async_trait::async_trait]
 impl Operator<Audio> for Beep {
     fn leak_profile(&self) -> LeakProfile {
         // Like silence, the duration of the redacted span stays observable;

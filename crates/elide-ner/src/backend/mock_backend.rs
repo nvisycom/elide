@@ -42,16 +42,15 @@ impl MockBackend {
     }
 }
 
-#[async_trait::async_trait]
 impl Backend for MockBackend {
-    type Request<'a> = NerRequest<'a>;
+    type Request = NerRequest;
     type Response = NerResponse;
 
-    async fn call(&self, _request: NerRequest<'_>) -> Result<NerResponse> {
+    async fn call(&self, _request: Self::Request) -> Result<NerResponse> {
         Ok(empty())
     }
 
-    async fn call_batch(&self, requests: Vec<NerRequest<'_>>) -> Result<Vec<NerResponse>> {
+    async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<NerResponse>> {
         let kept = requests.len().saturating_sub(self.dropped);
         Ok((0..kept).map(|_| empty()).collect())
     }

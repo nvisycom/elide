@@ -26,7 +26,6 @@ impl JsonLoader {
     }
 }
 
-#[async_trait::async_trait]
 impl DocumentLoader for JsonLoader {
     /// Terminal control sequences are always stripped: they are undisplayed
     /// content, which no policy chooses for.

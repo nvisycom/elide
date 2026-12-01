@@ -9,6 +9,7 @@
 use elide_core::Result;
 use elide_core::modality::Modality;
 use elide_core::redaction::HiddenContentPolicy;
+use futures::future::BoxFuture;
 
 use super::{Document, Encode, FormatId, Stream};
 use crate::content::ContentData;
@@ -35,7 +36,6 @@ use crate::content::ContentData;
 /// [`decode`]: Loader::decode
 /// [`Format`]: super::Format
 /// [`Format::new`]: super::Format::new
-#[async_trait::async_trait]
 pub trait Loader: Send + Sync + 'static {
     /// The modality this loader decodes into.
     type Modality: Modality;
@@ -49,7 +49,7 @@ pub trait Loader: Send + Sync + 'static {
     /// # Errors
     ///
     /// Returns an error when the content is malformed for this format.
-    async fn decode(&self, content: ContentData) -> Result<Self::Stream>;
+    fn decode(&self, content: ContentData) -> impl Future<Output = Result<Self::Stream>> + Send;
 }
 
 /// Decodes raw bytes into a whole [`Document`], sanitizing hidden content.
@@ -66,7 +66,6 @@ pub trait Loader: Send + Sync + 'static {
 /// by the [`HiddenContent`](elide_core::redaction::HiddenContent) vocabulary,
 /// so the strip is reported and the document is re-encoded even when detection
 /// finds nothing.
-#[async_trait::async_trait]
 pub trait DocumentLoader: Send + Sync + 'static {
     /// Validate, sanitize under `policy`, and parse the content into a
     /// [`Document`].
@@ -75,7 +74,32 @@ pub trait DocumentLoader: Send + Sync + 'static {
     ///
     /// Returns an error when the content is malformed for this format, or holds
     /// structure the format does not recognize.
-    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document>;
+    fn decode(
+        &self,
+        content: ContentData,
+        policy: HiddenContentPolicy,
+    ) -> impl Future<Output = Result<Document>> + Send;
+}
+
+/// A [`DocumentLoader`] as a trait object: its decode returns a boxed future,
+/// which the trait's own cannot behind `dyn`. Implemented for every document
+/// loader.
+pub(crate) trait DynDocumentLoader: Send + Sync + 'static {
+    fn decode(
+        &self,
+        content: ContentData,
+        policy: HiddenContentPolicy,
+    ) -> BoxFuture<'_, Result<Document>>;
+}
+
+impl<D: DocumentLoader> DynDocumentLoader for D {
+    fn decode(
+        &self,
+        content: ContentData,
+        policy: HiddenContentPolicy,
+    ) -> BoxFuture<'_, Result<Document>> {
+        Box::pin(DocumentLoader::decode(self, content, policy))
+    }
 }
 
 /// A [`Loader`] wrapped so it produces a leaf [`Document`] of the format
@@ -91,7 +115,6 @@ pub(crate) struct LeafLoader<L> {
     pub(crate) loader: L,
 }
 
-#[async_trait::async_trait]
 impl<L: Loader> DocumentLoader for LeafLoader<L> {
     async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Document> {
         let stream = Loader::decode(&self.loader, content).await?;

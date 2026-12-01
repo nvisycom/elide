@@ -10,16 +10,60 @@
 use std::any::Any;
 use std::fmt;
 
-use elide_core::Result;
 use elide_core::entity::Entity;
 use elide_core::modality::{Chunk, ChunkReader, DataReader, DataWriter, Modality};
 use elide_core::primitive::ComponentId;
 use elide_core::redaction::Redactions;
+use elide_core::{Component, Result};
+use futures::future::BoxFuture;
 
 use super::{FlaggedItem, Stream};
 
-/// The function that recovers a [`StreamMut`]'s stream as a `dyn Stream<M>`.
-type Cast<M> = fn(&mut (dyn Any + Send + Sync)) -> &mut dyn Stream<M>;
+/// The function that recovers a [`StreamMut`]'s stream as a `dyn DynStream<M>`.
+type Cast<M> = fn(&mut (dyn Any + Send + Sync)) -> &mut dyn DynStream<M>;
+
+/// A [`Stream`] as a trait object: its reads and writes return boxed futures,
+/// which a `Stream`'s own `async` methods cannot behind `dyn`. Implemented for
+/// every stream.
+trait DynStream<M: Modality>: Send + Sync {
+    fn id(&self) -> ComponentId;
+    fn chunks(&self) -> Result<Vec<Chunk<M>>>;
+    fn flagged(&self) -> Result<Vec<FlaggedItem<M>>>;
+    fn lift(&self, chunk: &Chunk<M>, local: M::Location) -> Option<M::Location>;
+    fn resolve(&self, location: M::Location) -> Result<M::Location>;
+    fn read_at<'a>(&'a self, location: &'a M::Location) -> BoxFuture<'a, Result<M::Data>>;
+    fn write_at(&mut self, redactions: Redactions<M>) -> BoxFuture<'_, Result<()>>;
+}
+
+impl<M: Modality, S: Stream<M>> DynStream<M> for S {
+    fn id(&self) -> ComponentId {
+        Component::id(self)
+    }
+
+    fn chunks(&self) -> Result<Vec<Chunk<M>>> {
+        Stream::chunks(self)
+    }
+
+    fn flagged(&self) -> Result<Vec<FlaggedItem<M>>> {
+        Stream::flagged(self)
+    }
+
+    fn lift(&self, chunk: &Chunk<M>, local: M::Location) -> Option<M::Location> {
+        Stream::lift(self, chunk, local)
+    }
+
+    fn resolve(&self, location: M::Location) -> Result<M::Location> {
+        Stream::resolve(self, location)
+    }
+
+    fn read_at<'a>(&'a self, location: &'a M::Location) -> BoxFuture<'a, Result<M::Data>> {
+        Box::pin(DataReader::read_at(self, location))
+    }
+
+    fn write_at(&mut self, redactions: Redactions<M>) -> BoxFuture<'_, Result<()>> {
+        Box::pin(DataWriter::write_at(self, redactions))
+    }
+}
 
 /// A borrowed stream of any modality, as a document lends it to the engine.
 ///
@@ -73,7 +117,7 @@ impl fmt::Debug for StreamMut<'_> {
 }
 
 /// Recover a stream [`StreamMut::new`] erased from an `S`.
-fn cast<M: Modality, S: Stream<M>>(stream: &mut (dyn Any + Send + Sync)) -> &mut dyn Stream<M> {
+fn cast<M: Modality, S: Stream<M>>(stream: &mut (dyn Any + Send + Sync)) -> &mut dyn DynStream<M> {
     stream
         .downcast_mut::<S>()
         .expect("a StreamMut casts with the type it was built from")
@@ -86,7 +130,7 @@ fn cast<M: Modality, S: Stream<M>>(stream: &mut (dyn Any + Send + Sync)) -> &mut
 /// so a caller never has to name a trait object (which would trip the
 /// compiler's `Send` inference through an `async` boundary).
 pub struct TypedStream<'a, M: Modality> {
-    stream: &'a mut dyn Stream<M>,
+    stream: &'a mut dyn DynStream<M>,
 }
 
 impl<M: Modality> TypedStream<'_, M> {
@@ -118,14 +162,12 @@ impl<M: Modality> TypedStream<'_, M> {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: Modality> DataReader<M> for TypedStream<'_, M> {
     async fn read_at(&self, location: &M::Location) -> Result<M::Data> {
         self.stream.read_at(location).await
     }
 }
 
-#[async_trait::async_trait]
 impl<M: Modality> DataWriter<M> for TypedStream<'_, M> {
     async fn write_at(&mut self, redactions: Redactions<M>) -> Result<()> {
         self.stream.write_at(redactions).await

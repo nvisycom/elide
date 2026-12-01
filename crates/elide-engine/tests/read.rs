@@ -27,7 +27,6 @@ const PII: &str = "secret@example.com";
 #[component(name = "mock-pii", version = "1")]
 struct PiiRecognizer;
 
-#[async_trait::async_trait]
 impl Recognizer<Text> for PiiRecognizer {
     async fn recognize(
         &self,

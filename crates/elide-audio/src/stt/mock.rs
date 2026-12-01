@@ -52,16 +52,15 @@ impl MockBackend {
     }
 }
 
-#[async_trait::async_trait]
 impl Backend for MockBackend {
-    type Request<'a> = SttRequest<'a>;
+    type Request = SttRequest;
     type Response = SttResponse;
 
-    async fn call(&self, _request: SttRequest<'_>) -> Result<SttResponse> {
+    async fn call(&self, _request: Self::Request) -> Result<SttResponse> {
         Ok(self.answer())
     }
 
-    async fn call_batch(&self, requests: Vec<SttRequest<'_>>) -> Result<Vec<SttResponse>> {
+    async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<SttResponse>> {
         let kept = requests.len().saturating_sub(self.dropped);
         Ok((0..kept).map(|_| self.answer()).collect())
     }

@@ -77,7 +77,6 @@ mod tests {
         fails: bool,
     }
 
-    #[async_trait::async_trait]
     impl Recognizer<Text> for OneFind {
         async fn recognize(
             &self,

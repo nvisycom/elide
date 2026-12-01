@@ -113,7 +113,6 @@ impl PseudonymizeSeed {
     }
 }
 
-#[async_trait::async_trait]
 impl<M, V, G> Operator<M> for Pseudonymize<V, G>
 where
     M: TextRedactable,

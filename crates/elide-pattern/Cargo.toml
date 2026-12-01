@@ -40,9 +40,6 @@ csv = { workspace = true, features = [] }
 # Derive macros & error handling
 derive_builder = { workspace = true, features = [] }
 
-# Async runtime & parallelism
-async-trait = { workspace = true, features = [] }
-
 # Text processing
 regex = { workspace = true, features = [] }
 aho-corasick = { workspace = true, features = [] }

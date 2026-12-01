@@ -216,17 +216,16 @@ impl<B> RateLimited<B> {
     }
 }
 
-#[async_trait::async_trait]
 impl<B: Backend> Backend for RateLimited<B> {
-    type Request<'a> = B::Request<'a>;
+    type Request = B::Request;
     type Response = B::Response;
 
-    async fn call(&self, request: Self::Request<'_>) -> Result<Self::Response> {
+    async fn call(&self, request: Self::Request) -> Result<Self::Response> {
         self.acquire(1).await;
         self.inner.call(request).await
     }
 
-    async fn call_batch(&self, requests: Vec<Self::Request<'_>>) -> Result<Vec<Self::Response>> {
+    async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<Self::Response>> {
         // One token per request: a batch consumes a provider's per-interval quota
         // per item, whether the inner backend sends it as one batched request or
         // the default `call_batch` loops `call` per item. (This differs from
@@ -239,7 +238,6 @@ impl<B: Backend> Backend for RateLimited<B> {
 
 #[cfg(test)]
 mod tests {
-    use std::marker::PhantomData;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, LazyLock};
 
@@ -248,8 +246,8 @@ mod tests {
 
     use super::*;
 
-    struct Req<'a>(PhantomData<&'a ()>);
-    impl Request for Req<'_> {}
+    struct Req;
+    impl Request for Req {}
 
     static MODEL: LazyLock<ModelId> = LazyLock::new(|| ModelId::new("inner"));
 
@@ -267,12 +265,11 @@ mod tests {
         calls: AtomicUsize,
     }
 
-    #[async_trait::async_trait]
     impl Backend for Counting {
-        type Request<'a> = Req<'a>;
+        type Request = Req;
         type Response = Resp;
 
-        async fn call(&self, _request: Req<'_>) -> Result<Resp> {
+        async fn call(&self, _request: Req) -> Result<Resp> {
             let n = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
             Ok(Resp(n))
         }
@@ -287,7 +284,7 @@ mod tests {
             },
             Rate::per_second(10).with_burst(10),
         );
-        let response = backend.call(Req(PhantomData)).await.unwrap();
+        let response = backend.call(Req).await.unwrap();
         assert_eq!(response, Resp(1), "one call reached the inner backend");
     }
 
@@ -303,7 +300,7 @@ mod tests {
         );
 
         for _ in 0..5 {
-            backend.call(Req(PhantomData)).await.unwrap();
+            backend.call(Req).await.unwrap();
         }
         assert_eq!(
             backend.inner().calls.load(Ordering::SeqCst),
@@ -326,13 +323,13 @@ mod tests {
 
         // Drain the 5-token bucket.
         for _ in 0..5 {
-            backend.call(Req(PhantomData)).await.unwrap();
+            backend.call(Req).await.unwrap();
         }
 
         // The sixth call must wait for a token to refill.
         let task = {
             let backend = backend.clone();
-            tokio::spawn(async move { backend.call(Req(PhantomData)).await.unwrap() })
+            tokio::spawn(async move { backend.call(Req).await.unwrap() })
         };
         tokio::task::yield_now().await;
         assert_eq!(
@@ -366,7 +363,7 @@ mod tests {
         let task = {
             let backend = backend.clone();
             tokio::spawn(async move {
-                let requests = vec![Req(PhantomData), Req(PhantomData), Req(PhantomData)];
+                let requests = vec![Req, Req, Req];
                 backend.call_batch(requests).await.unwrap()
             })
         };
@@ -398,12 +395,12 @@ mod tests {
             },
             Rate::per_second(1).with_burst(1),
         ));
-        backend.call(Req(PhantomData)).await.unwrap();
+        backend.call(Req).await.unwrap();
 
         let tasks: Vec<_> = (0..2)
             .map(|_| {
                 let backend = backend.clone();
-                tokio::spawn(async move { backend.call(Req(PhantomData)).await.unwrap() })
+                tokio::spawn(async move { backend.call(Req).await.unwrap() })
             })
             .collect();
         tokio::task::yield_now().await;
@@ -429,12 +426,12 @@ mod tests {
             },
             Rate::per_second(1).with_burst(1),
         ));
-        backend.call(Req(PhantomData)).await.unwrap();
+        backend.call(Req).await.unwrap();
 
         let tasks: Vec<_> = (0..2)
             .map(|_| {
                 let backend = backend.clone();
-                tokio::spawn(async move { backend.call(Req(PhantomData)).await.unwrap() })
+                tokio::spawn(async move { backend.call(Req).await.unwrap() })
             })
             .collect();
         tokio::task::yield_now().await;

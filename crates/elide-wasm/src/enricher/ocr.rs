@@ -63,13 +63,12 @@ impl OcrRegion {
 /// An OCR backend that defers recognition to a JavaScript callback.
 pub(crate) struct JsOcrBackend(JsCallback);
 
-#[async_trait::async_trait]
 impl BackendTrait for JsOcrBackend {
-    type Request<'a> = OcrRequest<'a>;
+    type Request = OcrRequest;
     type Response = OcrResponse;
 
-    async fn call(&self, request: OcrRequest<'_>) -> Result<OcrResponse> {
-        let (image, language) = (request.image, request.language);
+    async fn call(&self, request: Self::Request) -> Result<OcrResponse> {
+        let (image, language) = (&request.image[..], request.language.as_ref());
         let regions: Vec<OcrRegion> = self
             .0
             .call("OCR", move || {

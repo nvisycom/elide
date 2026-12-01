@@ -105,16 +105,15 @@ fn same_tag(a: &LanguageTag, b: &LanguageTag) -> bool {
     a.as_str().eq_ignore_ascii_case(b.as_str())
 }
 
-#[async_trait::async_trait]
 impl<B: Backend> Backend for LanguageRouted<B> {
-    type Request<'a> = B::Request<'a>;
+    type Request = B::Request;
     type Response = B::Response;
 
-    async fn call(&self, request: Self::Request<'_>) -> Result<Self::Response> {
+    async fn call(&self, request: Self::Request) -> Result<Self::Response> {
         self.select(request.language()).call(request).await
     }
 
-    async fn call_batch(&self, requests: Vec<Self::Request<'_>>) -> Result<Vec<Self::Response>> {
+    async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<Self::Response>> {
         let split = BatchSplit::by(requests, |request| self.target(request.language()));
         let mut merge = split.merge();
         for (target, part) in split {
@@ -134,13 +133,13 @@ mod tests {
     use super::*;
 
     /// A request carrying an id (to assert response order) and a language hint.
-    struct Req<'a> {
+    struct Req {
         id: usize,
-        language: Option<&'a LanguageTag>,
+        language: Option<LanguageTag>,
     }
-    impl Request for Req<'_> {
+    impl Request for Req {
         fn language(&self) -> Option<&LanguageTag> {
-            self.language
+            self.language.as_ref()
         }
     }
 
@@ -192,16 +191,15 @@ mod tests {
         }
     }
 
-    #[async_trait::async_trait]
     impl Backend for Named {
-        type Request<'a> = Req<'a>;
+        type Request = Req;
         type Response = Resp;
 
-        async fn call(&self, request: Req<'_>) -> Result<Resp> {
+        async fn call(&self, request: Self::Request) -> Result<Resp> {
             Ok(self.answer(request.id))
         }
 
-        async fn call_batch(&self, requests: Vec<Req<'_>>) -> Result<Vec<Resp>> {
+        async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<Resp>> {
             self.batch_sizes.lock().unwrap().push(requests.len());
             Ok(requests.iter().map(|r| self.answer(r.id)).collect())
         }
@@ -220,10 +218,9 @@ mod tests {
 
     /// The name of the model that answered a request in `language`.
     async fn served_by(router: &LanguageRouted<Named>, language: Option<&str>) -> String {
-        let language = language.map(tag);
         let request = Req {
             id: 0,
-            language: language.as_ref(),
+            language: language.map(tag),
         };
         router.call(request).await.unwrap().model.name.to_string()
     }
@@ -264,7 +261,10 @@ mod tests {
         let requests = languages
             .iter()
             .enumerate()
-            .map(|(id, &language)| Req { id, language })
+            .map(|(id, language)| Req {
+                id,
+                language: language.cloned(),
+            })
             .collect();
 
         let out = router.call_batch(requests).await.unwrap();
@@ -294,7 +294,7 @@ mod tests {
         let requests = (0..3)
             .map(|id| Req {
                 id,
-                language: Some(&pl),
+                language: Some(pl.clone()),
             })
             .collect();
 

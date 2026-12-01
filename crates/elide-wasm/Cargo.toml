@@ -61,7 +61,6 @@ serde_bytes = { workspace = true, features = [] }
 serde-wasm-bindgen = { workspace = true, features = [] }
 serde_json = { workspace = true, features = [] }
 schemars = { workspace = true, features = [] }
-async-trait = { workspace = true, features = [] }
 tsify = { workspace = true, features = [] }
 console_error_panic_hook = { workspace = true, features = [] }
 # Bridges the JS-provided NER callback (a `!Send` `js_sys::Function`) into the

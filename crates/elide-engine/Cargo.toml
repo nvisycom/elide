@@ -86,7 +86,6 @@ serde_json = { workspace = true, features = [] }
 
 # Async runtime & parallelism
 tokio = { workspace = true, features = ["macros", "rt"] }
-async-trait = { workspace = true, features = [] }
 
 # Templating & schema
 jsonschema = { workspace = true, features = [] }

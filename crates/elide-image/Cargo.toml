@@ -46,7 +46,7 @@ exif = ["dep:little_exif"]
 ## registry assembles. Pulls `exif` (the metadata stream reads and edits EXIF
 ## fields); needs at least one format feature (`png`/`jpeg`/`tiff`) to register
 ## a pixel format.
-codec = ["dep:elide-codec", "dep:async-trait", "exif"]
+codec = ["dep:elide-codec", "exif"]
 
 ## Expose `fixtures`: build small in-memory image fixtures (a JPEG carrying a
 ## GPS EXIF tag) and inspect them, so a downstream crate can exercise the EXIF
@@ -66,7 +66,7 @@ schema = ["serde", "dep:schemars", "elide-core/schema"]
 ## OCR: the `OcrBackend` trait, the `OcrEnricher`, and the request/response
 ## types. The traits ship bare (no OCR engine); enable `ocrs` for the pure-Rust
 ## engine or `mocks` for the no-op backend.
-ocr = ["dep:async-trait", "dep:uuid"]
+ocr = ["dep:uuid"]
 
 ## The `ocrs` engine backend: a pure-Rust OCR engine (ocrs + the RTen runtime,
 ## both MIT/Apache-2.0, no native library). Off by default; the detection and
@@ -99,9 +99,6 @@ hipstr = { workspace = true, features = [] }
 
 uuid = { workspace = true, features = ["v7"], optional = true }
 
-# Async runtime & parallelism
-async-trait = { workspace = true, features = [], optional = true }
-
 # Image processing
 image = { workspace = true, features = [] }
 imageproc = { workspace = true, features = ["rayon"] }
@@ -120,6 +117,3 @@ serde_json = { workspace = true, features = [] }
 
 # Async runtime & parallelism (OCR enricher tests)
 tokio = { workspace = true, features = ["macros", "rt"] }
-
-# Testing
-mockall = { workspace = true, features = [] }

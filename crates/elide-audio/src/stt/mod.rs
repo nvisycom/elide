@@ -34,6 +34,7 @@ pub use self::response::SttResponse;
 
 #[cfg(test)]
 mod tests {
+    use bytes::Bytes;
     use elide_core::backend::Backend;
 
     use super::*;
@@ -42,9 +43,8 @@ mod tests {
     #[tokio::test]
     async fn mock_returns_empty() {
         let backend = MockBackend::new();
-        let audio = vec![0u8; 8];
         let request = SttRequest {
-            audio: &audio,
+            audio: Bytes::from_static(&[0; 8]),
             format: AudioFormat::Wav,
             language: None,
             correlation_id: None,

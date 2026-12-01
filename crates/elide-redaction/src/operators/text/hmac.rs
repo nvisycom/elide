@@ -97,7 +97,6 @@ impl fmt::Debug for HmacHash {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: TextRedactable> Operator<M> for HmacHash {
     fn leak_profile(&self) -> LeakProfile {
         // Recoverable when the candidate plaintext space is small enough to

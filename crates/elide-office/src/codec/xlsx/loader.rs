@@ -27,7 +27,6 @@ use crate::xlsx::{SheetFormat, Xlsx};
 #[derive(Debug)]
 pub(crate) struct XlsxDocumentLoader;
 
-#[async_trait::async_trait]
 impl DocumentLoader for XlsxDocumentLoader {
     async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document> {
         let (archive, stripped) = sanitized(&content, policy, &SheetFormat)?;

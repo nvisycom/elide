@@ -27,7 +27,6 @@ use crate::error::Result;
 /// [`Location`]: Modality::Location
 /// [`read_at`]: DataReader::read_at
 /// [`DataWriter`]: super::DataWriter
-#[async_trait::async_trait]
 pub trait DataReader<M: Modality>: Send + Sync {
     /// The data at `location`.
     ///
@@ -37,7 +36,7 @@ pub trait DataReader<M: Modality>: Send + Sync {
     /// otherwise the source's own read error.
     ///
     /// [`MalformedInput`]: crate::ErrorKind::MalformedInput
-    async fn read_at(&self, location: &M::Location) -> Result<M::Data>;
+    fn read_at(&self, location: &M::Location) -> impl Future<Output = Result<M::Data>> + Send;
 }
 
 /// Decodes a source into [`Chunk`]s and lifts locations to source coordinates.

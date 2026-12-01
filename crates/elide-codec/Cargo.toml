@@ -60,7 +60,7 @@ hipstr = { workspace = true, features = [] }
 hex = { workspace = true, optional = true, features = [] }
 
 # Async runtime & parallelism
-async-trait = { workspace = true, features = [] }
+futures = { workspace = true, features = [] }
 
 [dev-dependencies]
 # Internal crates

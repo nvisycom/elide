@@ -73,7 +73,6 @@ impl Stream<Audio> for AudioStream {
     }
 }
 
-#[async_trait::async_trait]
 impl DataReader<Audio> for AudioStream {
     async fn read_at(&self, location: &AudioLocation) -> Result<AudioData> {
         self.within(location)?;
@@ -83,7 +82,6 @@ impl DataReader<Audio> for AudioStream {
     }
 }
 
-#[async_trait::async_trait]
 impl DataWriter<Audio> for AudioStream {
     async fn write_at(&mut self, redactions: Redactions<Audio>) -> Result<()> {
         for (location, _) in redactions.iter() {

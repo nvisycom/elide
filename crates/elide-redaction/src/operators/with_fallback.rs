@@ -54,7 +54,6 @@ pub enum Attempt<R> {
 /// [`try_anonymize`]: TryOperator::try_anonymize
 /// [`Clamp`]: super::Clamp
 /// [`GeneralizeDate`]: super::GeneralizeDate
-#[async_trait::async_trait]
 pub trait TryOperator<M: Modality>: Operator<M> {
     /// Compute the replacement for `entity` and how much it leaks, or decline
     /// when this operator doesn't apply to `data`.
@@ -62,11 +61,11 @@ pub trait TryOperator<M: Modality>: Operator<M> {
     /// [`Attempt::Declined`] means "not my shape", defer to a fallback. It is
     /// never used for a real failure; that is an `Err`, which aborts the
     /// batch.
-    async fn try_anonymize(
+    fn try_anonymize(
         &self,
         entity: &Entity<M>,
         data: &M::Data,
-    ) -> Result<Attempt<Treatment<M>>>;
+    ) -> impl Future<Output = Result<Attempt<Treatment<M>>>> + Send;
 }
 
 /// Runs a [`TryOperator`], falling back to another [`Operator`] if it declines.
@@ -109,7 +108,6 @@ impl<P: Component, F: Component> Component for WithFallback<P, F> {
     }
 }
 
-#[async_trait::async_trait]
 impl<M, P, F> Operator<M> for WithFallback<P, F>
 where
     M: Modality,

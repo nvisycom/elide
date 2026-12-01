@@ -35,9 +35,6 @@ elide-core = { workspace = true, features = [] }
 uuid = { workspace = true, features = ["v7"] }
 hipstr = { workspace = true, features = [] }
 
-# Async runtime & parallelism
-async-trait = { workspace = true, features = [] }
-
 # Observability
 tracing = { workspace = true, features = [] }
 

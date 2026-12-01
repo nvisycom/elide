@@ -74,9 +74,6 @@ thiserror = { workspace = true, features = [], optional = true }
 hipstr = { workspace = true, features = [] }
 uuid = { workspace = true, features = ["v7"] }
 
-# Async runtime & parallelism
-async-trait = { workspace = true, features = [] }
-
 # Observability
 tracing = { workspace = true, features = [] }
 

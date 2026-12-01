@@ -67,7 +67,6 @@ impl<R> Calibrated<R> {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: Modality, R: Recognizer<M>> Recognizer<M> for Calibrated<R> {
     async fn recognize(&self, subject: &Subject<M>, ctx: &Context<'_>) -> Result<Vec<Entity<M>>> {
         let entities = self.inner.recognize(subject, ctx).await?;
@@ -103,7 +102,6 @@ mod tests {
     #[component(name = "two-finds", version = "0")]
     struct TwoFinds;
 
-    #[async_trait::async_trait]
     impl Recognizer<Text> for TwoFinds {
         async fn recognize(
             &self,

@@ -24,19 +24,18 @@ struct NerService {
     client: NerClient,
 }
 
-#[elide::async_trait]
 impl Backend for NerService {
-    type Request<'a> = NerRequest<'a>;
+    type Request = NerRequest;
     type Response = NerResponse;
 
-    async fn call(&self, request: NerRequest<'_>) -> Result<NerResponse> {
+    async fn call(&self, request: Self::Request) -> Result<NerResponse> {
         let model = ModelId::new("gliner-multi-v2.1");
         // An empty label list asks for nothing: answer without the model.
         if request.wants_nothing() {
             return Ok(NerResponse::new(model, Vec::new()));
         }
         // `None` asks for the model's built-in label set; `Some` for those labels.
-        let predictions = self.client.predict(request.text, request.labels).await?;
+        let predictions = self.client.predict(&request.text, request.labels.as_deref()).await?;
 
         Ok(NerResponse::new(
             model,

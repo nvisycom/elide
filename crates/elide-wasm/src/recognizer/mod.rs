@@ -16,7 +16,7 @@ use elide::modality::image::Image;
 use elide::modality::tabular::Tabular;
 use elide::modality::text::Text;
 use elide::modality::{Modality, TextRecognizable};
-use elide::recognition::Recognizer as RecognizerTrait;
+use elide::recognition::DynRecognizer;
 use elide::recognition::ner::NerRecognizer;
 use elide::recognition::pattern::PatternRecognizer;
 use tsify::Ts;
@@ -108,9 +108,7 @@ impl Recognizer {
     ///
     /// The recognizer does not serve the stage's modality, or its LLM template
     /// does not compile for it.
-    pub(crate) fn into_recognizer<M: Stage>(
-        self,
-    ) -> Result<Box<dyn RecognizerTrait<M>>, ElideError> {
+    pub(crate) fn into_recognizer<M: Stage>(self) -> Result<Box<dyn DynRecognizer<M>>, ElideError> {
         match self.0 {
             Kind::Pattern(r) => Ok(Box::new(r)),
             Kind::Ner(r) => Ok(Box::new(r)),
@@ -130,7 +128,7 @@ pub(crate) trait Stage: Modality + TextRecognizable {
     fn llm(
         _backend: Backend,
         _prompt: LlmPrompt,
-    ) -> Result<Box<dyn RecognizerTrait<Self>>, ElideError> {
+    ) -> Result<Box<dyn DynRecognizer<Self>>, ElideError> {
         Err(ElideError::configuration(format!(
             "an LLM recognizer does not apply to the {} modality",
             Self::NAME
@@ -142,7 +140,7 @@ impl Stage for Text {
     fn llm(
         backend: Backend,
         prompt: LlmPrompt,
-    ) -> Result<Box<dyn RecognizerTrait<Self>>, ElideError> {
+    ) -> Result<Box<dyn DynRecognizer<Self>>, ElideError> {
         Ok(Box::new(self::llm::build_llm::<Self>(backend, prompt)?))
     }
 }
@@ -151,7 +149,7 @@ impl Stage for Image {
     fn llm(
         backend: Backend,
         prompt: LlmPrompt,
-    ) -> Result<Box<dyn RecognizerTrait<Self>>, ElideError> {
+    ) -> Result<Box<dyn DynRecognizer<Self>>, ElideError> {
         Ok(Box::new(self::llm::build_llm::<Self>(backend, prompt)?))
     }
 }

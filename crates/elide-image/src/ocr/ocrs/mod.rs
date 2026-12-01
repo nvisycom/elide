@@ -90,19 +90,17 @@ impl OcrsBackend {
     }
 }
 
-#[async_trait::async_trait]
 impl Backend for OcrsBackend {
-    type Request<'a> = OcrRequest<'a>;
+    type Request = OcrRequest;
     type Response = OcrResponse;
 
-    async fn call(&self, request: OcrRequest<'_>) -> Result<OcrResponse> {
+    async fn call(&self, request: Self::Request) -> Result<OcrResponse> {
         // OCR inference is CPU-bound and has no await points; running it inline
         // would occupy the polling worker for the whole inference. Offload it to
         // a Rayon worker (runtime-neutral, no Tokio) and await the result over a
-        // oneshot channel. The engine is shared via `Arc`; the borrowed image is
-        // copied so the closure owns everything it touches.
+        // oneshot channel. The engine is shared via `Arc` and the request's image
+        // bytes are moved in, so the closure owns everything it touches.
         let engine = Arc::clone(&self.engine);
-        let image = request.image.to_vec();
         let (tx, rx) = futures::channel::oneshot::channel();
         rayon::spawn(move || {
             // Catch a panic inside the engine (an incompatible RTen model can
@@ -111,11 +109,10 @@ impl Backend for OcrsBackend {
             // recoverable error instead. `AssertUnwindSafe` is sound here: the
             // closure only borrows the shared engine and an owned image, and a
             // panic leaves nothing observably inconsistent.
-            let result =
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.recognize(&image)))
-                    .unwrap_or_else(|_| {
-                        Err(Error::processing("OCR engine panicked during recognition"))
-                    });
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                engine.recognize(&request.image)
+            }))
+            .unwrap_or_else(|_| Err(Error::processing("OCR engine panicked during recognition")));
             // The receiver is dropped only if the caller's future was cancelled;
             // nothing to do with the result then.
             let _ = tx.send(result);

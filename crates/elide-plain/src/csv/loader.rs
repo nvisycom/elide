@@ -87,7 +87,6 @@ impl Default for CsvLoader {
     }
 }
 
-#[async_trait::async_trait]
 impl DocumentLoader for CsvLoader {
     /// Terminal control sequences are always stripped: they are undisplayed
     /// content, which no policy chooses for.

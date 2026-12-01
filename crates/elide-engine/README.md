@@ -45,7 +45,6 @@ from their serialized form).
 # #[derive(Component)]
 # struct EmailFinder;
 #
-# #[async_trait::async_trait]
 # impl Recognizer<Text> for EmailFinder {
 #     async fn recognize(
 #         &self,

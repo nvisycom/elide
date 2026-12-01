@@ -143,7 +143,6 @@ impl fmt::Debug for AesEncrypt {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: TextRedactable> Operator<M> for AesEncrypt {
     fn leak_profile(&self) -> LeakProfile {
         // The original is recoverable given the key.
@@ -162,7 +161,6 @@ impl<M: TextRedactable> Operator<M> for AesEncrypt {
 /// Recovery for the modalities whose value is a plain [`TextData`] (text and
 /// table cells): a metadata field's value carries its key and label too, which
 /// a ciphertext cannot restore.
-#[async_trait::async_trait]
 impl<M: TextRedactable<Data = TextData>> ReversibleOperator<M> for AesEncrypt {
     async fn deanonymize(
         &self,

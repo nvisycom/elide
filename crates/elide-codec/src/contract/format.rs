@@ -16,7 +16,7 @@ use elide_core::Result;
 use elide_core::redaction::HiddenContentPolicy;
 use hipstr::HipStr;
 
-use super::{Document, DocumentLoader, LeafLoader, Loader};
+use super::{Document, DocumentLoader, DynDocumentLoader, LeafLoader, Loader};
 use crate::content::ContentData;
 
 /// A registered codec format's stable identifier, like `elide.text.txt`.
@@ -75,7 +75,7 @@ pub struct Format {
     pub(crate) id: FormatId,
     pub(crate) extensions: Vec<Cow<'static, str>>,
     pub(crate) content_types: Vec<Cow<'static, str>>,
-    pub(crate) loader: Arc<dyn DocumentLoader>,
+    pub(crate) loader: Arc<dyn DynDocumentLoader>,
 }
 
 impl Format {

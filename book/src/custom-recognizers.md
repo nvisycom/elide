@@ -24,7 +24,6 @@ use elide::recognition::{Context, Subject};
 #[component(name = "ticket-recognizer", version = "1.0.0")]
 struct TicketRecognizer;
 
-#[elide::async_trait]
 impl Recognizer<Text> for TicketRecognizer {
     async fn recognize(&self, subject: &Subject<Text>, _ctx: &Context<'_>) -> Result<Vec<Entity<Text>>> {
         let text = subject.data().as_str();

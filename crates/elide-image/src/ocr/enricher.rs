@@ -44,7 +44,7 @@ pub struct OcrEnricher<B = ()> {
 
 impl<B> OcrEnricher<B>
 where
-    B: for<'a> Backend<Request<'a> = OcrRequest<'a>, Response = OcrResponse>,
+    B: Backend<Request = OcrRequest, Response = OcrResponse>,
 {
     /// An OCR enricher over `backend`.
     ///
@@ -87,10 +87,9 @@ impl<B> OcrEnricher<B> {
     }
 }
 
-#[async_trait::async_trait]
 impl<B> Enricher<Image> for OcrEnricher<B>
 where
-    B: for<'a> Backend<Request<'a> = OcrRequest<'a>, Response = OcrResponse>,
+    B: Backend<Request = OcrRequest, Response = OcrResponse>,
 {
     async fn enrich(&self, subject: &mut Subject<Image>, ctx: &Context<'_>) -> Result<()> {
         // Already OCR'd (a second enricher pass, or a restored artifact on a
@@ -135,13 +134,13 @@ where
 }
 
 /// Build the per-call OCR request from a subject's decoded image.
-fn ocr_request<'a>(subject: &'a Subject<Image>, ctx: &'a Context<'_>) -> OcrRequest<'a> {
+fn ocr_request(subject: &Subject<Image>, ctx: &Context<'_>) -> OcrRequest {
     let data = subject.data();
     OcrRequest {
-        image: data.source(),
+        image: data.source().clone(),
         format: data.format(),
         dimensions: data.dimensions(),
-        language: ctx.languages(subject).primary(),
+        language: ctx.languages(subject).primary().cloned(),
         correlation_id: ctx.correlation_id(),
     }
 }
@@ -150,6 +149,9 @@ fn ocr_request<'a>(subject: &'a Subject<Image>, ctx: &'a Context<'_>) -> OcrRequ
 // `fixtures` feature provides (it implies the decoders).
 #[cfg(all(test, feature = "fixtures"))]
 mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use elide_core::audit::recognition::ModelId;
     use elide_core::backend::Backend;
     use elide_core::modality::TextRecognizable;
@@ -207,17 +209,27 @@ mod tests {
         assert_eq!(region.bounding_box.max.x, 100.0);
     }
 
-    mockall::mock! {
-        /// A spy OCR backend whose `call`s are counted and verifiable, for
-        /// asserting the enricher's self-skip on a re-run.
-        OcrSpy {}
+    /// A spy OCR backend that counts its calls and answers each with the
+    /// canned regions, for asserting the enricher's self-skip on a re-run.
+    #[derive(Clone, Default)]
+    struct OcrSpy {
+        calls: Arc<AtomicUsize>,
+    }
 
-        #[async_trait::async_trait]
-        impl Backend for OcrSpy {
-            type Request<'a> = OcrRequest<'a>;
-            type Response = OcrResponse;
-            #[mockall::concretize]
-            async fn call(&self, request: OcrRequest<'_>) -> Result<OcrResponse>;
+    impl OcrSpy {
+        /// How many times the backend was called.
+        fn calls(&self) -> usize {
+            self.calls.load(Ordering::SeqCst)
+        }
+    }
+
+    impl Backend for OcrSpy {
+        type Request = OcrRequest;
+        type Response = OcrResponse;
+
+        async fn call(&self, _request: Self::Request) -> Result<OcrResponse> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Ok(OcrResponse::new(ModelId::new("spy"), canned_regions()))
         }
     }
 
@@ -226,15 +238,8 @@ mod tests {
     /// re-recognition never re-invokes the OCR model.
     #[tokio::test]
     async fn a_present_artifact_skips_the_backend() {
-        let mut backend = MockOcrSpy::new();
-        // The self-skip, asserted as a call cardinality: recognize fires exactly
-        // once across both enrich calls. mockall fails the test on drop if not.
-        backend
-            .expect_call()
-            .times(1)
-            .returning(|_| Ok(OcrResponse::new(ModelId::new("spy"), canned_regions())));
-
-        let enricher = OcrEnricher::new(backend);
+        let backend = OcrSpy::default();
+        let enricher = OcrEnricher::new(backend.clone());
         let data = fixtures::blank_image_data();
         let scope = Scope::new();
         let ctx = Context::new(&scope);
@@ -244,8 +249,8 @@ mod tests {
         enricher.enrich(&mut subject, &ctx).await.unwrap();
 
         // Re-run: seed the subject with the prior (restored) artifact. The
-        // enricher self-skips, recognize is not called again, enforced by the
-        // `.times(1)` above, and the seeded OCR text is still readable.
+        // enricher self-skips, so recognize is not called again, and the seeded
+        // OCR text is still readable.
         let restored = subject
             .artifact()
             .cloned()
@@ -256,6 +261,7 @@ mod tests {
             Image::as_text(subject.data(), subject.artifact()),
             Some("hi Alice")
         );
+        assert_eq!(backend.calls(), 1, "recognized once across both passes");
     }
 
     /// A restored *empty* `Layout`, a payload a prior pass OCR'd to no text,
@@ -263,11 +269,8 @@ mod tests {
     /// artifact *presence* rather than emptiness is what makes this hold.
     #[tokio::test]
     async fn a_restored_empty_artifact_skips_the_backend() {
-        let mut backend = MockOcrSpy::new();
-        // The backend must never run: the seeded (empty) artifact is enrichment.
-        backend.expect_call().times(0);
-
-        let enricher = OcrEnricher::new(backend);
+        let backend = OcrSpy::default();
+        let enricher = OcrEnricher::new(backend.clone());
         let data = fixtures::blank_image_data();
         let scope = Scope::new();
         let ctx = Context::new(&scope);
@@ -279,6 +282,11 @@ mod tests {
         // A present-but-empty artifact reads as `Some("")`, not `None`: the image
         // *was* OCR'd (to no text), which is distinct from never-OCR'd.
         assert_eq!(Image::as_text(subject.data(), subject.artifact()), Some(""));
+        assert_eq!(
+            backend.calls(),
+            0,
+            "the seeded (empty) artifact is enrichment"
+        );
     }
 
     /// A backend recording how it was called, to prove `enrich_batch` coalesced
@@ -287,27 +295,24 @@ mod tests {
     /// enricher.
     #[derive(Clone, Default)]
     struct BatchCounting {
-        batch_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
-        single_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        batch_calls: Arc<AtomicUsize>,
+        single_calls: Arc<AtomicUsize>,
     }
 
-    #[async_trait::async_trait]
     impl Backend for BatchCounting {
-        type Request<'a> = OcrRequest<'a>;
+        type Request = OcrRequest;
         type Response = OcrResponse;
 
-        async fn call(&self, _request: OcrRequest<'_>) -> Result<OcrResponse> {
-            self.single_calls
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        async fn call(&self, _request: Self::Request) -> Result<OcrResponse> {
+            self.single_calls.fetch_add(1, Ordering::Relaxed);
             Ok(OcrResponse::new(
                 ModelId::new("batch-counting"),
                 canned_regions(),
             ))
         }
 
-        async fn call_batch(&self, requests: Vec<OcrRequest<'_>>) -> Result<Vec<OcrResponse>> {
-            self.batch_calls
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<OcrResponse>> {
+            self.batch_calls.fetch_add(1, Ordering::Relaxed);
             Ok(requests
                 .iter()
                 .map(|_| OcrResponse::new(ModelId::new("batch-counting"), canned_regions()))
@@ -317,8 +322,6 @@ mod tests {
 
     #[tokio::test]
     async fn enrich_batch_coalesces_and_stamps_each() {
-        use std::sync::atomic::Ordering;
-
         let backend = BatchCounting::default();
         let counters = backend.clone();
         let enricher = OcrEnricher::new(backend);

@@ -12,6 +12,8 @@
 //! skipped; several are the candidates detection chooses among, and a
 //! detection outside them is dropped.
 
+use std::sync::Arc;
+
 use elide::audit::recognition::ModelId;
 use elide::backend::{Backend as BackendTrait, Request, Response};
 use elide::enrichment::Enricher;
@@ -30,11 +32,11 @@ const NAME: &str = "js-callback-language";
 
 /// One text handed to a language backend, with the languages to choose among.
 #[derive(Debug, Clone, Request)]
-pub(crate) struct LanguageRequest<'a> {
+pub(crate) struct LanguageRequest {
     /// The text to detect the languages of.
-    text: &'a str,
+    text: String,
     /// The languages detection chooses among; empty for any.
-    candidates: &'a [LanguageTag],
+    candidates: Arc<[LanguageTag]>,
 }
 
 /// The languages a language backend detected in its text.
@@ -99,13 +101,12 @@ impl JsDetection {
 /// A language backend that defers detection to a JavaScript callback.
 pub(crate) struct JsLanguageBackend(JsCallback);
 
-#[async_trait::async_trait]
 impl BackendTrait for JsLanguageBackend {
-    type Request<'a> = LanguageRequest<'a>;
+    type Request = LanguageRequest;
     type Response = LanguageResponse;
 
-    async fn call(&self, request: LanguageRequest<'_>) -> Result<LanguageResponse> {
-        let (text, candidates) = (request.text, request.candidates);
+    async fn call(&self, request: Self::Request) -> Result<LanguageResponse> {
+        let (text, candidates) = (request.text.as_str(), &*request.candidates);
         let detections: Vec<JsDetection> = self
             .0
             .call("language", move || {
@@ -135,18 +136,17 @@ pub(crate) struct LanguageEnricher<B> {
     backend: B,
 }
 
-#[async_trait::async_trait]
 impl<M, B> Enricher<M> for LanguageEnricher<B>
 where
     M: TextRecognizable,
-    B: for<'a> BackendTrait<Request<'a> = LanguageRequest<'a>, Response = LanguageResponse>,
+    B: BackendTrait<Request = LanguageRequest, Response = LanguageResponse>,
 {
     async fn enrich(&self, subject: &mut Subject<M>, ctx: &Context<'_>) -> Result<()> {
         let asserted = ctx.scope().languages();
         if asserted.len() == 1 {
             return Ok(());
         }
-        let candidates: Vec<LanguageTag> = asserted
+        let candidates: Arc<[LanguageTag]> = asserted
             .iter()
             .map(|claim| claim.language.clone())
             .collect();
@@ -158,8 +158,8 @@ where
         let response = self
             .backend
             .call(LanguageRequest {
-                text,
-                candidates: &candidates,
+                text: text.to_owned(),
+                candidates: Arc::clone(&candidates),
             })
             .await?;
         let chosen = |claim: &LanguageClaim| {

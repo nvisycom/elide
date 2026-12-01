@@ -99,7 +99,6 @@ impl Replace {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: TextRedactable> Operator<M> for Replace {
     fn leak_profile(&self) -> LeakProfile {
         if self.template.contains(VALUE) {

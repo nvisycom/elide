@@ -64,7 +64,6 @@ oxilangtag = { workspace = true, features = [] }
 celes = { workspace = true, features = [] }
 
 # Async runtime & parallelism
-async-trait = { workspace = true, features = [] }
 futures = { workspace = true, features = [] }
 
 # Templating & schema

@@ -74,7 +74,6 @@ impl Default for Pixelate {
     }
 }
 
-#[async_trait::async_trait]
 impl Operator<Image> for Pixelate {
     fn leak_profile(&self) -> LeakProfile {
         // The region's position and bounding box stay observable, and a

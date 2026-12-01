@@ -29,10 +29,10 @@ use std::sync::Arc;
 
 use elide_core::audit::AuditEvent;
 use elide_core::audit::detection::Dropped;
-use elide_core::enrichment::Enricher;
+use elide_core::enrichment::{DynEnricher, Enricher};
 use elide_core::entity::Entity;
 use elide_core::modality::{Chunk, ChunkReader, Modality};
-use elide_core::recognition::{Context, Recognizer, Scope, Subject};
+use elide_core::recognition::{Context, DynRecognizer, Recognizer, Scope, Subject};
 use elide_core::{Component, Error, Result};
 use futures::future;
 
@@ -70,8 +70,8 @@ use crate::layer::filter::CatalogFilter;
 /// [`with_layer`]: Analyzer::with_layer
 /// [`analyze`]: Analyzer::analyze
 pub struct Analyzer<M: Modality> {
-    enrichers: Vec<Arc<dyn Enricher<M>>>,
-    recognizers: Vec<Arc<dyn Recognizer<M>>>,
+    enrichers: Vec<Arc<dyn DynEnricher<M>>>,
+    recognizers: Vec<Arc<dyn DynRecognizer<M>>>,
     layers: Vec<Arc<dyn Layer<M>>>,
     retain_dropped: bool,
 }
@@ -222,7 +222,7 @@ impl<M: Modality> Analyzer<M> {
         // enricher coalesces its provider round-trips into one `call_batch`.
         let mut batch: Vec<&mut Subject<M>> = subjects.iter_mut().collect();
         for enricher in &self.enrichers {
-            enricher.enrich_batch(&mut batch, &ctx).await?;
+            enricher.dyn_enrich_batch(&mut batch, &ctx).await?;
         }
 
         // Recognize the whole subject batch at once — every recognizer runs
@@ -272,7 +272,7 @@ impl<M: Modality> Analyzer<M> {
         ctx: &Context<'_>,
     ) -> Result<Analysis<M>> {
         for enricher in &self.enrichers {
-            enricher.enrich(subject, ctx).await?;
+            enricher.dyn_enrich(subject, ctx).await?;
         }
         let mut raw = self.recognize_batch(&[&*subject], ctx).await?;
         let entities = raw.pop().unwrap_or_default();
@@ -293,7 +293,7 @@ impl<M: Modality> Analyzer<M> {
         ctx: &Context<'_>,
     ) -> Result<Vec<Vec<Entity<M>>>> {
         let futures = self.recognizers.iter().map(|recognizer| async move {
-            let found = recognizer.recognize_batch(subjects, ctx).await?;
+            let found = recognizer.dyn_recognize_batch(subjects, ctx).await?;
             expect_one_per_input(recognizer.id(), found, subjects.len())
         });
         // Each recognizer returns one entity list per subject; transpose so
@@ -437,7 +437,6 @@ mod tests {
         subjects: Arc<AtomicUsize>,
     }
 
-    #[async_trait::async_trait]
     impl Enricher<Text> for SpyEnricher {
         async fn enrich(&self, _subject: &mut Subject<Text>, _ctx: &Context<'_>) -> Result<()> {
             Ok(())
@@ -658,7 +657,6 @@ mod tests {
     #[component(name = "miscounting", version = "1")]
     struct Miscounting;
 
-    #[async_trait::async_trait]
     impl Recognizer<Text> for Miscounting {
         async fn recognize(
             &self,

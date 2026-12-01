@@ -58,12 +58,12 @@ fixtures = ["wav", "mp3"]
 ## the per-format handlers + loaders + `*_format()` descriptors the format
 ## registry assembles. Needs at least one format feature (`wav`/`mp3`) to
 ## register anything; a bare `codec` build compiles only the adapter glue.
-codec = ["dep:elide-codec", "dep:async-trait"]
+codec = ["dep:elide-codec"]
 
 ## Speech-to-text: the `SttBackend` trait, the `SttEnricher`, and the
 ## request/response types. The traits ship bare (no STT engine); enable
 ## `mocks` for the no-op backend.
-stt = ["dep:async-trait", "dep:uuid"]
+stt = ["dep:uuid"]
 
 ## Ship the no-op STT `MockBackend` for tests, examples, and offline wiring
 ## (distinct from `fixtures`, which builds decoded-audio fixtures). Implies `stt`.
@@ -84,9 +84,6 @@ uuid = { workspace = true, features = ["v7"], optional = true }
 bytes = { workspace = true, features = [] }
 hipstr = { workspace = true, features = [] }
 
-# Async runtime & parallelism
-async-trait = { workspace = true, features = [], optional = true }
-
 # Audio processing
 hound = { workspace = true, features = [], optional = true }
 symphonia = { workspace = true, features = [], optional = true }
@@ -95,6 +92,3 @@ mp3lame-encoder = { workspace = true, features = [], optional = true }
 [dev-dependencies]
 # Async runtime & parallelism (STT enricher tests)
 tokio = { workspace = true, features = ["macros", "rt"] }
-
-# Testing
-mockall = { workspace = true, features = [] }

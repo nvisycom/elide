@@ -22,7 +22,7 @@ use elide::redaction::operators::{
     DateStyle as RustDateStyle, DropColumn, DropRow, Fake, GeneralizeDate, HmacHash, Keep, Mask,
     Pixelate, Remove, Replace, Sha2Algorithm as RustSha2Algorithm, Sha2Hash, Truncate,
 };
-use elide::redaction::{Operator as RustOperator, Rule as RustRule};
+use elide::redaction::{DynOperator, Operator as RustOperator, Rule as RustRule};
 use serde::Deserialize;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
@@ -592,7 +592,7 @@ impl Operator {
 }
 
 /// A boxed operator for modality `M`.
-type Boxed<M> = Box<dyn RustOperator<M>>;
+type Boxed<M> = Box<dyn DynOperator<M>>;
 
 impl OperatorKind {
     /// This operator for the text-valued `modality` `M`.

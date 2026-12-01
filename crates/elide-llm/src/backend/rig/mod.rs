@@ -110,26 +110,24 @@ impl<M> RigBackend<M> {
     }
 }
 
-#[async_trait::async_trait]
 impl Backend for RigBackend<Text> {
-    type Request<'a> = LlmRequest<'a, Text>;
+    type Request = LlmRequest<Text>;
     type Response = LlmResponse<Text>;
 
     #[tracing::instrument(target = TARGET, skip_all, fields(model = %self.model_id.name, modality = "text"))]
-    async fn call(&self, request: LlmRequest<'_, Text>) -> Result<LlmResponse<Text>> {
+    async fn call(&self, request: Self::Request) -> Result<LlmResponse<Text>> {
         let candidates = self.extract_batch(Message::user(request.prompt)).await?;
         Ok(LlmResponse::new(self.model_id.clone(), candidates))
     }
 }
 
-#[async_trait::async_trait]
 impl Backend for RigBackend<Image> {
-    type Request<'a> = LlmRequest<'a, Image>;
+    type Request = LlmRequest<Image>;
     type Response = LlmResponse<Image>;
 
     #[tracing::instrument(target = TARGET, skip_all, fields(model = %self.model_id.name, modality = "image"))]
-    async fn call(&self, request: LlmRequest<'_, Image>) -> Result<LlmResponse<Image>> {
-        let message = image_message(request.prompt, request.data)?;
+    async fn call(&self, request: Self::Request) -> Result<LlmResponse<Image>> {
+        let message = image_message(&request.prompt, &request.data)?;
         let candidates = self.extract_batch(message).await?;
         Ok(LlmResponse::new(self.model_id.clone(), candidates))
     }

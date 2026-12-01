@@ -1,6 +1,8 @@
 //! The [`Enricher`] contract: context computed before recognizers run.
 
-use futures::future;
+use std::sync::Arc;
+
+use futures::future::{self, BoxFuture};
 
 use crate::Component;
 use crate::error::Result;
@@ -19,7 +21,6 @@ use crate::recognition::{Context, Subject};
 /// because a later enricher (or a recognizer) may depend on what an
 /// earlier one wrote. An analyzer runs its enrichers in order, then hands
 /// the payload and enriched context to its recognizers.
-#[async_trait::async_trait]
 pub trait Enricher<M>: Component + Send + Sync
 where
     M: Modality,
@@ -37,7 +38,11 @@ where
     ///
     /// [`Subject`]: crate::recognition::Subject
     /// [`Context`]: crate::recognition::Context
-    async fn enrich(&self, subject: &mut Subject<M>, ctx: &Context<'_>) -> Result<()>;
+    fn enrich(
+        &self,
+        subject: &mut Subject<M>,
+        ctx: &Context<'_>,
+    ) -> impl Future<Output = Result<()>> + Send;
 
     /// Enrich a batch of `subjects` in place, under one shared context. The batch
     /// is a slice of what [`enrich`](Self::enrich) takes.
@@ -55,12 +60,80 @@ where
     ///
     /// The first enrichment error; a batched enricher surfaces a whole-batch
     /// failure the same way, aborting the call before recognition.
-    async fn enrich_batch(
+    fn enrich_batch(
         &self,
         subjects: &mut [&mut Subject<M>],
         ctx: &Context<'_>,
-    ) -> Result<()> {
-        future::try_join_all(subjects.iter_mut().map(|subject| self.enrich(subject, ctx))).await?;
-        Ok(())
+    ) -> impl Future<Output = Result<()>> + Send {
+        async move {
+            future::try_join_all(subjects.iter_mut().map(|subject| self.enrich(subject, ctx)))
+                .await?;
+            Ok(())
+        }
     }
 }
+
+/// An [`Enricher`] as a trait object, for choosing an enricher at run time.
+///
+/// `Enricher`'s methods return `impl Future`, so it cannot be a trait object
+/// itself; this companion returns boxed futures instead. Every enricher is one,
+/// and a `Box<dyn DynEnricher<M>>` or `Arc<dyn DynEnricher<M>>` is an
+/// [`Enricher`] again.
+pub trait DynEnricher<M: Modality>: Component + Send + Sync {
+    /// [`Enricher::enrich`], boxed.
+    fn dyn_enrich<'a>(
+        &'a self,
+        subject: &'a mut Subject<M>,
+        ctx: &'a Context<'_>,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// [`Enricher::enrich_batch`], boxed.
+    fn dyn_enrich_batch<'a>(
+        &'a self,
+        subjects: &'a mut [&mut Subject<M>],
+        ctx: &'a Context<'_>,
+    ) -> BoxFuture<'a, Result<()>>;
+}
+
+impl<M: Modality, E: Enricher<M>> DynEnricher<M> for E {
+    fn dyn_enrich<'a>(
+        &'a self,
+        subject: &'a mut Subject<M>,
+        ctx: &'a Context<'_>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(Enricher::enrich(self, subject, ctx))
+    }
+
+    fn dyn_enrich_batch<'a>(
+        &'a self,
+        subjects: &'a mut [&mut Subject<M>],
+        ctx: &'a Context<'_>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(Enricher::enrich_batch(self, subjects, ctx))
+    }
+}
+
+/// A boxed or shared [`DynEnricher`] is an [`Enricher`].
+macro_rules! dyn_enricher {
+    ($($handle:ident),*) => {$(
+        impl<M: Modality> Enricher<M> for $handle<dyn DynEnricher<M>> {
+            fn enrich(
+                &self,
+                subject: &mut Subject<M>,
+                ctx: &Context<'_>,
+            ) -> impl Future<Output = Result<()>> + Send {
+                async move { DynEnricher::dyn_enrich(&**self, subject, ctx).await }
+            }
+
+            fn enrich_batch(
+                &self,
+                subjects: &mut [&mut Subject<M>],
+                ctx: &Context<'_>,
+            ) -> impl Future<Output = Result<()>> + Send {
+                async move { DynEnricher::dyn_enrich_batch(&**self, subjects, ctx).await }
+            }
+        }
+    )*};
+}
+
+dyn_enricher!(Box, Arc);

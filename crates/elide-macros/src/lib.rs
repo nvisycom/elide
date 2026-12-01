@@ -26,7 +26,7 @@ pub fn derive_component(input: TokenStream) -> TokenStream {
 
 /// Derive `Request` for a backend request, which may carry a language.
 ///
-/// The field marked `#[backend(language)]`, an `Option<&LanguageTag>`, is the
+/// The field marked `#[backend(language)]`, an `Option<LanguageTag>`, is the
 /// request's language; without one the request carries none.
 #[proc_macro_derive(Request, attributes(backend))]
 pub fn derive_request(input: TokenStream) -> TokenStream {

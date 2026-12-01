@@ -120,12 +120,10 @@ syn = { version = "3.0", default-features = false, features = ["clone-impls", "d
 
 # Async runtime & parallelism
 tokio = { version = "1.50", features = [] }
-async-trait = { version = "0.1", features = [] }
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 rayon = { version = "1.10", features = [] }
 
 # Testing and benchmarking
-mockall = { version = "0.15", features = [] }
 criterion = { version = "0.8", features = [] }
 
 # Observability

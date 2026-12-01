@@ -73,7 +73,6 @@ impl<C: OoxmlCodec> OoxmlLoader<C> {
     }
 }
 
-#[async_trait::async_trait]
 impl<C: OoxmlCodec> DocumentLoader for OoxmlLoader<C> {
     /// Decode `content` into a [`Document`]: an [`OoxmlDocument`] (a body
     /// [`ExtractStream`] and a metadata stream per document-property part)

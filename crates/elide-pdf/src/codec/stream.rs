@@ -126,7 +126,6 @@ impl Stream<Text> for PdfStream {
     }
 }
 
-#[async_trait::async_trait]
 impl DataReader<Text> for PdfStream {
     async fn read_at(&self, location: &TextLocation) -> Result<TextData> {
         let (range, number) = page_span(location)?;
@@ -143,7 +142,6 @@ impl DataReader<Text> for PdfStream {
     }
 }
 
-#[async_trait::async_trait]
 impl DataWriter<Text> for PdfStream {
     async fn write_at(&mut self, redactions: Redactions<Text>) -> Result<()> {
         let spans = redactions

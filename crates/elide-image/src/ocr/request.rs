@@ -1,5 +1,6 @@
 //! [`OcrRequest`]: one per-call OCR request handed to an OCR backend.
 
+use bytes::Bytes;
 use elide_core::backend::Request;
 use elide_core::primitive::LanguageTag;
 use uuid::Uuid;
@@ -11,14 +12,13 @@ use crate::primitive::Dimensions;
 ///
 /// Bundles the image bytes with the format and pixel dimensions the caller
 /// knows from decoding the image, plus optional language and correlation hints.
-/// Borrowed (`OcrRequest<'a>`) so call sites that already own the underlying
-/// values hand them through without cloning. Constructed as a struct literal —
-/// the required fields are always known by the time OCR runs.
+/// The bytes are shared with the decoded image, not copied. Constructed as a
+/// struct literal: the required fields are always known by the time OCR runs.
 #[derive(Debug, Clone, Request)]
-pub struct OcrRequest<'a> {
+pub struct OcrRequest {
     /// Raw image bytes (PNG, JPEG, TIFF, …). The backend honours whatever
     /// formats it accepts; returned word boxes refer back into this image.
-    pub image: &'a [u8],
+    pub image: Bytes,
     /// The image's container format. Known losslessly from ingestion (a
     /// self-describing container had to be decoded to run OCR), so a remote
     /// backend that never decodes the bytes takes it from here rather than
@@ -31,7 +31,7 @@ pub struct OcrRequest<'a> {
     /// Caller-asserted language. Backends that support per-call language
     /// hinting use this to pick a model variant; others ignore it.
     #[backend(language)]
-    pub language: Option<&'a LanguageTag>,
+    pub language: Option<LanguageTag>,
     /// Per-call correlation id propagated to remote backends for tracing.
     pub correlation_id: Option<Uuid>,
 }

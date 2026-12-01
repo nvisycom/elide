@@ -69,7 +69,6 @@ impl PdfDocumentLoader {
     }
 }
 
-#[async_trait::async_trait]
 impl DocumentLoader for PdfDocumentLoader {
     /// Metadata and collaboration content are stripped whatever `_policy`
     /// asks: the rebuild models neither as content.

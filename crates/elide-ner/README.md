@@ -32,12 +32,11 @@ use elide_ner::backend::NerBackendExt;
 # /// Stands in for a real model: finds a person name at the start.
 # struct MyModel;
 #
-# #[async_trait::async_trait]
 # impl Backend for MyModel {
-#     type Request<'a> = NerRequest<'a>;
+#     type Request = NerRequest;
 #     type Response = NerResponse;
 #
-#     async fn call(&self, request: NerRequest<'_>) -> elide_core::Result<NerResponse> {
+#     async fn call(&self, request: Self::Request) -> elide_core::Result<NerResponse> {
 #         let spans = if request.wants_nothing() {
 #             Vec::new()
 #         } else {

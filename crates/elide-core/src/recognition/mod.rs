@@ -16,7 +16,7 @@ mod subject;
 
 use std::sync::Arc;
 
-use futures::future;
+use futures::future::{self, BoxFuture};
 
 pub use self::context::Context;
 pub use self::label::LabelMap;
@@ -48,14 +48,17 @@ use crate::modality::Modality;
 ///
 /// [`Entity`]: crate::entity::Entity
 /// [`AuditEvent`]: crate::audit::AuditEvent
-#[async_trait::async_trait]
 pub trait Recognizer<M>: Component + Send + Sync
 where
     M: Modality,
 {
     /// Inspect the [`Subject`] in the given context and return the recognized
     /// entities, in modality-local coordinates.
-    async fn recognize(&self, subject: &Subject<M>, ctx: &Context<'_>) -> Result<Vec<Entity<M>>>;
+    fn recognize(
+        &self,
+        subject: &Subject<M>,
+        ctx: &Context<'_>,
+    ) -> impl Future<Output = Result<Vec<Entity<M>>>> + Send;
 
     /// Recognize over a batch of `subjects` under one shared context, returning
     /// one entity list per subject in the same order.
@@ -80,34 +83,12 @@ where
     ///
     /// The first recognition error; a batched recognizer surfaces a whole-batch
     /// failure the same way.
-    async fn recognize_batch(
+    fn recognize_batch(
         &self,
         subjects: &[&Subject<M>],
         ctx: &Context<'_>,
-    ) -> Result<Vec<Vec<Entity<M>>>> {
-        future::try_join_all(subjects.iter().map(|subject| self.recognize(subject, ctx))).await
-    }
-}
-
-/// A boxed recognizer is a recognizer, so a caller can hold a
-/// `Box<dyn Recognizer<M>>` (e.g. a heterogeneous set of recognizers behind one
-/// type) and still call it directly.
-#[async_trait::async_trait]
-impl<M, R> Recognizer<M> for Box<R>
-where
-    M: Modality,
-    R: Recognizer<M> + ?Sized,
-{
-    async fn recognize(&self, subject: &Subject<M>, ctx: &Context<'_>) -> Result<Vec<Entity<M>>> {
-        (**self).recognize(subject, ctx).await
-    }
-
-    async fn recognize_batch(
-        &self,
-        subjects: &[&Subject<M>],
-        ctx: &Context<'_>,
-    ) -> Result<Vec<Vec<Entity<M>>>> {
-        (**self).recognize_batch(subjects, ctx).await
+    ) -> impl Future<Output = Result<Vec<Vec<Entity<M>>>>> + Send {
+        future::try_join_all(subjects.iter().map(|subject| self.recognize(subject, ctx)))
     }
 }
 
@@ -119,24 +100,101 @@ where
 /// several analyzers: the built-in pattern set compiles a large
 /// regex set, and a deployment running four modalities would
 /// otherwise pay for it four times per request.
-#[async_trait::async_trait]
 impl<M, R> Recognizer<M> for Arc<R>
 where
     M: Modality,
-    R: Recognizer<M> + ?Sized,
+    R: Recognizer<M>,
 {
-    async fn recognize(&self, subject: &Subject<M>, ctx: &Context<'_>) -> Result<Vec<Entity<M>>> {
-        (**self).recognize(subject, ctx).await
+    fn recognize(
+        &self,
+        subject: &Subject<M>,
+        ctx: &Context<'_>,
+    ) -> impl Future<Output = Result<Vec<Entity<M>>>> + Send {
+        (**self).recognize(subject, ctx)
     }
 
-    async fn recognize_batch(
+    fn recognize_batch(
         &self,
         subjects: &[&Subject<M>],
         ctx: &Context<'_>,
-    ) -> Result<Vec<Vec<Entity<M>>>> {
-        (**self).recognize_batch(subjects, ctx).await
+    ) -> impl Future<Output = Result<Vec<Vec<Entity<M>>>>> + Send {
+        (**self).recognize_batch(subjects, ctx)
     }
 }
+
+/// A [`Recognizer`] as a trait object, for choosing a recognizer at run time.
+///
+/// `Recognizer`'s methods return `impl Future`, so it cannot be a trait object
+/// itself; this companion returns boxed futures instead. Every recognizer is
+/// one, and a `Box<dyn DynRecognizer<M>>` or `Arc<dyn DynRecognizer<M>>` is a
+/// [`Recognizer`] again, so a recognizer picked from configuration attaches like
+/// any other:
+///
+/// ```ignore
+/// let recognizer: Box<dyn DynRecognizer<Text>> = match kind {
+///     Kind::Pattern => Box::new(PatternRecognizer::builtin()),
+///     Kind::Ner => Box::new(NerRecognizer::new(backend)),
+/// };
+/// let analyzer = Analyzer::new().with_recognizer(recognizer);
+/// ```
+pub trait DynRecognizer<M: Modality>: Component + Send + Sync {
+    /// [`Recognizer::recognize`], boxed.
+    fn dyn_recognize<'a>(
+        &'a self,
+        subject: &'a Subject<M>,
+        ctx: &'a Context<'_>,
+    ) -> BoxFuture<'a, Result<Vec<Entity<M>>>>;
+
+    /// [`Recognizer::recognize_batch`], boxed.
+    fn dyn_recognize_batch<'a>(
+        &'a self,
+        subjects: &'a [&'a Subject<M>],
+        ctx: &'a Context<'_>,
+    ) -> BoxFuture<'a, Result<Vec<Vec<Entity<M>>>>>;
+}
+
+impl<M: Modality, R: Recognizer<M>> DynRecognizer<M> for R {
+    fn dyn_recognize<'a>(
+        &'a self,
+        subject: &'a Subject<M>,
+        ctx: &'a Context<'_>,
+    ) -> BoxFuture<'a, Result<Vec<Entity<M>>>> {
+        Box::pin(Recognizer::recognize(self, subject, ctx))
+    }
+
+    fn dyn_recognize_batch<'a>(
+        &'a self,
+        subjects: &'a [&'a Subject<M>],
+        ctx: &'a Context<'_>,
+    ) -> BoxFuture<'a, Result<Vec<Vec<Entity<M>>>>> {
+        Box::pin(Recognizer::recognize_batch(self, subjects, ctx))
+    }
+}
+
+/// A boxed or shared [`DynRecognizer`] is a [`Recognizer`].
+macro_rules! dyn_recognizer {
+    ($($handle:ident),*) => {$(
+        impl<M: Modality> Recognizer<M> for $handle<dyn DynRecognizer<M>> {
+            fn recognize(
+                &self,
+                subject: &Subject<M>,
+                ctx: &Context<'_>,
+            ) -> impl Future<Output = Result<Vec<Entity<M>>>> + Send {
+                async move { DynRecognizer::dyn_recognize(&**self, subject, ctx).await }
+            }
+
+            fn recognize_batch(
+                &self,
+                subjects: &[&Subject<M>],
+                ctx: &Context<'_>,
+            ) -> impl Future<Output = Result<Vec<Vec<Entity<M>>>>> + Send {
+                async move { DynRecognizer::dyn_recognize_batch(&**self, subjects, ctx).await }
+            }
+        }
+    )*};
+}
+
+dyn_recognizer!(Box, Arc);
 
 #[cfg(test)]
 mod tests {
@@ -153,7 +211,6 @@ mod tests {
         most: AtomicUsize,
     }
 
-    #[async_trait::async_trait]
     impl Recognizer<Text> for InFlight {
         async fn recognize(
             &self,

@@ -218,7 +218,6 @@ impl<A: Send + Sync + 'static> Stream<Text> for ExtractStream<A> {
     }
 }
 
-#[async_trait::async_trait]
 impl<A: Send + Sync + 'static> DataReader<Text> for ExtractStream<A> {
     async fn read_at(&self, location: &TextLocation) -> Result<TextData> {
         // Reads address the decoded stream: a mark is resolved to its span
@@ -230,7 +229,6 @@ impl<A: Send + Sync + 'static> DataReader<Text> for ExtractStream<A> {
     }
 }
 
-#[async_trait::async_trait]
 impl<A: Send + Sync + 'static> DataWriter<Text> for ExtractStream<A> {
     async fn write_at(&mut self, redactions: Redactions<Text>) -> Result<()> {
         // Resolve every location against the text as it is, before any edit

@@ -54,12 +54,11 @@ impl<B> ConcurrencyLimited<B> {
     }
 }
 
-#[async_trait::async_trait]
 impl<B: Backend> Backend for ConcurrencyLimited<B> {
-    type Request<'a> = B::Request<'a>;
+    type Request = B::Request;
     type Response = B::Response;
 
-    async fn call(&self, request: Self::Request<'_>) -> Result<Self::Response> {
+    async fn call(&self, request: Self::Request) -> Result<Self::Response> {
         // The semaphore is never closed, so acquiring cannot fail. The permit is
         // held for the duration of the call and released when it drops.
         let _permit = self
@@ -70,7 +69,7 @@ impl<B: Backend> Backend for ConcurrencyLimited<B> {
         self.inner.call(request).await
     }
 
-    async fn call_batch(&self, requests: Vec<Self::Request<'_>>) -> Result<Vec<Self::Response>> {
+    async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<Self::Response>> {
         // One permit for the whole batch: it is a single provider round-trip.
         let _permit = self
             .permits
@@ -83,7 +82,6 @@ impl<B: Backend> Backend for ConcurrencyLimited<B> {
 
 #[cfg(test)]
 mod tests {
-    use std::marker::PhantomData;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, LazyLock};
     use std::time::Duration;
@@ -93,8 +91,8 @@ mod tests {
 
     use super::*;
 
-    struct Req<'a>(PhantomData<&'a ()>);
-    impl Request for Req<'_> {}
+    struct Req;
+    impl Request for Req {}
 
     static MODEL: LazyLock<ModelId> = LazyLock::new(|| ModelId::new("inner"));
 
@@ -114,12 +112,11 @@ mod tests {
         peak: AtomicUsize,
     }
 
-    #[async_trait::async_trait]
     impl Backend for Tracking {
-        type Request<'a> = Req<'a>;
+        type Request = Req;
         type Response = Resp;
 
-        async fn call(&self, _request: Req<'_>) -> Result<Resp> {
+        async fn call(&self, _request: Req) -> Result<Resp> {
             let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
             self.peak.fetch_max(now, Ordering::SeqCst);
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -138,7 +135,7 @@ mod tests {
             },
             4,
         );
-        let response = backend.call(Req(PhantomData)).await.unwrap();
+        let response = backend.call(Req).await.unwrap();
         assert_eq!(response, Resp(1), "one call, one in flight");
     }
 
@@ -156,7 +153,7 @@ mod tests {
         let tasks: Vec<_> = (0..10)
             .map(|_| {
                 let backend = backend.clone();
-                tokio::spawn(async move { backend.call(Req(PhantomData)).await.unwrap() })
+                tokio::spawn(async move { backend.call(Req).await.unwrap() })
             })
             .collect();
         for task in tasks {

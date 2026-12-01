@@ -39,7 +39,6 @@ elide-core = { workspace = true, features = [] }
 serde = { workspace = true, features = ["derive"], optional = true }
 
 # Async runtime & parallelism
-async-trait = { workspace = true, features = [] }
 futures = { workspace = true, features = [] }
 
 # Observability
@@ -59,5 +58,4 @@ elide-core = { workspace = true, features = ["fixtures", "mocks"] }
 serde_json = { workspace = true, features = [] }
 
 # Async runtime & parallelism
-async-trait = { workspace = true, features = [] }
 tokio = { workspace = true, features = ["macros", "rt"] }

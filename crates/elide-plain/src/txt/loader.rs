@@ -25,7 +25,6 @@ impl TxtLoader {
     }
 }
 
-#[async_trait::async_trait]
 impl DocumentLoader for TxtLoader {
     /// Terminal control sequences are always stripped: they are undisplayed
     /// content, which no policy chooses for.

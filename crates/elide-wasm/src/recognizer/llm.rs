@@ -16,6 +16,7 @@ use elide::audit::recognition::ModelId;
 use elide::backend::Backend as BackendTrait;
 use elide::modality::image::{Image, ImageData, ImageFormat};
 use elide::modality::text::Text;
+use elide::primitive::LanguageTag;
 use elide::recognition::llm::LlmRecognizer;
 use elide::recognition::llm::backend::{LlmModality, LlmRequest, LlmResponse};
 use elide::recognition::llm::candidates::Candidates;
@@ -106,18 +107,17 @@ impl<M: LlmInput> JsLlmBackend<M> {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: LlmInput> BackendTrait for JsLlmBackend<M> {
-    type Request<'a> = LlmRequest<'a, M>;
+    type Request = LlmRequest<M>;
     type Response = LlmResponse<M>;
 
-    async fn call(&self, request: LlmRequest<'_, M>) -> Result<LlmResponse<M>> {
-        let prompt = request.prompt;
+    async fn call(&self, request: Self::Request) -> Result<LlmResponse<M>> {
+        let prompt = request.prompt.as_str();
         let details = JsLlmRequest {
             modality: M::NAME,
             schema: &self.schema,
-            language: request.language.map(|language| language.as_str()),
-            image: M::image(request.data)?,
+            language: request.language.as_ref().map(LanguageTag::as_str),
+            image: M::image(&request.data)?,
         };
         let response: JsLlmResponse<M::Item> = self
             .callback

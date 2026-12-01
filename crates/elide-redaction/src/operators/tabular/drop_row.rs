@@ -23,7 +23,6 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DropRow;
 
-#[async_trait::async_trait]
 impl Operator<Tabular> for DropRow {
     fn leak_profile(&self) -> LeakProfile {
         // The record is gone entirely; no value or shape remains for it.

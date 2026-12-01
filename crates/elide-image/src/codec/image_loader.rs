@@ -34,7 +34,6 @@ impl ImageDocumentLoader {
     }
 }
 
-#[async_trait::async_trait]
 impl DocumentLoader for ImageDocumentLoader {
     async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document> {
         // The registry routed to this loader for its one format; decode the

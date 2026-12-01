@@ -22,8 +22,7 @@ use crate::redaction::Redactions;
 /// reverse). The first failure aborts the batch.
 ///
 /// [`DataReader`]: super::DataReader
-#[async_trait::async_trait]
 pub trait DataWriter<M: Modality>: Send + Sync {
     /// Apply every `(location, replacement)` pair in `redactions`.
-    async fn write_at(&mut self, redactions: Redactions<M>) -> Result<()>;
+    fn write_at(&mut self, redactions: Redactions<M>) -> impl Future<Output = Result<()>> + Send;
 }

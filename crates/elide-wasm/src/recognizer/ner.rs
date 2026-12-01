@@ -40,18 +40,17 @@ struct JsSpan {
 /// A NER backend that defers inference to a JavaScript callback.
 pub(crate) struct JsNerBackend(JsCallback);
 
-#[async_trait::async_trait]
 impl BackendTrait for JsNerBackend {
-    type Request<'a> = NerRequest<'a>;
+    type Request = NerRequest;
     type Response = NerResponse;
 
-    async fn call(&self, request: NerRequest<'_>) -> Result<NerResponse> {
+    async fn call(&self, request: Self::Request) -> Result<NerResponse> {
         // The callback gets an empty label list for `None` (its own label
         // set) too, so a request for no labels is answered here.
         if request.wants_nothing() {
             return Ok(NerResponse::new(ModelId::new(NAME), Vec::new()));
         }
-        let (text, labels) = (request.text, request.labels);
+        let (text, labels) = (request.text.as_str(), request.labels.as_deref());
         let spans: Vec<JsSpan> = self
             .0
             .call("NER", move || {
