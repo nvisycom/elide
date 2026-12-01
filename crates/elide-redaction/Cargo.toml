@@ -47,9 +47,6 @@ audio = ["dep:elide-audio"]
 image = ["dep:elide-image"]
 ## The `tabular` modality operators (`DropRow`, `DropColumn`).
 tabular = ["elide-core/tabular"]
-## The `metadata` modality: the text operators treat a field's value, or the
-## part of it a finding covers, and `Remove` removes it.
-metadata = ["elide-core/metadata"]
 
 ## The one-way `Sha2Hash` operator (SHA-256 / SHA-512).
 sha2 = ["dep:sha2", "dep:hex"]

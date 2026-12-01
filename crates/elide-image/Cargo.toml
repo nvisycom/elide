@@ -36,10 +36,9 @@ tiff = ["image/tiff"]
 
 ## EXIF metadata: read the privacy-relevant fields, strip them, and surface each
 ## as a labelled metadata field so it flows through the same detect/audit
-## pipeline as a redacted text span. Pulls in `little_exif` and elide-core's
-## `metadata` modality; a bytes-only consumer (pixel decode without metadata)
-## needn't enable it.
-exif = ["dep:little_exif", "elide-core/metadata"]
+## pipeline as a redacted text span. Pulls in `little_exif`; a bytes-only
+## consumer (pixel decode without metadata) needn't enable it.
+exif = ["dep:little_exif"]
 
 ## Adapt the image formats to the `elide-codec` `Stream`/`Loader` contracts:
 ## the per-format loaders (PNG, JPEG, TIFF), each decoding into a pixel stream
@@ -47,7 +46,7 @@ exif = ["dep:little_exif", "elide-core/metadata"]
 ## registry assembles. Pulls `exif` (the metadata stream reads and edits EXIF
 ## fields); needs at least one format feature (`png`/`jpeg`/`tiff`) to register
 ## a pixel format.
-codec = ["dep:elide-codec", "dep:async-trait", "exif", "elide-codec/metadata"]
+codec = ["dep:elide-codec", "dep:async-trait", "exif"]
 
 ## Expose `fixtures`: build small in-memory image fixtures (a JPEG carrying a
 ## GPS EXIF tag) and inspect them, so a downstream crate can exercise the EXIF

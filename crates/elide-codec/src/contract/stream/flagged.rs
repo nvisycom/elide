@@ -2,7 +2,6 @@
 
 use elide_core::entity::LabelRef;
 use elide_core::modality::Modality;
-#[cfg(feature = "metadata")]
 use elide_core::modality::metadata::{Metadata, MetadataData, MetadataLocation};
 use elide_core::redaction::HiddenContentKind;
 
@@ -34,7 +33,6 @@ impl<M: Modality> FlaggedItem<M> {
     }
 }
 
-#[cfg(feature = "metadata")]
 impl FlaggedItem<Metadata> {
     /// The metadata field `field`, flagged by the label its format gave it.
     pub fn field(field: &MetadataData) -> Self {

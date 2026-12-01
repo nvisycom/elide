@@ -22,44 +22,28 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 ## The recognizer crates most pipelines use: pattern, NER, and LLM. Set
-## `default-features = false` to drop them and opt into only what you need
-## (e.g. `codec`, `serde`).
+## `default-features = false` to drop them and opt into only what you need.
+##
+## The engine (`Orchestrator`, `Report`, `Review`), the `codec` module, serde
+## derives, and the `metadata` modality are always present: they are the
+## document pipeline every caller runs. Features add recognizers, modalities,
+## formats, and operators.
 default = ["pattern", "ner", "llm"]
 
-## Derive `serde::{Serialize, Deserialize}` on the re-exported domain types.
-## Recognizer crates (`pattern`/`ner`/`llm`) need serde structurally and pull
-## it in regardless; each optional modality/codec crate (`audio`/`image`/`pdf`/
-## `codec`/`format`) is forwarded only when it is enabled. (`elide-office`
-## exposes no serializable types, so no forward there.)
-## (`elide-engine` requires serde unconditionally, so the `engine` feature
-## pulls it in on its own — no forward needed here.)
-serde = [
-    "elide-core/serde",
-    "elide-detection/serde",
-    "elide-redaction/serde",
-    "elide-audio?/serde",
-    "elide-image?/serde",
-    "elide-pdf?/serde",
-    "elide-codec?/serde",
-    "elide-format?/serde",
-]
-
 ## Derive `schemars::JsonSchema` on the re-exported domain types, for
-## emitting JSON Schemas of the serialized model. Implies serde. Forwards to
-## the always-present engine crates; each optional crate (`audio`/`image`/`pdf`/
-## `codec`/`format`/`engine`) is forwarded only when it is enabled.
+## emitting JSON Schemas of the serialized model. Each optional crate
+## (`audio`/`image`/`pdf`) is forwarded only when it is enabled.
 ## (`elide-office` has no schema-relevant config types, so no forward there.)
 schema = [
-    "serde",
     "elide-core/schema",
     "elide-detection/schema",
     "elide-redaction/schema",
     "elide-audio?/schema",
     "elide-image?/schema",
     "elide-pdf?/schema",
-    "elide-codec?/schema",
-    "elide-format?/schema",
-    "elide-engine?/schema",
+    "elide-codec/schema",
+    "elide-format/schema",
+    "elide-engine/schema",
 ]
 
 ## Re-export the pattern recognizer crate.
@@ -93,36 +77,19 @@ stt = ["dep:elide-audio", "elide-audio/stt", "audio"]
 ocr = ["dep:elide-image", "elide-image/ocr", "image"]
 
 ## The `audio` modality. Implied by the audio codec formats.
-audio = ["dep:elide-audio", "elide-redaction/audio", "elide-engine?/audio"]
+audio = ["dep:elide-audio", "elide-redaction/audio", "elide-engine/audio"]
 ## The `image` modality. Implied by the image codec formats. Enables `exif`
-## (little_exif) and pulls in the `metadata` modality: a raster image carries
-## EXIF metadata as a redactable part. Reading it decodes the image, so it
-## needs the image's codec feature (`codec-png`, `codec-jpeg`, `codec-tiff`).
-image = ["dep:elide-image", "elide-image/exif", "elide-redaction/image", "elide-engine?/image", "metadata"]
-## The `metadata` modality: a document's out-of-band fields (EXIF, document
-## properties) as redaction subjects.
-metadata = ["elide-core/metadata", "elide-redaction/metadata"]
+## (little_exif): a raster image carries EXIF metadata as a redactable part.
+## Reading it decodes the image, so it needs the image's codec feature
+## (`codec-png`, `codec-jpeg`, `codec-tiff`).
+image = ["dep:elide-image", "elide-image/exif", "elide-redaction/image", "elide-engine/image"]
 ## The `tabular` modality. Implied by the tabular codec formats.
-tabular = ["elide-core/tabular", "elide-redaction/tabular", "elide-engine?/tabular"]
-
-## Re-export the codec crate: the `codec` module (`FormatRegistry`, decode /
-## encode). On its own this enables no formats; use the per-modality or
-## per-format `codec-*` features below to pull in the shipped handlers. For the
-## `Orchestrator` / `Report` that drive analyze + redact across a decoded
-## document, enable `engine`.
-codec = ["dep:elide-codec", "dep:elide-format"]
-
-## Re-export the orchestration engine: the `engine` module (`Orchestrator`,
-## `Report`, `PartMut`). Implies `codec` (the orchestrator decodes documents
-## through it), `serde` (`elide-engine` requires it — a `Report` exists to be
-## serialized for review and reconstructed with `deserialize_report`), and
-## `metadata` (every orchestrator redacts a document's metadata).
-engine = ["dep:elide-engine", "codec", "serde", "metadata"]
+tabular = ["elide-core/tabular", "elide-redaction/tabular", "elide-engine/tabular"]
 
 ## Magic-byte sniffing: infer a binary format from the leading bytes when a
 ## document carries no filename extension or content type (see
 ## `FormatRegistry::decode_content`).
-codec-sniff = ["codec", "elide-format/sniff"]
+codec-sniff = ["elide-format/sniff"]
 
 ## Per-modality format groups (each aggregates formats that share a decoder
 ## substrate). The image and audio groups also unlock their enricher recognizer
@@ -137,20 +104,20 @@ codec-audio = ["codec-wav", "codec-mp3", "stt"]
 codec-ooxml = ["codec-docx", "codec-pptx"]
 
 ## Per-format handlers.
-codec-txt = ["codec", "dep:elide-plain", "elide-plain/txt", "elide-format/txt"]
-codec-json = ["codec", "dep:elide-plain", "elide-plain/json", "elide-format/json"]
-codec-html = ["codec", "dep:elide-markup", "elide-markup/html", "elide-format/html"]
-codec-xml = ["codec", "dep:elide-markup", "elide-markup/xml", "elide-format/xml"]
-codec-csv = ["codec", "tabular", "dep:elide-plain", "elide-plain/csv", "elide-format/csv"]
-codec-xlsx = ["codec", "tabular", "dep:elide-office", "elide-format/xlsx", "metadata"]
-codec-png = ["codec", "image", "elide-image/codec", "elide-image/png", "elide-format/png"]
-codec-jpeg = ["codec", "image", "elide-image/codec", "elide-image/jpeg", "elide-format/jpeg"]
-codec-tiff = ["codec", "image", "elide-image/codec", "elide-image/tiff", "elide-format/tiff"]
-codec-wav = ["codec", "audio", "elide-format/wav"]
-codec-mp3 = ["codec", "audio", "elide-format/mp3"]
-codec-docx = ["codec", "dep:elide-office", "elide-format/docx", "metadata"]
-codec-pptx = ["codec", "dep:elide-office", "elide-format/pptx", "metadata"]
-codec-pdf = ["codec", "dep:elide-pdf", "elide-format/pdf"]
+codec-txt = ["dep:elide-plain", "elide-plain/txt", "elide-format/txt"]
+codec-json = ["dep:elide-plain", "elide-plain/json", "elide-format/json"]
+codec-html = ["dep:elide-markup", "elide-markup/html", "elide-format/html"]
+codec-xml = ["dep:elide-markup", "elide-markup/xml", "elide-format/xml"]
+codec-csv = ["tabular", "dep:elide-plain", "elide-plain/csv", "elide-format/csv"]
+codec-xlsx = ["tabular", "dep:elide-office", "elide-format/xlsx"]
+codec-png = ["image", "elide-image/codec", "elide-image/png", "elide-format/png"]
+codec-jpeg = ["image", "elide-image/codec", "elide-image/jpeg", "elide-format/jpeg"]
+codec-tiff = ["image", "elide-image/codec", "elide-image/tiff", "elide-format/tiff"]
+codec-wav = ["audio", "elide-format/wav"]
+codec-mp3 = ["audio", "elide-format/mp3"]
+codec-docx = ["dep:elide-office", "elide-format/docx"]
+codec-pptx = ["dep:elide-office", "elide-format/pptx"]
+codec-pdf = ["dep:elide-pdf", "elide-format/pdf"]
 codec-pdf-render = ["codec-pdf", "elide-format/pdf-render"]
 
 ## Ship the no-op mock backends in the re-exported recognizer crates.
@@ -178,8 +145,8 @@ operator-fake = ["elide-redaction/fake"]
 
 [dependencies]
 # Internal crates
-elide-core = { workspace = true, features = [] }
-elide-detection = { workspace = true, features = [] }
+elide-core = { workspace = true, features = ["serde"] }
+elide-detection = { workspace = true, features = ["serde"] }
 elide-pattern = { workspace = true, features = [], optional = true }
 elide-ner = { workspace = true, features = [], optional = true }
 elide-lingua = { workspace = true, features = [], optional = true }
@@ -190,11 +157,11 @@ elide-plain = { workspace = true, features = [], optional = true }
 elide-markup = { workspace = true, features = [], optional = true }
 elide-office = { workspace = true, features = [], optional = true }
 elide-pdf = { workspace = true, features = [], optional = true }
-elide-codec = { workspace = true, features = [], optional = true }
-elide-format = { workspace = true, features = [], optional = true }
-elide-engine = { workspace = true, features = [], optional = true }
 elide-backend = { workspace = true, features = [], optional = true }
-elide-redaction = { workspace = true, features = [] }
+elide-codec = { workspace = true, features = ["serde"] }
+elide-format = { workspace = true, features = ["serde"] }
+elide-engine = { workspace = true, features = [] }
+elide-redaction = { workspace = true, features = ["serde"] }
 
 # Async runtime & parallelism
 async-trait = { workspace = true, features = [] }
@@ -224,56 +191,56 @@ criterion = { workspace = true }
 [[bench]]
 name = "pipeline"
 harness = false
-required-features = ["engine", "codec-txt", "codec-docx"]
+required-features = ["codec-txt", "codec-docx"]
 
 # One test binary per format, each a folder of scenario files under a
 # same-named driver.
 [[test]]
 name = "format_docx"
-required-features = ["codec-docx", "mocks", "engine", "serde"]
+required-features = ["codec-docx", "mocks"]
 
 [[test]]
 name = "format_pptx"
-required-features = ["codec-pptx", "mocks", "engine", "serde"]
+required-features = ["codec-pptx", "mocks"]
 
 [[test]]
 name = "format_xlsx"
-required-features = ["codec-xlsx", "mocks", "engine", "serde"]
+required-features = ["codec-xlsx", "mocks"]
 
 [[test]]
 name = "format_pdf"
-required-features = ["codec-pdf-render", "mocks", "engine", "serde"]
+required-features = ["codec-pdf-render", "mocks"]
 
 [[test]]
 name = "format_txt"
-required-features = ["codec-txt", "ner", "llm", "lingua-common", "mocks", "engine", "serde"]
+required-features = ["codec-txt", "ner", "llm", "lingua-common", "mocks"]
 
 [[test]]
 name = "format_json"
-required-features = ["codec-json", "mocks", "engine", "serde"]
+required-features = ["codec-json", "mocks"]
 
 [[test]]
 name = "format_html"
-required-features = ["codec-html", "mocks", "engine", "serde"]
+required-features = ["codec-html", "mocks"]
 
 [[test]]
 name = "format_xml"
-required-features = ["codec-xml", "mocks", "engine", "serde"]
+required-features = ["codec-xml", "mocks"]
 
 [[test]]
 name = "format_csv"
-required-features = ["codec-csv", "ner", "llm", "lingua-common", "mocks", "engine", "serde"]
+required-features = ["codec-csv", "ner", "llm", "lingua-common", "mocks"]
 
 [[test]]
 name = "format_image"
-required-features = ["codec-png", "codec-jpeg", "codec-tiff", "ocr", "mocks", "engine", "serde"]
+required-features = ["codec-png", "codec-jpeg", "codec-tiff", "ocr", "mocks"]
 
 [[test]]
 name = "format_audio"
-required-features = ["codec-wav", "codec-mp3", "stt", "mocks", "engine", "serde"]
+required-features = ["codec-wav", "codec-mp3", "stt", "mocks"]
 
 # Format-independent facade integration: detection pipeline, audit trail,
 # cross-modal context enhancement, and the reviewable `select` seam.
 [[test]]
 name = "pipeline"
-required-features = ["codec-docx", "codec-png", "llm", "ocr", "stt", "mocks", "engine", "serde"]
+required-features = ["codec-docx", "codec-png", "llm", "ocr", "stt", "mocks"]

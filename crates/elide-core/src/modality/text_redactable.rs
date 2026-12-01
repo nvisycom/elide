@@ -31,7 +31,6 @@ impl<M> TextRedactable for M where
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(feature = "metadata")]
     use crate::modality::metadata::Metadata;
     #[cfg(feature = "tabular")]
     use crate::modality::tabular::Tabular;
@@ -45,7 +44,6 @@ mod tests {
         redactable::<Text>();
         #[cfg(feature = "tabular")]
         redactable::<Tabular>();
-        #[cfg(feature = "metadata")]
         redactable::<Metadata>();
     }
 }

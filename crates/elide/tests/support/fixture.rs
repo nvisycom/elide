@@ -455,9 +455,8 @@ impl Fixture {
 
     /// Write the serialized detection [`Report`] to `testdata/audits/` as
     /// `{filename}.json` (e.g. `body_header_hyperlink.docx.json`): the body and any
-    /// container parts' findings, grouped by part id. Only with the `serde`
-    /// feature; the whole `audits/` directory is gitignored.
-    #[cfg(feature = "serde")]
+    /// container parts' findings, grouped by part id. The whole `audits/`
+    /// directory is gitignored.
     fn write_entities(&self, report: &Report) {
         let dir = self.output_dir("audits");
         let file = std::path::Path::new(self.path)
@@ -467,10 +466,6 @@ impl Fixture {
         let json = serde_json::to_string_pretty(report).expect("report serializes");
         std::fs::write(&out, json).unwrap_or_else(|e| panic!("write audit {}: {e}", out.display()));
     }
-
-    /// No-op when `serde` is off.
-    #[cfg(not(feature = "serde"))]
-    fn write_entities(&self, _report: &Report) {}
 
     /// Write the redacted document to `testdata/results/` as
     /// `{stem}.out.{ext}`. The whole `results/` directory is gitignored.

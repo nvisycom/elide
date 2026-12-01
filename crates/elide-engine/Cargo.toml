@@ -49,9 +49,9 @@ tabular = ["elide-core/tabular"]
 
 [dependencies]
 # Internal crates
-elide-core = { workspace = true, features = ["serde", "metadata"] }
+elide-core = { workspace = true, features = ["serde"] }
 elide-detection = { workspace = true, features = ["serde"] }
-elide-redaction = { workspace = true, features = ["serde", "metadata"] }
+elide-redaction = { workspace = true, features = ["serde"] }
 elide-codec = { workspace = true, features = ["serde"] }
 elide-format = { workspace = true, features = ["serde"] }
 elide-image = { workspace = true, features = ["serde"], optional = true }

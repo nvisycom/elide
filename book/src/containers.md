@@ -2,7 +2,7 @@
 
 A DOCX holds body text, embedded images, and document properties: parts in
 three modalities, each needing its own analyzer and anonymizer. The
-`Orchestrator` (feature `engine`) drives them: register a pipeline per
+`Orchestrator` drives them: register a pipeline per
 modality, and it sends every part to the matching one.
 
 ```rust,no_run

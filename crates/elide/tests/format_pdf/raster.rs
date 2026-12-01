@@ -7,7 +7,7 @@
 //! by default; run it where PDFium is installed:
 //!
 //! ```sh
-//! cargo test -p elide --features codec-pdf-render,image,mocks,engine,serde \
+//! cargo test -p elide --features codec-pdf-render,image,mocks \
 //!     --test format_pdf raster -- --ignored
 //! ```
 //!

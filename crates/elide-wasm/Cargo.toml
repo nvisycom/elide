@@ -26,7 +26,6 @@ crate-type = ["cdylib", "rlib"]
 # Declared by path (not inherited) so `default-features = false` applies:
 # a workspace dependency cannot turn the root's default features back off.
 elide = { path = "../elide", version = "0.1.0", default-features = false, features = [
-    "engine",
     "pattern",
     "ner",
     "llm",

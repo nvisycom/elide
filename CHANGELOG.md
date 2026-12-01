@@ -14,6 +14,10 @@ and this project adheres to
 
 - Multimodal detection-and-redaction toolkit for PII/PHI across text, tabular
   data, document metadata, images, and audio
+- The `elide` facade always carries the document pipeline: the orchestrator,
+  reports and review, the format registry, serde, and the text and metadata
+  modalities. Features add recognizers, modalities, formats, operators, and
+  backend decorators
 - Every detected entity carries a tamper-evident audit trail: the recognizers
   that found it, how overlapping findings were reconciled, confidence
   adjustments, reviewer decisions, the operator picked to hide it, and the

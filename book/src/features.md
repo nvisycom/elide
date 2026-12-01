@@ -1,8 +1,11 @@
 # Feature flags
 
-Everything in Elide is behind a feature, so a build compiles only what it
-uses. The defaults are `pattern`, `ner`, and `llm`; set
-`default-features = false` to start from nothing.
+Always compiled in are the document pipeline (the `Orchestrator`, `Report`,
+review, and the `FormatRegistry`), serialization, the `Text` and `Metadata`
+modalities, and the operators with no dependency of their own. The rest is
+behind features, so a build compiles only the recognizers, modalities,
+formats, and operators it uses. The defaults are `pattern`, `ner`, and `llm`;
+set `default-features = false` to drop them.
 
 ## Recognizers and enrichers
 
@@ -21,21 +24,19 @@ uses. The defaults are `pattern`, `ner`, and `llm`; set
 
 ## Modalities
 
-Text is always available. The others come with their codecs, or on their
-own:
+Text and metadata (EXIF and document properties) are always available. The
+others come with their codecs, or on their own:
 
 | Feature | Enables |
 |---|---|
-| `image` | The `Image` modality and its operators; enables `metadata` |
+| `image` | The `Image` modality and its operators |
 | `audio` | The `Audio` modality and its operators |
 | `tabular` | The `Tabular` modality and its operators |
-| `metadata` | The `Metadata` modality: EXIF and document properties |
 
 ## Codecs
 
 | Feature | Enables |
 |---|---|
-| `codec` | `FormatRegistry`, with no formats |
 | `codec-txt`, `codec-json`, `codec-html`, `codec-xml` | Text formats; all four as `codec-text` |
 | `codec-csv`, `codec-xlsx` | Tabular formats; both as `codec-tabular` |
 | `codec-docx`, `codec-pptx` | Office documents; both as `codec-ooxml` |
@@ -44,7 +45,6 @@ own:
 | `codec-png`, `codec-jpeg`, `codec-tiff` | Images; all three, with `ocr`, as `codec-image` |
 | `codec-wav`, `codec-mp3` | Audio; both, with `stt`, as `codec-audio` |
 | `codec-sniff` | Recognizing binary formats by their first bytes |
-| `engine` | The `Orchestrator` and `Report`; enables `codec` and `serde` |
 
 ## Operators
 
@@ -72,10 +72,12 @@ need no dependency of their own.
 
 ## Serialization
 
+Entities, configuration, and reports always implement `Serialize` and
+`Deserialize`.
+
 | Feature | Enables |
 |---|---|
-| `serde` | `Serialize` and `Deserialize` on entities, configuration, and reports |
-| `schema` | JSON Schemas for them through `schemars`; enables `serde` |
+| `schema` | JSON Schemas for them through `schemars` |
 
 The provider features of `RigBackend` (`openai-gpt`, `anthropic-claude`,
 `google-gemini`) and the `ocrs` OCR engine are features of `elide-llm` and

@@ -1,13 +1,13 @@
 //! The common imports for assembling a detection and redaction pipeline.
 //!
 //! A `use elide::prelude::*;` brings the engines ([`Analyzer`],
-//! [`Anonymizer`], [`Deanonymizer`], and, with `codec`, `Orchestrator`
-//! and the `FormatRegistry` that decodes documents under a
-//! [`HiddenContentPolicy`] and its [`Disposition`]s),
+//! [`Anonymizer`], [`Deanonymizer`], [`Orchestrator`], and the
+//! [`FormatRegistry`] that decodes documents under a [`HiddenContentPolicy`]
+//! and its [`Disposition`]s),
 //! the error types, the [`Recognizer`]/[`Operator`]/[`Modality`] contracts
 //! and the [`Scope`] they run against, the reconciliation [`Layer`]s with
 //! their usual strategies, and the common vocabulary, the modality markers
-//! (`Text`, and the feature-gated `Image`/`Audio`/`Tabular`), `Entity`,
+//! (`Text`, `Metadata`, and the feature-gated `Image`/`Audio`/`Tabular`), `Entity`,
 //! `LabelRef`, `LabelCatalog`, the [`builtins`] label set,
 //! `Confidence`/`ConfidenceThreshold`,
 //! and `LanguageClaim`/`LanguageTag`. The [`operators`] module comes along too, so
@@ -18,6 +18,8 @@
 //! [`Analyzer`]: crate::detection::Analyzer
 //! [`Anonymizer`]: crate::redaction::Anonymizer
 //! [`Deanonymizer`]: crate::redaction::Deanonymizer
+//! [`Orchestrator`]: crate::Orchestrator
+//! [`FormatRegistry`]: crate::codec::FormatRegistry
 //! [`Recognizer`]: crate::recognition::Recognizer
 //! [`Operator`]: crate::redaction::Operator
 //! [`HiddenContentPolicy`]: crate::redaction::HiddenContentPolicy
@@ -38,7 +40,6 @@ pub use elide_audio::modality::Audio;
 pub use elide_core::entity::{Entity, LabelCatalog, LabelRef, builtins};
 #[doc(no_inline)]
 pub use elide_core::modality::Modality;
-#[cfg(feature = "metadata")]
 #[doc(no_inline)]
 pub use elide_core::modality::metadata::Metadata;
 #[cfg(feature = "tabular")]
@@ -64,10 +65,8 @@ pub use elide_detection::{
         scoring::MaxConfidence,
     },
 };
-#[cfg(feature = "engine")]
 #[doc(no_inline)]
 pub use elide_engine::{AsDocuments, Document, Orchestrator, PartId, RegistryDocumentExt, Report};
-#[cfg(feature = "codec")]
 #[doc(no_inline)]
 pub use elide_format::FormatRegistry;
 #[cfg(feature = "image")]

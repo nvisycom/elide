@@ -10,8 +10,6 @@ pub mod primitive;
 pub mod recognition;
 pub mod redaction;
 
-#[cfg(feature = "codec")]
-#[cfg_attr(docsrs, doc(cfg(feature = "codec")))]
 pub mod codec;
 
 /// Re-export of [`async_trait`] for implementing the toolkit's async traits.
@@ -34,15 +32,10 @@ pub use elide_core::audit;
 pub use elide_core::entity;
 #[doc(inline)]
 pub use elide_core::{Component, Error, ErrorKind, Result};
-#[cfg(feature = "engine")]
-#[cfg_attr(docsrs, doc(cfg(feature = "engine")))]
 #[doc(inline)]
 pub use elide_engine::certificate;
-// The orchestration engine (`Orchestrator`, `Report`, `Review`, …), a
-// small curated set, re-exported flat at the root under the `engine` feature.
-// `engine` implies `codec` (the orchestrator decodes through it) and serde.
-#[cfg(feature = "engine")]
-#[cfg_attr(docsrs, doc(cfg(feature = "engine")))]
+// The orchestration engine (`Orchestrator`, `Report`, `Review`, …), a small
+// curated set, re-exported flat at the root.
 #[doc(inline)]
 pub use elide_engine::{
     AnalyzedDocument, And, AppliedReport, ArtifactSet, AsDocuments, Certificate, Change, Document,
@@ -63,7 +56,6 @@ pub use elide_core as __core;
 /// only with the features its chapters use (CI tests with `--all-features`).
 #[cfg(all(
     doctest,
-    feature = "engine",
     feature = "mocks",
     feature = "llm-rig",
     feature = "codec-txt",

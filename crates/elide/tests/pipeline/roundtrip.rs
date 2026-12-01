@@ -5,7 +5,7 @@
 //! [`deserializer`]: elide::Orchestrator::restorer
 //! [`anonymize_with`]: elide::Orchestrator::anonymize_with
 
-#![cfg(all(feature = "engine", feature = "mocks", feature = "llm"))]
+#![cfg(all(feature = "mocks", feature = "llm"))]
 
 use elide::codec::FormatRegistry;
 use elide::detection::Analyzer;

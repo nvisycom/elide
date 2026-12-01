@@ -73,7 +73,7 @@ assert_eq!(document.text(), "write to [EMAIL_ADDRESS]");
 ## Features
 
 Each modality and each crypto/format operator sits behind a feature so a build
-pulls only what it uses: `audio`, `image`, `tabular`, `metadata`, `sha2`,
+pulls only what it uses: `audio`, `image`, `tabular`, `sha2`,
 `hmac`, `aes`, `datetime`, `fake`, plus `serde`/`schema` for (de)serializing
 operator config.
 
@@ -87,3 +87,13 @@ See [`docs/`](../../docs/) for architecture, security, and API documentation.
 ## Changelog
 
 See [CHANGELOG.md](../../CHANGELOG.md) for release notes and version history.
+
+## License
+
+Apache 2.0 License, see [LICENSE](../../LICENSE)
+
+## Support
+
+- **Documentation**: [docs.nvisy.com](https://docs.nvisy.com)
+- **Issues**: [GitHub Issues](https://github.com/nvisycom/elide/issues)
+- **Email**: [hello@nvisy.com](mailto:hello@nvisy.com)

@@ -181,7 +181,7 @@ jobs:
 
       - name: Run render tests (ignored, need PDFium)
         run: >
-          cargo test -p elide --features codec-pdf-render,mocks,engine
+          cargo test -p elide --features codec-pdf-render,mocks
           --test format_pdf raster:: -- --ignored
 
       # The placement test compares real documents too: the ones
@@ -262,7 +262,7 @@ jobs:
       - name: Build facade core path (wasm32)
         run: >
           cargo build -p elide --no-default-features
-          --features engine,pattern,operator-fake,codec-text
+          --features pattern,operator-fake,codec-text
           --target wasm32-unknown-unknown
 
       - name: Setup Node

@@ -4,7 +4,6 @@
 use elide_audio::modality::{Audio, AudioReplacement};
 use elide_core::entity::Entity;
 use elide_core::modality::Modality;
-#[cfg(feature = "metadata")]
 use elide_core::modality::metadata::Metadata;
 #[cfg(feature = "tabular")]
 use elide_core::modality::tabular::{Tabular, TabularReplacement};
@@ -51,7 +50,6 @@ macro_rules! removes {
 }
 
 removes!(Text => TextReplacement::Removed);
-#[cfg(feature = "metadata")]
 removes!(Metadata => TextReplacement::Removed);
 #[cfg(feature = "tabular")]
 removes!(Tabular => TabularReplacement::CellRedacted(TextReplacement::Removed));
