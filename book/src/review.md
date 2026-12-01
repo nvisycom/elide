@@ -195,11 +195,11 @@ edit leaves everything else intact.
 
 So each reads back only against the digest it had when it was written:
 keep `report.digest()` when the report is stored, and read it back with
-`read(&digest, ..)` on a `Schema`, a fresh `Schema::new()` or
-`orchestrator.schema()`, which refuses a report whose digest differs. The
-digest protects only if the carrier cannot change it too: keep it on the side
-that wrote the report, in a write-once store, or signed with a key the
-deployment holds.
+`read(&digest, ..)` on `Schema::builtin()` (every modality compiled in) or
+`orchestrator.schema()` (the modalities it runs), which refuses a report whose
+digest differs. The digest protects only if the carrier cannot change it too:
+keep it on the side that wrote the report, in a write-once store, or signed
+with a key the deployment holds.
 
 A report's digest covers its id, minted when the report is created, and
 every entity's fields and trail, by part and entity id, so the order a
