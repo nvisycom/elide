@@ -12,9 +12,9 @@
 //! `M::Data` / `M::Location`; the human-readable [`Modality::NAME`] is
 //! available for serialization and logging.
 //!
-//! The core defines the traits and ships [`text`] unconditionally, with
-//! `tabular` and `metadata` behind their own features so a text-only
-//! consumer doesn't pay for them. Each modality defines its marker type,
+//! The core defines the traits and ships [`text`] and [`metadata`]
+//! unconditionally, with `tabular` behind its own feature so a consumer that
+//! reads no tables doesn't pay for it. Each modality defines its marker type,
 //! its data/location/replacement types, and the `impl Modality` that ties
 //! them together (tabular and metadata reuse the text payload or
 //! replacement, varying the location); image and audio live in their own
@@ -28,7 +28,6 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::num::NonZeroU32;
 
-#[cfg(feature = "metadata")]
 pub mod metadata;
 #[cfg(feature = "tabular")]
 pub mod tabular;

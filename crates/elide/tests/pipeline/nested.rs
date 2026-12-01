@@ -5,7 +5,6 @@
 //! keeps two files' parts distinct.
 
 #![cfg(all(
-    feature = "engine",
     feature = "codec-png",
     feature = "codec-docx",
     feature = "mocks",

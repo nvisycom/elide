@@ -32,7 +32,6 @@ default = []
 [dependencies]
 # Internal crates
 elide = { workspace = true, features = [
-    "engine",
     "codec-docx",
     "codec-png",
     "mocks",

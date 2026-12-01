@@ -3,8 +3,6 @@
 //! redacts the same as a freshly-analyzed one. The rebuilt report carries no
 //! cached part handles, so `anonymize_with` re-decodes each part from the
 //! container.
-#![cfg(feature = "serde")]
-
 use std::assert_matches;
 
 use elide::audit::AuditKind;

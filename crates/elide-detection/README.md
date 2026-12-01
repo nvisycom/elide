@@ -67,3 +67,13 @@ See [`docs/`](../../docs/) for architecture, security, and API documentation.
 ## Changelog
 
 See [CHANGELOG.md](../../CHANGELOG.md) for release notes and version history.
+
+## License
+
+Apache 2.0 License, see [LICENSE](../../LICENSE)
+
+## Support
+
+- **Documentation**: [docs.nvisy.com](https://docs.nvisy.com)
+- **Issues**: [GitHub Issues](https://github.com/nvisycom/elide/issues)
+- **Email**: [hello@nvisy.com](mailto:hello@nvisy.com)

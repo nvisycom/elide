@@ -1,5 +1,5 @@
 //! Each entity carries its own tamper-evident audit trail (an [`AuditLog`]),
-//! reachable through the facade and verifiable with no `serde` feature.
+//! reachable through the facade and verifiable on its own.
 
 use std::assert_matches;
 
@@ -63,7 +63,6 @@ fn entity_audit_trail_is_reachable_and_verifies() {
 /// Tamper-evidence over the *stored* form: serialize the trail, edit the JSON,
 /// and read it back. The recomputed hash no longer matches, so the trail does
 /// not deserialize.
-#[cfg(feature = "serde")]
 #[test]
 fn tampering_with_the_serialized_trail_breaks_verification() {
     let entity = redacted_entity("EMAIL_ADDRESS");
@@ -78,7 +77,6 @@ fn tampering_with_the_serialized_trail_breaks_verification() {
 /// Appending a validly-chained event past the trail's end is caught on read:
 /// the trail must have a single tip, and a second self-consistent tail node
 /// leaves two sinks.
-#[cfg(feature = "serde")]
 #[test]
 fn appending_a_valid_tail_event_breaks_verification() {
     let entity = redacted_entity("EMAIL_ADDRESS");
@@ -96,7 +94,6 @@ fn appending_a_valid_tail_event_breaks_verification() {
 /// Splicing a self-consistent origin (parentless) event from *another* trail
 /// into the middle is caught on read: its hash is referenced by nothing here, so it is
 /// an extra sink.
-#[cfg(feature = "serde")]
 #[test]
 fn inserting_an_orphan_event_breaks_verification() {
     let victim = serde_json::to_value(redacted_entity("EMAIL_ADDRESS").audit()).unwrap();

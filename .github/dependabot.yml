@@ -31,12 +31,83 @@ updates:
         patterns:
           - "rig"
           - "rig-*"
+      # The wasm-bindgen crates ship as one release train, and the JS glue the
+      # CLI generates must match the library version.
+      wasm-bindgen:
+        patterns:
+          - "wasm-bindgen"
+          - "wasm-bindgen-*"
+          - "js-sys"
+          - "web-sys"
+          - "serde-wasm-bindgen"
+          - "tsify"
+      # imageproc is built against one image version.
+      image:
+        patterns:
+          - "image"
+          - "imageproc"
+      # The RustCrypto crates share their trait crates, so a hash, a MAC, and
+      # a cipher only compile together on matching versions.
+      rustcrypto:
+        patterns:
+          - "sha2"
+          - "hmac"
+          - "aes-gcm"
+          - "digest"
+          - "cipher"
+      # The middlewares are versioned against one reqwest-middleware API.
+      reqwest-middleware:
+        patterns:
+          - "reqwest-middleware"
+          - "reqwest-retry"
+          - "reqwest-tracing"
+      # Test and bench tooling: a breaking bump here cannot break a user.
+      # Named rather than matched by dependency type, as they are declared in
+      # the workspace table, not in a crate's dev-dependencies.
+      dev-dependencies:
+        patterns:
+          - "jsonschema"
+          - "criterion"
+          - "mockall"
+      # Only elide-pdf uses these.
+      pdf:
+        patterns:
+          - "lopdf"
+          - "hayro-cmap"
+          - "read-fonts"
+          - "pdfium-render"
+      # Only elide-macros uses these.
+      proc-macro:
+        patterns:
+          - "syn"
+          - "quote"
+          - "proc-macro2"
+          - "proc-macro-crate"
       rust-dependencies:
         patterns:
           - "*"
         update-types:
           - "minor"
           - "patch"
+
+  # Version updates for the npm workspace (the wasm package and its demo)
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      timezone: "Europe/Berlin"
+      day: "monday"
+      time: "04:00"
+    open-pull-requests-limit: 5
+    labels:
+      - "chore"
+      - "dependencies"
+    commit-message:
+      prefix: "chore(npm)"
+    groups:
+      npm-dependencies:
+        patterns:
+          - "*"
 
   # Version updates for GitHub Actions
   - package-ecosystem: "github-actions"

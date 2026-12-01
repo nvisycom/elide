@@ -33,8 +33,8 @@ fixtures = []
 
 [dependencies]
 # Internal crates
-elide-core = { workspace = true, features = ["metadata", "tabular"] }
-elide-codec = { workspace = true, features = ["extract", "metadata"] }
+elide-core = { workspace = true, features = ["tabular"] }
+elide-codec = { workspace = true, features = ["extract"] }
 elide-markup = { workspace = true, features = [] }
 
 # Primitive datatypes

@@ -35,9 +35,6 @@ serde = ["elide-core/serde"]
 ## Forward `schemars::JsonSchema` derives to `elide-core`.
 schema = ["elide-core/schema"]
 
-## The `Metadata` modality, forwarded to `elide-core`: a stream of metadata
-## fields flags each one with `FlaggedItem::field`.
-metadata = ["elide-core/metadata"]
 
 ## Compile the `extract` module: the shared text-extract-and-splice engine
 ## (`ExtractStream`, `SharedSplice`, `OffsetMap`) that maps a decoded value

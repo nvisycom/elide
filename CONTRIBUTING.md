@@ -39,13 +39,13 @@ pattern detection (`elide-pattern`), and redaction selection/apply
 (`elide-redaction`).
 
 ```bash
-cargo bench --features engine,codec-txt,codec-docx         # run all
+cargo bench --features codec-txt,codec-docx         # run all
 cargo bench -p elide-pattern --bench scan       # one suite
 
 # Track regressions: save a baseline, then compare against it. Pass the pipeline
 # features so the e2e suite is included in the baseline.
-cargo bench --features engine,codec-txt,codec-docx -- --save-baseline main
-cargo bench --features engine,codec-txt,codec-docx -- --baseline main   # % change vs `main`
+cargo bench --features codec-txt,codec-docx -- --save-baseline main
+cargo bench --features codec-txt,codec-docx -- --baseline main   # % change vs `main`
 ```
 
 ## Pull Request Process
