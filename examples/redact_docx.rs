@@ -7,7 +7,7 @@
 //! container part through the right per-modality pipeline:
 //!
 //! 1. [`FormatRegistry`] decodes the `.docx` into a codec `Document`, wrapped
-//!    as a named engine [`Document`].
+//!    as a [`NamedDocument`].
 //! 2. An [`Orchestrator`] is assembled with a text pipeline for the body
 //!    text and an image pipeline for the embedded media (mock LLM backend,
 //!    so the example runs offline; swap in a real backend to detect in
@@ -23,7 +23,7 @@
 //!
 //! [`redact_txt`]: ./redact_txt.rs
 //! [`Orchestrator`]: elide::Orchestrator
-//! [`Report`]: elide::Report
+//! [`Report`]: elide::report::Report
 //! [`analyze`]: elide::Orchestrator::analyze
 //! [`anonymize_with`]: elide::Orchestrator::anonymize_with
 

@@ -10,9 +10,9 @@ use elide_core::modality::Modality;
 use elide_core::{Error, Result};
 use uuid::Uuid;
 
+use super::detected::{StrippedItem, StrippedRecord};
 use super::group::EntityGroup;
 use super::part::Part;
-use super::report::{StrippedItem, StrippedRecord};
 use crate::PartId;
 
 /// Every part of a report, keyed by its [`PartId`], to read.
@@ -91,7 +91,7 @@ impl<'r> Parts<'r> {
     ///
     /// [`analyze`]: crate::Orchestrator::analyze
     /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
-    /// [`AppliedReport`]: crate::AppliedReport
+    /// [`AppliedReport`]: crate::report::AppliedReport
     pub fn stripped(self) -> impl Iterator<Item = StrippedItem> + 'r {
         self.stripped
             .iter()

@@ -1,16 +1,15 @@
 //! A redaction certificate read from an applied report: each finding withheld,
 //! each left visible and why, and the review behind them, with no value.
 
-use elide::certificate::{Action, Disclosure};
+use elide::certificate::{Action, Certificate, Disclosure};
 use elide::codec::FormatRegistry;
 use elide::entity::builtins;
 use elide::modality::text::{Text, TextLocation};
 use elide::redaction::operators::{Clamp, Keep, Remove, WithFallback};
 use elide::redaction::{Anonymizer, Attribution, HiddenContentPolicy, LeakProfile, Rule};
-use elide::{
-    AppliedReport, Certificate, ErrorKind, Orchestrator, RegistryDocumentExt, Report, Result,
-    Review,
-};
+use elide::report::{AppliedReport, Report};
+use elide::review::Review;
+use elide::{ErrorKind, Orchestrator, RegistryDocumentExt, Result};
 
 use crate::support::orchestrator::{TestOrchestrator, build_analyzer};
 
@@ -73,7 +72,7 @@ async fn applied() -> Result<(Report, AppliedReport)> {
         );
     orchestrator.review(&mut report, &review, "reviewer")?;
     let reviewed = serde_json::to_string(&report).expect("a report serializes");
-    let restored: Report = orchestrator.restorer().restore(
+    let restored: Report = orchestrator.schema().read(
         &report.digest(),
         &mut serde_json::Deserializer::from_str(&reviewed),
     )?;
@@ -264,15 +263,15 @@ async fn an_applied_report_is_restored_only_as_one() -> Result<()> {
     assert_ne!(applied.digest(), report.digest());
     let json = serde_json::to_string(&applied).expect("an applied report serializes");
     let orchestrator = orchestrator()?;
-    let restorer = orchestrator.restorer();
+    let schema = orchestrator.schema();
 
-    let restored: AppliedReport = restorer.restore(
+    let restored: AppliedReport = schema.read(
         &applied.digest(),
         &mut serde_json::Deserializer::from_str(&json),
     )?;
     assert_eq!(restored.certificate(), applied.certificate());
 
-    let Err(error) = restorer.restore::<Report, _>(
+    let Err(error) = schema.read::<Report, _>(
         &applied.digest(),
         &mut serde_json::Deserializer::from_str(&json),
     ) else {

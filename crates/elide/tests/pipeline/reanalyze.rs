@@ -12,6 +12,7 @@ use elide::entity::Entity;
 use elide::modality::image::{Image, ImageLocation, LayoutRegion};
 use elide::primitive::{BoundingBox, Dimensions, Point};
 use elide::redaction::HiddenContentPolicy;
+use elide::report::{AnalyzedDocument, Artifacts};
 use elide::{Orchestrator, PartId, RegistryDocumentExt, Result};
 
 use crate::support::orchestrator::{TestOrchestrator, cover_anonymizer, ocr_analyzer};
@@ -39,7 +40,7 @@ fn orchestrator(registry: FormatRegistry, backend: MockBackend) -> Result<Orches
         .build())
 }
 
-fn image_entities(analyzed: &elide::AnalyzedDocument) -> Vec<Entity<Image>> {
+fn image_entities(analyzed: &AnalyzedDocument) -> Vec<Entity<Image>> {
     analyzed
         .report
         .parts()
@@ -121,7 +122,7 @@ async fn an_empty_backend_without_a_seed_finds_nothing() -> Result<()> {
 }
 
 /// The persist path: serialize `analyze`'s artifacts, ship them across a review
-/// gap, then `Orchestrator::restorer` them back and feed the
+/// gap, then `Orchestrator::schema` them back and feed the
 /// rebuilt set to `re_analyze`, the OCR text survives the wire, so the re-run
 /// reuses it against an empty OCR backend rather than re-OCR'ing.
 #[tokio::test]
@@ -141,12 +142,12 @@ async fn artifacts_round_trip_through_deserialize_for_a_re_run() -> Result<()> {
     let json = serde_json::to_string(&analyzed.artifacts).expect("artifacts serialize");
     let digest = analyzed.artifacts.digest();
 
-    // Rebuild the ArtifactSet from the wire through the orchestrator, then re-run
+    // Rebuild the Artifacts from the wire through the orchestrator, then re-run
     // against an EMPTY OCR backend: detection survives only because the restored
     // Layout carried the text through deserialize.
     let second = orchestrator(FormatRegistry::with_builtin(), MockBackend::new())?;
     let mut de = serde_json::Deserializer::from_str(&json);
-    let restored: elide::ArtifactSet = second.restorer().restore(&digest, &mut de)?;
+    let restored: Artifacts = second.schema().read(&digest, &mut de)?;
     let mut document = FormatRegistry::with_builtin()
         .document(DOC, SAMPLE, HiddenContentPolicy::default())
         .await?;

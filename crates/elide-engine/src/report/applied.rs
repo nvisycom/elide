@@ -4,10 +4,10 @@
 use elide_core::audit::AuditHash;
 use uuid::Uuid;
 
+use super::detected::Report;
 use super::parts::Parts;
-use super::report::Report;
 use crate::certificate::{Certificate, Ledger};
-use crate::wire::digest;
+use crate::schema::digest;
 
 /// A [`Report`] applied to its documents: the record of what was redacted.
 ///
@@ -16,13 +16,13 @@ use crate::wire::digest;
 /// or a second apply would make the trails say what the documents do not, so
 /// neither takes one.
 ///
-/// It serializes as a report does, and a [`Restorer`] reads it back against its
+/// It serializes as a report does, and a [`Schema`] reads it back against its
 /// own [digest](Self::digest), which no report's digest matches, so a stored
 /// record is never restored as a report to review again.
 ///
 /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
 /// [`anonymize`]: crate::Orchestrator::anonymize
-/// [`Restorer`]: crate::Restorer
+/// [`Schema`]: crate::schema::Schema
 #[must_use = "an applied report is the record of what was redacted"]
 pub struct AppliedReport(pub(crate) Report);
 
@@ -33,7 +33,7 @@ impl AppliedReport {
         self.0.id()
     }
 
-    /// A digest of the record, what a [`Restorer`](crate::Restorer) checks it
+    /// A digest of the record, what a [`Schema`](crate::schema::Schema) checks it
     /// against when it is read back.
     ///
     /// It covers what a [report's digest](Report::digest) does, under another

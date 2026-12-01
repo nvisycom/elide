@@ -19,7 +19,7 @@ use elide_core::recognition::{Context, Recognizer, Scope, Subject};
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Component, Result};
 use elide_detection::Analyzer;
-use elide_engine::{Document, Orchestrator};
+use elide_engine::{NamedDocument, Orchestrator};
 use elide_format::FormatRegistry;
 use elide_redaction::{Anonymizer, Rule};
 
@@ -111,7 +111,7 @@ async fn nested_container_keeps_its_own_redaction_with_an_extensionless_id() -> 
             HiddenContentPolicy::default(),
         )
         .await?;
-    let mut documents = [Document::new("outer.mock", handle)];
+    let mut documents = [NamedDocument::new("outer.mock", handle)];
 
     let analyzed = orchestrator.analyze(&mut documents).await?;
     // Every level's body is reached (outer depth 1, inner depth 2, leaf depth 3).
@@ -177,7 +177,7 @@ async fn an_embedded_document_nothing_was_redacted_in_keeps_its_bytes() -> Resul
     let handle = registry
         .decode(outer_bytes, MOCK_EXT, HiddenContentPolicy::default())
         .await?;
-    let mut documents = [Document::new("outer.mock", handle)];
+    let mut documents = [NamedDocument::new("outer.mock", handle)];
     let _applied = orchestrator.anonymize(&mut documents).await?;
 
     let (outer_body, outer_parts) = decode_mock(&documents[0].document.encode()?.to_bytes());

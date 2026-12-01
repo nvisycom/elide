@@ -1,4 +1,4 @@
-//! [`ArtifactSet`]: the enrichment content a document set's analysis produced,
+//! [`Artifacts`]: the enrichment content a document set's analysis produced,
 //! keyed the same way as its [`Report`] but carrying *content* rather than
 //! *references*.
 //!
@@ -10,12 +10,12 @@
 //! parallel structure with the same parts-by-[`PartId`] shape, a named
 //! document's own artifact is its depth-1 part.
 //!
-//! Its purpose is re-recognition after a time gap: persist the [`ArtifactSet`]
+//! Its purpose is re-recognition after a time gap: persist the [`Artifacts`]
 //! alongside the report, and [`re_analyze`](crate::Orchestrator::re_analyze)
 //! seeds each group's recognition with its artifact so the OCR/transcript is
 //! reused instead of recomputed.
 //!
-//! [`Report`]: crate::Report
+//! [`Report`]: crate::report::Report
 
 use std::any::TypeId;
 use std::collections::HashMap;
@@ -26,7 +26,7 @@ use serde_value::Value;
 
 use super::group::{ArtifactGroup, ErasedGroup};
 use crate::PartId;
-use crate::wire::{Erased, digest, part_fields};
+use crate::schema::{Erased, digest, part_fields};
 
 /// One group's enrichment artifact plus its modality routing, the artifact-side
 /// mirror of a report entry.
@@ -69,10 +69,10 @@ impl ModalityTag {
 /// Every enriched part's artifact from an analysis, by [`PartId`].
 ///
 /// It is keyed exactly as the [`Report`] keys its parts: a named document's own
-/// artifact is under its [`Document::id`](crate::Document::id).
+/// artifact is under its [`NamedDocument::id`](crate::NamedDocument::id).
 ///
 /// Produced beside a [`Report`] by [`analyze`](crate::Orchestrator::analyze)
-/// (see [`AnalyzedDocument`](crate::AnalyzedDocument)) and consumed by
+/// (see [`AnalyzedDocument`](crate::report::AnalyzedDocument)) and consumed by
 /// [`re_analyze`](crate::Orchestrator::re_analyze). A part is in the set only
 /// when it was enriched or restored, even to an empty artifact (an image OCR'd
 /// to no text); a part of a modality with nothing to enrich (metadata, whose
@@ -81,13 +81,13 @@ impl ModalityTag {
 /// is written as `null` and so reads back as no entry; the digest leaves it
 /// out to match.
 ///
-/// [`Report`]: crate::Report
+/// [`Report`]: crate::report::Report
 #[derive(Default)]
-pub struct ArtifactSet {
+pub struct Artifacts {
     pub(crate) parts: HashMap<PartId, ArtifactEntry>,
 }
 
-impl ArtifactSet {
+impl Artifacts {
     /// An empty set, no parts.
     #[must_use]
     pub fn new() -> Self {
@@ -135,7 +135,7 @@ impl ArtifactSet {
         self.parts.insert(id, ArtifactEntry { modality, artifact });
     }
 
-    /// A digest of the set, what a [`Restorer`](crate::Restorer) checks it
+    /// A digest of the set, what a [`Schema`](crate::schema::Schema) checks it
     /// against when it is read back: an altered layout would change what
     /// re-analysis reads.
     #[must_use]
@@ -259,8 +259,8 @@ mod tests {
 
     #[test]
     fn a_set_with_an_empty_artifact_is_not_empty() {
-        assert!(ArtifactSet::new().is_empty());
-        let set = ArtifactSet::new().insert_part::<Text>(PartId::leaf("a.txt"), Tokens::default());
+        assert!(Artifacts::new().is_empty());
+        let set = Artifacts::new().insert_part::<Text>(PartId::leaf("a.txt"), Tokens::default());
         assert!(!set.is_empty());
     }
 }

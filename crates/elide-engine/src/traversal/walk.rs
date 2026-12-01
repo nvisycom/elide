@@ -1,7 +1,7 @@
 //! [`Walk`]: the one recursive part-tree walk both phases drive.
 
 use bytes::Bytes;
-use elide_codec::{Document as CodecDocument, LocalId};
+use elide_codec::{Document, LocalId};
 use elide_core::redaction::HiddenContent;
 use elide_core::{Error, ErrorKind, Result};
 
@@ -47,7 +47,7 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
     /// decode failure is a hard error.
     pub(crate) fn parts<'s>(
         &'s mut self,
-        document: &'s mut CodecDocument,
+        document: &'s mut Document,
         prefix: &'s PartId,
         depth: usize,
     ) -> BoxFuture<'s, Result<bool>> {

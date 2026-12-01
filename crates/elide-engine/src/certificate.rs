@@ -1,4 +1,6 @@
-//! [`Certificate`]: what an [`AppliedReport`] withheld, and why.
+//! What an applied report withheld from each document, and why.
+//!
+//! A [`Certificate`] is read from an [`AppliedReport`].
 //!
 //! A redaction certificate travels with a redacted document to whoever it is
 //! handed to (a court, a records requester, a regulator) and shows what was
@@ -8,7 +10,7 @@
 //! policy's name, the files' hashes, who uploaded or released a document) is
 //! the deployment's to add around it.
 //!
-//! [`AppliedReport`]: crate::AppliedReport
+//! [`AppliedReport`]: crate::report::AppliedReport
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -24,7 +26,8 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{PartId, StrippedItem};
+use crate::PartId;
+use crate::report::StrippedItem;
 
 /// What an applied report withheld from each document, and why.
 ///
@@ -33,13 +36,13 @@ use crate::{PartId, StrippedItem};
 /// [id](Self::report) and [digest](Self::digest), so it can be checked against
 /// that report.
 ///
-/// [`AppliedReport::certificate`]: crate::AppliedReport::certificate
+/// [`AppliedReport::certificate`]: crate::report::AppliedReport::certificate
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Certificate {
     /// The identity of the report the certificate was read from.
     pub report: Uuid,
-    /// The [digest](crate::AppliedReport::digest) of that applied report.
+    /// The [digest](crate::report::AppliedReport::digest) of that applied report.
     pub digest: AuditHash,
     /// Each document the report covers, by name.
     pub documents: Vec<Document>,

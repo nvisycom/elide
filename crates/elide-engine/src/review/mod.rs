@@ -1,5 +1,7 @@
-//! [`Review`]: a reviewer's edits to a [`Report`], made against one version
-//! of it, and the [`ReviewPolicy`] that decides which are accepted.
+//! A reviewer's edits to a report, and the policy that accepts them.
+//!
+//! A [`Review`] holds a reviewer's edits to a [`Report`], made against one
+//! version of it; a [`ReviewPolicy`] decides which are accepted.
 //!
 //! A review is the only way to change what a report says. It names the report
 //! it was made against by digest, carries edits rather than an edited report,
@@ -33,8 +35,9 @@ pub(crate) use self::group::{EditGroup, Reviewer};
 pub use self::policy::{
     And, Decision, Narrowed, ProposedEdit, Protect, RequireReason, ReviewPolicy,
 };
-use crate::wire::{digest, part_fields};
-use crate::{PartId, Report};
+use crate::PartId;
+use crate::report::Report;
+use crate::schema::{digest, part_fields};
 
 /// A reviewer's edits to a [`Report`], made against one version of it.
 ///
@@ -42,7 +45,7 @@ use crate::{PartId, Report};
 /// edits part by part through [`part`](Self::part), and apply it with
 /// [`Orchestrator::review`]. It serializes, so it can travel from a review
 /// layer to the side that holds the report, and is read back with a
-/// [`Restorer`].
+/// [`Schema`].
 ///
 /// A review is bound to the [digest](Report::digest) of the report it was made
 /// against, and applies only to that report: one made against another
@@ -57,9 +60,9 @@ use crate::{PartId, Report};
 /// [include](ReviewPart::include) dropped leaves content unredacted. Carry it
 /// over a channel the deployment authenticates.
 ///
-/// [`Restorer`]: crate::Restorer
+/// [`Schema`]: crate::schema::Schema
 /// [`Orchestrator::review`]: crate::Orchestrator::review
-/// [`Restorer::restore`]: crate::Restorer::restore
+/// [`Schema::read`]: crate::schema::Schema::read
 pub struct Review {
     /// The digest of the report the review was made against.
     pub(crate) against: AuditHash,
@@ -83,7 +86,7 @@ impl Review {
         self.against
     }
 
-    /// A digest of the review: what a [`Restorer`](crate::Restorer) checks it
+    /// A digest of the review: what a [`Schema`](crate::schema::Schema) checks it
     /// against when it is read back.
     #[must_use]
     pub fn digest(&self) -> AuditHash {
@@ -200,7 +203,7 @@ impl Review {
     /// part by path with its modality and its edits in order. Parts are
     /// ordered by path, as they apply independently.
     pub(crate) fn digest_fields(&self) -> Vec<Vec<u8>> {
-        // An empty group is left out, as a restorer drops one whose modality
+        // An empty group is left out, as a schema drops one whose modality
         // it does not know.
         let parts = self
             .parts
@@ -323,8 +326,8 @@ mod tests {
     use elide_core::primitive::{ComponentId, Confidence};
 
     use super::*;
-    use crate::Restorer;
-    use crate::analysis::test_support::doc;
+    use crate::report::test_support::doc;
+    use crate::schema::Schema;
 
     /// The `Manual` decisions on `entity`'s trail, with who made them.
     fn decisions(entity: &Entity<Text>) -> Vec<(String, ManualIntent, TextLocation)> {
@@ -589,7 +592,7 @@ mod tests {
             .unwrap()
             .include("SSN", TextLocation::inline(0..5));
         let json = serde_json::to_value(&review).unwrap();
-        let restorer = Restorer::new().with_modality::<Text>();
+        let schema = Schema::new().with_modality::<Text>();
         let nested_path = serde_json::json!(nested.segments().collect::<Vec<_>>());
 
         for duplicate in [existing_id, new_id] {
@@ -600,7 +603,7 @@ mod tests {
                 .find(|part| part["id"] == nested_path)
                 .unwrap();
             nested_edits["edits"][0]["entity"] = serde_json::json!(duplicate);
-            let loaded: Review = restorer.restore_unchecked(wire).unwrap();
+            let loaded: Review = schema.read_unchecked(wire).unwrap();
 
             let err = apply(&mut report, &loaded).unwrap_err();
             assert_eq!(err.kind(), ErrorKind::MalformedInput);
@@ -1136,11 +1139,11 @@ mod tests {
         let mut part = review.part::<Text>(&doc()).unwrap();
         part.suppress(id);
         part.include("PERSON_NAME", TextLocation::inline(8..12));
-        let restorer = Restorer::new().with_modality::<Text>();
+        let schema = Schema::new().with_modality::<Text>();
         let json = serde_json::to_value(&review).unwrap();
 
-        let read: Review = restorer
-            .restore(&review.digest(), json.clone())
+        let read: Review = schema
+            .read(&review.digest(), json.clone())
             .expect("reads back intact");
         assert_eq!(read.digest(), review.digest());
         assert_eq!(read.edits::<Text>(&doc()).unwrap().len(), 2);
@@ -1150,8 +1153,8 @@ mod tests {
             .as_array_mut()
             .unwrap()
             .remove(1);
-        let err = restorer
-            .restore::<Review, _>(&review.digest(), dropped)
+        let err = schema
+            .read::<Review, _>(&review.digest(), dropped)
             .unwrap_err();
         assert_eq!(err.kind(), ErrorKind::Integrity);
     }

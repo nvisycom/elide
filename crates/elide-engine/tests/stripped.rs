@@ -6,7 +6,8 @@ use bytes::Bytes;
 use elide_codec::mocks::{MOCK_EXT, MockPart, encode_mock, mock_format};
 use elide_core::Result;
 use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
-use elide_engine::{Document, Orchestrator, PartId, Report};
+use elide_engine::report::Report;
+use elide_engine::{NamedDocument, Orchestrator, PartId};
 use elide_format::FormatRegistry;
 
 /// A mock container whose one blob carries a hint no codec is registered for.
@@ -30,7 +31,7 @@ async fn an_unreadable_embedding_is_reported_before_it_is_removed() -> Result<()
     let handle = registry
         .decode(container(), MOCK_EXT, HiddenContentPolicy::default())
         .await?;
-    let mut documents = [Document::new("outer.mock", handle)];
+    let mut documents = [NamedDocument::new("outer.mock", handle)];
 
     let analyzed = orchestrator.analyze(&mut documents).await?;
     let reported: Vec<HiddenContent> = analyzed

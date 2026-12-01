@@ -19,7 +19,8 @@ use elide::modality::tabular::Tabular;
 use elide::modality::text::{Text, TextLocation};
 use elide::modality::{Modality, ModalityLocation};
 use elide::primitive::Confidence;
-use elide::{AnalyzedDocument, AppliedReport, Document, Orchestrator, PartId, Parts, Report};
+use elide::report::{AnalyzedDocument, AppliedReport, Parts, Report};
+use elide::{NamedDocument, Orchestrator, PartId};
 
 use super::report::{Dropped, Entity, Location, Rect, Redaction, Rendered, Source, Span};
 
@@ -56,7 +57,7 @@ fn entities_of<M: Modality>(parts: Parts<'_>) -> Vec<(PartId, &RustEntity<M>)> {
 /// no value.
 pub(super) async fn read_matched(
     orchestrator: &Orchestrator,
-    document: &mut Document,
+    document: &mut NamedDocument,
     analyzed: &AnalyzedDocument,
 ) -> Values {
     let mut reader = Reader {
@@ -78,7 +79,7 @@ pub(super) async fn read_matched(
 /// found in, collecting each value by entity id.
 struct Reader<'a> {
     orchestrator: &'a Orchestrator,
-    document: &'a mut Document,
+    document: &'a mut NamedDocument,
     report: &'a Report,
     values: Values,
 }

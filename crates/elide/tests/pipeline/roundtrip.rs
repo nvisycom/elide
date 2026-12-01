@@ -2,7 +2,7 @@
 //! editing → [`deserializer`] it back → [`anonymize_with`]. The
 //! reconstructed report redacts exactly as the original would have.
 //!
-//! [`deserializer`]: elide::Orchestrator::restorer
+//! [`deserializer`]: elide::Orchestrator::schema
 //! [`anonymize_with`]: elide::Orchestrator::anonymize_with
 
 #![cfg(all(feature = "mocks", feature = "llm"))]
@@ -16,6 +16,8 @@ use elide::recognition::Scope;
 use elide::recognition::pattern::PatternRecognizer;
 use elide::redaction::operators::Replace;
 use elide::redaction::{Anonymizer, HiddenContentPolicy, Rule};
+use elide::report::Report;
+use elide::schema::Schema;
 use elide::{Orchestrator, RegistryDocumentExt, Result};
 
 use crate::support::orchestrator::TestOrchestrator;
@@ -55,7 +57,7 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
 
     // Rebuild it from the wire through the same orchestrator.
     let mut de = serde_json::Deserializer::from_str(&json);
-    let rebuilt: elide::Report = orchestrator.restorer().restore(&report.digest(), &mut de)?;
+    let rebuilt: Report = orchestrator.schema().read(&report.digest(), &mut de)?;
 
     // Same entities, same modality, audit trail intact.
     let body = rebuilt
@@ -110,10 +112,7 @@ async fn deserialize_rejects_an_unregistered_modality_with_entities() -> Result<
     // A non-empty text group against a registry with no text pipeline.
     let json = r#"{"parts":[{"id":["document"],"modality":"text","entities":[{}]}]}"#;
     let mut de = serde_json::Deserializer::from_str(json);
-    let err = match orchestrator
-        .restorer()
-        .restore_unchecked::<elide::Report, _>(&mut de)
-    {
+    let err = match orchestrator.schema().read_unchecked::<Report, _>(&mut de) {
         Ok(_) => panic!("no text pipeline registered — should have failed"),
         Err(e) => e,
     };
@@ -121,7 +120,7 @@ async fn deserialize_rejects_an_unregistered_modality_with_entities() -> Result<
     Ok(())
 }
 
-/// The standalone `Report::restorer()` rebuilds a serialized report with no
+/// A standalone `Schema` rebuilds a serialized report with no
 /// orchestrator, the review-layer path that carries no analyzers, anonymizers,
 /// or codec registry. The rebuilt report is byte-for-byte the same shape as one
 /// deserialized through the orchestrator.
@@ -145,10 +144,10 @@ async fn report_deserializer_rebuilds_a_report_standalone() -> Result<()> {
 
     // No orchestrator here, just the modalities the report may contain.
     let mut de = serde_json::Deserializer::from_str(&json);
-    let restorer = elide::Report::restorer()
+    let schema = Schema::new()
         .with_modality::<Text>()
         .with_modality::<Image>();
-    let rebuilt: elide::Report = restorer.restore(&report.digest(), &mut de)?;
+    let rebuilt: Report = schema.read(&report.digest(), &mut de)?;
 
     assert_eq!(
         rebuilt

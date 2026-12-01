@@ -15,7 +15,7 @@ use elide::modality::metadata::Metadata;
 use elide::recognition::Scope;
 use elide::redaction::operators::Cover;
 use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
-use elide::{Document, Orchestrator};
+use elide::{NamedDocument, Orchestrator};
 use elide_image::fixtures::{
     description, has_gps, is_valid_image, jpeg_with_description, jpeg_with_gps,
 };
@@ -41,7 +41,7 @@ async fn jpeg_gps_is_stripped_through_the_facade() {
         .decode(original.clone(), "jpg", policy)
         .await
         .expect("decode jpeg");
-    let mut documents = [Document::new("photo.jpg", handle)];
+    let mut documents = [NamedDocument::new("photo.jpg", handle)];
 
     let analyzed = orchestrator.analyze(&mut documents).await.expect("analyze");
     let _applied = orchestrator
@@ -73,7 +73,7 @@ async fn a_finding_inside_an_image_description_is_redacted_alone() {
         .decode(original, "jpg", policy)
         .await
         .expect("decode jpeg");
-    let mut documents = [Document::new("photo.jpg", handle)];
+    let mut documents = [NamedDocument::new("photo.jpg", handle)];
     let _applied = orchestrator
         .anonymize(&mut documents)
         .await

@@ -9,7 +9,8 @@ use elide::audit::AuditKind;
 use elide::codec::FormatRegistry;
 use elide::modality::text::Text;
 use elide::redaction::HiddenContentPolicy;
-use elide::{PartId, RegistryDocumentExt, Report, Result};
+use elide::report::Report;
+use elide::{PartId, RegistryDocumentExt, Result};
 
 use super::{BODY_PART, FIXTURE};
 use crate::support::orchestrator::{TestOrchestrator, build_anonymizer, default_text_analyzer};

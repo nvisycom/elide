@@ -2,7 +2,9 @@
 
 use elide::entity::LabelRef;
 use elide::modality::text::{Text, TextLocation};
-use elide::{Orchestrator, PartId, Report, Review};
+use elide::report::Report;
+use elide::review::Review;
+use elide::{Orchestrator, PartId};
 
 /// A report holding one entity a reviewer included in `part` at `location`
 /// under `label`: one detection missed, redacted like any detected one.

@@ -16,7 +16,7 @@ use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
 
 use super::{ModalityPipeline, flagged};
-use crate::analysis::{ArtifactGroup, EntityGroup};
+use crate::report::{ArtifactGroup, EntityGroup};
 
 /// A boxed, pinned, `Send` future, the erased async return shape.
 pub(crate) type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;

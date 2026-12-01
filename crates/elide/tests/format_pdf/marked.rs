@@ -10,7 +10,8 @@ use elide::modality::ModalityLocation;
 use elide::modality::text::{Marked, Text, TextLocation};
 use elide::primitive::UnitBoundingBox;
 use elide::redaction::HiddenContentPolicy;
-use elide::{ErrorKind, Orchestrator, PartId, RegistryDocumentExt, Report, Result};
+use elide::report::Report;
+use elide::{ErrorKind, Orchestrator, PartId, RegistryDocumentExt, Result};
 
 use super::text::{FIXTURE, extracted_text};
 use crate::support::orchestrator::{TestOrchestrator, build_anonymizer, default_text_analyzer};

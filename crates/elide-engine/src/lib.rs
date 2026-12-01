@@ -2,14 +2,14 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![doc = include_str!("../README.md")]
 
-mod analysis;
 pub mod certificate;
 mod document;
 mod part_id;
 mod pipeline;
-mod review;
+pub mod report;
+pub mod review;
+pub mod schema;
 mod traversal;
-mod wire;
 
 use std::any::TypeId;
 use std::collections::{HashMap, HashSet};
@@ -23,28 +23,20 @@ use elide_detection::Analyzer;
 use elide_format::FormatRegistry;
 use elide_redaction::Anonymizer;
 
-use self::analysis::StrippedRecord;
-pub use self::analysis::{
-    AnalyzedDocument, AppliedReport, ArtifactSet, Part, Parts, Report, StrippedItem,
-};
-pub use self::certificate::Certificate;
-pub use self::document::{AsDocuments, Document, RegistryDocumentExt};
+pub use self::document::{AsDocuments, NamedDocument, RegistryDocumentExt};
 pub use self::part_id::PartId;
 use self::pipeline::{ErasedPipeline, ModalityPipeline, metadata};
-use self::review::Reviewer;
-pub use self::review::{
-    And, Change, Decision, Edit, Narrowed, ProposedEdit, Protect, RequireReason, Review,
-    ReviewPart, ReviewPolicy,
-};
+use self::report::{AnalyzedDocument, AppliedReport, Artifacts, Report, StrippedRecord};
+use self::review::{ProposedEdit, Review, ReviewPolicy, Reviewer};
+use self::schema::{Schema, SerdeModality};
 use self::traversal::{Analyze, PartVisitor, Read, Redact, Walk};
-pub use self::wire::{Restorable, Restorer, WireModality};
 
 /// Drives detection and redaction across a set of documents, part by part.
 ///
-/// Covers each [`Document`]'s own content and its cross-modality container
+/// Covers each [`NamedDocument`]'s own content and its cross-modality container
 /// parts. Built with one [`with_modality`] call per modality the caller wants
 /// redacted, plus a [`with_registry`] for the codec that decodes container
-/// parts. Then run over a slice of [`Document`]s with [`analyze`] +
+/// parts. Then run over a slice of [`NamedDocument`]s with [`analyze`] +
 /// [`anonymize_with`] (or the [`anonymize`] shorthand); a single document is a
 /// one-element slice. The document's modality is never named at the call site:
 /// each document and every container part are offered to each registered
@@ -78,10 +70,10 @@ pub use self::wire::{Restorable, Restorer, WireModality};
 pub struct Orchestrator {
     registry: FormatRegistry,
     pipelines: HashMap<TypeId, Box<dyn ErasedPipeline>>,
-    /// Rebuilds a serialized [`Report`] or [`ArtifactSet`], registered
+    /// Rebuilds a serialized [`Report`] or [`Artifacts`], registered
     /// alongside each pipeline so it covers exactly the orchestrator's
     /// modalities.
-    restorer: Restorer,
+    schema: Schema,
     scope: Scope,
     review_policy: Arc<dyn ReviewPolicy>,
 }
@@ -91,7 +83,7 @@ impl Default for Orchestrator {
         let mut orchestrator = Self {
             registry: FormatRegistry::default(),
             pipelines: HashMap::new(),
-            restorer: Restorer::new(),
+            schema: Schema::new(),
             scope: Scope::default(),
             review_policy: Arc::new(|_: &ProposedEdit<'_>| Ok(())),
         };
@@ -147,7 +139,7 @@ impl Orchestrator {
     }
 
     /// Set the [`ReviewPolicy`] that decides which edits [`review`] accepts:
-    /// the standard [`Protect`] and [`RequireReason`],
+    /// the standard [`Protect`](review::Protect) and [`RequireReason`](review::RequireReason),
     /// combined with [`and`](ReviewPolicy::and), or a policy of the
     /// deployment's own.
     ///
@@ -178,7 +170,7 @@ impl Orchestrator {
     #[must_use]
     pub fn with_modality<M>(mut self, analyzer: Analyzer<M>, anonymizer: Anonymizer<M>) -> Self
     where
-        M: WireModality,
+        M: SerdeModality,
     {
         match self.modality_pipeline_mut::<M>() {
             Some(pipeline) => {
@@ -205,7 +197,7 @@ impl Orchestrator {
     #[must_use]
     pub fn with_analyzer<M>(mut self, analyzer: Analyzer<M>) -> Self
     where
-        M: WireModality,
+        M: SerdeModality,
     {
         match self.modality_pipeline_mut::<M>() {
             Some(pipeline) => pipeline.analyzer = analyzer,
@@ -226,7 +218,7 @@ impl Orchestrator {
     #[must_use]
     pub fn with_anonymizer<M>(mut self, anonymizer: Anonymizer<M>) -> Self
     where
-        M: WireModality,
+        M: SerdeModality,
     {
         match self.modality_pipeline_mut::<M>() {
             Some(pipeline) => pipeline.set_anonymizer(anonymizer),
@@ -251,10 +243,10 @@ impl Orchestrator {
     /// Insert `pipeline` for `M` and register its deserialize parser.
     fn insert_pipeline<M>(&mut self, pipeline: ModalityPipeline<M>)
     where
-        M: WireModality,
+        M: SerdeModality,
     {
         self.pipelines.insert(TypeId::of::<M>(), Box::new(pipeline));
-        self.restorer.register::<M>();
+        self.schema.register::<M>();
     }
 
     /// The registered pipelines, for the part-walk phases to classify and
@@ -280,7 +272,7 @@ impl Orchestrator {
 
     /// Detect the entities of a set of documents, without redacting them.
     ///
-    /// Covers each [`Document`]'s own content *and* every container part whose
+    /// Covers each [`NamedDocument`]'s own content *and* every container part whose
     /// modality has a registered pipeline. A single document is a one-element
     /// slice; a scan stack or a batch shipped together is redacted as one
     /// logical unit, so entities are found (and later removed) consistently
@@ -292,7 +284,7 @@ impl Orchestrator {
     /// The orchestrator's [`with_scope`] applies to the whole set.
     ///
     /// Every document is a top-level file: its own content is analyzed and keyed
-    /// under its [`name`](Document::name) as a depth-1 part, and its container
+    /// under its [`name`](NamedDocument::name) as a depth-1 part, and its container
     /// parts are flattened beneath that name, so two files sharing a local part
     /// id (two scans, each `page-1.png`) never collide. Each document, and each
     /// part, is offered to every pipeline until one matches its modality; that
@@ -302,7 +294,7 @@ impl Orchestrator {
     /// Read a part with [`Report::parts`] keyed by its [`PartId`], and change
     /// what it says with a [`Review`] applied by [`review`](Self::review)
     /// before applying. A document's own content is keyed by
-    /// [`Document::id`].
+    /// [`NamedDocument::id`].
     ///
     /// [`with_scope`]: Self::with_scope
     /// [`anonymize_with`]: Self::anonymize_with
@@ -313,7 +305,7 @@ impl Orchestrator {
         // A first pass is a re-run seeded with nothing: every document and part
         // starts from the empty (default) artifact, so it enriches from scratch.
         // Sharing the driver keeps the two entry points from drifting.
-        self.drive(documents.as_documents_mut(), &ArtifactSet::new())
+        self.drive(documents.as_documents_mut(), &Artifacts::new())
             .await
     }
 
@@ -332,7 +324,7 @@ impl Orchestrator {
     pub async fn re_analyze(
         &self,
         mut documents: impl AsDocuments,
-        prior: &ArtifactSet,
+        prior: &Artifacts,
     ) -> Result<AnalyzedDocument> {
         self.drive(documents.as_documents_mut(), prior).await
     }
@@ -347,11 +339,11 @@ impl Orchestrator {
     /// own content and its parts resolve their seed the same way.
     async fn drive(
         &self,
-        documents: &mut [Document],
-        prior: &ArtifactSet,
+        documents: &mut [NamedDocument],
+        prior: &Artifacts,
     ) -> Result<AnalyzedDocument> {
         let mut report = Report::new();
-        let mut artifacts = ArtifactSet::new();
+        let mut artifacts = Artifacts::new();
 
         // A document's name is its depth-1 `PartId`, the key its own content and
         // every nested part hang under. Two documents sharing a name would key to
@@ -576,14 +568,14 @@ impl Orchestrator {
     /// [`anonymize_with`]: Self::anonymize_with
     pub async fn anonymize(&self, mut documents: impl AsDocuments) -> Result<AppliedReport> {
         // Resolve the slice once, then reuse it across both phases (a
-        // `&mut [Document]` is itself `AsDocuments`).
+        // `&mut [NamedDocument]` is itself `AsDocuments`).
         let documents = documents.as_documents_mut();
         let analyzed = self.analyze(&mut *documents).await?;
         self.anonymize_with(&mut *documents, analyzed.report).await
     }
 
-    /// The [`Restorer`] for this orchestrator's modalities, to
-    /// rebuild a serialized [`Report`], [`Review`], or [`ArtifactSet`] against
+    /// The [`Schema`] for this orchestrator's modalities, to
+    /// rebuild a serialized [`Report`], [`Review`], or [`Artifacts`] against
     /// exactly the modalities it registers pipelines for.
     ///
     /// The round trip for a review layer: [`analyze`], store the report and
@@ -597,7 +589,7 @@ impl Orchestrator {
     /// [`re_analyze`]: Self::re_analyze
     /// [`artifacts`]: AnalyzedDocument::artifacts
     #[must_use]
-    pub fn restorer(&self) -> &Restorer {
-        &self.restorer
+    pub fn schema(&self) -> &Schema {
+        &self.schema
     }
 }

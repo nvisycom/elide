@@ -13,7 +13,7 @@ use uuid::Uuid;
 use super::edit::{Change, Edit};
 use super::policy::{Narrowed, ProposedEdit, ReviewPolicy};
 use crate::PartId;
-use crate::analysis::{EntityGroup, ErasedGroup, GroupItem};
+use crate::report::{EntityGroup, ErasedGroup, GroupItem};
 
 /// A group of one modality's review edits, a `Vec<Edit<M>>` behind one type,
 /// held erased like a report's entities.

@@ -195,7 +195,7 @@ async fn run(pipeline: &Orchestrator, bytes: Vec<u8>, hint: Option<String>) -> R
         Some(hint) => registry.document_with("input", hint, bytes, policy).await?,
         None => {
             let decoded = registry.decode_content(bytes.into(), policy).await?;
-            Document::new("input", decoded)
+            NamedDocument::new("input", decoded)
         }
     };
     // Detect, read what each entity matched while the document still holds

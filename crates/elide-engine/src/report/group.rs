@@ -1,5 +1,5 @@
 //! The type-erased, downcastable groups the [`Report`], the [`Review`], and the
-//! [`ArtifactSet`] store, so a document set's parts can span several
+//! [`Artifacts`] store, so a document set's parts can span several
 //! modalities behind one type: an [`ErasedGroup`] of one modality's items
 //! (an [`EntityGroup`] of entities, a review's edit group of edits), and an
 //! [`ArtifactGroup`] (an [`M::Artifact`]). All are crate-internal: the public
@@ -9,9 +9,9 @@
 //! one.
 //!
 //! [`M::Artifact`]: elide_core::modality::Modality::Artifact
-//! [`Report`]: crate::Report
-//! [`Review`]: crate::Review
-//! [`ArtifactSet`]: crate::ArtifactSet
+//! [`Report`]: crate::report::Report
+//! [`Review`]: crate::review::Review
+//! [`Artifacts`]: crate::report::Artifacts
 
 use std::any::{Any, TypeId};
 
@@ -113,7 +113,7 @@ where
 /// A type-erased, downcastable enrichment artifact ([`M::Artifact`]), the
 /// artifact face of the erased storage.
 ///
-/// The [`ArtifactSet`] stores one beside each group's entities, so an image's
+/// The [`Artifacts`] stores one beside each group's entities, so an image's
 /// OCR `Layout` or an audio clip's `Transcription` survives the review gap and a
 /// recognizer can re-run against it without re-enriching. Implemented only for a
 /// [`ModalityArtifact`]. It carries **no** modality name of its own: an artifact

@@ -1,5 +1,5 @@
-//! The JSON schema of a [`Report`], a [`Review`], and an [`ArtifactSet`], built
-//! from the modalities a [`Restorer`] reads, so a schema never advertises a
+//! The JSON schema of a [`Report`], a [`Review`], and an [`Artifacts`], built
+//! from the modalities a [`Schema`] reads, so a schema never advertises a
 //! part its registry rejects or leaves out one it reads.
 //!
 //! All three serialize through a hand-written `Serialize` (their parts are
@@ -7,7 +7,7 @@
 //! `{ parts: [..] }` shape, and each part entry is a union over modalities:
 //! its `modality` string fixes the type of what it carries. A `Report` entry
 //! carries `entities` (as does an `AppliedReport`, which shares its shape), a
-//! `Review` entry its `edits`, and an `ArtifactSet` entry
+//! `Review` entry its `edits`, and an `Artifacts` entry
 //! the single `artifact` for that modality. Every entry also carries the part's
 //! `id` (a segment array), so a part is addressed by its full path.
 //!
@@ -22,16 +22,16 @@
 //! and then the union has no discriminator, which can only map to references.
 //! A modality with nothing to enrich has no artifact arm.
 //!
-//! The [`JsonSchema`] impls describe what [`Restorer::builtin`] reads;
-//! [`Restorer::schema`] describes what any other registry reads.
+//! The [`JsonSchema`] impls describe what [`Schema::builtin`] reads;
+//! [`Schema::json_schema`] describes what any other registry reads.
 //!
 //! A round-trip test (in [`serde`](super::serde)'s test module) validates each
 //! serialized wire form against its schema, turning any drift into a failing
 //! test rather than a lying client.
 //!
-//! [`Report`]: crate::Report
-//! [`Review`]: crate::Review
-//! [`ArtifactSet`]: crate::ArtifactSet
+//! [`Report`]: crate::report::Report
+//! [`Review`]: crate::review::Review
+//! [`Artifacts`]: crate::report::Artifacts
 
 use std::any::TypeId;
 use std::borrow::Cow;
@@ -41,27 +41,27 @@ use elide_core::audit::AuditHash;
 use elide_core::entity::Entity;
 use elide_core::modality::NoArtifact;
 use elide_core::redaction::{HiddenContent, HiddenContentKind};
-use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use schemars::{JsonSchema, Schema as Json, SchemaGenerator, json_schema};
 use serde_json::{Map, Value};
 
-use super::{Restorer, WireModality};
+use super::{Schema, SerdeModality};
 use crate::PartId;
-use crate::analysis::{AppliedReport, ArtifactSet, Report, StrippedItem};
+use crate::report::{AppliedReport, Artifacts, Report, StrippedItem};
 use crate::review::{Edit, Review};
 
 /// How a registered modality describes its part arms, one per wire form.
 #[derive(Clone, Copy)]
 pub(super) struct Describe {
-    report: fn(&mut SchemaGenerator) -> Schema,
-    review: fn(&mut SchemaGenerator) -> Schema,
-    artifact: fn(&mut SchemaGenerator) -> Option<Schema>,
+    report: fn(&mut SchemaGenerator) -> Json,
+    review: fn(&mut SchemaGenerator) -> Json,
+    artifact: fn(&mut SchemaGenerator) -> Option<Json>,
 }
 
 impl Describe {
     /// How modality `M` describes its arms. A modality with nothing to enrich,
     /// whose artifact is [`NoArtifact`], has no artifact arm: an artifact set
     /// never holds an entry for it.
-    pub(super) fn of<M: WireModality>() -> Self {
+    pub(super) fn of<M: SerdeModality>() -> Self {
         Self {
             report: |generator| generator.subschema_for::<Arm<ReportPart, M>>(),
             review: |generator| generator.subschema_for::<Arm<ReviewPart, M>>(),
@@ -75,24 +75,24 @@ impl Describe {
 
 /// What one wire form's part entry carries for modality `M`, besides its `id`
 /// and `modality`.
-trait Carries<M: WireModality> {
+trait Carries<M: SerdeModality> {
     /// The wire form, as it appears in the arm's schema name.
     const FORM: &'static str;
     /// The field the entry carries.
     const FIELD: &'static str;
 
     /// The schema of [`FIELD`](Self::FIELD).
-    fn field(generator: &mut SchemaGenerator) -> Schema;
+    fn field(generator: &mut SchemaGenerator) -> Json;
 }
 
 /// A [`Report`] entry carries the part's `entities`.
 enum ReportPart {}
 
-impl<M: WireModality> Carries<M> for ReportPart {
+impl<M: SerdeModality> Carries<M> for ReportPart {
     const FIELD: &'static str = "entities";
     const FORM: &'static str = "Report";
 
-    fn field(generator: &mut SchemaGenerator) -> Schema {
+    fn field(generator: &mut SchemaGenerator) -> Json {
         let entity = generator.subschema_for::<Entity<M>>();
         json_schema!({ "type": "array", "items": entity })
     }
@@ -101,25 +101,25 @@ impl<M: WireModality> Carries<M> for ReportPart {
 /// A [`Review`] entry carries the part's `edits`.
 enum ReviewPart {}
 
-impl<M: WireModality> Carries<M> for ReviewPart {
+impl<M: SerdeModality> Carries<M> for ReviewPart {
     const FIELD: &'static str = "edits";
     const FORM: &'static str = "Review";
 
-    fn field(generator: &mut SchemaGenerator) -> Schema {
+    fn field(generator: &mut SchemaGenerator) -> Json {
         let edit = generator.subschema_for::<Edit<M>>();
         json_schema!({ "type": "array", "items": edit })
     }
 }
 
-/// An [`ArtifactSet`] entry carries the part's one `artifact`: an image's
+/// An [`Artifacts`] entry carries the part's one `artifact`: an image's
 /// `Layout`, an audio clip's `Transcription`.
 enum ArtifactPart {}
 
-impl<M: WireModality> Carries<M> for ArtifactPart {
+impl<M: SerdeModality> Carries<M> for ArtifactPart {
     const FIELD: &'static str = "artifact";
     const FORM: &'static str = "Artifact";
 
-    fn field(generator: &mut SchemaGenerator) -> Schema {
+    fn field(generator: &mut SchemaGenerator) -> Json {
         generator.subschema_for::<M::Artifact>()
     }
 }
@@ -129,7 +129,7 @@ impl<M: WireModality> Carries<M> for ArtifactPart {
 /// `id` is the part's full [`PartId`](crate::PartId) path as a segment array.
 struct Arm<F, M>(PhantomData<(F, M)>);
 
-impl<F: Carries<M>, M: WireModality> JsonSchema for Arm<F, M> {
+impl<F: Carries<M>, M: SerdeModality> JsonSchema for Arm<F, M> {
     fn schema_name() -> Cow<'static, str> {
         format!("{}{}Part", M::schema_name(), F::FORM).into()
     }
@@ -138,7 +138,7 @@ impl<F: Carries<M>, M: WireModality> JsonSchema for Arm<F, M> {
         format!("{}::{}Part<{}>", module_path!(), F::FORM, M::schema_id()).into()
     }
 
-    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+    fn json_schema(generator: &mut SchemaGenerator) -> Json {
         json_schema!({
             "type": "object",
             "properties": {
@@ -156,17 +156,17 @@ impl<F: Carries<M>, M: WireModality> JsonSchema for Arm<F, M> {
 /// A `oneOf` with a `discriminator` on `modality` mapping each value to its
 /// arm's reference when every arm is one. With no arm, no part matches.
 fn union(
-    registry: &Restorer,
+    registry: &Schema,
     generator: &mut SchemaGenerator,
-    arm: impl Fn(Describe, &mut SchemaGenerator) -> Option<Schema>,
-) -> Schema {
-    let arms: Vec<(&str, Schema)> = registry
+    arm: impl Fn(Describe, &mut SchemaGenerator) -> Option<Json>,
+) -> Json {
+    let arms: Vec<(&str, Json)> = registry
         .entries()
         .into_iter()
         .filter_map(|(modality, entry)| Some((modality, arm(entry.describe, generator)?)))
         .collect();
     if arms.is_empty() {
-        return Schema::from(false);
+        return Json::from(false);
     }
     let mapping: Option<Map<String, Value>> = arms
         .iter()
@@ -175,7 +175,7 @@ fn union(
             Some(((*modality).to_owned(), reference.into()))
         })
         .collect();
-    let one_of: Vec<Schema> = arms.into_iter().map(|(_, arm)| arm).collect();
+    let one_of: Vec<Json> = arms.into_iter().map(|(_, arm)| arm).collect();
     match mapping {
         Some(mapping) => json_schema!({
             "oneOf": one_of,
@@ -186,7 +186,7 @@ fn union(
 }
 
 /// The schema of a [`Report`] whose parts `registry` reads.
-pub(super) fn report(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
+pub(super) fn report(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
     let part = union(registry, generator, |describe, generator| {
         Some((describe.report)(generator))
     });
@@ -206,7 +206,7 @@ pub(super) fn report(registry: &Restorer, generator: &mut SchemaGenerator) -> Sc
 }
 
 /// The schema of a [`Review`] whose parts `registry` reads.
-pub(super) fn review(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
+pub(super) fn review(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
     let part = union(registry, generator, |describe, generator| {
         Some((describe.review)(generator))
     });
@@ -222,8 +222,8 @@ pub(super) fn review(registry: &Restorer, generator: &mut SchemaGenerator) -> Sc
     })
 }
 
-/// The schema of an [`ArtifactSet`] whose parts `registry` reads.
-pub(super) fn artifact_set(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
+/// The schema of an [`Artifacts`] whose parts `registry` reads.
+pub(super) fn artifact_set(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
     let part = union(registry, generator, |describe, generator| {
         (describe.artifact)(generator)
     });
@@ -246,7 +246,7 @@ impl JsonSchema for PartId {
         "PartId".into()
     }
 
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+    fn json_schema(_: &mut SchemaGenerator) -> Json {
         json_schema!({
             "type": "array",
             "items": { "type": "string" },
@@ -264,7 +264,7 @@ impl JsonSchema for StrippedItem {
         concat!(module_path!(), "::StrippedItem").into()
     }
 
-    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+    fn json_schema(generator: &mut SchemaGenerator) -> Json {
         json_schema!({
             "type": "object",
             "properties": {
@@ -287,8 +287,8 @@ impl JsonSchema for AppliedReport {
         concat!(module_path!(), "::AppliedReport").into()
     }
 
-    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        Restorer::builtin().schema::<Self>(generator)
+    fn json_schema(generator: &mut SchemaGenerator) -> Json {
+        Schema::builtin().json_schema::<Self>(generator)
     }
 }
 
@@ -301,8 +301,8 @@ impl JsonSchema for Report {
         concat!(module_path!(), "::Report").into()
     }
 
-    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        Restorer::builtin().schema::<Self>(generator)
+    fn json_schema(generator: &mut SchemaGenerator) -> Json {
+        Schema::builtin().json_schema::<Self>(generator)
     }
 }
 
@@ -315,22 +315,22 @@ impl JsonSchema for Review {
         concat!(module_path!(), "::Review").into()
     }
 
-    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        Restorer::builtin().schema::<Self>(generator)
+    fn json_schema(generator: &mut SchemaGenerator) -> Json {
+        Schema::builtin().json_schema::<Self>(generator)
     }
 }
 
-impl JsonSchema for ArtifactSet {
+impl JsonSchema for Artifacts {
     fn schema_name() -> Cow<'static, str> {
-        "ArtifactSet".into()
+        "Artifacts".into()
     }
 
     fn schema_id() -> Cow<'static, str> {
-        concat!(module_path!(), "::ArtifactSet").into()
+        concat!(module_path!(), "::Artifacts").into()
     }
 
-    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        Restorer::builtin().schema::<Self>(generator)
+    fn json_schema(generator: &mut SchemaGenerator) -> Json {
+        Schema::builtin().json_schema::<Self>(generator)
     }
 }
 
@@ -342,17 +342,17 @@ mod tests {
     use schemars::generate::SchemaSettings;
 
     use super::*;
-    use crate::Restorable;
-    use crate::analysis::test_support::doc;
+    use crate::report::test_support::doc;
+    use crate::schema::Stored;
 
     /// The `parts` union of `T`'s schema as `registry` describes it, with the
     /// definitions it refers to, generated under `settings`.
-    fn parts_union<T: Restorable>(
-        registry: &Restorer,
+    fn parts_union<T: Stored>(
+        registry: &Schema,
         settings: SchemaSettings,
     ) -> (Value, Map<String, Value>) {
         let mut generator = settings.into_generator();
-        let schema = registry.schema::<T>(&mut generator).to_value();
+        let schema = registry.json_schema::<T>(&mut generator).to_value();
         let definitions = generator.take_definitions(true);
         (schema["properties"]["parts"]["items"].clone(), definitions)
     }
@@ -365,7 +365,7 @@ mod tests {
     fn every_discriminator_maps_to_its_arm() {
         let mut openapi = SchemaSettings::draft2020_12();
         openapi.definitions_path = "#/components/schemas/".into();
-        let registry = Restorer::builtin();
+        let registry = Schema::builtin();
         for (settings, prefix) in [
             (SchemaSettings::draft2020_12(), "#/$defs/"),
             (openapi, "#/components/schemas/"),
@@ -373,7 +373,7 @@ mod tests {
             for (union, definitions) in [
                 parts_union::<Report>(&registry, settings.clone()),
                 parts_union::<Review>(&registry, settings.clone()),
-                parts_union::<ArtifactSet>(&registry, settings),
+                parts_union::<Artifacts>(&registry, settings),
             ] {
                 let discriminator = &union["discriminator"];
                 assert_eq!(discriminator["propertyName"], "modality", "{union:#}");
@@ -394,7 +394,7 @@ mod tests {
     /// any other.
     #[test]
     fn a_schema_describes_what_its_registry_reads() {
-        let text = Restorer::new().with_modality::<Text>();
+        let text = Schema::new().with_modality::<Text>();
         let (union, definitions) = parts_union::<Report>(&text, SchemaSettings::draft2020_12());
         let mapping = union["discriminator"]["mapping"].as_object().unwrap();
         assert_eq!(mapping.keys().collect::<Vec<_>>(), ["text"]);
@@ -414,11 +414,11 @@ mod tests {
     /// client sees no metadata entry in an artifact set.
     #[test]
     fn a_modality_with_nothing_to_enrich_has_no_artifact_arm() {
-        let registry = Restorer::new()
+        let registry = Schema::new()
             .with_modality::<Text>()
             .with_modality::<Metadata>();
         let (union, definitions) =
-            parts_union::<ArtifactSet>(&registry, SchemaSettings::draft2020_12());
+            parts_union::<Artifacts>(&registry, SchemaSettings::draft2020_12());
         let mapping = union["discriminator"]["mapping"].as_object().unwrap();
         assert_eq!(mapping.keys().collect::<Vec<_>>(), ["text"]);
         assert!(
@@ -429,9 +429,9 @@ mod tests {
 
     /// The whole schema of `T` as `registry` describes it, its definitions
     /// inlined under `$defs`, to validate against.
-    fn root_schema<T: Restorable>(registry: &Restorer) -> Value {
+    fn root_schema<T: Stored>(registry: &Schema) -> Value {
         let mut generator = SchemaSettings::draft2020_12().into_generator();
-        let mut schema = registry.schema::<T>(&mut generator).to_value();
+        let mut schema = registry.json_schema::<T>(&mut generator).to_value();
         schema["$defs"] = Value::Object(generator.take_definitions(true));
         schema
     }
@@ -452,21 +452,21 @@ mod tests {
             const NAME: &'static str = "notes";
         }
 
-        let set = ArtifactSet::new().insert_part::<Notes>(doc(), Tokens::default());
+        let set = Artifacts::new().insert_part::<Notes>(doc(), Tokens::default());
         let json = serde_json::to_value(&set).unwrap();
 
-        let notes = root_schema::<ArtifactSet>(&Restorer::new().with_modality::<Notes>());
+        let notes = root_schema::<Artifacts>(&Schema::new().with_modality::<Notes>());
         if let Err(e) = jsonschema::validate(&notes, &json) {
             panic!("a notes part does not match its registry's schema: {e}\n{json:#}");
         }
-        let builtin = root_schema::<ArtifactSet>(&Restorer::builtin());
+        let builtin = root_schema::<Artifacts>(&Schema::builtin());
         assert!(jsonschema::validate(&builtin, &json).is_err());
     }
 
     /// A registry that reads no modality admits no part.
     #[test]
     fn an_empty_registry_admits_no_part() {
-        let (union, _) = parts_union::<Report>(&Restorer::new(), SchemaSettings::draft2020_12());
+        let (union, _) = parts_union::<Report>(&Schema::new(), SchemaSettings::draft2020_12());
         assert_eq!(union, Value::Bool(false));
     }
 
@@ -476,7 +476,7 @@ mod tests {
     fn an_inlined_union_has_no_discriminator() {
         let mut settings = SchemaSettings::draft2020_12();
         settings.inline_subschemas = true;
-        let (union, _) = parts_union::<Report>(&Restorer::builtin(), settings);
+        let (union, _) = parts_union::<Report>(&Schema::builtin(), settings);
         assert!(union.get("discriminator").is_none(), "{union:#}");
         assert!(union["oneOf"][0]["properties"]["modality"]["const"].is_string());
     }
