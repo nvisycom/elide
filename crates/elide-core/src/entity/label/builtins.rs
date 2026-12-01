@@ -1,8 +1,7 @@
 //! The built-in [`Label`] constants: names, identifiers, contacts, and more.
 //!
-//! Each constant carries a [`Category`](super::Category) (`identity`,
-//! `financial`, `health`, …), the coarse group it belongs to for organizing
-//! detected entities, plus
+//! Each constant carries a category (`identity`, `financial`, `health`, …), the
+//! coarse group it belongs to for organizing detected entities, plus
 //! cross-cutting tags where applicable (`pii`, `phi`, `pci`, `sad` for PCI
 //! sensitive authentication data). Selectors can match by label id, by tag, or
 //! group by category.
@@ -230,7 +229,7 @@ labels! {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Category, LabelCatalog};
+    use super::super::LabelCatalog;
     use super::*;
     use crate::primitive::LanguageTag;
 
@@ -242,19 +241,13 @@ mod tests {
         // GLiNER-style natural-language phrase.
         assert_eq!(PAYMENT_CARD.id(), "payment_card");
         assert_eq!(PAYMENT_CARD.name(&en), "payment card number");
-        assert_eq!(
-            PAYMENT_CARD.category().map(Category::as_str),
-            Some("financial")
-        );
+        assert_eq!(PAYMENT_CARD.category(), Some("financial"));
         assert!(PAYMENT_CARD.has_tag("pci"));
         assert!(PAYMENT_CARD.has_tag("pii"));
 
         assert_eq!(PERSON_NAME.id(), "person_name");
         assert_eq!(PERSON_NAME.name(&en), "person name");
-        assert_eq!(
-            PERSON_NAME.category().map(Category::as_str),
-            Some("identity")
-        );
+        assert_eq!(PERSON_NAME.category(), Some("identity"));
 
         // A rich entry (`: "…"`) carries a description; a plain one does not.
         assert!(GOVERNMENT_ID.description(&en).is_some());
@@ -292,16 +285,10 @@ mod tests {
             &RELIGION,
             &SEX_LIFE,
         ] {
-            assert_eq!(
-                label.category().map(Category::as_str),
-                Some("protected_characteristic"),
-            );
+            assert_eq!(label.category(), Some("protected_characteristic"),);
         }
 
-        assert_eq!(
-            GENETIC_DATA.category().map(Category::as_str),
-            Some("biometric")
-        );
+        assert_eq!(GENETIC_DATA.category(), Some("biometric"));
     }
 
     #[test]
@@ -314,7 +301,7 @@ mod tests {
             &COURT_CASE_NUMBER,
             &JUDICIAL_NARRATIVE,
         ] {
-            assert_eq!(label.category().map(Category::as_str), Some("judicial"));
+            assert_eq!(label.category(), Some("judicial"));
             assert!(label.has_tag("pii"));
         }
 
@@ -344,7 +331,7 @@ mod tests {
 
         assert_eq!(FAX_NUMBER.id(), "fax_number");
         assert_eq!(FAX_NUMBER.name(&en), "fax number");
-        assert_eq!(FAX_NUMBER.category().map(Category::as_str), Some("contact"));
+        assert_eq!(FAX_NUMBER.category(), Some("contact"));
         assert!(FAX_NUMBER.has_tag("pii"));
 
         assert_eq!(CERTIFICATE_NUMBER.id(), "certificate_number");
@@ -360,12 +347,9 @@ mod tests {
         // coarser components (state) while dropping finer ones (street). The
         // street line stays a contact identifier; town/state/country are
         // geographic.
-        assert_eq!(
-            STREET_ADDRESS.category().map(Category::as_str),
-            Some("contact")
-        );
+        assert_eq!(STREET_ADDRESS.category(), Some("contact"));
         for label in [&*CITY, &STATE, &COUNTRY] {
-            assert_eq!(label.category().map(Category::as_str), Some("geographic"));
+            assert_eq!(label.category(), Some("geographic"));
         }
         assert_eq!(STREET_ADDRESS.id(), "street_address");
         assert!(STREET_ADDRESS.description(&en).is_some());

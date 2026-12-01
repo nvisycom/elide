@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub use self::coref::EntityCoRef;
-pub use self::label::{Category, Label, LabelCatalog, LabelLocale, LabelRef, builtins};
+pub use self::label::{Label, LabelCatalog, LabelLocale, LabelRef, builtins};
 pub use self::origin::Origin;
 use self::state::State;
 use crate::audit::detection::{Annotated, Fused};

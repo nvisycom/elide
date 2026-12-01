@@ -7,7 +7,7 @@ use hipstr::HipStr;
 use serde::{Deserialize, Serialize};
 
 use super::builtins::BUILT_INS;
-use super::{Category, Label, LabelRef};
+use super::{Label, LabelRef};
 
 /// A registry of [`Label`]s keyed by id: the entity types a call detects.
 ///
@@ -62,14 +62,6 @@ impl LabelCatalog {
     /// Whether the catalog defines a label for `label`.
     pub fn contains(&self, label: &LabelRef) -> bool {
         self.0.contains_key(label.as_str())
-    }
-
-    /// The [`Category`] of `label`, resolved through this catalog.
-    ///
-    /// `None` when the catalog does not define `label`, or defines it without a
-    /// category.
-    pub fn category(&self, label: &LabelRef) -> Option<&Category> {
-        self.get(label).and_then(Label::category)
     }
 
     /// Number of labels in the catalog.
@@ -128,19 +120,6 @@ mod tests {
 
         // An unknown tag yields nothing.
         assert_eq!(catalog.tagged("nonexistent").count(), 0);
-    }
-
-    #[test]
-    fn category_resolves_a_ref_through_the_catalog() {
-        let catalog = LabelCatalog::with_builtins();
-        assert_eq!(
-            catalog
-                .category(&builtins::IBAN.to_ref())
-                .map(Category::as_str),
-            Some("financial"),
-        );
-        // Unknown ref -> no category.
-        assert!(catalog.category(&LabelRef::new("nope")).is_none());
     }
 
     #[test]

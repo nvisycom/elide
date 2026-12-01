@@ -8,7 +8,7 @@
 //! and the [`Scope`] they run against, the reconciliation [`Layer`]s with
 //! their usual strategies, and the common vocabulary, the modality markers
 //! (`Text`, and the feature-gated `Image`/`Audio`/`Tabular`), `Entity`,
-//! `LabelRef`, `LabelCatalog`, `Category`, the [`builtins`] label set,
+//! `LabelRef`, `LabelCatalog`, the [`builtins`] label set,
 //! `Confidence`/`ConfidenceThreshold`,
 //! and `LanguageClaim`/`LanguageTag`. The [`operators`] module comes along too, so
 //! `prelude::operators::*` reaches the concrete operators without the longer
@@ -35,7 +35,7 @@ pub use async_trait::async_trait;
 #[doc(no_inline)]
 pub use elide_audio::modality::Audio;
 #[doc(no_inline)]
-pub use elide_core::entity::{Category, Entity, LabelCatalog, LabelRef, builtins};
+pub use elide_core::entity::{Entity, LabelCatalog, LabelRef, builtins};
 #[doc(no_inline)]
 pub use elide_core::modality::Modality;
 #[cfg(feature = "metadata")]
