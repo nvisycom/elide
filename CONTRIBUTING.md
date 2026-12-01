@@ -34,7 +34,7 @@ cargo fmt
 ### Benchmarks
 
 The hot paths carry [Criterion](https://bheisler.github.io/criterion.rs/book/)
-benchmarks: the end-to-end pipeline (`elide`, needs `engine,codec-txt,codec-docx`),
+benchmarks: the end-to-end pipeline (`elide`, needs `codec-txt,codec-docx`),
 pattern detection (`elide-pattern`), and redaction selection/apply
 (`elide-redaction`).
 

@@ -1,11 +1,11 @@
 # Feature flags
 
-The document pipeline is always compiled in: the `Orchestrator`, `Report`,
-and review, the `FormatRegistry`, serialization, and the `Text` and
-`Metadata` modalities. Everything else is behind a feature, so a build
-compiles only the recognizers, modalities, formats, and operators it uses.
-The defaults are `pattern`, `ner`, and `llm`; set `default-features = false`
-to drop them.
+Always compiled in are the document pipeline (the `Orchestrator`, `Report`,
+review, and the `FormatRegistry`), serialization, the `Text` and `Metadata`
+modalities, and the operators with no dependency of their own. The rest is
+behind features, so a build compiles only the recognizers, modalities,
+formats, and operators it uses. The defaults are `pattern`, `ner`, and `llm`;
+set `default-features = false` to drop them.
 
 ## Recognizers and enrichers
 
