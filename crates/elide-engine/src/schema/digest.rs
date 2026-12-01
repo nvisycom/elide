@@ -1,19 +1,20 @@
-//! [`Restorable`]: a report, applied or not, a review, or an artifact set,
-//! which a [`Restorer`](crate::Restorer) reads back against the digest it had
+//! [`Stored`]: a report, applied or not, a review, or an artifact set,
+//! which a [`Schema`](crate::schema::Schema) reads back against the digest it had
 //! when it was written, and the fields that digest covers.
 
 use elide_core::audit::AuditHash;
 
-use crate::{PartId, StrippedItem};
+use crate::PartId;
+use crate::report::StrippedItem;
 
 /// The digest of `value`: of its fields, its type's name first.
-pub(crate) fn digest<T: Restorable>(value: &T) -> AuditHash {
+pub(crate) fn digest<T: Stored>(value: &T) -> AuditHash {
     AuditHash::of_fields(fields(value))
 }
 
 /// The fields the digest of `value` covers: its type's name, so no two kinds
 /// of value digest alike, then the value's own.
-fn fields<T: Restorable>(value: &T) -> Vec<Vec<u8>> {
+fn fields<T: Stored>(value: &T) -> Vec<Vec<u8>> {
     let mut fields = vec![T::NAME.as_bytes().to_vec()];
     fields.extend(value.digest_fields());
     fields
@@ -58,31 +59,31 @@ pub(crate) fn stripped_fields(stripped: impl IntoIterator<Item = StrippedItem>) 
     fields
 }
 
-/// A value a [`Restorer`](crate::Restorer) reads back, checked against its
+/// A value a [`Schema`](crate::schema::Schema) reads back, checked against its
 /// digest.
 ///
 /// That is a [`Report`], an [`AppliedReport`], a [`Review`], or an
-/// [`ArtifactSet`].
+/// [`Artifacts`].
 ///
 /// Implemented only by those four.
 ///
-/// [`Report`]: crate::Report
-/// [`AppliedReport`]: crate::AppliedReport
-/// [`Review`]: crate::Review
-/// [`ArtifactSet`]: crate::ArtifactSet
-pub trait Restorable: private::Sealed {}
+/// [`Report`]: crate::report::Report
+/// [`AppliedReport`]: crate::report::AppliedReport
+/// [`Review`]: crate::review::Review
+/// [`Artifacts`]: crate::report::Artifacts
+pub trait Stored: private::Sealed {}
 
-impl<T: private::Sealed> Restorable for T {}
+impl<T: private::Sealed> Stored for T {}
 
 pub(crate) mod private {
     use elide_core::Result;
     #[cfg(feature = "schema")]
-    use schemars::{Schema, SchemaGenerator};
+    use schemars::{Schema as Json, SchemaGenerator};
     use serde::Deserializer;
 
-    use super::super::Restorer;
+    use super::super::Schema;
 
-    /// What a [`Restorable`](super::Restorable) provides: the fields its
+    /// What a [`Stored`](super::Stored) provides: the fields its
     /// digest covers, and how a registry parses it. Implemented beside the
     /// registry's parsers.
     pub trait Sealed: Sized {
@@ -93,11 +94,11 @@ pub(crate) mod private {
         fn digest_fields(&self) -> Vec<Vec<u8>>;
 
         /// Parse the value through `registry`, without checking its digest.
-        fn parse<'de, D: Deserializer<'de>>(registry: &Restorer, de: D) -> Result<Self>;
+        fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self>;
 
         /// The schema of the value's wire form, with a part arm for each
         /// modality `registry` reads.
         #[cfg(feature = "schema")]
-        fn schema(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema;
+        fn schema(registry: &Schema, generator: &mut SchemaGenerator) -> Json;
     }
 }

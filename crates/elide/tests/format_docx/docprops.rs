@@ -18,7 +18,7 @@ use elide::modality::text::Text;
 use elide::recognition::Scope;
 use elide::redaction::operators::Remove;
 use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
-use elide::{Document, Orchestrator};
+use elide::{NamedDocument, Orchestrator};
 use elide_office::fixtures::{pack_parts, part_names, property_fields, read_part};
 
 use super::FIXTURE;
@@ -57,7 +57,7 @@ async fn docx_core_properties_are_stripped_through_the_facade() {
         .decode(original.clone(), "docx", policy)
         .await
         .expect("decode docx");
-    let mut documents = [Document::new("body_header_hyperlink.docx", handle)];
+    let mut documents = [NamedDocument::new("body_header_hyperlink.docx", handle)];
 
     let analyzed = orchestrator.analyze(&mut documents).await.expect("analyze");
     // The property parts are analyzed, but nothing enriches metadata, so they
@@ -180,7 +180,7 @@ async fn findings_inside_property_values_are_redacted_alone() {
         .decode(with_free_text_properties(), "docx", policy)
         .await
         .expect("decode docx");
-    let mut documents = [Document::new("report.docx", handle)];
+    let mut documents = [NamedDocument::new("report.docx", handle)];
     let _applied = orchestrator
         .anonymize(&mut documents)
         .await

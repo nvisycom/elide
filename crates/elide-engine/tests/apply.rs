@@ -9,7 +9,8 @@ use elide_core::modality::text::{Text, TextLocation};
 use elide_core::modality::{Modality, NoArtifact};
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{ErrorKind, Result};
-use elide_engine::{Document, Orchestrator, PartId, Report};
+use elide_engine::report::Report;
+use elide_engine::{NamedDocument, Orchestrator, PartId};
 use elide_format::FormatRegistry;
 
 /// A modality no orchestrator registers, sharing text's types.
@@ -32,7 +33,7 @@ fn entity<M: Modality<Location = TextLocation>>() -> Entity<M> {
 }
 
 /// An orchestrator over the mock format and one mock document named `doc.mock`.
-async fn setup() -> Result<(Orchestrator, [Document; 1])> {
+async fn setup() -> Result<(Orchestrator, [NamedDocument; 1])> {
     let registry = FormatRegistry::new().with_format(mock_format());
     let handle = registry
         .decode(
@@ -42,7 +43,7 @@ async fn setup() -> Result<(Orchestrator, [Document; 1])> {
         )
         .await?;
     let orchestrator = Orchestrator::new().with_registry(registry);
-    Ok((orchestrator, [Document::new("doc.mock", handle)]))
+    Ok((orchestrator, [NamedDocument::new("doc.mock", handle)]))
 }
 
 #[tokio::test]

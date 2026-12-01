@@ -25,6 +25,12 @@ Detection and redaction are two phases, so the findings can be reviewed in
 between: suppress a false positive, confirm a finding, include a missed one,
 relabel or relocate an entity, each recorded on the entity's audit trail.
 
+The `Orchestrator` and the documents it runs over sit at the crate root. What
+it produces lives in modules: `report` (what an analysis detected and what
+applying it redacted), `review` (a reviewer's edits and the policy that
+accepts them), `certificate` (what an applied report withheld, and why), and
+`schema` (reading any of them back from their serialized form).
+
 ```rust
 # use elide_core::audit::recognition::{Pattern, PatternRule};
 # use elide_core::entity::builtins::EMAIL_ADDRESS;

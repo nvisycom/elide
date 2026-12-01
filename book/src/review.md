@@ -11,11 +11,11 @@ reviewer's decisions arrive as a `Review`, which `review` applies, and the
 use elide::redaction::Attribution;
 use elide::modality::text::TextLocation;
 use elide::prelude::*;
-use elide::{Protect, RequireReason, Review, ReviewPolicy};
+use elide::review::{Protect, RequireReason, Review, ReviewPolicy};
 
 # async fn review(
 #     orchestrator: Orchestrator,
-#     mut document: Document,
+#     mut document: NamedDocument,
 # ) -> std::result::Result<(), Box<dyn std::error::Error>> {
 let orchestrator = orchestrator.with_review_policy(
     // Nobody may spare a government ID, and whoever spares anything else
@@ -195,28 +195,29 @@ edit leaves everything else intact.
 
 So each reads back only against the digest it had when it was written:
 keep `report.digest()` when the report is stored, and read it back with
-`restore(&digest, ..)` on `Report::restorer()` or `orchestrator.restorer()`,
-which refuses a report whose digest differs. The digest protects only if the
-carrier cannot change it too: keep it on the side that wrote the report, in
-a write-once store, or signed with a key the deployment holds.
+`read(&digest, ..)` on a `Schema`, a fresh `Schema::new()` or
+`orchestrator.schema()`, which refuses a report whose digest differs. The
+digest protects only if the carrier cannot change it too: keep it on the side
+that wrote the report, in a write-once store, or signed with a key the
+deployment holds.
 
 A report's digest covers its id, minted when the report is created, and
 every entity's fields and trail, by part and entity id, so the order a
 report was built or serialized in does not matter, and two reports with the
 same findings never digest alike. A review's covers the report it was made
-against and every edit and its reason. `restore_unchecked` skips the check,
+against and every edit and its reason. `read_unchecked` skips the check,
 for a value only shown, or one that never left the side that reads it.
 
-With the `schema` feature, the registry that reads a report also describes
-it: `restorer.schema::<Report>(&mut generator)` is the JSON Schema of the
-reports it reads, with an arm for each modality registered and none for any
+With the `schema` feature, the schema that reads a report also describes
+it as JSON Schema: `schema.json_schema::<Report>(&mut generator)` describes
+the reports it reads, with an arm for each modality registered and none for any
 other, so a service advertises exactly what it accepts. Each arm is a named
 schema, `TextReportPart` or `ImageReviewPart`, and the union carries an
 OpenAPI discriminator on `modality` mapping each value to its arm, so a
 generated client gets one type per modality. The `JsonSchema` impls of
-`Report`, `AppliedReport`, `Review`, and `ArtifactSet` describe what
-`Restorer::builtin()` reads: every modality compiled in. A modality of your
-own registers once it is a `WireModality`: its locations and artifact
+`Report`, `AppliedReport`, `Review`, and `Artifacts` describe what
+`Schema::builtin()` reads: every modality compiled in. A modality of your
+own registers once it is a `SerdeModality`: its locations and artifact
 serialize, and under `schema` they and its marker derive `JsonSchema`.
 
 The analysis also returns `artifacts`: the OCR layouts and transcripts it

@@ -1,5 +1,5 @@
-//! [`Restorer`]: the per-modality registry that rebuilds a serialized
-//! [`Report`], [`Review`], or [`ArtifactSet`].
+//! [`Schema`]: the modalities a serialized [`Report`], [`AppliedReport`],
+//! [`Review`], or [`Artifacts`] may hold, and how each is read back.
 //!
 //! A group's wire form drops its concrete modality type (tagged only by
 //! [`Modality::NAME`]), and deserialization is not object-safe, so the concrete
@@ -24,16 +24,16 @@ use elide_core::{Error, Result};
 #[cfg(feature = "image")]
 use elide_image::modality::Image;
 #[cfg(feature = "schema")]
-use schemars::{Schema, SchemaGenerator};
+use schemars::{Schema as Json, SchemaGenerator};
 use serde::de::{DeserializeSeed, Deserializer};
 
-use super::WireModality;
+use super::SerdeModality;
 use super::digest::private::Sealed;
-use super::digest::{Restorable, digest};
+use super::digest::{Stored, digest};
 #[cfg(feature = "schema")]
-use super::schema::{self, Describe};
+use super::json::{self, Describe};
 use super::serde::{ArtifactSetSeed, ReportSeed, ReviewSeed};
-use crate::analysis::{AppliedReport, ArtifactGroup, ArtifactSet, EntityGroup, Report};
+use crate::report::{AppliedReport, ArtifactGroup, Artifacts, EntityGroup, Report};
 use crate::review::{Edit, EditGroup, Review};
 
 /// Parses one erased value as the concrete `T` a modality registered: its
@@ -56,7 +56,7 @@ pub(super) struct ModalityEntry {
 }
 
 /// Reads a serialized [`Report`], [`AppliedReport`], [`Review`], or
-/// [`ArtifactSet`] back.
+/// [`Artifacts`] back.
 ///
 /// It reads each part as one of the modalities registered with it.
 ///
@@ -64,20 +64,21 @@ pub(super) struct ModalityEntry {
 /// concrete type, and deserialization is not object-safe, so a bare
 /// `Report: Deserialize` is impossible. Register the modalities the report may
 /// contain with [`with_modality`], keep the report's [digest](Report::digest)
-/// when it is written, then [`restore`] it against that digest. The modalities
-/// registered here need only cross the wire, as a [`WireModality`]; they need
+/// when it is written, then [`read`] it against that digest. The modalities
+/// registered here need only cross the wire, as a [`SerdeModality`]; they need
 /// no pipeline, so a review layer can rebuild a report to show without the
-/// engine that produced it. Build one with [`Report::restorer`] or
+/// engine that produced it. Build one with [`new`](Self::new) or
 /// [`builtin`](Self::builtin), or use the one an [`Orchestrator`] keeps for its
-/// registered modalities ([`Orchestrator::restorer`]). With the `schema`
-/// feature, [`schema`](Self::schema) describes what it reads.
+/// registered modalities ([`Orchestrator::schema`]). With the `schema`
+/// feature, [`json_schema`](Self::json_schema) describes what it reads.
 ///
 /// ```
 /// use elide_core::modality::metadata::Metadata;
 /// use elide_core::modality::text::Text;
-/// use elide_engine::Report;
+/// use elide_engine::report::Report;
+/// use elide_engine::schema::Schema;
 ///
-/// let restorer = Report::restorer()
+/// let schema = Schema::new()
 ///     .with_modality::<Text>()
 ///     .with_modality::<Metadata>();
 ///
@@ -85,42 +86,41 @@ pub(super) struct ModalityEntry {
 /// let digest = written.digest();
 /// let json = serde_json::to_string(&written)?;
 ///
-/// let report: Report = restorer.restore(&digest, &mut serde_json::Deserializer::from_str(&json))?;
+/// let report: Report = schema.read(&digest, &mut serde_json::Deserializer::from_str(&json))?;
 /// assert_eq!(report.digest(), written.digest());
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// [`with_modality`]: Self::with_modality
-/// [`restore`]: Self::restore
+/// [`read`]: Self::read
 /// [`Orchestrator`]: crate::Orchestrator
-/// [`Orchestrator::restorer`]: crate::Orchestrator::restorer
-/// [`Report::restorer`]: Report::restorer
+/// [`Orchestrator::schema`]: crate::Orchestrator::schema
 #[derive(Default)]
-pub struct Restorer {
+pub struct Schema {
     entries: HashMap<&'static str, ModalityEntry>,
 }
 
-impl Restorer {
-    /// A restorer with no modalities registered.
+impl Schema {
+    /// A schema with no modalities registered.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// A restorer with every built-in modality compiled in registered: text
+    /// A schema with every built-in modality compiled in registered: text
     /// and metadata, and image, audio, and tabular with their features.
     #[must_use]
     pub fn builtin() -> Self {
-        let restorer = Self::new()
+        let schema = Self::new()
             .with_modality::<Text>()
             .with_modality::<Metadata>();
         #[cfg(feature = "image")]
-        let restorer = restorer.with_modality::<Image>();
+        let schema = schema.with_modality::<Image>();
         #[cfg(feature = "audio")]
-        let restorer = restorer.with_modality::<Audio>();
+        let schema = schema.with_modality::<Audio>();
         #[cfg(feature = "tabular")]
-        let restorer = restorer.with_modality::<Tabular>();
-        restorer
+        let schema = schema.with_modality::<Tabular>();
+        schema
     }
 
     /// Register modality `M`, so a group tagged with its name deserializes as
@@ -128,7 +128,7 @@ impl Restorer {
     #[must_use]
     pub fn with_modality<M>(mut self) -> Self
     where
-        M: WireModality,
+        M: SerdeModality,
     {
         self.register::<M>();
         self
@@ -137,7 +137,7 @@ impl Restorer {
     /// Register modality `M` in place, keyed by its name.
     pub(crate) fn register<M>(&mut self)
     where
-        M: WireModality,
+        M: SerdeModality,
     {
         self.entries.insert(
             M::NAME,
@@ -181,7 +181,7 @@ impl Restorer {
             .map(|(&name, &entry)| (name, entry))
     }
 
-    /// Read a [`Report`], [`Review`], or [`ArtifactSet`] back and check it
+    /// Read a [`Report`], [`Review`], or [`Artifacts`] back and check it
     /// against `expected`, the digest it had when it was written, routing each
     /// part to its registered modality.
     ///
@@ -211,9 +211,9 @@ impl Restorer {
     /// [`analyze`]: crate::Orchestrator::analyze
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     /// [`Integrity`]: elide_core::ErrorKind::Integrity
-    pub fn restore<'de, T, D>(&self, expected: &AuditHash, deserializer: D) -> Result<T>
+    pub fn read<'de, T, D>(&self, expected: &AuditHash, deserializer: D) -> Result<T>
     where
-        T: Restorable,
+        T: Stored,
         D: Deserializer<'de>,
     {
         let value = T::parse(self, deserializer)?;
@@ -226,49 +226,50 @@ impl Restorer {
         Ok(value)
     }
 
-    /// Read a [`Report`], [`Review`], or [`ArtifactSet`] back without checking
+    /// Read a [`Report`], [`Review`], or [`Artifacts`] back without checking
     /// its digest.
     ///
     /// A report's trails still verify, and each entity must still agree with
     /// its trail, but nothing catches a trail cut back to an earlier event, an
     /// entity or edit dropped, or an artifact altered. For a value only shown, or one that
     /// never left the side that reads it; read one that crossed to where its
-    /// carrier could change it with [`restore`](Self::restore).
+    /// carrier could change it with [`read`](Self::read).
     ///
     /// # Errors
     ///
-    /// As [`restore`](Self::restore), less the digest.
-    pub fn restore_unchecked<'de, T, D>(&self, deserializer: D) -> Result<T>
+    /// As [`read`](Self::read), less the digest.
+    pub fn read_unchecked<'de, T, D>(&self, deserializer: D) -> Result<T>
     where
-        T: Restorable,
+        T: Stored,
         D: Deserializer<'de>,
     {
         T::parse(self, deserializer)
     }
 
-    /// The JSON schema of a [`Report`], [`Review`], or [`ArtifactSet`] this
-    /// restorer reads: an arm for each part of a registered modality, and none
+    /// The JSON schema of a [`Report`], [`Review`], or [`Artifacts`] this
+    /// schema reads: an arm for each part of a registered modality, and none
     /// for any other.
     ///
     /// The [`JsonSchema`](schemars::JsonSchema) impls describe what a
-    /// [`builtin`](Self::builtin) restorer reads. A deployment that registers
+    /// [`builtin`](Self::builtin) schema reads. A deployment that registers
     /// a modality of its own, or not every built-in one, describes what it
     /// accepts with this instead.
     ///
     /// ```
     /// use elide_core::modality::text::Text;
-    /// use elide_engine::{Report, Restorer};
+    /// use elide_engine::report::Report;
+    /// use elide_engine::schema::Schema;
     /// use schemars::SchemaGenerator;
     ///
-    /// let restorer = Restorer::new().with_modality::<Text>();
-    /// let schema = restorer.schema::<Report>(&mut SchemaGenerator::default());
-    /// let mapping = &schema.as_value()["properties"]["parts"]["items"]["discriminator"]["mapping"];
+    /// let schema = Schema::new().with_modality::<Text>();
+    /// let json = schema.json_schema::<Report>(&mut SchemaGenerator::default());
+    /// let mapping = &json.as_value()["properties"]["parts"]["items"]["discriminator"]["mapping"];
     /// assert_eq!(mapping.as_object().unwrap().len(), 1);
     /// ```
     #[cfg(feature = "schema")]
     #[cfg_attr(docsrs, doc(cfg(feature = "schema")))]
     #[must_use]
-    pub fn schema<T: Restorable>(&self, generator: &mut SchemaGenerator) -> Schema {
+    pub fn json_schema<T: Stored>(&self, generator: &mut SchemaGenerator) -> Json {
         T::schema(self, generator)
     }
 }
@@ -291,13 +292,13 @@ impl Sealed for Report {
         Report::digest_fields(self)
     }
 
-    fn parse<'de, D: Deserializer<'de>>(registry: &Restorer, de: D) -> Result<Self> {
+    fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self> {
         parse(ReportSeed::new(registry), de)
     }
 
     #[cfg(feature = "schema")]
-    fn schema(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
-        schema::report(registry, generator)
+    fn schema(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
+        json::report(registry, generator)
     }
 }
 
@@ -308,13 +309,13 @@ impl Sealed for AppliedReport {
         self.0.digest_fields()
     }
 
-    fn parse<'de, D: Deserializer<'de>>(registry: &Restorer, de: D) -> Result<Self> {
+    fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self> {
         <Report as Sealed>::parse(registry, de).map(Self)
     }
 
     #[cfg(feature = "schema")]
-    fn schema(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
-        schema::report(registry, generator)
+    fn schema(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
+        json::report(registry, generator)
     }
 }
 
@@ -325,29 +326,29 @@ impl Sealed for Review {
         Review::digest_fields(self)
     }
 
-    fn parse<'de, D: Deserializer<'de>>(registry: &Restorer, de: D) -> Result<Self> {
+    fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self> {
         parse(ReviewSeed::new(registry), de)
     }
 
     #[cfg(feature = "schema")]
-    fn schema(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
-        schema::review(registry, generator)
+    fn schema(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
+        json::review(registry, generator)
     }
 }
 
-impl Sealed for ArtifactSet {
+impl Sealed for Artifacts {
     const NAME: &'static str = "artifact set";
 
     fn digest_fields(&self) -> Vec<Vec<u8>> {
-        ArtifactSet::digest_fields(self)
+        Artifacts::digest_fields(self)
     }
 
-    fn parse<'de, D: Deserializer<'de>>(registry: &Restorer, de: D) -> Result<Self> {
+    fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self> {
         parse(ArtifactSetSeed::new(registry), de)
     }
 
     #[cfg(feature = "schema")]
-    fn schema(registry: &Restorer, generator: &mut SchemaGenerator) -> Schema {
-        schema::artifact_set(registry, generator)
+    fn schema(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
+        json::artifact_set(registry, generator)
     }
 }

@@ -16,7 +16,8 @@ use elide::codec::FormatRegistry;
 use elide::modality::image::Image;
 use elide::modality::text::Text;
 use elide::redaction::HiddenContentPolicy;
-use elide::{Orchestrator, PartId, RegistryDocumentExt, Report, Result};
+use elide::report::Report;
+use elide::{Orchestrator, PartId, RegistryDocumentExt, Result};
 
 use crate::support::orchestrator::TestOrchestrator;
 

@@ -18,7 +18,7 @@ use elide_core::recognition::{Context, Recognizer, Scope, Subject};
 use elide_core::redaction::{Disposition, HiddenContentPolicy};
 use elide_core::{Component, Result};
 use elide_detection::Analyzer;
-use elide_engine::{Document, Orchestrator};
+use elide_engine::{NamedDocument, Orchestrator};
 use elide_format::FormatRegistry;
 use elide_image::fixtures::{has_gps, is_valid_image, jpeg_with_tags, pixel, text_tag};
 use elide_image::modality::{Image, ImageLocation};
@@ -51,7 +51,7 @@ async fn redact_under(orchestrator: &Orchestrator, bytes: Bytes, metadata: Dispo
         .decode(bytes, "jpg", policy)
         .await
         .expect("decode jpeg");
-    let mut documents = [Document::new("photo.jpg", handle)];
+    let mut documents = [NamedDocument::new("photo.jpg", handle)];
     let _applied = orchestrator
         .anonymize(&mut documents)
         .await
@@ -78,7 +78,7 @@ async fn labelled_fields_are_detected_and_erased_with_nothing_configured() {
         .decode(original, "jpg", policy)
         .await
         .expect("decode jpeg");
-    let mut documents = [Document::new("photo.jpg", handle)];
+    let mut documents = [NamedDocument::new("photo.jpg", handle)];
     let analyzed = orchestrator.analyze(&mut documents).await.expect("analyze");
 
     // The `#exif` stream was reached: a depth-2 part exists.
@@ -178,7 +178,7 @@ async fn a_kept_field_goes_with_its_group() {
         .decode(bytes, "jpg", policy)
         .await
         .expect("decode jpeg");
-    let mut documents = [Document::new("photo.jpg", handle)];
+    let mut documents = [NamedDocument::new("photo.jpg", handle)];
     let _applied = orchestrator
         .anonymize(&mut documents)
         .await

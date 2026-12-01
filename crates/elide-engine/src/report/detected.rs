@@ -3,7 +3,7 @@
 //!
 //! Detection (`analyze`) and redaction (`anonymize_with`) are split so a
 //! reviewer can inspect the entities in between and say what to change through
-//! a [`Review`](crate::Review): suppress a false positive, include a missed
+//! a [`Review`](crate::review::Review): suppress a false positive, include a missed
 //! one, relabel or relocate a finding, each recorded on the entity's audit
 //! trail. A document set's entities span several coordinate systems (each
 //! named document's own modality, plus every container part's), so the report
@@ -19,7 +19,7 @@
 //! carries its own id, label, location, and confidence.
 //!
 //! The type-erased storage ([`EntityGroup`]) lives in `group`, and the serde
-//! wire view in [`wire`](crate::wire). Each entity carries its
+//! wire view in [`schema`](crate::schema). Each entity carries its
 //! own tamper-evident audit trail ([`AuditLog`]) natively, so there is no
 //! separate document-level audit type.
 //!
@@ -39,32 +39,32 @@ use uuid::Uuid;
 use super::group::EntityGroup;
 use super::parts::Parts;
 use crate::PartId;
-use crate::wire::{Restorer, digest, part_fields, stripped_fields};
+use crate::schema::{digest, part_fields, stripped_fields};
 
 /// The detected entities of a document set, reviewed before apply.
 ///
 /// Returned by [`analyze`] and consumed by [`anonymize_with`]. Every part,
-/// each named document's own content (keyed by [`Document::id`]), and every
+/// each named document's own content (keyed by [`NamedDocument::id`]), and every
 /// container part within one, is keyed by its [`PartId`] path, and read through
 /// [`parts`](Self::parts).
 ///
-/// A report changes only through a [`Review`](crate::Review) applied by
+/// A report changes only through a [`Review`](crate::review::Review) applied by
 /// [`Orchestrator::review`], which checks each edit against the
-/// orchestrator's [`ReviewPolicy`](crate::ReviewPolicy) and records it on the entities' own audit
+/// orchestrator's [`ReviewPolicy`](crate::review::ReviewPolicy) and records it on the entities' own audit
 /// trails, so the report carries every decision to [`anonymize_with`] and to
 /// whoever audits it after.
 ///
 /// A report is **pure entity data**: it carries no live document state, so
 /// it can be built from scratch ([`new`] + [`insert_part`]), serialized to a
 /// part-list `{ parts: [..] }` view, stored, and read back against its
-/// [digest](Self::digest) with a [`Restorer`]. [`anonymize_with`]
+/// [digest](Self::digest) with a [`Schema`](crate::schema::Schema). [`anonymize_with`]
 /// re-decodes each part from the container it is applied to, so a rebuilt
 /// report redacts just as a freshly-analyzed one does.
 ///
 /// [`analyze`]: crate::Orchestrator::analyze
 /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
 /// [`Orchestrator::review`]: crate::Orchestrator::review
-/// [`Document::id`]: crate::Document::id
+/// [`NamedDocument::id`]: crate::NamedDocument::id
 /// [`new`]: Report::new
 /// [`insert_part`]: Report::insert_part
 #[must_use = "a report is the record of what was found and, once applied, of what was redacted"]
@@ -216,34 +216,6 @@ impl Report {
         Self::default()
     }
 
-    /// A [`Restorer`] that rebuilds a report without an
-    /// [`Orchestrator`].
-    ///
-    /// It needs none of the analyzers, anonymizers, or codec registry an
-    /// [`Orchestrator`] needs to *run* one. Register the modalities the report
-    /// may contain, keep its [digest](Self::digest) when it is written, then
-    /// [`restore`] it against that digest:
-    ///
-    /// ```
-    /// use elide_core::modality::text::Text;
-    /// use elide_engine::Report;
-    ///
-    /// let restorer = Report::restorer().with_modality::<Text>();
-    /// let written = Report::new();
-    /// let digest = written.digest();
-    /// let json = serde_json::to_string(&written)?;
-    /// let report: Report = restorer.restore(&digest, &mut serde_json::Deserializer::from_str(&json))?;
-    /// assert_eq!(report.parts().ids().count(), 0);
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    ///
-    /// [`Orchestrator`]: crate::Orchestrator
-    /// [`restore`]: Restorer::restore
-    #[must_use]
-    pub fn restorer() -> Restorer {
-        Restorer::new()
-    }
-
     /// Every part of the report, to read.
     pub fn parts(&self) -> Parts<'_> {
         Parts::new(&self.parts, &self.stripped)
@@ -254,8 +226,8 @@ impl Report {
         self.stripped = record;
     }
 
-    /// A digest of the report: the version a [`Review`](crate::Review) is made
-    /// against, and what a [`Restorer`] checks it against when it is read
+    /// A digest of the report: the version a [`Review`](crate::review::Review) is made
+    /// against, and what a [`Schema`](crate::schema::Schema) checks it against when it is read
     /// back.
     ///
     /// Each entity's trail [verifies](elide_core::audit::AuditLog::verify)
@@ -268,11 +240,11 @@ impl Report {
     /// every [entity](Entity::digest), so a report read back against it
     /// catches any of these, as long as the digest is kept where the carrier
     /// cannot change it. A
-    /// [review](crate::Review) that changes the report changes it.
+    /// [review](crate::review::Review) that changes the report changes it.
     ///
     /// Parts are ordered by path and entities by id, so the digest does not
     /// depend on the order the report was built or serialized in. A part with
-    /// no entities is left out: dropping one hides nothing, and a restorer
+    /// no entities is left out: dropping one hides nothing, and a schema
     /// skips one whose modality it does not know. The
     /// [stripped](Parts::stripped) section is covered after the parts.
     ///
@@ -334,6 +306,7 @@ mod tests {
 
     use super::super::test_support::doc;
     use super::*;
+    use crate::schema::Schema;
 
     #[test]
     fn a_stripped_item_reads_back_only_with_its_own_kind() {
@@ -374,7 +347,7 @@ mod tests {
 
         // A label or location changed beside the trail, on the wire, is
         // refused even by an unchecked read: the entity is its trail.
-        let registry = Restorer::new().with_modality::<Text>();
+        let registry = Schema::new().with_modality::<Text>();
         let wire = serde_json::to_value(&written).unwrap();
         let moved_to = serde_json::to_value(TextLocation::inline(0..2)).unwrap();
         for (field, value) in [
@@ -388,7 +361,7 @@ mod tests {
                 }
             }
             let err = registry
-                .restore_unchecked::<Report, _>(tampered)
+                .read_unchecked::<Report, _>(tampered)
                 .map(drop)
                 .unwrap_err();
             assert_eq!(err.kind(), ErrorKind::MalformedInput, "a changed {field}");

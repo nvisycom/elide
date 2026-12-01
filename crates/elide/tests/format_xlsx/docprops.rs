@@ -15,7 +15,7 @@ use elide::modality::tabular::Tabular;
 use elide::recognition::Scope;
 use elide::redaction::operators::Remove;
 use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
-use elide::{Document, Orchestrator};
+use elide::{NamedDocument, Orchestrator};
 use elide_office::fixtures::read_part;
 
 use super::FIXTURE;
@@ -51,7 +51,7 @@ async fn xlsx_core_property_timestamps_are_stripped_through_the_facade() {
         .decode(original.clone(), "xlsx", policy)
         .await
         .expect("decode xlsx");
-    let mut documents = [Document::new("shared_string_cells.xlsx", handle)];
+    let mut documents = [NamedDocument::new("shared_string_cells.xlsx", handle)];
 
     let analyzed = orchestrator.analyze(&mut documents).await.expect("analyze");
     let _applied = orchestrator

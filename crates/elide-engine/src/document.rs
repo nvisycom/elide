@@ -1,16 +1,16 @@
-//! [`Document`]: one named, decoded document the orchestrator redacts, plus the
+//! [`NamedDocument`]: one named, decoded document the orchestrator redacts, plus the
 //! traits that shape how it is passed and built.
 //!
 //! - [`AsDocuments`] lets the orchestrator's methods accept a single
-//!   `&mut Document` or a `&mut [Document]` interchangeably.
-//! - [`RegistryDocumentExt`] decodes raw bytes straight into a named `Document`.
+//!   `&mut NamedDocument` or a `&mut [NamedDocument]` interchangeably.
+//! - [`RegistryDocumentExt`] decodes raw bytes straight into a named `NamedDocument`.
 
 use std::future::Future;
 use std::path::Path;
 use std::slice;
 
 use elide_codec::content::ContentData;
-use elide_codec::{Document as CodecDocument, FormatId};
+use elide_codec::{Document, FormatId};
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
 use elide_format::FormatRegistry;
@@ -25,23 +25,23 @@ use crate::PartId;
 /// its parts' paths, so two documents that share a local part id (two scans,
 /// each `page-1.png`) stay distinct, the collision a flat id would hit.
 ///
-/// The name is the engine's, not the codec's: a [`CodecDocument`] is bytes and
+/// The name is the engine's, not the codec's: a [`Document`] is bytes and
 /// format, never a filename, so identity is attached here, one layer up.
 ///
 /// [`analyze`]: crate::Orchestrator::analyze
 /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
-pub struct Document {
+pub struct NamedDocument {
     /// The document's name, the first path segment of every part beneath it,
     /// and the key of its own content in the report. Must be unique within the
     /// slice.
     pub name: String,
     /// The decoded document. Its streams are redacted in place; its blobs fold
     /// back on its `encode`.
-    pub document: CodecDocument,
+    pub document: Document,
 }
 
-impl Document {
-    /// A document from a name and an already-decoded [`CodecDocument`].
+impl NamedDocument {
+    /// A document from a name and an already-decoded [`Document`].
     ///
     /// For the common case of decoding raw bytes into a document in one step,
     /// prefer [`FormatRegistry::document`] / [`FormatRegistry::document_with`]
@@ -49,7 +49,7 @@ impl Document {
     ///
     /// [`FormatRegistry::document`]: RegistryDocumentExt::document
     /// [`FormatRegistry::document_with`]: RegistryDocumentExt::document_with
-    pub fn new(name: impl Into<String>, document: CodecDocument) -> Self {
+    pub fn new(name: impl Into<String>, document: Document) -> Self {
         Self {
             name: name.into(),
             document,
@@ -62,11 +62,11 @@ impl Document {
     }
 
     /// The [`PartId`] of this document's own content in a [`Report`] or
-    /// [`ArtifactSet`]: its name, as a one-segment path. Its container parts
+    /// [`Artifacts`]: its name, as a one-segment path. Its container parts
     /// key beneath it.
     ///
-    /// [`Report`]: crate::Report
-    /// [`ArtifactSet`]: crate::ArtifactSet
+    /// [`Report`]: crate::report::Report
+    /// [`Artifacts`]: crate::report::Artifacts
     #[must_use]
     pub fn id(&self) -> PartId {
         PartId::leaf(self.name.clone())
@@ -79,13 +79,13 @@ mod sealed {
     pub trait Sealed {}
 }
 
-/// One or many [`Document`]s, accepted interchangeably by the pipeline methods.
+/// One or many [`NamedDocument`]s, accepted interchangeably by the pipeline methods.
 ///
 /// So [`analyze`], [`re_analyze`], [`anonymize_with`], and [`anonymize`] take a
-/// single `&mut Document` or a `&mut [Document]` alike: a single document is a
+/// single `&mut NamedDocument` or a `&mut [NamedDocument]` alike: a single document is a
 /// one-element slice.
 ///
-/// Sealed, implemented only for [`Document`] and `[Document]`.
+/// Sealed, implemented only for [`NamedDocument`] and `[NamedDocument]`.
 ///
 /// [`analyze`]: crate::Orchestrator::analyze
 /// [`re_analyze`]: crate::Orchestrator::re_analyze
@@ -94,44 +94,44 @@ mod sealed {
 pub trait AsDocuments: sealed::Sealed {
     /// The documents as a mutable slice, one element for a single document,
     /// the slice itself for many.
-    fn as_documents_mut(&mut self) -> &mut [Document];
+    fn as_documents_mut(&mut self) -> &mut [NamedDocument];
 }
 
-impl sealed::Sealed for Document {}
-impl sealed::Sealed for [Document] {}
-impl<const N: usize> sealed::Sealed for [Document; N] {}
+impl sealed::Sealed for NamedDocument {}
+impl sealed::Sealed for [NamedDocument] {}
+impl<const N: usize> sealed::Sealed for [NamedDocument; N] {}
 impl<T: sealed::Sealed + ?Sized> sealed::Sealed for &mut T {}
 
-impl AsDocuments for Document {
-    fn as_documents_mut(&mut self) -> &mut [Document] {
+impl AsDocuments for NamedDocument {
+    fn as_documents_mut(&mut self) -> &mut [NamedDocument] {
         slice::from_mut(self)
     }
 }
 
-impl AsDocuments for [Document] {
-    fn as_documents_mut(&mut self) -> &mut [Document] {
+impl AsDocuments for [NamedDocument] {
+    fn as_documents_mut(&mut self) -> &mut [NamedDocument] {
         self
     }
 }
 
-impl<const N: usize> AsDocuments for [Document; N] {
-    fn as_documents_mut(&mut self) -> &mut [Document] {
+impl<const N: usize> AsDocuments for [NamedDocument; N] {
+    fn as_documents_mut(&mut self) -> &mut [NamedDocument] {
         self
     }
 }
 
 /// A `&mut` to anything that is [`AsDocuments`] is too, so a caller holding a
-/// `&mut Document` or `&mut [Document]` (as the two-phase [`anonymize`] does
+/// `&mut NamedDocument` or `&mut [NamedDocument]` (as the two-phase [`anonymize`] does
 /// internally) passes it straight through.
 ///
 /// [`anonymize`]: crate::Orchestrator::anonymize
 impl<T: AsDocuments + ?Sized> AsDocuments for &mut T {
-    fn as_documents_mut(&mut self) -> &mut [Document] {
+    fn as_documents_mut(&mut self) -> &mut [NamedDocument] {
         (**self).as_documents_mut()
     }
 }
 
-/// Decodes raw bytes straight into a named [`Document`] through a registry.
+/// Decodes raw bytes straight into a named [`NamedDocument`] through a registry.
 ///
 /// An extension trait on [`FormatRegistry`].
 ///
@@ -148,7 +148,7 @@ impl<T: AsDocuments + ?Sized> AsDocuments for &mut T {
 /// [`document`]: Self::document
 /// [`document_with`]: Self::document_with
 pub trait RegistryDocumentExt: sealed::Sealed {
-    /// Decode `bytes` into a [`Document`] named `name`, its hidden content
+    /// Decode `bytes` into a [`NamedDocument`] named `name`, its hidden content
     /// handled under `policy`, resolving the format from the extension of
     /// `name` itself (`report.docx` → `docx`).
     ///
@@ -167,9 +167,9 @@ pub trait RegistryDocumentExt: sealed::Sealed {
         name: impl Into<String>,
         bytes: impl Into<ContentData>,
         policy: HiddenContentPolicy,
-    ) -> impl Future<Output = Result<Document>> + Send;
+    ) -> impl Future<Output = Result<NamedDocument>> + Send;
 
-    /// Decode `bytes` into a [`Document`] named `name`, its hidden content
+    /// Decode `bytes` into a [`NamedDocument`] named `name`, its hidden content
     /// handled under `policy`, resolving the format from the explicit
     /// `extension` (which always wins, whatever `name` looks like).
     ///
@@ -185,7 +185,7 @@ pub trait RegistryDocumentExt: sealed::Sealed {
         extension: &str,
         bytes: impl Into<ContentData>,
         policy: HiddenContentPolicy,
-    ) -> impl Future<Output = Result<Document>> + Send;
+    ) -> impl Future<Output = Result<NamedDocument>> + Send;
 }
 
 impl sealed::Sealed for FormatRegistry {}
@@ -198,7 +198,7 @@ impl RegistryDocumentExt for FormatRegistry {
         name: impl Into<String>,
         bytes: impl Into<ContentData>,
         policy: HiddenContentPolicy,
-    ) -> impl Future<Output = Result<Document>> + Send {
+    ) -> impl Future<Output = Result<NamedDocument>> + Send {
         let name = name.into();
         let bytes = bytes.into();
         async move {
@@ -211,7 +211,7 @@ impl RegistryDocumentExt for FormatRegistry {
                 )));
             };
             let document = self.decode(bytes, extension, policy).await?;
-            Ok(Document::new(name, document))
+            Ok(NamedDocument::new(name, document))
         }
     }
 
@@ -221,12 +221,12 @@ impl RegistryDocumentExt for FormatRegistry {
         extension: &str,
         bytes: impl Into<ContentData>,
         policy: HiddenContentPolicy,
-    ) -> impl Future<Output = Result<Document>> + Send {
+    ) -> impl Future<Output = Result<NamedDocument>> + Send {
         let name = name.into();
         let bytes = bytes.into();
         async move {
             let document = self.decode(bytes, extension, policy).await?;
-            Ok(Document::new(name, document))
+            Ok(NamedDocument::new(name, document))
         }
     }
 }

@@ -24,9 +24,9 @@ use elide::primitive::LanguageTag;
 use elide::recognition::Scope;
 use elide::redaction::operators::{Mask, Remove, Replace};
 use elide::redaction::{Anonymizer, HiddenContentPolicy, Operator, Rule};
-use elide::{
-    Document, Error, ErrorKind, Orchestrator, RegistryDocumentExt, Report, Result, WireModality,
-};
+use elide::report::Report;
+use elide::schema::SerdeModality;
+use elide::{Error, ErrorKind, NamedDocument, Orchestrator, RegistryDocumentExt, Result};
 
 #[cfg(all(feature = "image", feature = "llm"))]
 use super::orchestrator::image_analyzer;
@@ -344,7 +344,7 @@ impl Fixture {
         policy: HiddenContentPolicy,
     ) -> Result<PipelineOutcome<M>>
     where
-        M: TextRecognizable + WireModality,
+        M: TextRecognizable + SerdeModality,
         Replace: Operator<M>,
         Mask: Operator<M>,
     {
@@ -369,7 +369,7 @@ impl Fixture {
         scope: Scope,
     ) -> Result<PipelineOutcome<M>>
     where
-        M: TextRecognizable + WireModality,
+        M: TextRecognizable + SerdeModality,
         Replace: Operator<M>,
         Mask: Operator<M>,
     {
@@ -422,7 +422,7 @@ impl Fixture {
         })
     }
 
-    /// Decode this fixture's bytes into a named [`Document`] whose body stream is
+    /// Decode this fixture's bytes into a named [`NamedDocument`] whose body stream is
     /// the `M` modality, its hidden content handled under `policy`, resolving
     /// the format from the fixture's extension.
     ///
@@ -434,7 +434,7 @@ impl Fixture {
         &self,
         registry: &FormatRegistry,
         policy: HiddenContentPolicy,
-    ) -> Result<Document> {
+    ) -> Result<NamedDocument> {
         let mut document = registry
             .document_with(DOC, self.extension, self.source, policy)
             .await?;

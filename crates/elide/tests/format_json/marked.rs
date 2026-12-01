@@ -8,7 +8,9 @@ use elide::codec::FormatRegistry;
 use elide::entity::builtins;
 use elide::modality::text::{SourceRef, Text, TextLocation};
 use elide::redaction::HiddenContentPolicy;
-use elide::{ErrorKind, Orchestrator, PartId, RegistryDocumentExt, Report, Result, Review};
+use elide::report::Report;
+use elide::review::Review;
+use elide::{ErrorKind, Orchestrator, PartId, RegistryDocumentExt, Result};
 
 use crate::support::orchestrator::{TestOrchestrator, build_anonymizer, default_text_analyzer};
 use crate::support::review::included;

@@ -15,7 +15,7 @@ use elide_core::recognition::{Context, Recognizer, Scope, Subject};
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Component, ErrorKind, Result};
 use elide_detection::Analyzer;
-use elide_engine::{Document, Orchestrator, PartId};
+use elide_engine::{NamedDocument, Orchestrator, PartId};
 use elide_format::FormatRegistry;
 use elide_redaction::{Anonymizer, Rule};
 
@@ -87,7 +87,7 @@ async fn entities_read_back_as_what_they_cover_at_every_level() -> Result<()> {
     let handle = registry
         .decode(outer, MOCK_EXT, HiddenContentPolicy::default())
         .await?;
-    let mut documents = [Document::new("outer.mock", handle)];
+    let mut documents = [NamedDocument::new("outer.mock", handle)];
 
     let analyzed = orchestrator.analyze(&mut documents).await?;
     let mut locations: Vec<(PartId, TextLocation)> = Vec::new();
@@ -136,7 +136,7 @@ async fn an_unreadable_location_fails_on_its_own() -> Result<()> {
             HiddenContentPolicy::default(),
         )
         .await?;
-    let mut documents = [Document::new("outer.mock", handle)];
+    let mut documents = [NamedDocument::new("outer.mock", handle)];
     let outer = PartId::leaf("outer.mock");
     let locations = [
         (outer.child("absent"), TextLocation::inline(0..1)),

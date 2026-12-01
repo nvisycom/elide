@@ -10,7 +10,7 @@ use elide::prelude::*;
 
 # async fn certify(
 #     orchestrator: Orchestrator,
-#     mut document: Document,
+#     mut document: NamedDocument,
 # ) -> std::result::Result<(), Box<dyn std::error::Error>> {
 let applied = orchestrator.anonymize(&mut document).await?;
 

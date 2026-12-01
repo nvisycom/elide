@@ -15,7 +15,7 @@ use elide::modality::image::Image;
 use elide::recognition::Scope;
 use elide::redaction::operators::Cover;
 use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
-use elide::{Document, Orchestrator};
+use elide::{NamedDocument, Orchestrator};
 use elide_image::fixtures::{has_gps_tiff, is_valid_image, tiff_with_gps};
 
 #[tokio::test]
@@ -37,7 +37,7 @@ async fn tiff_gps_is_stripped_through_the_facade() {
         .decode(original.clone(), "tiff", policy)
         .await
         .expect("decode tiff");
-    let mut documents = [Document::new("photo.tiff", handle)];
+    let mut documents = [NamedDocument::new("photo.tiff", handle)];
 
     let analyzed = orchestrator.analyze(&mut documents).await.expect("analyze");
     let _applied = orchestrator

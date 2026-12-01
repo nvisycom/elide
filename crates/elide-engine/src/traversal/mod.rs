@@ -15,16 +15,16 @@ mod phase;
 mod walk;
 
 use bytes::Bytes;
-use elide_codec::{Document as CodecDocument, StreamMut};
+use elide_codec::{Document, StreamMut};
 use elide_core::Result;
 use elide_core::redaction::HiddenContentPolicy;
 
 pub(crate) use self::phase::{Analyze, Read, Redact};
 pub(crate) use self::walk::Walk;
 use crate::Orchestrator;
-use crate::analysis::StrippedRecord;
 use crate::part_id::PartId;
 use crate::pipeline::BoxFuture;
+use crate::report::StrippedRecord;
 
 /// How deep the walk descends into nested containers before erroring.
 ///
@@ -83,7 +83,7 @@ pub(crate) enum Child<'a> {
     /// that makes it differ from the parent's blob bytes.
     Decoded {
         /// The decoded child document.
-        document: &'a CodecDocument,
+        document: &'a Document,
         /// Whether the child differs from the parent's blob bytes.
         changed: bool,
     },

@@ -18,6 +18,9 @@ and this project adheres to
   reports and review, the format registry, serde, and the text and metadata
   modalities. Features add recognizers, modalities, formats, operators, and
   backend decorators
+- The `Orchestrator` and the `NamedDocument`s it runs over sit at the crate
+  root; what it produces lives in `report`, `review`, and `certificate`, and
+  the `Schema` that reads any of it back from its serialized form in `schema`
 - Every detected entity carries a tamper-evident audit trail: the recognizers
   that found it, how overlapping findings were reconciled, confidence
   adjustments, reviewer decisions, the operator picked to hide it, and the
@@ -100,7 +103,7 @@ and this project adheres to
 
 - A `Report` and an `AppliedReport` are read the same way, through `parts()`,
   a `Parts` view keyed by `PartId` (a document's own content by
-  `Document::id`): `get` returns a typed `Part` (`entities`, `entity`,
+  `NamedDocument::id`): `get` returns a typed `Part` (`entities`, `entity`,
   `suppressed`, `unsuppressed`), `entity` finds an entity by id in any part,
   `ids` lists each part with its modality, and `stripped` and `stripped_from`
   read the hidden content stripped
@@ -183,18 +186,18 @@ and this project adheres to
   entity's fields and audit trail, by part and entity id, and the hidden
   content stripped, which is read back with it; a review's the report
   version it was made against and every edit; an artifact set's every artifact
-  as serialized. `Restorer::restore` checks it, and `restore_unchecked` skips
+  as serialized. `Schema::read` checks it, and `read_unchecked` skips
   the check by name. An `AuditHash` reads back from its hex (`parse`) or its 32
   bytes (`from_bytes`)
-- A `Restorer` registers any `WireModality`, and with the `schema` feature
-  describes what it reads: `Restorer::schema` is the JSON Schema of a report,
+- A `Schema` registers any `SerdeModality`, and with the `schema` feature
+  describes what it reads: `Schema::json_schema` is the JSON Schema of a report,
   applied report, review, or artifact set with an arm per registered modality,
   each a named schema (`TextReportPart`) that an OpenAPI `discriminator` on
-  `modality` maps to. The `JsonSchema` impls describe `Restorer::builtin`, every
+  `modality` maps to. The `JsonSchema` impls describe `Schema::builtin`, every
   modality compiled in
-- An `ArtifactSet` holds only parts that were enriched or restored. A
+- An `Artifacts` holds only parts that were enriched or restored. A
   modality with nothing to enrich (metadata) has `NoArtifact`, a type with no
-  values, so it never has an entry. `ArtifactSet::is_empty` tells whether a
+  values, so it never has an entry. `Artifacts::is_empty` tells whether a
   set holds any part without serializing it
 - Every `Report` has an id, a UUIDv7 minted when it is created and kept across
   reviews and round trips, so two reports with the same findings never share

@@ -1,5 +1,5 @@
 //! The serde wire form for the analysis views: the `Serialize` impls of
-//! [`Report`] and [`ArtifactSet`], and the seed visitors that reconstruct both
+//! [`Report`] and [`Artifacts`], and the seed visitors that reconstruct both
 //! from their `{ parts: [..] }` wire shape.
 //!
 //! The serialized report is the part-list `{ parts: [ { id, modality, X } ] }`
@@ -9,14 +9,14 @@
 //! never collide with a same-named part in another document). Each entry is
 //! tagged with its [`modality`](elide_core::modality::Modality::NAME) so the
 //! orchestrator can route it back on deserialization. Reconstruction is driven
-//! by the [`Restorer`]: the wire form
+//! by the [`Schema`]: the wire form
 //! drops the concrete modality type, deserialization is not object-safe, so each
 //! group is buffered and replayed through the per-modality parser resolved from
 //! the registry.
 //!
 //! Both views share the same wire shape, `{ parts: [..] }` of `{ id, modality,
 //! X }` entries, so one generic seed family drives both, parameterized by a
-//! [`Leaf`]: the entities of a [`Report`] or the artifact of an [`ArtifactSet`].
+//! [`Leaf`]: the entities of a [`Report`] or the artifact of an [`Artifacts`].
 //! The two differ only at the leaf: the field name (`entities` / `artifact`),
 //! which registry parser to run, and what an *unregistered* modality means. For
 //! entities, an unregistered group is skipped when empty (nothing to lose,
@@ -27,8 +27,8 @@
 //! to nothing, an unregistered modality, or an absent/null `artifact` field,
 //! is simply dropped, and a re-run re-enriches.
 //!
-//! [`Report`]: crate::Report
-//! [`ArtifactSet`]: crate::ArtifactSet
+//! [`Report`]: crate::report::Report
+//! [`Artifacts`]: crate::report::Artifacts
 
 use std::collections::HashSet;
 use std::fmt;
@@ -43,10 +43,10 @@ use serde::ser::{Serialize, Serializer};
 use serde_value::Value;
 use uuid::Uuid;
 
-use super::restorer::{ModalityEntry, Parser, Restorer};
+use super::registry::{ModalityEntry, Parser, Schema};
 use crate::PartId;
-use crate::analysis::{
-    AppliedReport, ArtifactGroup, ArtifactSet, EntityGroup, ModalityTag, Report, StrippedItem,
+use crate::report::{
+    AppliedReport, ArtifactGroup, Artifacts, EntityGroup, ModalityTag, Report, StrippedItem,
     StrippedRecord,
 };
 use crate::review::{EditGroup, Review};
@@ -91,7 +91,7 @@ struct ReportWire<'a> {
 
 /// The whole artifact set on the wire.
 #[derive(serde::Serialize)]
-#[serde(rename = "ArtifactSet")]
+#[serde(rename = "Artifacts")]
 struct ArtifactSetWire<'a> {
     parts: Vec<ArtifactEntry<'a>>,
 }
@@ -167,7 +167,7 @@ impl Serialize for Review {
     }
 }
 
-impl Serialize for ArtifactSet {
+impl Serialize for Artifacts {
     /// Serialize to `{ parts: [ { id: [seg..], modality, artifact } ] }`,
     /// mirroring the [`Report`]'s shape and order. The set holds only enriched
     /// parts, so even an empty artifact (an image OCR'd to no text) is
@@ -189,19 +189,19 @@ impl Serialize for ArtifactSet {
 
 // ---- The generic deserialization core -------------------------------------
 //
-// Both a `Report` (entities) and an `ArtifactSet` (artifacts) deserialize from
+// Both a `Report` (entities) and an `Artifacts` (artifacts) deserialize from
 // the same `{ parts: [..] }` wire shape of `{ id, modality, X }` entries. A
 // `Leaf` captures everything that differs between the two: the field name, the
 // struct names, which registry parser reconstructs a buffered group, and how a
 // parsed group is stored into the final set. The seeds below are generic over it.
 
-/// What the two views (a [`Report`]'s entities, an [`ArtifactSet`]'s artifacts)
+/// What the two views (a [`Report`]'s entities, an [`Artifacts`]'s artifacts)
 /// differ by. Everything else, the buffered, order-independent `{ id, modality,
 /// X }` traversal and the `{ parts: [..] }` assembly, is shared.
 pub(super) trait Leaf {
     /// One reconstructed group of this leaf.
     type Parsed;
-    /// The set this leaf reconstructs: [`Report`] or [`ArtifactSet`].
+    /// The set this leaf reconstructs: [`Report`] or [`Artifacts`].
     type Set: Default;
 
     /// The wire field carrying this leaf's payload inside a part entry:
@@ -209,7 +209,7 @@ pub(super) trait Leaf {
     const FIELD: &'static str;
     /// The part-entry struct name: `"PartEntry"` / `"ArtifactEntry"`.
     const GROUP_NAME: &'static str;
-    /// The whole-set struct name: `"Report"` / `"ArtifactSet"`.
+    /// The whole-set struct name: `"Report"` / `"Artifacts"`.
     const SET_NAME: &'static str;
     /// The whole set's fields on the wire, for a format that reads a struct
     /// by its field list.
@@ -347,14 +347,14 @@ pub(super) struct ParsedArtifact {
 
 impl Leaf for ArtifactLeaf {
     type Parsed = ParsedArtifact;
-    type Set = ArtifactSet;
+    type Set = Artifacts;
 
     const FIELD: &'static str = "artifact";
     const GROUP_EXPECTING: &'static str = "a { id, modality, artifact } part entry";
     const GROUP_NAME: &'static str = "ArtifactEntry";
     const SET_EXPECTING: &'static str = "a { parts: [..] } artifact set";
     const SET_FIELDS: &'static [&'static str] = &["parts"];
-    const SET_NAME: &'static str = "ArtifactSet";
+    const SET_NAME: &'static str = "Artifacts";
 
     fn parse<E: DeError>(
         entry: Option<(&'static str, ModalityEntry)>,
@@ -380,7 +380,7 @@ impl Leaf for ArtifactLeaf {
         }))
     }
 
-    fn set_part(set: &mut ArtifactSet, id: PartId, parsed: ParsedArtifact) {
+    fn set_part(set: &mut Artifacts, id: PartId, parsed: ParsedArtifact) {
         let modality = ModalityTag {
             id: parsed.entry.type_id,
             name: parsed.name,
@@ -431,12 +431,12 @@ impl Leaf for EditLeaf {
 /// unregistered-modality policy skips the group, the id is still returned so a
 /// later duplicate is caught).
 struct PartEntrySeed<'a, L> {
-    registry: &'a Restorer,
+    registry: &'a Schema,
     _leaf: PhantomData<L>,
 }
 
 impl<'a, L> PartEntrySeed<'a, L> {
-    fn new(registry: &'a Restorer) -> Self {
+    fn new(registry: &'a Schema) -> Self {
         Self {
             registry,
             _leaf: PhantomData,
@@ -504,12 +504,12 @@ impl<'de, L: Leaf> Visitor<'de> for PartEntrySeed<'_, L> {
 /// `parts` is an array of `{ id, modality, X }` entries, each keyed by its full
 /// [`PartId`] path.
 struct PartsSeed<'a, L> {
-    registry: &'a Restorer,
+    registry: &'a Schema,
     _leaf: PhantomData<L>,
 }
 
 impl<'a, L> PartsSeed<'a, L> {
-    fn new(registry: &'a Restorer) -> Self {
+    fn new(registry: &'a Schema) -> Self {
         Self {
             registry,
             _leaf: PhantomData,
@@ -555,14 +555,14 @@ impl<'de, L: Leaf> Visitor<'de> for PartsSeed<'_, L> {
 
 /// The whole-set seed: `{ parts: [..] }`, each entry parsed through the registry.
 /// Generic over the [`Leaf`]; the [`ReportSeed`] / [`ArtifactSetSeed`] aliases
-/// pin it to the two views. Drives [`Restorer::restore`] for both.
+/// pin it to the two views. Drives [`Schema::read`] for both.
 pub(super) struct SetSeed<'a, L> {
-    registry: &'a Restorer,
+    registry: &'a Schema,
     _leaf: PhantomData<L>,
 }
 
 impl<'a, L> SetSeed<'a, L> {
-    pub(super) fn new(registry: &'a Restorer) -> Self {
+    pub(super) fn new(registry: &'a Schema) -> Self {
         Self {
             registry,
             _leaf: PhantomData,
@@ -572,7 +572,7 @@ impl<'a, L> SetSeed<'a, L> {
 
 /// Reconstructs a [`Report`] from its `{ parts: [..] }` wire form.
 pub(super) type ReportSeed<'a> = SetSeed<'a, EntityLeaf>;
-/// Reconstructs an [`ArtifactSet`] from its `{ parts: [..] }` wire form.
+/// Reconstructs an [`Artifacts`] from its `{ parts: [..] }` wire form.
 pub(super) type ArtifactSetSeed<'a> = SetSeed<'a, ArtifactLeaf>;
 
 impl<'de, L: Leaf> DeserializeSeed<'de> for SetSeed<'_, L> {
@@ -635,11 +635,11 @@ impl<'de, L: Leaf> Visitor<'de> for SetSeed<'_, L> {
 /// Reconstructs a [`Review`] from its `{ against, parts: [..] }` wire form:
 /// the digest it was made against, and its parts through the [`EditLeaf`].
 pub(super) struct ReviewSeed<'a> {
-    registry: &'a Restorer,
+    registry: &'a Schema,
 }
 
 impl<'a> ReviewSeed<'a> {
-    pub(super) fn new(registry: &'a Restorer) -> Self {
+    pub(super) fn new(registry: &'a Schema) -> Self {
         Self { registry }
     }
 }
@@ -706,18 +706,18 @@ mod tests {
 
     use super::*;
     use crate::PartId;
-    use crate::analysis::StrippedRecord;
-    use crate::analysis::test_support::doc;
+    use crate::report::StrippedRecord;
+    use crate::report::test_support::doc;
     #[cfg(feature = "schema")]
-    use crate::analysis::test_support::source_only_entity;
+    use crate::report::test_support::source_only_entity;
 
     /// A registry with `Text` registered, the unit under test needs only the
     /// group parsers, not a full orchestrator.
-    fn text_registry() -> Restorer {
-        Restorer::new().with_modality::<Text>()
+    fn text_registry() -> Schema {
+        Schema::new().with_modality::<Text>()
     }
 
-    fn round_trip(report: &Report, registry: &Restorer) -> Report {
+    fn round_trip(report: &Report, registry: &Schema) -> Report {
         let json = serde_json::to_string(report).expect("serialize");
         let mut de = serde_json::Deserializer::from_str(&json);
         match ReportSeed::new(registry).deserialize(&mut de) {
@@ -762,18 +762,18 @@ mod tests {
         let expected = report.digest();
         let mut wire = serde_json::to_value(&report).unwrap();
 
-        let intact: Report = registry.restore(&expected, wire.clone()).unwrap();
+        let intact: Report = registry.read(&expected, wire.clone()).unwrap();
         assert!(intact.parts().get::<Text>(&doc()).unwrap().entities()[0].is_suppressed());
 
         // Replace the reviewed entity with its intact pre-review version,
         // retaining both the report ID and entity ID.
         wire["parts"][0]["entities"][0] = serde_json::to_value(&original).unwrap();
-        let unchecked: Report = registry.restore_unchecked(wire.clone()).unwrap();
+        let unchecked: Report = registry.read_unchecked(wire.clone()).unwrap();
         let part = unchecked.parts().get::<Text>(&doc()).unwrap();
         assert!(!part.entities()[0].is_suppressed());
         assert!(part.entities()[0].audit().verify().is_ok());
 
-        let Err(err) = registry.restore::<Report, _>(&expected, wire) else {
+        let Err(err) = registry.read::<Report, _>(&expected, wire) else {
             panic!("a valid but shortened trail must not match the stored digest");
         };
         assert_eq!(err.kind(), ErrorKind::Integrity);
@@ -783,12 +783,12 @@ mod tests {
     fn a_review_requires_a_registered_modality_only_for_nonempty_edits() {
         let report = Report::new();
         let mut review = Review::new(&report);
-        let registry = Restorer::new();
+        let registry = Schema::new();
         let mut empty = serde_json::json!({
             "against": review.against(),
             "parts": [{ "id": ["document"], "modality": "text", "edits": [] }],
         });
-        let restored: Review = registry.restore(&review.digest(), empty.clone()).unwrap();
+        let restored: Review = registry.read(&review.digest(), empty.clone()).unwrap();
         assert!(restored.is_empty());
 
         // A missing or null edits field is not an empty, skippable group.
@@ -799,7 +799,7 @@ mod tests {
                 entry.insert("edits".into(), edits);
             }
             let err = registry
-                .restore::<Review, _>(&review.digest(), empty.clone())
+                .read::<Review, _>(&review.digest(), empty.clone())
                 .unwrap_err();
             assert_eq!(err.kind(), ErrorKind::MalformedInput);
         }
@@ -808,10 +808,10 @@ mod tests {
         part.include("EMAIL_ADDRESS", TextLocation::inline(0..5));
         let wire = serde_json::to_value(&review).unwrap();
         let err = registry
-            .restore::<Review, _>(&review.digest(), wire.clone())
+            .read::<Review, _>(&review.digest(), wire.clone())
             .unwrap_err();
         assert_eq!(err.kind(), ErrorKind::MalformedInput);
-        let restored: Review = text_registry().restore(&review.digest(), wire).unwrap();
+        let restored: Review = text_registry().read(&review.digest(), wire).unwrap();
         assert_eq!(restored.edits::<Text>(&doc()).unwrap().len(), 1);
     }
 
@@ -882,7 +882,7 @@ mod tests {
         let json = serde_json::to_string(&applied).unwrap();
 
         let back: AppliedReport = registry
-            .restore(
+            .read(
                 &applied.digest(),
                 &mut serde_json::Deserializer::from_str(&json),
             )
@@ -895,7 +895,7 @@ mod tests {
 
         let tampered = json.replace("\"count\":3", "\"count\":1");
         assert_ne!(tampered, json);
-        let refused = registry.restore::<AppliedReport, _>(
+        let refused = registry.read::<AppliedReport, _>(
             &applied.digest(),
             &mut serde_json::Deserializer::from_str(&tampered),
         );
@@ -904,7 +904,7 @@ mod tests {
         let mut value: serde_json::Value = serde_json::from_str(&json).unwrap();
         let stripped = value["stripped"].as_array_mut().unwrap();
         stripped.push(stripped[0].clone());
-        let Err(repeated) = registry.restore_unchecked::<Report, _>(value) else {
+        let Err(repeated) = registry.read_unchecked::<Report, _>(value) else {
             panic!("an item listed twice is refused");
         };
         assert!(repeated.to_string().contains("listed twice"), "{repeated}");
@@ -914,7 +914,7 @@ mod tests {
         let mut empty = stripped[0].clone();
         empty["count"] = serde_json::json!(0);
         stripped.insert(0, empty);
-        let Err(uncounted) = registry.restore_unchecked::<Report, _>(value) else {
+        let Err(uncounted) = registry.read_unchecked::<Report, _>(value) else {
             panic!("an item with no count is refused");
         };
         assert!(uncounted.to_string().contains("no count"), "{uncounted}");
@@ -936,7 +936,7 @@ mod tests {
         );
     }
 
-    /// The hand-written [`JsonSchema`](super::super::schema) must accept what
+    /// The hand-written [`JsonSchema`](super::json) must accept what
     /// [`Serialize`] produces, the drift guard. A populated report (a document
     /// plus a nested container part), a single empty document, and an empty
     /// report all validate against `schema_for!(Report)`; any divergence between
@@ -1005,7 +1005,7 @@ mod tests {
     }
 
     /// The artifact-side drift guard, mirroring the report's: a serialized
-    /// [`ArtifactSet`] validates against its hand-written schema, so a change to
+    /// [`Artifacts`] validates against its hand-written schema, so a change to
     /// one that is not made to the other fails here rather than handing a
     /// generated client a schema that lies about the wire.
     ///
@@ -1014,21 +1014,21 @@ mod tests {
     #[cfg(all(feature = "schema", feature = "image"))]
     #[test]
     fn serialized_artifact_sets_validate_against_the_schema() {
-        let schema = serde_json::to_value(schemars::schema_for!(ArtifactSet)).unwrap();
+        let schema = serde_json::to_value(schemars::schema_for!(Artifacts)).unwrap();
 
         let bbox = BoundingBox::from_origin(Point::new(0.0, 0.0), Dimensions::new(100.0, 20.0));
         let layout = Layout::new(vec![LayoutRegion::new(
             ImageLocation::new(bbox),
             "hi Alice",
         )]);
-        let with_part = ArtifactSet::new()
+        let with_part = Artifacts::new()
             .insert_part::<Image>(doc(), layout)
             .insert_part::<Image>(doc().child("blank"), Layout::default());
 
         for set in [
             with_part,
-            ArtifactSet::new().insert_part::<Image>(doc(), Layout::default()),
-            ArtifactSet::new(),
+            Artifacts::new().insert_part::<Image>(doc(), Layout::default()),
+            Artifacts::new(),
         ] {
             let json = serde_json::to_value(&set).unwrap();
             if let Err(e) = jsonschema::validate(&schema, &json) {
@@ -1056,7 +1056,7 @@ mod tests {
         );
     }
 
-    /// The public [`Report::restorer`] rebuilds a report with no orchestrator,
+    /// A bare [`Schema`] rebuilds a report with no orchestrator,
     /// no analyzers, anonymizers, or codec registry.
     #[test]
     fn report_deserializer_rebuilds_without_an_orchestrator() {
@@ -1065,10 +1065,8 @@ mod tests {
         let json = serde_json::to_string(&report).unwrap();
 
         let mut de = serde_json::Deserializer::from_str(&json);
-        let restorer = Report::restorer().with_modality::<Text>();
-        let back: Report = restorer
-            .restore(&report.digest(), &mut de)
-            .expect("rebuilt");
+        let schema = Schema::new().with_modality::<Text>();
+        let back: Report = schema.read(&report.digest(), &mut de).expect("rebuilt");
         let entities = back
             .parts()
             .get::<Text>(&doc())
@@ -1274,7 +1272,7 @@ mod tests {
         );
     }
 
-    /// An image document's OCR [`Layout`] survives the [`ArtifactSet`] serialize
+    /// An image document's OCR [`Layout`] survives the [`Artifacts`] serialize
     /// round trip, the whole point of persisting it beside the report is that a
     /// re-run reads the same OCR without re-invoking the model. A stored *empty*
     /// artifact (an image OCR'd to no text) survives too, distinct from an
@@ -1290,7 +1288,7 @@ mod tests {
         // The sole document carries a real Layout; a nested part was enriched to
         // an *empty* Layout (an image with no text), both stored, both survive.
         let blank = doc().child("blank");
-        let set = ArtifactSet::new()
+        let set = Artifacts::new()
             .insert_part::<Image>(doc(), layout.clone())
             .insert_part::<Image>(blank.clone(), Layout::default());
 
@@ -1313,10 +1311,10 @@ mod tests {
         // Both reconstruct through the registry: the document as the same Layout,
         // and the nested part as an *empty* Layout that is present (Some), so a
         // re-run seeds it and the enricher skips, rather than re-OCR'ing a blank.
-        let registry = Restorer::new().with_modality::<Image>();
+        let registry = Schema::new().with_modality::<Image>();
         let json = serde_json::to_string(&set).unwrap();
         let mut de = serde_json::Deserializer::from_str(&json);
-        let back: ArtifactSet = registry.restore(&set.digest(), &mut de).expect("artifacts");
+        let back: Artifacts = registry.read(&set.digest(), &mut de).expect("artifacts");
         let restored = back.part::<Image>(&doc()).expect("layout reconstructed");
         assert_eq!(restored, &layout);
         assert_eq!(restored.text(), "hi Alice");
@@ -1329,7 +1327,7 @@ mod tests {
         // not read back against the set's digest.
         let altered = json.replace("Alice", "Alfie");
         let mut de = serde_json::Deserializer::from_str(&altered);
-        let Err(err) = registry.restore::<ArtifactSet, _>(&set.digest(), &mut de) else {
+        let Err(err) = registry.read::<Artifacts, _>(&set.digest(), &mut de) else {
             panic!("an altered layout must not read back");
         };
         assert_eq!(err.kind(), ErrorKind::Integrity);
@@ -1343,7 +1341,7 @@ mod tests {
     #[cfg(feature = "image")]
     #[test]
     fn a_null_or_absent_artifact_is_dropped() {
-        let registry = Restorer::new().with_modality::<Image>();
+        let registry = Schema::new().with_modality::<Image>();
 
         for json in [
             r#"{ "parts": [{ "id": ["document"], "modality": "image", "artifact": null }] }"#,
@@ -1352,7 +1350,7 @@ mod tests {
         ] {
             let mut de = serde_json::Deserializer::from_str(json);
             let set = registry
-                .restore_unchecked::<ArtifactSet, _>(&mut de)
+                .read_unchecked::<Artifacts, _>(&mut de)
                 .expect("a null/absent artifact deserializes without error");
             assert!(
                 set.part::<Image>(&doc()).is_none(),
@@ -1369,11 +1367,11 @@ mod tests {
     /// it carries nothing, so the set it reads into has no entry for it.
     #[test]
     fn a_metadata_entry_reads_back_as_no_entry() {
-        let registry = Restorer::new().with_modality::<Metadata>();
+        let registry = Schema::new().with_modality::<Metadata>();
         let json = r#"{ "parts": [{ "id": ["doc", "core.xml"], "modality": "metadata", "artifact": null }] }"#;
         let mut de = serde_json::Deserializer::from_str(json);
         let set = registry
-            .restore_unchecked::<ArtifactSet, _>(&mut de)
+            .read_unchecked::<Artifacts, _>(&mut de)
             .expect("a metadata entry deserializes");
         assert!(set.is_empty());
     }
@@ -1400,12 +1398,12 @@ mod tests {
             const NAME: &'static str = "bare";
         }
 
-        let set = ArtifactSet::new().insert_part::<Bare>(doc(), Nothing);
-        let registry = Restorer::new().with_modality::<Bare>();
+        let set = Artifacts::new().insert_part::<Bare>(doc(), Nothing);
+        let registry = Schema::new().with_modality::<Bare>();
         let json = serde_json::to_string(&set).unwrap();
         let mut de = serde_json::Deserializer::from_str(&json);
-        let back: ArtifactSet = registry
-            .restore(&set.digest(), &mut de)
+        let back: Artifacts = registry
+            .read(&set.digest(), &mut de)
             .expect("an unchanged set restores");
         assert!(back.is_empty());
     }

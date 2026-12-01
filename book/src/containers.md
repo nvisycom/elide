@@ -51,7 +51,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`registry.document` decodes a named file into an orchestrator `Document`.
+`registry.document` decodes a named file into an orchestrator `NamedDocument`.
 `anonymize` analyzes every part, redacts it, and writes the parts back into
 the container; `encode` then produces a complete replacement file. It returns
 the applied report: every entity found, each with its trail of decisions, and

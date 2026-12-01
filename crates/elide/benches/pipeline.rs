@@ -1,7 +1,7 @@
 //! End-to-end pipeline benchmark: `analyze` (detect) and `anonymize` (detect +
 //! redact) over a PII-dense text document, through the public facade.
 //!
-//! The Orchestrator is built once; the timed closure decodes a fresh `Document`
+//! The Orchestrator is built once; the timed closure decodes a fresh `NamedDocument`
 //! each iteration (`anonymize` redacts it in place, so it cannot be reused) and
 //! runs the phase. This is the whole-pipeline number, the first place a
 //! regression anywhere in detect/reconcile/redact would show up. Throughput is
@@ -18,7 +18,7 @@ use elide::recognition::Scope;
 use elide::recognition::pattern::PatternRecognizer;
 use elide::redaction::operators::{Mask, Replace};
 use elide::redaction::{Anonymizer, HiddenContentPolicy, Rule};
-use elide::{Document, Orchestrator, RegistryDocumentExt};
+use elide::{NamedDocument, Orchestrator, RegistryDocumentExt};
 use tokio::runtime::{Builder, Runtime};
 
 const PARAGRAPH: &str = "Contact alice.johnson@example.com or call +1 (628) 555-0175. \
@@ -63,7 +63,7 @@ const LARGE_DOCX: &[u8] = include_bytes!("../tests/testdata/docx/large.docx");
 const DECODED_TEXT_LEN: u64 = 102_000;
 
 /// Decode a fresh text document from the corpus (async: the codec runs on the rt).
-async fn fresh_text(registry: &FormatRegistry, text: &str) -> Document {
+async fn fresh_text(registry: &FormatRegistry, text: &str) -> NamedDocument {
     registry
         .document("sample.txt", text, HiddenContentPolicy::default())
         .await
@@ -71,7 +71,7 @@ async fn fresh_text(registry: &FormatRegistry, text: &str) -> Document {
 }
 
 /// Decode a fresh document from the big `.docx` bytes.
-async fn fresh_docx(registry: &FormatRegistry) -> Document {
+async fn fresh_docx(registry: &FormatRegistry) -> NamedDocument {
     registry
         .document("large.docx", LARGE_DOCX, HiddenContentPolicy::default())
         .await

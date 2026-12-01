@@ -1,26 +1,27 @@
-//! The analysis of a document: the two views its detection produces, and the
-//! [`AnalyzedDocument`] that pairs them.
+//! What an analysis detected, and what applying it redacted.
+//!
+//! An analysis yields the two views its detection produces, paired in an
+//! [`AnalyzedDocument`]; applying the report yields an [`AppliedReport`].
 //!
 //! Detection yields two parallel structures, keyed the same way (by each part's
 //! [`PartId`](crate::PartId) path) but carrying opposite things. The [`Report`]
 //! holds *references*, each entity a location into its part plus its audit
-//! trail, which a [`Review`](crate::Review) changes before
-//! [`anonymize_with`](crate::Orchestrator::anonymize_with). The [`ArtifactSet`]
+//! trail, which a [`Review`](crate::review::Review) changes before
+//! [`anonymize_with`](crate::Orchestrator::anonymize_with). The [`Artifacts`]
 //! holds *content*, the enrichment those locations point into (an image's OCR
 //! `Layout`, an audio clip's STT `Transcription`), kept out of the report so it
 //! stays references-only. Persist both across a review gap and hand them to
 //! [`re_analyze`](crate::Orchestrator::re_analyze) to re-recognize without
 //! re-enriching.
 //!
-//! The crate-internal type-erased storage the views share lives in `group`;
-//! how they cross a process boundary lives in [`wire`](crate::wire).
+//! How they cross a process boundary lives in [`schema`](crate::schema).
 
 mod applied;
 mod artifacts;
+mod detected;
 mod group;
 mod part;
 mod parts;
-mod report;
 
 /// Shared helpers for the analysis and review unit tests.
 #[cfg(test)]
@@ -53,13 +54,13 @@ pub(crate) mod test_support {
 }
 
 pub use self::applied::AppliedReport;
-pub use self::artifacts::ArtifactSet;
+pub use self::artifacts::Artifacts;
 pub(crate) use self::artifacts::ModalityTag;
+pub(crate) use self::detected::StrippedRecord;
+pub use self::detected::{Report, StrippedItem};
 pub(crate) use self::group::{ArtifactGroup, EntityGroup, ErasedGroup, GroupItem};
 pub use self::part::Part;
 pub use self::parts::Parts;
-pub(crate) use self::report::StrippedRecord;
-pub use self::report::{Report, StrippedItem};
 
 /// The result of an analysis: its findings and the enrichment behind them.
 ///
@@ -74,5 +75,5 @@ pub struct AnalyzedDocument {
     /// The detected entities, grouped by part.
     pub report: Report,
     /// The enrichment artifact each group was detected in.
-    pub artifacts: ArtifactSet,
+    pub artifacts: Artifacts,
 }

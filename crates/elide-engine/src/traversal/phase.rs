@@ -13,9 +13,9 @@ use elide_core::{Error, Result};
 
 use super::{Child, Fold, PartVisitor};
 use crate::Orchestrator;
-use crate::analysis::{ArtifactSet, ModalityTag, Report, StrippedRecord};
 use crate::part_id::PartId;
 use crate::pipeline::{BoxFuture, PartAnalysis, Seeded};
+use crate::report::{Artifacts, ModalityTag, Report, StrippedRecord};
 
 /// The analysis phase: batch each level's streams through the pipeline for
 /// their modality and scatter the findings and enrichment artifact into the
@@ -24,13 +24,13 @@ use crate::pipeline::{BoxFuture, PartAnalysis, Seeded};
 pub(crate) struct Analyze<'p> {
     /// Prior enrichment to seed each part with (a re-run's restored artifacts, an
     /// empty set on a first pass).
-    pub(crate) prior: &'p ArtifactSet,
+    pub(crate) prior: &'p Artifacts,
     /// The orchestrator's analysis scope.
     pub(crate) scope: &'p Scope,
     /// The report this run writes its findings into.
     pub(crate) report: &'p mut Report,
     /// The enrichment artifacts this run produces.
-    pub(crate) artifacts: &'p mut ArtifactSet,
+    pub(crate) artifacts: &'p mut Artifacts,
     /// The hidden content this run sees stripped.
     pub(crate) stripped: StrippedRecord,
 }

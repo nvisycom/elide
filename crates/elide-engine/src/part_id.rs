@@ -21,7 +21,7 @@ use smallvec::{SmallVec, smallvec};
 /// document's own content; each container part appends its [`LocalId`], and
 /// nesting appends more.
 ///
-/// Keyed on by [`Report`](crate::Report) / [`ArtifactSet`](crate::ArtifactSet),
+/// Keyed on by [`Report`](crate::report::Report) / [`Artifacts`](crate::report::Artifacts),
 /// so it is `Hash + Eq`. Each segment is opaque to the orchestrator, joined
 /// only structurally (never string-concatenated, a segment can itself contain
 /// any delimiter). Backed by a `SmallVec` sized for two inline segments: a
