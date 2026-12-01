@@ -29,7 +29,8 @@ The `Orchestrator` and the documents it runs over sit at the crate root. What
 it produces lives in modules: `report` (what an analysis detected and what
 applying it redacted), `review` (a reviewer's edits and the policy that
 accepts them), `certificate` (what an applied report withheld, and why), and
-`schema` (reading any of them back from their serialized form).
+`schema` (reading a report, an applied report, a review, or artifacts back
+from their serialized form).
 
 ```rust
 # use elide_core::audit::recognition::{Pattern, PatternRule};
