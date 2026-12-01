@@ -7,12 +7,12 @@
 //! exercises that over a real multi-part container: run [`anonymize`] and read
 //! the picks back from the returned report's body entities.
 //!
-//! [`Selected`]: elide::entity::audit::AuditKind::Selected
-//! [`Redacted`]: elide::entity::audit::AuditKind::Redacted
+//! [`Selected`]: elide::audit::AuditKind::Selected
+//! [`Redacted`]: elide::audit::AuditKind::Redacted
 //! [`anonymize`]: elide::Orchestrator::anonymize
 
+use elide::audit::AuditKind;
 use elide::codec::FormatRegistry;
-use elide::entity::audit::AuditKind;
 use elide::modality::image::Image;
 use elide::modality::text::Text;
 use elide::redaction::HiddenContentPolicy;

@@ -29,6 +29,8 @@ pub mod codec;
 /// [`async_trait`]: async_trait::async_trait
 pub use async_trait::async_trait;
 #[doc(inline)]
+pub use elide_core::audit;
+#[doc(inline)]
 pub use elide_core::entity;
 #[doc(inline)]
 pub use elide_core::{Component, Error, ErrorKind, Result};

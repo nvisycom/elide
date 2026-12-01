@@ -6,7 +6,7 @@
 use std::assert_matches;
 
 use elide::Result;
-use elide::entity::audit::AuditKind;
+use elide::audit::AuditKind;
 use elide::entity::builtins;
 use elide_core::assert_label_present;
 

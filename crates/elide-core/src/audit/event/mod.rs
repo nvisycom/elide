@@ -44,8 +44,8 @@ use crate::primitive::{ComponentId, Confidence};
 /// event. The confidence *flowing in* is not stored: it is the parents'
 /// [`confidence`], recovered from the DAG.
 ///
-/// [`AuditLog`]: crate::entity::audit::AuditLog
-/// [`AuditLog::verify`]: crate::entity::audit::AuditLog::verify
+/// [`AuditLog`]: crate::audit::AuditLog
+/// [`AuditLog::verify`]: crate::audit::AuditLog::verify
 /// [`kind`]: AuditEvent::kind
 /// [`actor`]: AuditEvent::actor
 /// [`parents`]: AuditEvent::parents
@@ -82,9 +82,9 @@ pub struct AuditEvent<M: Modality> {
     /// Not publicly settable: the links are the tamper-evident structure, so
     /// only [`AuditLog::record`] / [`AuditLog::record_fusion`] assign them.
     ///
-    /// [`AuditLog`]: crate::entity::audit::AuditLog
-    /// [`AuditLog::record`]: crate::entity::audit::AuditLog::record
-    /// [`AuditLog::record_fusion`]: crate::entity::audit::AuditLog::record_fusion
+    /// [`AuditLog`]: crate::audit::AuditLog
+    /// [`AuditLog::record`]: crate::audit::AuditLog::record
+    /// [`AuditLog::record_fusion`]: crate::audit::AuditLog::record_fusion
     pub(super) parents: Vec<AuditHash>,
     /// This event's hash, over its payload and its parents' hashes. Assigned by
     /// [`AuditLog`] when the event is recorded; read it through
@@ -93,7 +93,7 @@ pub struct AuditEvent<M: Modality> {
     /// Not publicly settable: only [`AuditLog`] assigns it, so a caller cannot
     /// forge a self-consistent event outside the recording path.
     ///
-    /// [`AuditLog`]: crate::entity::audit::AuditLog
+    /// [`AuditLog`]: crate::audit::AuditLog
     pub(super) hash: AuditHash,
 }
 
@@ -117,7 +117,7 @@ impl<M: Modality> AuditEvent<M> {
     /// [`parents`]: Self::parents
     /// [`hash`]: Self::hash
     /// [`GENESIS`]: AuditHash::GENESIS
-    /// [`AuditLog`]: crate::entity::audit::AuditLog
+    /// [`AuditLog`]: crate::audit::AuditLog
     pub fn new(confidence: Confidence, kind: impl Into<AuditKind<M>>) -> Self {
         Self {
             confidence,
@@ -139,7 +139,7 @@ impl<M: Modality> AuditEvent<M> {
     /// and recomputes it here to verify the trail.
     ///
     /// [`ModalityLocation::hash`]: crate::modality::ModalityLocation::hash
-    /// [`AuditLog`]: crate::entity::audit::AuditLog
+    /// [`AuditLog`]: crate::audit::AuditLog
     pub(super) fn digest(&self) -> AuditHash {
         let mut hasher = AuditHasher::new();
         for parent in &self.parents {
@@ -158,7 +158,7 @@ impl<M: Modality> AuditEvent<M> {
     /// operator is the one its selection names, see
     /// [`AuditLog::applied_selection`].
     ///
-    /// [`AuditLog::applied_selection`]: crate::entity::audit::AuditLog::applied_selection
+    /// [`AuditLog::applied_selection`]: crate::audit::AuditLog::applied_selection
     pub fn actor(&self) -> Option<Actor<'_>> {
         let component = match &self.kind {
             AuditKind::Pattern(p) => &p.recognizer,

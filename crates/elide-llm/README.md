@@ -26,7 +26,7 @@ use elide_core::modality::text::{Text, TextData};
 use elide_core::recognition::{Context, Recognizer, Scope, Subject};
 use elide_llm::LlmRecognizer;
 # use elide_core::backend::Backend;
-# use elide_core::entity::audit::recognition::ModelId;
+# use elide_core::audit::recognition::ModelId;
 # use elide_llm::backend::{LlmRequest, LlmResponse};
 # use elide_llm::candidates::{Candidates, TextCandidate};
 #
@@ -94,4 +94,4 @@ Apache 2.0 License, see [LICENSE](../../LICENSE)
 
 - **Documentation**: [docs.nvisy.com](https://docs.nvisy.com)
 - **Issues**: [GitHub Issues](https://github.com/nvisycom/elide/issues)
-- **Email**: [support@nvisy.com](mailto:support@nvisy.com)
+- **Email**: [hello@nvisy.com](mailto:hello@nvisy.com)

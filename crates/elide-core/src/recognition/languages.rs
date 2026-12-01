@@ -1,7 +1,7 @@
 //! [`Languages`]: a borrowed view over a call's asserted + detected languages.
 
+use crate::audit::detection::Annotated;
 use crate::entity::Entity;
-use crate::entity::audit::detection::Annotated;
 use crate::modality::Modality;
 use crate::primitive::{LanguageClaim, LanguageTag};
 
@@ -156,8 +156,8 @@ mod tests {
     use std::ops::Range;
 
     use super::*;
+    use crate::audit::recognition::{Pattern, PatternRule};
     use crate::entity::LabelRef;
-    use crate::entity::audit::recognition::{Pattern, PatternRule};
     use crate::modality::text::{Text, TextLocation};
     use crate::primitive::{ComponentId, Confidence, LanguageClaim, LanguageTag};
 

@@ -85,4 +85,4 @@ API documentation lives at [docs.nvisy.com](https://docs.nvisy.com).
 ## Support
 
 - **Documentation**: [docs.nvisy.com](https://docs.nvisy.com)
-- **Email**: [support@nvisy.com](mailto:support@nvisy.com)
+- **Email**: [hello@nvisy.com](mailto:hello@nvisy.com)

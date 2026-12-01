@@ -10,7 +10,7 @@
 //!
 //! [`pick`]: Anonymizer::pick
 //! [`anonymize`]: Anonymizer::anonymize
-//! [`Selected`]: elide_core::entity::audit::AuditKind::Selected
+//! [`Selected`]: elide_core::audit::AuditKind::Selected
 //! [`Replacement`]: elide_core::modality::Modality::Replacement
 
 mod registry;
@@ -19,8 +19,8 @@ mod rule;
 use std::sync::Arc;
 
 use elide_core::Result;
-use elide_core::entity::audit::AuditEvent;
-use elide_core::entity::audit::redaction::{Redacted, Selected};
+use elide_core::audit::AuditEvent;
+use elide_core::audit::redaction::{Redacted, Selected};
 use elide_core::entity::{Entity, LabelCatalog};
 use elide_core::modality::{DataReader, DataWriter, Modality, ModalityLocation};
 use elide_core::recognition::Scope;
@@ -88,7 +88,7 @@ pub(crate) type Predicate<M> = Box<dyn Fn(&MatchContext<'_, M>) -> bool + Send +
 /// [`with_multiple`]: Anonymizer::with_multiple
 /// [`with_catalog`]: Anonymizer::with_catalog
 /// [`anonymize`]: Anonymizer::anonymize
-/// [`Attribution`]: elide_core::entity::audit::Attribution
+/// [`Attribution`]: elide_core::redaction::Attribution
 pub struct Anonymizer<M: Modality> {
     operators: OperatorRegistry<M>,
 }
@@ -119,7 +119,7 @@ impl<M: Modality> Anonymizer<M> {
     ///
     /// ```
     /// # use elide_core::entity::LabelRef;
-    /// # use elide_core::entity::audit::Attribution;
+    /// # use elide_core::redaction::Attribution;
     /// # use elide_core::modality::text::Text;
     /// # use elide_redaction::operators::{Mask, Remove, Replace};
     /// # use elide_redaction::{Anonymizer, Rule};
@@ -147,7 +147,7 @@ impl<M: Modality> Anonymizer<M> {
     ///
     /// ```
     /// # use elide_core::entity::LabelRef;
-    /// # use elide_core::entity::audit::Attribution;
+    /// # use elide_core::redaction::Attribution;
     /// # use elide_core::modality::text::Text;
     /// # use elide_redaction::operators::{Clamp, Mask, Remove};
     /// # use elide_redaction::{Anonymizer, Rule};
@@ -160,7 +160,7 @@ impl<M: Modality> Anonymizer<M> {
     /// ]);
     /// ```
     ///
-    /// [`Attribution`]: elide_core::entity::audit::Attribution
+    /// [`Attribution`]: elide_core::redaction::Attribution
     #[must_use]
     pub fn with_multiple(mut self, rules: impl IntoIterator<Item = Rule<M>>) -> Self {
         self.operators.extend(rules);
@@ -204,7 +204,7 @@ impl<M: Modality> Anonymizer<M> {
     /// [`anonymize`]: Self::anonymize
     /// [`LeakProfile`]: elide_core::redaction::LeakProfile
     /// [`Scope`]: elide_core::recognition::Scope
-    /// [`Selected`]: elide_core::entity::audit::AuditKind::Selected
+    /// [`Selected`]: elide_core::audit::AuditKind::Selected
     pub fn pick(&self, entities: &mut [Entity<M>], scope: &Scope) {
         for cluster in self.resolve_clusters(entities, scope) {
             cluster.record_selection(entities);
@@ -301,8 +301,8 @@ impl<M: Modality> Anonymizer<M> {
     ///
     /// [`Keep`]: crate::operators::Keep
     /// [`pick`]: Self::pick
-    /// [`Redacted`]: elide_core::entity::audit::AuditKind::Redacted
-    /// [`Selected`]: elide_core::entity::audit::AuditKind::Selected
+    /// [`Redacted`]: elide_core::audit::AuditKind::Redacted
+    /// [`Selected`]: elide_core::audit::AuditKind::Selected
     pub async fn anonymize<T>(
         &self,
         target: &mut T,
@@ -473,14 +473,14 @@ fn cluster_overlaps<M: Modality>(entities: &[Entity<M>], candidates: &[usize]) -
 mod tests {
     use std::assert_matches;
 
+    use elide_core::audit::recognition::Flagged;
+    use elide_core::audit::redaction::RuleMatch;
+    use elide_core::audit::review::{Manual, ManualIntent};
+    use elide_core::audit::{AuditEvent, AuditKind};
     use elide_core::entity::LabelRef;
-    use elide_core::entity::audit::recognition::Flagged;
-    use elide_core::entity::audit::redaction::RuleMatch;
-    use elide_core::entity::audit::review::{Manual, ManualIntent};
-    use elide_core::entity::audit::{Attribution, AuditEvent, AuditKind};
     use elide_core::modality::text::{Text, TextDoc};
     use elide_core::primitive::{ComponentId, Confidence};
-    use elide_core::redaction::HiddenContentKind;
+    use elide_core::redaction::{Attribution, HiddenContentKind};
 
     use super::*;
     use crate::operators::{Keep, Mask, Remove, Replace};

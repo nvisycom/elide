@@ -7,6 +7,7 @@ extern crate self as elide_core;
 
 #[cfg(feature = "fixtures")]
 mod asserts;
+pub mod audit;
 pub mod backend;
 mod component;
 pub mod enrichment;

@@ -14,7 +14,6 @@
 
 pub mod builtins;
 mod catalog;
-mod category;
 mod reference;
 
 use hipstr::HipStr;
@@ -22,7 +21,6 @@ use hipstr::HipStr;
 use serde::{Deserialize, Serialize};
 
 pub use self::catalog::LabelCatalog;
-pub use self::category::Category;
 pub use self::reference::LabelRef;
 use crate::primitive::{LanguageTag, LocalizedText};
 
@@ -98,7 +96,9 @@ impl LabelLocale {
 /// # Category and tags
 ///
 /// [`category`] is the single coarse group a label belongs to (`financial`,
-/// `health`, `identity`, …), for organizing detected entities by kind. Built-in
+/// `health`, `identity`, …), for organizing detected entities by kind: a
+/// consumer groups a redaction audit into sections by it. It is an open,
+/// lowercase `snake_case` id, so a custom label can define its own. Built-in
 /// labels ship with one; a custom label has none unless set.
 ///
 /// [`tags`] is a free-form list of *cross-cutting* markers a policy selector
@@ -122,7 +122,8 @@ pub struct Label {
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
     )]
-    category: Option<Category>,
+    #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    category: Option<HipStr<'static>>,
     #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
     tags: Vec<HipStr<'static>>,
 }
@@ -163,7 +164,7 @@ impl Label {
         Self {
             id: id.into(),
             localizations: LocalizedText::new(localization),
-            category: Some(Category::from_static(category)),
+            category: Some(HipStr::from_static(category)),
             tags: tags.iter().copied().map(HipStr::from_static).collect(),
         }
     }
@@ -175,10 +176,10 @@ impl Label {
         self
     }
 
-    /// Set the [`Category`] this label groups under, replacing any already set.
+    /// Set the category this label groups under, replacing any already set.
     #[must_use]
-    pub fn with_category(mut self, category: Category) -> Self {
-        self.category = Some(category);
+    pub fn with_category(mut self, category: impl Into<HipStr<'static>>) -> Self {
+        self.category = Some(category.into());
         self
     }
 
@@ -198,9 +199,9 @@ impl Label {
         self.id.as_str()
     }
 
-    /// The coarse [`Category`] this label groups under, if any.
-    pub fn category(&self) -> Option<&Category> {
-        self.category.as_ref()
+    /// The coarse category this label groups under, if any.
+    pub fn category(&self) -> Option<&str> {
+        self.category.as_deref()
     }
 
     /// The [`LabelLocale`] for `language`, falling back to English, then any.

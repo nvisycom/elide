@@ -5,13 +5,12 @@
 
 mod fixtures;
 
-use elide_core::entity::audit::Attribution;
-use elide_core::entity::audit::attribution::{CitedAttribution, FreeformAttribution};
-use elide_core::entity::audit::redaction::RuleMatch;
+use elide_core::audit::redaction::RuleMatch;
 use elide_core::entity::{Entity, EntityCoRef, Label, LabelCatalog, LabelRef};
 use elide_core::modality::text::Text;
 use elide_core::primitive::{Confidence, ConfidenceThreshold};
 use elide_core::recognition::Scope;
+use elide_core::redaction::{Attribution, CitedAttribution, FreeformAttribution};
 use elide_redaction::operators::{Keep, Mask, Remove, Replace};
 use elide_redaction::{Anonymizer, Rule};
 use fixtures::{TextDoc, anonymize_one};

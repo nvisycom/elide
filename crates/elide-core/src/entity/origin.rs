@@ -1,8 +1,8 @@
 //! [`Origin`]: what an [`Entity`](super::Entity) starts from.
 
-use super::audit::AuditKind;
-use super::audit::recognition::{Flagged, Model, Pattern};
-use super::audit::review::Included;
+use crate::audit::AuditKind;
+use crate::audit::recognition::{Flagged, Model, Pattern};
+use crate::audit::review::Included;
 use crate::modality::Modality;
 
 /// What an [`Entity`](super::Entity) starts from: a recognition, or a

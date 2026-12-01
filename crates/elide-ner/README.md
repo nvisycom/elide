@@ -26,7 +26,7 @@ use elide_core::recognition::{Context, Recognizer, Scope, Subject};
 use elide_ner::NerRecognizer;
 use elide_ner::backend::NerBackendExt;
 # use elide_core::backend::Backend;
-# use elide_core::entity::audit::recognition::ModelId;
+# use elide_core::audit::recognition::ModelId;
 # use elide_ner::backend::{NerRequest, NerResponse, NerSpan};
 #
 # /// Stands in for a real model: finds a person name at the start.
@@ -95,4 +95,4 @@ Apache 2.0 License, see [LICENSE](../../LICENSE)
 
 - **Documentation**: [docs.nvisy.com](https://docs.nvisy.com)
 - **Issues**: [GitHub Issues](https://github.com/nvisycom/elide/issues)
-- **Email**: [support@nvisy.com](mailto:support@nvisy.com)
+- **Email**: [hello@nvisy.com](mailto:hello@nvisy.com)

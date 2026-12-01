@@ -1,7 +1,7 @@
 //! End-to-end: a pattern match records the recognizer and rule that found it.
 
 use elide_core::Component;
-use elide_core::entity::audit::AuditKind;
+use elide_core::audit::AuditKind;
 use elide_core::modality::text::{Text, TextData};
 use elide_core::recognition::{Context, Recognizer, Scope, Subject};
 use elide_pattern::{PatternRecognizer, patterns};

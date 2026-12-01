@@ -10,9 +10,9 @@
 //! coarser run — each with its own box, the shape browser OCR engines emit.
 
 use elide::Result;
+use elide::audit::recognition::ModelId;
 use elide::backend::Backend as BackendTrait;
 use elide::enrichment::ocr::{OcrEnricher, OcrRequest, OcrResponse};
-use elide::entity::audit::recognition::ModelId;
 use elide::modality::image::{ImageLocation, LayoutRegion};
 use elide::primitive::{BoundingBox, Confidence, Dimensions, Point};
 use js_sys::{Array, Uint8Array};

@@ -20,7 +20,7 @@
 use std::any::TypeId;
 use std::collections::HashMap;
 
-use elide_core::entity::audit::AuditHash;
+use elide_core::audit::AuditHash;
 use elide_core::modality::Modality;
 use serde_value::Value;
 

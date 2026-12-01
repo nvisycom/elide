@@ -1,8 +1,9 @@
-//! What detection did to an entity after it was found: several detections
-//! fused ([`Fused`]), a competing label resolved or left contested
-//! ([`Resolved`] / [`Contested`]), its confidence rescaled ([`Calibrated`]) or
-//! lifted by context ([`Refined`]), what became known about it
-//! ([`Annotated`]), and whether it was left out ([`Dropped`]).
+//! What detection did to an entity after it was found.
+//!
+//! Several detections fused ([`Fused`]), a competing label resolved or left
+//! contested ([`Resolved`] / [`Contested`]), its confidence rescaled
+//! ([`Calibrated`]) or lifted by context ([`Refined`]), what became known
+//! about it ([`Annotated`]), and whether it was left out ([`Dropped`]).
 
 use std::ops::Range;
 
@@ -160,7 +161,7 @@ impl Contested {
 /// leaves it alone unless a reviewer confirms it, see
 /// [`AuditLog::is_suppressed`].
 ///
-/// [`AuditLog::is_suppressed`]: crate::entity::audit::AuditLog::is_suppressed
+/// [`AuditLog::is_suppressed`]: crate::audit::AuditLog::is_suppressed
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

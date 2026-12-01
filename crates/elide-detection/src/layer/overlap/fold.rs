@@ -1,9 +1,9 @@
 //! Folding pairwise [`Disposition`]s over a cluster into kept/dropped
 //! entities.
 
+use elide_core::audit::AuditEvent;
+use elide_core::audit::detection::{Contested, Resolved};
 use elide_core::entity::Entity;
-use elide_core::entity::audit::AuditEvent;
-use elide_core::entity::audit::detection::{Contested, Resolved};
 use elide_core::modality::Modality;
 use elide_core::primitive::ComponentId;
 

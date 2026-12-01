@@ -28,7 +28,7 @@ impl LlmModality for Text {
 
 #[cfg(test)]
 mod tests {
-    use elide_core::entity::audit::recognition::ModelId;
+    use elide_core::audit::recognition::ModelId;
     use elide_core::primitive::ComponentId;
 
     use super::*;

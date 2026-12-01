@@ -12,9 +12,9 @@
 //! skipped; several are the candidates detection chooses among, and a
 //! detection outside them is dropped.
 
+use elide::audit::recognition::ModelId;
 use elide::backend::{Backend as BackendTrait, Request, Response};
 use elide::enrichment::Enricher;
-use elide::entity::audit::recognition::ModelId;
 use elide::modality::TextRecognizable;
 use elide::primitive::{Confidence, LanguageClaim, LanguageTag};
 use elide::recognition::{Context, Subject};

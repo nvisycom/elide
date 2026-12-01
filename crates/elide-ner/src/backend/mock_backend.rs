@@ -2,8 +2,8 @@
 //! default before a real backend is configured.
 
 use elide_core::Result;
+use elide_core::audit::recognition::ModelId;
 use elide_core::backend::Backend;
-use elide_core::entity::audit::recognition::ModelId;
 
 use super::{NerRequest, NerResponse};
 

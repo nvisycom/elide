@@ -10,8 +10,8 @@ use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::ops::Range;
 
+use elide::audit::AuditKind;
 use elide::entity::Entity as RustEntity;
-use elide::entity::audit::AuditKind;
 use elide::modality::audio::{Audio, Transcription};
 use elide::modality::image::{Image, Layout};
 use elide::modality::metadata::Metadata;

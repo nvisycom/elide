@@ -150,8 +150,8 @@ fn ocr_request<'a>(subject: &'a Subject<Image>, ctx: &'a Context<'_>) -> OcrRequ
 // `fixtures` feature provides (it implies the decoders).
 #[cfg(all(test, feature = "fixtures"))]
 mod tests {
+    use elide_core::audit::recognition::ModelId;
     use elide_core::backend::Backend;
-    use elide_core::entity::audit::recognition::ModelId;
     use elide_core::modality::TextRecognizable;
     use elide_core::recognition::Scope;
     use elide_core::{Component, ErrorKind};

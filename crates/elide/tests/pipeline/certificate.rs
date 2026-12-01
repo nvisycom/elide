@@ -3,11 +3,10 @@
 
 use elide::certificate::{Action, Disclosure};
 use elide::codec::FormatRegistry;
-use elide::entity::audit::Attribution;
 use elide::entity::builtins;
 use elide::modality::text::{Text, TextLocation};
 use elide::redaction::operators::{Clamp, Keep, Remove, WithFallback};
-use elide::redaction::{Anonymizer, HiddenContentPolicy, LeakProfile, Rule};
+use elide::redaction::{Anonymizer, Attribution, HiddenContentPolicy, LeakProfile, Rule};
 use elide::{
     AppliedReport, Certificate, ErrorKind, Orchestrator, RegistryDocumentExt, Report, Result,
     Review,

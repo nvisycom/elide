@@ -1,5 +1,7 @@
-//! How an entity is redacted: the decision ([`Selected`]), which rule made
-//! it ([`RuleMatch`]), and its execution ([`Redacted`]).
+//! How an entity is redacted: the decision and its execution.
+//!
+//! The decision ([`Selected`]), which rule made it ([`RuleMatch`]), and its
+//! execution ([`Redacted`]).
 
 mod rule_match;
 
@@ -7,12 +9,10 @@ mod rule_match;
 use serde::{Deserialize, Serialize};
 
 pub use self::rule_match::RuleMatch;
-use super::Attribution;
-use super::attribution::hash_opt;
 use super::hash::{AuditHash, AuditHasher};
 use crate::modality::{Modality, ModalityLocation};
 use crate::primitive::ComponentId;
-use crate::redaction::LeakProfile;
+use crate::redaction::{Attribution, LeakProfile, hash_opt};
 
 /// The redaction *decision*: which operator was picked to hide the entity.
 ///
@@ -88,8 +88,8 @@ impl Selected {
 /// operator wrote: the entity's location, with a mark resolved to the span it
 /// covers.
 ///
-/// [`AuditLog::applied_selection`]: crate::entity::audit::AuditLog::applied_selection
-/// [`AuditLog::verify`]: crate::entity::audit::AuditLog::verify
+/// [`AuditLog::applied_selection`]: crate::audit::AuditLog::applied_selection
+/// [`AuditLog::verify`]: crate::audit::AuditLog::verify
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(

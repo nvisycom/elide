@@ -1,8 +1,8 @@
 //! [`EditGroup`]: one part's edits, a `Vec<Edit<M>>` behind one type, each
 //! checked against a policy and applied in turn.
 
+use elide_core::audit::review::{Included, Manual, ManualIntent};
 use elide_core::entity::Entity;
-use elide_core::entity::audit::review::{Included, Manual, ManualIntent};
 use elide_core::modality::{Modality, ModalityLocation};
 use elide_core::primitive::Confidence;
 use elide_core::{Error, Result};

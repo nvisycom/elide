@@ -17,7 +17,7 @@ pub use elide_macros::{Request, Response};
 
 pub use self::batch::{BackendBatchExt, BatchMerge, BatchPart, BatchSplit};
 use crate::Result;
-use crate::entity::audit::recognition::ModelId;
+use crate::audit::recognition::ModelId;
 use crate::primitive::LanguageTag;
 
 /// A request handed to a [`Backend`], exposing what decorators read off it.

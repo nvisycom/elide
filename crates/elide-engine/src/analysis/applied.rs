@@ -1,7 +1,7 @@
 //! [`AppliedReport`]: a report once it has been applied to its documents, the
 //! record of what was redacted.
 
-use elide_core::entity::audit::AuditHash;
+use elide_core::audit::AuditHash;
 use uuid::Uuid;
 
 use super::parts::Parts;

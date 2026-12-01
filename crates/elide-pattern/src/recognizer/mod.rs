@@ -10,10 +10,10 @@ mod scan;
 
 use std::sync::Arc;
 
+use elide_core::audit::AuditEvent;
+use elide_core::audit::detection::Refined;
+use elide_core::audit::recognition::Pattern;
 use elide_core::entity::Entity;
-use elide_core::entity::audit::AuditEvent;
-use elide_core::entity::audit::detection::Refined;
-use elide_core::entity::audit::recognition::Pattern;
 use elide_core::modality::TextRecognizable;
 use elide_core::primitive::{ComponentId, LanguageTag};
 use elide_core::recognition::{Context, Languages, Recognizer, Subject};

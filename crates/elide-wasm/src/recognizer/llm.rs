@@ -12,8 +12,8 @@
 
 use std::marker::PhantomData;
 
+use elide::audit::recognition::ModelId;
 use elide::backend::Backend as BackendTrait;
-use elide::entity::audit::recognition::ModelId;
 use elide::modality::image::{Image, ImageData, ImageFormat};
 use elide::modality::text::Text;
 use elide::recognition::llm::LlmRecognizer;

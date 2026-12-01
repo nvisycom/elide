@@ -88,8 +88,8 @@ mod tests {
     use std::sync::{Arc, LazyLock};
     use std::time::Duration;
 
+    use elide_core::audit::recognition::ModelId;
     use elide_core::backend::{Request, Response};
-    use elide_core::entity::audit::recognition::ModelId;
 
     use super::*;
 

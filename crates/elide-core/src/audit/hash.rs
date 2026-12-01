@@ -23,8 +23,8 @@ use crate::{Error, Result};
 /// The all-zero hash is [`GENESIS`](AuditHash::GENESIS), the link an origin event
 /// (one with no parents) chains from.
 ///
-/// [`AuditLog`]: crate::entity::audit::AuditLog
-/// [`AuditEvent`]: crate::entity::audit::AuditEvent
+/// [`AuditLog`]: crate::audit::AuditLog
+/// [`AuditEvent`]: crate::audit::AuditEvent
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(transparent))]
 #[cfg_attr(

@@ -10,10 +10,7 @@
 //!   scoring, and leaving it out;
 //! - [`review`]: a reviewer's inclusions and decisions;
 //! - [`redaction`]: the operator picked to hide it, and its execution.
-//!
-//! [`attribution`] holds the stated reason a reviewer or a policy gives.
 
-pub mod attribution;
 pub mod detection;
 mod event;
 mod hash;
@@ -27,7 +24,6 @@ mod standing;
 mod tests;
 mod verify;
 
-pub use self::attribution::Attribution;
 pub use self::event::{Actor, AuditEvent, AuditKind};
 pub use self::hash::AuditHash;
 pub(crate) use self::hash::AuditHasher;

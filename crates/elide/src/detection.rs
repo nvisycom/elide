@@ -13,7 +13,7 @@
 //!
 //! [`Analyzer`]: crate::detection::Analyzer
 //! [`Analysis`]: elide_detection::Analysis
-//! [`Dropped`]: elide_core::entity::audit::detection::Dropped
+//! [`Dropped`]: elide_core::audit::detection::Dropped
 //! [`Layer`]: elide_detection::Layer
 //! [`overlap`]: elide_detection::overlap
 //! [`filter`]: elide_detection::filter

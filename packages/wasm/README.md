@@ -139,4 +139,4 @@ Apache-2.0, see [LICENSE](https://github.com/nvisycom/elide/blob/main/LICENSE).
 ## Support
 
 - **Issues**: [github.com/nvisycom/elide/issues](https://github.com/nvisycom/elide/issues)
-- **Email**: [support@nvisy.com](mailto:support@nvisy.com)
+- **Email**: [hello@nvisy.com](mailto:hello@nvisy.com)

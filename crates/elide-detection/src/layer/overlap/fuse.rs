@@ -1,8 +1,8 @@
 //! [`FuseLayer`]: fuse each cluster of the same finding into one entity.
 
 use elide_core::Component;
+use elide_core::audit::detection::Fused;
 use elide_core::entity::Entity;
-use elide_core::entity::audit::detection::Fused;
 use elide_core::modality::{Modality, ModalityLocation};
 use elide_core::recognition::Context;
 
@@ -154,7 +154,7 @@ mod tests {
     use std::num::NonZeroU32;
     use std::ops::Range;
 
-    use elide_core::entity::audit::AuditKind;
+    use elide_core::audit::AuditKind;
     use elide_core::entity::{Entity, LabelRef};
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::primitive::{Confidence, UnitBoundingBox};

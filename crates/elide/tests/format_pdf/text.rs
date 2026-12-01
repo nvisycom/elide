@@ -8,9 +8,9 @@
 use std::assert_matches;
 use std::num::NonZeroU32;
 
+use elide::audit::AuditKind;
 use elide::certificate::Disclosure;
 use elide::codec::FormatRegistry;
-use elide::entity::audit::AuditKind;
 use elide::entity::{LabelCatalog, builtins};
 use elide::modality::ChunkReader;
 use elide::modality::text::Text;

@@ -1,8 +1,8 @@
 //! The `Component`, `Request`, and `Response` derives.
 
 use elide_core::Component;
+use elide_core::audit::recognition::ModelId;
 use elide_core::backend::{Request, Response};
-use elide_core::entity::audit::recognition::ModelId;
 use elide_core::primitive::{ComponentId, LanguageTag};
 use hipstr::HipStr;
 

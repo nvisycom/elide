@@ -26,7 +26,7 @@ between: suppress a false positive, confirm a finding, include a missed one,
 relabel or relocate an entity, each recorded on the entity's audit trail.
 
 ```rust
-# use elide_core::entity::audit::recognition::{Pattern, PatternRule};
+# use elide_core::audit::recognition::{Pattern, PatternRule};
 # use elide_core::entity::builtins::EMAIL_ADDRESS;
 # use elide_core::entity::Entity;
 # use elide_core::modality::text::{Text, TextLocation};
@@ -131,4 +131,4 @@ Apache 2.0 License, see [LICENSE](../../LICENSE)
 
 - **Documentation**: [docs.nvisy.com](https://docs.nvisy.com)
 - **Issues**: [GitHub Issues](https://github.com/nvisycom/elide/issues)
-- **Email**: [support@nvisy.com](mailto:support@nvisy.com)
+- **Email**: [hello@nvisy.com](mailto:hello@nvisy.com)

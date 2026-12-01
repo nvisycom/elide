@@ -6,7 +6,7 @@
 //! thing, a fusion step (in `elide-detection`) combines their entities into
 //! one, concatenating their events and appending a fusion event.
 //!
-//! [`AuditEvent`]: crate::entity::audit::AuditEvent
+//! [`AuditEvent`]: crate::audit::AuditEvent
 
 mod context;
 mod label;
@@ -47,7 +47,7 @@ use crate::modality::Modality;
 /// and returns the entities it found.
 ///
 /// [`Entity`]: crate::entity::Entity
-/// [`AuditEvent`]: crate::entity::audit::AuditEvent
+/// [`AuditEvent`]: crate::audit::AuditEvent
 #[async_trait::async_trait]
 pub trait Recognizer<M>: Component + Send + Sync
 where

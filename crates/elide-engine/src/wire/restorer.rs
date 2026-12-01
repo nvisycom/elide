@@ -14,8 +14,8 @@ use std::collections::HashMap;
 
 #[cfg(feature = "audio")]
 use elide_audio::modality::Audio;
+use elide_core::audit::AuditHash;
 use elide_core::entity::Entity;
-use elide_core::entity::audit::AuditHash;
 use elide_core::modality::metadata::Metadata;
 #[cfg(feature = "tabular")]
 use elide_core::modality::tabular::Tabular;

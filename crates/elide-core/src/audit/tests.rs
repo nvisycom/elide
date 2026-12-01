@@ -10,7 +10,7 @@ use crate::entity::{EntityCoRef, LabelRef};
 use crate::modality::Hint;
 use crate::modality::text::{Text, TextLocation};
 use crate::primitive::{ComponentId, Confidence};
-use crate::redaction::{HiddenContentKind, LeakProfile};
+use crate::redaction::{Attribution, HiddenContentKind, LeakProfile};
 
 /// `event` stamped at the Unix epoch, so its hash is reproducible.
 fn fixed(mut event: AuditEvent<Text>) -> AuditEvent<Text> {

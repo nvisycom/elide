@@ -37,8 +37,8 @@ use std::any::TypeId;
 use std::borrow::Cow;
 use std::marker::PhantomData;
 
+use elide_core::audit::AuditHash;
 use elide_core::entity::Entity;
-use elide_core::entity::audit::AuditHash;
 use elide_core::modality::NoArtifact;
 use elide_core::redaction::{HiddenContent, HiddenContentKind};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};

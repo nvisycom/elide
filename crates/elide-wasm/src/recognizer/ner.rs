@@ -8,8 +8,8 @@
 //! runs the NER recognizer (scoring, alignment, label filtering) around whatever
 //! inference the app supplies.
 
+use elide::audit::recognition::ModelId;
 use elide::backend::Backend as BackendTrait;
-use elide::entity::audit::recognition::ModelId;
 use elide::recognition::ner::NerRecognizer;
 use elide::recognition::ner::backend::{NerRequest, NerResponse, NerSpan};
 use elide::{Error, Result};

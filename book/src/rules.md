@@ -46,7 +46,7 @@ let anonymizer = Anonymizer::<Text>::new()
 The reason is recorded on the audit trail of every entity the rule hides:
 
 ```rust
-use elide::entity::audit::Attribution;
+use elide::redaction::Attribution;
 use elide::prelude::operators::*;
 use elide::prelude::*;
 
