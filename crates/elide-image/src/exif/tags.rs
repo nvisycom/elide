@@ -131,30 +131,33 @@ pub(super) fn render_tags() -> [ExifTag; 1] {
     [ExifTag::Orientation(Vec::new())]
 }
 
-/// Whether the tag `hex` in an IFD of `group`, in an image of the `tiff`
-/// container or another that surfaces the fields `surfaced`, stays when
-/// metadata is treated as content: a tag a surfaced field's value is read from,
-/// the render tag, a structural pointer, or a TIFF's pixel layout. Everything
-/// else in EXIF cannot reach detection, so it is stripped: an embedded
-/// thumbnail, a maker note, vendor tags, and the members of a field's group no
-/// field reads (a lens serial beside a camera's make, a destination coordinate
-/// or altitude beside a position, a create or modify date beside a capture
-/// time).
-pub(super) fn kept_as_content(
-    hex: u16,
-    group: ExifTagGroup,
-    tiff: bool,
-    surfaced: &[&str],
-) -> bool {
-    let generic = group == ExifTagGroup::GENERIC;
-    STRUCTURE_TAGS.contains(&(hex, group))
-        || (generic && LAYOUT_TAGS.contains(&hex))
-        || (generic && tiff && THUMBNAIL_TAGS.contains(&hex))
-        || surfaced.iter().any(|key| {
-            read_tags(key)
-                .into_iter()
-                .any(|field| field.as_u16() == hex && field.get_group() == group)
-        })
+/// The tags one image keeps when its metadata is treated as content.
+pub(super) struct ContentTags<'a> {
+    /// Whether the image is a TIFF, whose pixel layout lives in EXIF.
+    pub(super) tiff: bool,
+    /// The fields the image surfaces as content.
+    pub(super) surfaced: &'a [&'a str],
+}
+
+impl ContentTags<'_> {
+    /// Whether the tag `hex` in an IFD of `group` stays: a tag a surfaced
+    /// field's value is read from, the render tag, a structural pointer, or a
+    /// TIFF's pixel layout. Everything else in EXIF cannot reach detection, so
+    /// it is stripped: an embedded thumbnail, a maker note, vendor tags, and the
+    /// members of a field's group no field reads (a lens serial beside a
+    /// camera's make, a destination coordinate or altitude beside a position, a
+    /// create or modify date beside a capture time).
+    pub(super) fn keeps(&self, hex: u16, group: ExifTagGroup) -> bool {
+        let generic = group == ExifTagGroup::GENERIC;
+        STRUCTURE_TAGS.contains(&(hex, group))
+            || (generic && LAYOUT_TAGS.contains(&hex))
+            || (generic && self.tiff && THUMBNAIL_TAGS.contains(&hex))
+            || self.surfaced.iter().any(|key| {
+                read_tags(key)
+                    .into_iter()
+                    .any(|field| field.as_u16() == hex && field.get_group() == group)
+            })
+    }
 }
 
 /// The one tag a field `key` names.

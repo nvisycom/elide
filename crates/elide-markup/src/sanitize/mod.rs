@@ -171,6 +171,21 @@ struct Rebuild<'a> {
     depth: usize,
 }
 
+/// What an HTML start tag opens, as the rebuild reads it.
+struct Opening {
+    /// The element's name, lowercased.
+    name: String,
+    /// The vocabulary the element is read in.
+    space: Space,
+    /// The vocabulary its content and attributes are read in: the root of
+    /// SVG or MathML enters its own.
+    own: Space,
+    /// Whether it opens an element, rather than being void or self-closed.
+    opens: bool,
+    /// Whether its start tag left SVG or MathML.
+    left: bool,
+}
+
 /// Where an event falls against the element being left out.
 enum Skip {
     /// Inside it, left out with it.
@@ -269,7 +284,7 @@ impl<'a> Rebuild<'a> {
             let end = end.as_deref();
 
             if let Some(region) = self.dropping.as_mut() {
-                match region.skip(&event, end, raw, dialect)? {
+                match region.skip(&event, end, raw)? {
                     Skip::Inside => continue,
                     Skip::Last => {
                         self.dropping = None;
@@ -352,8 +367,13 @@ impl<'a> Rebuild<'a> {
                     }
                 }
                 Event::Start(e) | Event::Empty(e) if html => self.html_start(e)?,
-                Event::Start(e) => self.xml_start(e, span, true, in_xinclude)?,
-                Event::Empty(e) => self.xml_start(e, span, false, in_xinclude)?,
+                Event::Start(e) if in_xinclude => self.xinclude(e, true)?,
+                Event::Empty(e) if in_xinclude => self.xinclude(e, false)?,
+                Event::Start(_) => {
+                    self.depth += 1;
+                    self.copy(span);
+                }
+                Event::Empty(_) => self.copy(span),
                 // `end` names every end tag.
                 Event::End(e) if html => {
                     self.html_end(e.html5_tag(raw)?.name, end.unwrap_or_default())?;
@@ -419,20 +439,9 @@ impl<'a> Rebuild<'a> {
         Ok(Flow::Rebuild)
     }
 
-    /// Rebuild the XML start tag `e`, read at `span`, which `is_start` when it
-    /// is no empty-element tag: an XInclude goes with what it holds.
-    fn xml_start(
-        &mut self,
-        e: &BytesStart<'_>,
-        span: Range<usize>,
-        is_start: bool,
-        in_xinclude: bool,
-    ) -> Result<()> {
-        if !in_xinclude {
-            self.depth += usize::from(is_start);
-            self.copy(span);
-            return Ok(());
-        }
+    /// Leave out the XInclude start tag `e`, which `is_start` when it is no
+    /// empty-element tag, with what it holds.
+    fn xinclude(&mut self, e: &BytesStart<'_>, is_start: bool) -> Result<()> {
         if self.depth == 0 {
             return Err(Error::malformed(
                 "the XML document element is an XInclude, which leaves no document",
@@ -442,7 +451,7 @@ impl<'a> Rebuild<'a> {
         if is_start {
             // XML has one vocabulary, which the region never reads.
             let name = tag_name(e, self.raw, Dialect::Xml)?;
-            self.dropping = Some(Region::new(name, Space::Html));
+            self.dropping = Some(Region::new(name, Space::Html, Dialect::Xml));
         }
         Ok(())
     }
@@ -599,40 +608,38 @@ impl<'a> Rebuild<'a> {
             Space::Html => html::enters(&name).unwrap_or(Space::Html),
             _ => space,
         };
-        let opens = html::opens(own, &name, tag.self_closing);
+        let opening = Opening {
+            opens: html::opens(own, &name, tag.self_closing),
+            name,
+            space,
+            own,
+            left,
+        };
         if let Element::Drop(content) = element {
-            self.drop_start(content, name, own, opens, left);
+            self.drop_start(content, opening);
             return Ok(());
         }
-        let style_start = self.write_start_tag(&tag, &name, own);
-        if opens {
-            self.open_kept(element, name, space, style_start)?;
+        let style_start = self.write_start_tag(&tag, &opening.name, opening.own);
+        if opening.opens {
+            self.open_kept(element, opening, style_start)?;
         }
         Ok(())
     }
 
-    /// Leave out, as `content`, the HTML element `name` whose content is read
-    /// in `own`, with what it holds when it `opens`; `left` is whether its
-    /// start tag left SVG or MathML.
-    fn drop_start(
-        &mut self,
-        content: HiddenContent,
-        name: String,
-        own: Space,
-        opens: bool,
-        left: bool,
-    ) {
+    /// Leave out, as `content`, the HTML element `opening` starts, with what it
+    /// holds when it opens.
+    fn drop_start(&mut self, content: HiddenContent, opening: Opening) {
         self.record(content);
-        if left {
+        if opening.left {
             // The output leaves SVG or MathML where the source does, so a
             // rebuild of it reads what follows the same way.
             self.out.push_str("<span></span>");
         }
-        if opens {
+        if opening.opens {
             // A root's content is read in its own vocabulary, so an HTML
             // element in it ends it as it would end the kept root.
-            let mut region = Region::new(name, own);
-            if own == Space::Html {
+            let mut region = Region::new(opening.name, opening.own, Dialect::Html);
+            if opening.own == Space::Html {
                 region.text = html::text_element(&region.name);
             }
             self.dropping = Some(region);
@@ -686,42 +693,39 @@ impl<'a> Rebuild<'a> {
         start
     }
 
-    /// Open the kept `element` named `name`, read in `space`, whose start tag
-    /// begins at `style_start` in the output.
-    fn open_kept(
-        &mut self,
-        element: Element,
-        name: String,
-        space: Space,
-        style_start: usize,
-    ) -> Result<()> {
+    /// Open the kept `element` `opening` starts, whose start tag begins at
+    /// `style_start` in the output.
+    fn open_kept(&mut self, element: Element, opening: Opening, style_start: usize) -> Result<()> {
         match element {
-            Element::Enter(entered) => self.spaces.push(Foreign::new(entered, name.clone())),
+            Element::Enter(entered) => self
+                .spaces
+                .push(Foreign::new(entered, opening.name.clone())),
             // Inside an SVG `desc` or a MathML `mi`, a browser reads HTML
             // until the element ends.
-            _ if html::integration_point(space, &name) => {
-                self.spaces.push(Foreign::new(Space::Html, name.clone()));
+            _ if html::integration_point(opening.space, &opening.name) => {
+                self.spaces
+                    .push(Foreign::new(Space::Html, opening.name.clone()));
             }
             _ => {
                 if let Some(foreign) = self.spaces.last_mut() {
                     // An `mglyph` in a token element is MathML, which ends
                     // by other rules than the HTML around it.
-                    if foreign.space == Space::Html && space != Space::Html {
+                    if foreign.space == Space::Html && opening.space != Space::Html {
                         foreign.exact = false;
                     }
-                    foreign.open.push(name.clone(), ());
+                    foreign.open.push(opening.name.clone(), ());
                 }
             }
         }
-        if space == Space::Html && name == "noscript" {
+        if opening.space == Space::Html && opening.name == "noscript" {
             self.noscript = true;
         }
-        if space == Space::Html
-            && let Some(element) = html::rcdata_element(&name)
+        if opening.space == Space::Html
+            && let Some(element) = html::rcdata_element(&opening.name)
         {
             self.rcdata = Some(element);
         }
-        if name == "style" {
+        if opening.name == "style" {
             // A style sheet in another leaves the outer one's end unchecked.
             if self.style.is_some() {
                 return Err(Error::malformed(
@@ -731,7 +735,7 @@ impl<'a> Rebuild<'a> {
             self.style = Some(StyleSheet {
                 start: style_start,
                 css: String::new(),
-                as_text: space == Space::Html,
+                as_text: opening.space == Space::Html,
             });
         }
         Ok(())
@@ -863,6 +867,8 @@ fn close_implied<T>(open: &mut OpenElements<T>, name: &str) {
 struct Region {
     name: String,
     space: Space,
+    /// The dialect the document is read in.
+    dialect: Dialect,
     open: OpenElements<Space>,
     /// The text element, open in it or itself, whose body a browser reads
     /// as text up to its end tag.
@@ -873,10 +879,11 @@ struct Region {
 }
 
 impl Region {
-    fn new(name: String, space: Space) -> Self {
+    fn new(name: String, space: Space, dialect: Dialect) -> Self {
         Self {
             name,
             space,
+            dialect,
             open: OpenElements::new(),
             text: None,
             closes_read: (0, HashMap::new()),
@@ -893,8 +900,8 @@ impl Region {
             })
     }
 
-    /// Follow `event`, read from `raw` as `dialect` reads it and ending the
-    /// element `end` if an end tag, inside the element, which ends at its own
+    /// Follow `event`, read from `raw` and ending the element `end` if an end
+    /// tag, inside the element, which ends at its own
     /// end tag past the elements opened inside it, or where a browser ends it
     /// without one:
     ///
@@ -905,13 +912,7 @@ impl Region {
     ///
     /// Its own end tag does not end it past an element open in it that keeps
     /// a browser from reading the tag as its end.
-    fn skip(
-        &mut self,
-        event: &Event<'_>,
-        end: Option<&str>,
-        raw: &str,
-        dialect: Dialect,
-    ) -> Result<Skip> {
+    fn skip(&mut self, event: &Event<'_>, end: Option<&str>, raw: &str) -> Result<Skip> {
         // Inside a text element, only its own end tag is markup.
         if let Some(text) = self.text {
             let ends = text != "plaintext" && end == Some(text);
@@ -924,7 +925,7 @@ impl Region {
             // An element left open by lenient HTML runs to the end of the
             // document.
             Event::Eof => Ok(Skip::End),
-            Event::Start(e) | Event::Empty(e) if dialect == Dialect::Html => {
+            Event::Start(e) | Event::Empty(e) if self.dialect == Dialect::Html => {
                 let tag = e.html5_tag(raw)?;
                 let name = tag.name.to_ascii_lowercase();
                 if html::breaks_out(self.current().1, &name, &tag.attributes) && self.break_out() {

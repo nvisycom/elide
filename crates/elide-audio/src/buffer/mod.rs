@@ -384,6 +384,7 @@ mod mp3_tests {
 
     use super::{AudioBuffer, AudioFormat};
     use crate::engine::mp3::{decode_to_pcm, encode_from_pcm};
+    use crate::engine::redact::Pcm;
     use crate::modality::{Audio, AudioLocation, AudioReplacement};
 
     /// ~0.5s of mono 16 kHz tone, encoded to MP3 bytes.
@@ -391,7 +392,7 @@ mod mp3_tests {
         let samples: Vec<f32> = (0..8_000)
             .map(|i| ((i as f32) * 0.05).sin() * 0.5)
             .collect();
-        Bytes::from(encode_from_pcm(&samples, 16_000, 1, 64_000).unwrap())
+        Bytes::from(encode_from_pcm(&Pcm::new(samples, 16_000, 1), 64_000).unwrap())
     }
 
     #[test]

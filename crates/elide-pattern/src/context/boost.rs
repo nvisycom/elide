@@ -12,13 +12,6 @@ use super::matching::{KeywordMatcher, KeywordSet, is_whole_word};
 use super::window::{slice_tokens_around, token_span, word_window};
 use crate::recognizer::RawMatch;
 
-/// Words searched before a match for its keywords and anchors.
-const PREFIX_WORDS: usize = 5;
-
-/// Words searched after a match. Equal to [`PREFIX_WORDS`], so trailing
-/// context ("123-45-6789 (social security)") counts the same as leading.
-const SUFFIX_WORDS: usize = 5;
-
 /// What context reads around the matches of one subject.
 pub(crate) struct Surroundings<'a> {
     /// The recognized text the matches' ranges index into.
@@ -45,6 +38,39 @@ pub(crate) struct Boost {
     pub(crate) keyword_range: Option<Range<usize>>,
 }
 
+/// The text searched for a match's keywords: the words around it in the
+/// recognized text, or a hint.
+struct Window<'a> {
+    /// The searched text.
+    text: &'a str,
+    /// The tokens in it; empty when it was segmented by words.
+    tokens: &'a [Token],
+    /// Its start in the recognized text.
+    offset: usize,
+}
+
+impl<'a> Window<'a> {
+    /// `text`, with the `tokens` in it, starting at `offset` in the
+    /// recognized text.
+    fn new(text: &'a str, tokens: &'a [Token], offset: usize) -> Self {
+        Self {
+            text,
+            tokens,
+            offset,
+        }
+    }
+}
+
+/// One context pass over the matches of one subject.
+pub(crate) struct Booster<'a> {
+    /// Each rule's compiled context, indexed by a match's `context`.
+    pub(crate) contexts: &'a [CompiledContext],
+    /// How keywords are found in text.
+    pub(crate) matcher: &'a dyn KeywordMatcher,
+    /// What the pass reads around the matches.
+    pub(crate) around: &'a Surroundings<'a>,
+}
+
 /// Where a keyword fired for one match.
 struct Found {
     keyword: HipStr<'static>,
@@ -59,159 +85,153 @@ struct Found {
 /// it serves as another match's anchor. Anchors then run to a fixpoint, since
 /// they can chain: a number lifts a currency beside it, which then clears the
 /// floor to lift that number. Each match is lifted at most once by each.
-pub(crate) fn boost(
-    matches: &mut [RawMatch],
-    contexts: &[CompiledContext],
-    matcher: &dyn KeywordMatcher,
-    around: &Surroundings<'_>,
-) -> Vec<Boost> {
-    let mut boosts = Vec::new();
+impl Booster<'_> {
+    pub(crate) fn boost(&self, matches: &mut [RawMatch]) -> Vec<Boost> {
+        let mut boosts = Vec::new();
 
-    for (target, m) in matches.iter_mut().enumerate() {
-        let Some(context) = m.context.map(|i| &contexts[i]) else {
-            continue;
-        };
-        let Some(found) = find_keyword(context, &m.range, matcher, around) else {
-            continue;
-        };
-        let lifted = m.confidence.saturating_add(context.boost.get());
-        if lifted == m.confidence {
-            continue;
-        }
-        m.confidence = lifted;
-        boosts.push(Boost {
-            target,
-            confidence: lifted,
-            keyword: found.keyword,
-            hint: found.hint,
-            keyword_range: found.keyword_range,
-        });
-    }
-
-    let mut anchored = vec![false; matches.len()];
-    loop {
-        let neighbours: Vec<_> = matches
-            .iter()
-            .map(|m| (m.label.clone(), m.range.clone(), m.confidence))
-            .collect();
-        let mut changed = false;
         for (target, m) in matches.iter_mut().enumerate() {
-            let Some(context) = m.context.map(|i| &contexts[i]) else {
+            let Some(context) = m.context.map(|i| &self.contexts[i]) else {
                 continue;
             };
-            let Some(anchor) = &context.anchor else {
+            let Some(found) = self.find_keyword(context, &m.range) else {
                 continue;
             };
-            if anchored[target] {
-                continue;
-            }
-            let window = window_bounds(&m.range, around);
-            let found = neighbours
-                .iter()
-                .enumerate()
-                .any(|(other, (label, span, confidence))| {
-                    other != target
-                        && *label == anchor.label
-                        && *confidence >= anchor.min_confidence
-                        && window.start <= span.start
-                        && span.end <= window.end
-                });
-            if !found {
-                continue;
-            }
-            anchored[target] = true;
             let lifted = m.confidence.saturating_add(context.boost.get());
             if lifted == m.confidence {
                 continue;
             }
             m.confidence = lifted;
-            changed = true;
             boosts.push(Boost {
                 target,
                 confidence: lifted,
-                keyword: anchor.label.as_str().into(),
-                hint: None,
-                keyword_range: None,
+                keyword: found.keyword,
+                hint: found.hint,
+                keyword_range: found.keyword_range,
             });
         }
-        if !changed {
-            break;
+
+        let mut anchored = vec![false; matches.len()];
+        loop {
+            let neighbours: Vec<_> = matches
+                .iter()
+                .map(|m| (m.label.clone(), m.range.clone(), m.confidence))
+                .collect();
+            let mut changed = false;
+            for (target, m) in matches.iter_mut().enumerate() {
+                let Some(context) = m.context.map(|i| &self.contexts[i]) else {
+                    continue;
+                };
+                let Some(anchor) = &context.anchor else {
+                    continue;
+                };
+                if anchored[target] {
+                    continue;
+                }
+                let window = self.window_bounds(&m.range);
+                let found =
+                    neighbours
+                        .iter()
+                        .enumerate()
+                        .any(|(other, (label, span, confidence))| {
+                            other != target
+                                && *label == anchor.label
+                                && *confidence >= anchor.min_confidence
+                                && window.start <= span.start
+                                && span.end <= window.end
+                        });
+                if !found {
+                    continue;
+                }
+                anchored[target] = true;
+                let lifted = m.confidence.saturating_add(context.boost.get());
+                if lifted == m.confidence {
+                    continue;
+                }
+                m.confidence = lifted;
+                changed = true;
+                boosts.push(Boost {
+                    target,
+                    confidence: lifted,
+                    keyword: anchor.label.as_str().into(),
+                    hint: None,
+                    keyword_range: None,
+                });
+            }
+            if !changed {
+                break;
+            }
+        }
+
+        boosts
+    }
+
+    /// The first of `context`'s active keywords found in the words around
+    /// `range`, or failing that in a hint.
+    fn find_keyword(&self, context: &CompiledContext, range: &Range<usize>) -> Option<Found> {
+        let window = self.window(range);
+        let in_text = context
+            .active_keywords(self.around.languages)
+            .filter_map(|keywords| self.first_hit(context, &window, keywords))
+            .min_by_key(|hit| hit.start);
+        if let Some(hit) = in_text {
+            return Some(Found {
+                keyword: HipStr::from(&window.text[hit.clone()]),
+                hint: None,
+                keyword_range: Some(window.offset + hit.start..window.offset + hit.end),
+            });
+        }
+
+        self.around.hints.iter().find_map(|&(hint, text)| {
+            let window = Window::new(text, &[], 0);
+            let hit = context
+                .active_keywords(self.around.languages)
+                .find_map(|keywords| self.first_hit(context, &window, keywords))?;
+            Some(Found {
+                keyword: HipStr::from(&text[hit]),
+                hint: Some(hint),
+                keyword_range: None,
+            })
+        })
+    }
+
+    /// The first occurrence of `keywords` in `window` that satisfies the rule's
+    /// word-boundary policy.
+    fn first_hit(
+        &self,
+        context: &CompiledContext,
+        window: &Window<'_>,
+        keywords: &KeywordSet,
+    ) -> Option<Range<usize>> {
+        self.matcher
+            .matches(window.text, window.tokens, keywords)
+            .into_iter()
+            .find(|hit| !context.word_boundary || is_whole_word(window.text, hit))
+    }
+
+    /// The text around `range` searched for keywords. Uses the token stream when
+    /// tokens reach the match, and Unicode word segmentation of the text
+    /// otherwise.
+    fn window(&self, range: &Range<usize>) -> Window<'_> {
+        let tokens = self
+            .around
+            .tokens
+            .map(|tokens| slice_tokens_around(tokens, range.clone()))
+            .unwrap_or_default();
+        if tokens.is_empty() {
+            let (text, offset) = word_window(self.around.text, range.clone());
+            Window::new(text, &[], offset)
+        } else {
+            let (text, offset) = token_span(self.around.text, tokens, range.clone());
+            Window::new(text, tokens, offset)
         }
     }
 
-    boosts
-}
-
-/// The first of `context`'s active keywords found in the words around
-/// `range`, or failing that in a hint.
-fn find_keyword(
-    context: &CompiledContext,
-    range: &Range<usize>,
-    matcher: &dyn KeywordMatcher,
-    around: &Surroundings<'_>,
-) -> Option<Found> {
-    let (window, tokens, offset) = window(range, around);
-    let in_text = context
-        .active_keywords(around.languages)
-        .filter_map(|keywords| first_hit(context, matcher, window, tokens, keywords))
-        .min_by_key(|hit| hit.start);
-    if let Some(hit) = in_text {
-        return Some(Found {
-            keyword: HipStr::from(&window[hit.clone()]),
-            hint: None,
-            keyword_range: Some(offset + hit.start..offset + hit.end),
-        });
+    /// The byte range of the window around `range`, for testing whether an anchor
+    /// neighbour falls inside it.
+    fn window_bounds(&self, range: &Range<usize>) -> Range<usize> {
+        let window = self.window(range);
+        window.offset..window.offset + window.text.len()
     }
-
-    around.hints.iter().find_map(|&(hint, text)| {
-        let hit = context
-            .active_keywords(around.languages)
-            .find_map(|keywords| first_hit(context, matcher, text, &[], keywords))?;
-        Some(Found {
-            keyword: HipStr::from(&text[hit]),
-            hint: Some(hint),
-            keyword_range: None,
-        })
-    })
-}
-
-/// The first occurrence of `keywords` in `text` that satisfies the rule's
-/// word-boundary policy.
-fn first_hit(
-    context: &CompiledContext,
-    matcher: &dyn KeywordMatcher,
-    text: &str,
-    tokens: &[Token],
-    keywords: &KeywordSet,
-) -> Option<Range<usize>> {
-    matcher
-        .matches(text, tokens, keywords)
-        .into_iter()
-        .find(|hit| !context.word_boundary || is_whole_word(text, hit))
-}
-
-/// The text around `range` searched for keywords, the tokens in it, and its
-/// start in the recognized text. Uses the token stream when tokens reach the
-/// match, and Unicode word segmentation of the text otherwise.
-fn window<'a>(range: &Range<usize>, around: &Surroundings<'a>) -> (&'a str, &'a [Token], usize) {
-    let tokens = around
-        .tokens
-        .map(|tokens| slice_tokens_around(tokens, range.clone(), PREFIX_WORDS, SUFFIX_WORDS))
-        .unwrap_or_default();
-    if tokens.is_empty() {
-        let (text, offset) = word_window(around.text, range.clone(), PREFIX_WORDS, SUFFIX_WORDS);
-        (text, &[], offset)
-    } else {
-        let (text, offset) = token_span(around.text, tokens, range.clone());
-        (text, tokens, offset)
-    }
-}
-
-/// The byte range of the window around `range`, for testing whether an anchor
-/// neighbour falls inside it.
-fn window_bounds(range: &Range<usize>, around: &Surroundings<'_>) -> Range<usize> {
-    let (text, _, offset) = window(range, around);
-    offset..offset + text.len()
 }
 
 #[cfg(test)]
@@ -257,23 +277,27 @@ mod tests {
         }
     }
 
-    fn run(text: &str, matches: &mut [RawMatch], contexts: &[CompiledContext]) -> Vec<Boost> {
-        run_with(text, &[], matches, contexts)
-    }
-
-    fn run_with(
-        text: &str,
-        hints: &[(usize, &str)],
-        matches: &mut [RawMatch],
-        contexts: &[CompiledContext],
-    ) -> Vec<Boost> {
-        let around = Surroundings {
+    /// `text` with no tokens, asserted languages, or hints.
+    fn around(text: &str) -> Surroundings<'_> {
+        Surroundings {
             text,
             tokens: None,
             languages: &[],
-            hints,
+            hints: &[],
+        }
+    }
+
+    fn run(
+        around: &Surroundings<'_>,
+        matches: &mut [RawMatch],
+        contexts: &[CompiledContext],
+    ) -> Vec<Boost> {
+        let booster = Booster {
+            contexts,
+            matcher: &SubstringMatcher,
+            around,
         };
-        boost(matches, contexts, &SubstringMatcher, &around)
+        booster.boost(matches)
     }
 
     #[test]
@@ -283,7 +307,7 @@ mod tests {
         //          012345678901234567890123456
         let text = "Social Security 123-45-6789";
         let mut matches = [raw("ssn", 16..27, 0.5, Some(0))];
-        let boosts = run(text, &mut matches, &contexts);
+        let boosts = run(&around(text), &mut matches, &contexts);
 
         assert_eq!(matches[0].confidence, Confidence::new(0.85).unwrap());
         assert_eq!(boosts.len(), 1);
@@ -296,7 +320,11 @@ mod tests {
     fn no_keyword_leaves_the_match_alone() {
         let contexts = [compile(&keywords(&["social security"]))];
         let mut matches = [raw("ssn", 14..25, 0.5, Some(0))];
-        let boosts = run("the number is 123-45-6789", &mut matches, &contexts);
+        let boosts = run(
+            &around("the number is 123-45-6789"),
+            &mut matches,
+            &contexts,
+        );
 
         assert_eq!(matches[0].confidence, Confidence::new(0.5).unwrap());
         assert!(boosts.is_empty());
@@ -311,7 +339,7 @@ mod tests {
             raw("government_id", 4..15, 0.5, Some(0)),
             raw("government_id", 19..30, 0.5, None),
         ];
-        run(text, &mut matches, &contexts);
+        run(&around(text), &mut matches, &contexts);
 
         assert!(matches[0].confidence.get() > 0.5);
         assert_eq!(matches[1].confidence, Confidence::new(0.5).unwrap());
@@ -327,7 +355,7 @@ mod tests {
             ..RuleContext::default()
         })];
         let mut matches = [raw("payment_card", 13..17, 0.3, Some(0))];
-        let boosts = run("card tarjeta 4111", &mut matches, &contexts);
+        let boosts = run(&around("card tarjeta 4111"), &mut matches, &contexts);
 
         assert_eq!(boosts.len(), 1);
         assert_eq!(matches[0].confidence, Confidence::new(0.65).unwrap());
@@ -339,7 +367,14 @@ mod tests {
         let mut matches = [raw("ssn", 0..11, 0.5, Some(0))];
         // The subject's first hint had no text; the index still points at the
         // second.
-        let boosts = run_with("123-45-6789", &[(1, "ssn")], &mut matches, &contexts);
+        let boosts = run(
+            &Surroundings {
+                hints: &[(1, "ssn")],
+                ..around("123-45-6789")
+            },
+            &mut matches,
+            &contexts,
+        );
 
         assert_eq!(matches[0].confidence, Confidence::new(0.85).unwrap());
         assert_eq!(boosts[0].hint, Some(1));
@@ -353,7 +388,7 @@ mod tests {
             raw("monetary_amount", 0..4, 0.1, Some(0)),
             raw("currency", 5..8, 0.5, None),
         ];
-        let boosts = run("5000 USD ok", &mut matches, &contexts);
+        let boosts = run(&around("5000 USD ok"), &mut matches, &contexts);
 
         assert!(matches[0].confidence.get() > 0.1);
         assert_eq!(matches[1].confidence, Confidence::new(0.5).unwrap());
@@ -368,7 +403,7 @@ mod tests {
             raw("monetary_amount", 0..4, 0.1, Some(0)),
             raw("currency", 5..8, 0.3, None),
         ];
-        run("2010 ADA xx", &mut matches, &contexts);
+        run(&around("2010 ADA xx"), &mut matches, &contexts);
 
         assert_eq!(matches[0].confidence, Confidence::new(0.1).unwrap());
     }
@@ -385,7 +420,7 @@ mod tests {
             raw("monetary_amount", 0..4, 0.1, Some(0)),
             raw("currency", 5..8, 0.3, Some(1)),
         ];
-        run("5000 USD ok", &mut matches, &contexts);
+        run(&around("5000 USD ok"), &mut matches, &contexts);
 
         assert!(matches[1].confidence.get() > 0.3);
         assert!(matches[0].confidence.get() > 0.1);

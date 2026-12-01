@@ -24,7 +24,7 @@ use elide_core::{Error, Result};
 use lopdf::content::Content;
 use lopdf::{Document, ObjectId};
 
-use self::nested::{Cell, Mask, Selected};
+use self::nested::{Cell, Mask, Nested};
 use self::paint::Painted;
 use self::run::TextRun;
 use self::stream::{Frame, Graphics, ScopeFont};
@@ -181,7 +181,7 @@ struct Walk<'a, 'd> {
     patterns: BTreeSet<ObjectId>,
     /// The tiling patterns selected and not yet walked: each is walked once
     /// the page's own text is, so its text never falls inside the page's.
-    selected: Vec<Selected<'d>>,
+    selected: Vec<Nested<'d>>,
     /// The soft mask groups set and not yet walked, each walked once the
     /// page's own text is.
     masks: Vec<Mask<'d>>,

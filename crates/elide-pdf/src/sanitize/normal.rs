@@ -40,12 +40,16 @@ const MAX_FAULTS: usize = 8;
 /// [`ErrorKind::Sanitization`](elide_core::ErrorKind::Sanitization) naming
 /// what breaks it.
 pub(super) fn verify(doc: &Document) -> Result<()> {
-    let mut faults = Faults::default();
+    let mut faults = Faults {
+        doc,
+        found: Vec::new(),
+        count: 0,
+    };
     for (&id, object) in &doc.objects {
-        faults.object(doc, id, object, 0);
+        faults.object(id, object, 0);
     }
     for (_, value) in &doc.trailer {
-        faults.references(doc, None, value, 0);
+        faults.references(None, value, 0);
     }
     for page in doc.get_pages().into_values() {
         let Ok(dict) = doc.get_dictionary(page) else {
@@ -64,14 +68,14 @@ pub(super) fn verify(doc: &Document) -> Result<()> {
     faults.into_result()
 }
 
-/// What breaks the normal form, as found.
-#[derive(Default)]
-struct Faults {
+/// What breaks the normal form of `doc`, as found.
+struct Faults<'a> {
+    doc: &'a Document,
     found: Vec<String>,
     count: usize,
 }
 
-impl Faults {
+impl Faults<'_> {
     /// A value in the object `id` (or the trailer, for `None`) nests past
     /// [`MAX_DEPTH`], so it cannot be verified.
     fn too_deep(&mut self, id: impl Into<Option<ObjectId>>) {
@@ -90,7 +94,7 @@ impl Faults {
 
     /// Check the object `id`, `object`, and every value it holds in place:
     /// its references, and the resources of the content it is or holds.
-    fn object(&mut self, doc: &Document, id: ObjectId, object: &Object, depth: usize) {
+    fn object(&mut self, id: ObjectId, object: &Object, depth: usize) {
         if depth > MAX_DEPTH {
             self.too_deep(id);
             return;
@@ -101,8 +105,8 @@ impl Faults {
                 if depth > 0 {
                     self.push(format!("a stream is held in place in {id:?}"));
                 }
-                self.encoding(doc, id, &stream.dict);
-                let content = stream.dict.is_subtype(doc, b"Form")
+                self.encoding(id, &stream.dict);
+                let content = stream.dict.is_subtype(self.doc, b"Form")
                     || stream
                         .dict
                         .get(b"PatternType")
@@ -114,44 +118,44 @@ impl Faults {
             }
             Object::Array(items) => {
                 for item in items {
-                    self.object(doc, id, item, depth + 1);
+                    self.object(id, item, depth + 1);
                 }
                 return;
             }
             other => {
-                self.references(doc, Some(id), other, depth);
+                self.references(Some(id), other, depth);
                 return;
             }
         };
-        if dict.is_subtype(doc, b"Type3") {
+        if dict.is_subtype(self.doc, b"Type3") {
             self.own_resources(dict, &format!("Type3 font in {id:?}"));
         }
         for (_, value) in dict {
-            self.object(doc, id, value, depth + 1);
+            self.object(id, value, depth + 1);
         }
     }
 
     /// Check that a reference in `value`, held in the object `id` (or the
     /// trailer, for `None`), names a dictionary or a stream.
-    fn references(&mut self, doc: &Document, id: Option<ObjectId>, value: &Object, depth: usize) {
+    fn references(&mut self, id: Option<ObjectId>, value: &Object, depth: usize) {
         if depth > MAX_DEPTH {
             self.too_deep(id);
             return;
         }
         match value {
-            Object::Reference(id) => match doc.objects.get(id) {
+            Object::Reference(id) => match self.doc.objects.get(id) {
                 Some(Object::Dictionary(_) | Object::Stream(_)) => {}
                 Some(_) => self.push(format!("reference {id:?} names no dictionary or stream")),
                 None => self.push(format!("reference {id:?} names nothing")),
             },
             Object::Array(items) => {
                 for item in items {
-                    self.references(doc, id, item, depth + 1);
+                    self.references(id, item, depth + 1);
                 }
             }
             Object::Dictionary(dict) => {
                 for (_, value) in dict {
-                    self.references(doc, id, value, depth + 1);
+                    self.references(id, value, depth + 1);
                 }
             }
             _ => {}
@@ -160,14 +164,14 @@ impl Faults {
 
     /// Check that the stream `id`, of dictionary `dict`, is Flate or not
     /// compressed at all, or is an image stored as a JPEG or JPEG 2000 file.
-    fn encoding(&mut self, doc: &Document, id: ObjectId, dict: &Dictionary) {
+    fn encoding(&mut self, id: ObjectId, dict: &Dictionary) {
         let filter = dict.get(b"Filter").ok();
         let flate = match filter {
             None => true,
             Some(Object::Name(name)) => name == b"FlateDecode",
             Some(_) => false,
         };
-        let image_file = dict.is_subtype(doc, b"Image")
+        let image_file = dict.is_subtype(self.doc, b"Image")
             && matches!(filter, Some(Object::Name(name)) if name == b"DCTDecode" || name == b"JPXDecode");
         if image_file {
             return;

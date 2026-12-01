@@ -279,9 +279,17 @@ enum Mode<'v> {
     /// Drop a custom property or a redacted timestamp, this many elements
     /// open in it, itself included: nothing of it is written.
     Dropping(usize),
-    /// Hold back a custom property being given this value until its typed
-    /// child says whether the value fits.
-    Held(BytesStart<'static>, &'v str),
+    /// Hold back a custom property being given a value until its typed child
+    /// says whether the value fits.
+    Held(Held<'v>),
+}
+
+/// A custom property held back, and the value it is being given.
+struct Held<'v> {
+    /// The property's start tag.
+    property: BytesStart<'static>,
+    /// Its new value.
+    value: &'v str,
 }
 
 impl<'v> Rewriting<'v> {
@@ -305,7 +313,7 @@ impl<'v> Rewriting<'v> {
                 self.dropping(depth, namespace, &event);
                 Ok(())
             }
-            Mode::Held(property, value) => self.held(property, value, namespace, event),
+            Mode::Held(held) => self.held(held, namespace, event),
             mode @ (Mode::Copy | Mode::Clearing(_)) => {
                 self.mode = mode;
                 self.copy(namespace, event)
@@ -338,23 +346,21 @@ impl<'v> Rewriting<'v> {
         self.pids.dropped = true;
     }
 
-    /// Read `event` after the start of the custom property `property`, held
-    /// back to take `value`: a typed child holding text takes it, any other
-    /// drops the property.
+    /// Read `event` after the start of the `held` custom property: a typed
+    /// child holding text takes its value, any other drops the property.
     fn held(
         &mut self,
-        property: BytesStart<'static>,
-        value: &'v str,
+        held: Held<'v>,
         namespace: Option<&str>,
         event: Event<'_>,
     ) -> io::Result<()> {
         match event {
             Event::Start(elem) if is_text_type(&elem) => {
                 self.walk.enter(namespace, &elem);
-                let property = self.pids.number(property);
+                let property = self.pids.number(held.property);
                 self.write(Event::Start(property))?;
                 self.write(Event::Start(elem))?;
-                self.write(Event::Text(BytesText::new(value)))?;
+                self.write(Event::Text(BytesText::new(held.value)))?;
                 self.mode = Mode::Clearing(2);
             }
             Event::Start(elem) => {
@@ -368,7 +374,7 @@ impl<'v> Rewriting<'v> {
                 self.pids.dropped = true;
             }
             // Text before the typed value is whitespace; keep waiting.
-            _ => self.mode = Mode::Held(property, value),
+            _ => self.mode = Mode::Held(held),
         }
         Ok(())
     }
@@ -440,7 +446,12 @@ impl<'v> Rewriting<'v> {
                     None => elem.into_owned(),
                 };
                 match value {
-                    Some(value) => self.mode = Mode::Held(elem, value),
+                    Some(value) => {
+                        self.mode = Mode::Held(Held {
+                            property: elem,
+                            value,
+                        });
+                    }
                     None => {
                         let elem = self.pids.number(elem);
                         self.write(Event::Start(elem))?;

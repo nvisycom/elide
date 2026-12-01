@@ -28,12 +28,14 @@ use lopdf::{Dictionary, Document, Object, ObjectId, StringFormat, dictionary};
 
 #[cfg(doc)]
 use super::OffsetMap;
-use super::{Address, Detection, GlyphBytes, GlyphSite, Mover, StreamTarget, TextBlock};
+use super::{
+    Address, Detection, GlyphBytes, GlyphSite, Mover, StreamTarget, TextBlock, TextRedaction,
+};
+use crate::pdf::Edit;
 use crate::pdf::reader::{
     DeviceRect, DocumentExt, GlyphRect, PageGeometry, StreamExt, parse_content,
 };
 use crate::pdf::writer::{encoded, scrub};
-use crate::pdf::{Edit, Pdf};
 
 /// One glyph to delete: its byte range within its string, and how it is
 /// covered in place, if it is: the [`Covering`] it is written with, or, as a
@@ -140,23 +142,266 @@ type Codes = BTreeMap<ObjectId, BTreeSet<Vec<u8>>>;
 ///   glyph cannot be found in its content stream, a stream changed since
 ///   `source`, or a page's content is not one stream: redaction is refused
 ///   rather than silently leaving that text in place.
-pub(super) fn delete(
-    source: &Pdf,
-    blocks: &[TextBlock],
-    edit: &mut Edit,
-    detections: &[Detection],
-) -> Result<()> {
-    let pristine = source.doc();
-    let to_delete = deletions(pristine, blocks, detections)?;
-    let (deleted, surviving) = codes(pristine, blocks, &to_delete)?;
+pub(super) fn delete(redaction: &TextRedaction<'_>, edit: &mut Edit) -> Result<()> {
+    let pristine = redaction.source.doc();
+    let deleting = Deleting {
+        pristine,
+        blocks: redaction.blocks,
+        to_delete: deletions(pristine, redaction.blocks, redaction.detections)?,
+    };
+    let (deleted, surviving) = deleting.codes()?;
     let doc = edit.doc_mut();
-    let emptied = emptied_clips(pristine, blocks, &to_delete)?;
-    let zeroed = rewrite(pristine, doc, &to_delete, &emptied)?;
-    draw_covers(pristine, doc, blocks, &to_delete, &zeroed)?;
+    let emptied = deleting.emptied_clips()?;
+    let zeroed = deleting.rewrite(doc, &emptied)?;
+    deleting.draw_covers(doc, &zeroed)?;
     // The deleted codes are scrubbed from each font's `/ToUnicode` CMap,
     // sparing any code surviving text still draws, so the removed text can't
     // be recovered through the code-to-Unicode table.
     scrub(doc, &deleted, &surviving)
+}
+
+/// One deletion of text from a document: what it was read from, the blocks
+/// read, and the glyphs it deletes.
+struct Deleting<'a> {
+    pristine: &'a Document,
+    blocks: &'a [TextBlock],
+    to_delete: Deletions,
+}
+
+/// The glyphs a deletion marks: those covered, with their color, and those
+/// removed outright.
+struct Marks {
+    covered: BTreeMap<Located, Color>,
+    removed: BTreeSet<Located>,
+}
+
+impl Deleting<'_> {
+    /// The codes each font's glyphs in `blocks` draw, split into those
+    /// `to_delete` deletes and those surviving text still draws. A code is
+    /// scrubbed only if no surviving glyph anywhere uses it, as fonts and their
+    /// CMaps are shared and the same code recurs in text that stays; a font
+    /// without a `/ToUnicode` contributes nothing, having no code-to-Unicode
+    /// table to leak. A glyph is deleted whole, wherever it is drawn: one drawing
+    /// a ligature some of whose characters are detected is gone, and so is one
+    /// in a form another page's detection deletes from, so its code survives in
+    /// no text.
+    ///
+    /// # Errors
+    ///
+    /// As [`Streams::of`] and [`record_code`].
+    fn codes(&self) -> Result<(Codes, Codes)> {
+        let deleted = located_set(&self.to_delete, |_| true);
+        let mut deleted_codes = Codes::new();
+        let mut surviving_codes = Codes::new();
+        for block in self.blocks {
+            let mut stream = Streams::new(self.pristine, block.page_id);
+            for glyph in block
+                .offsets
+                .runs()
+                .iter()
+                .filter_map(|run| run.source.as_ref())
+            {
+                let codes = if deleted.contains(&stream.locate(glyph)?) {
+                    &mut deleted_codes
+                } else {
+                    &mut surviving_codes
+                };
+                record_code(block, glyph, codes)?;
+            }
+        }
+        Ok((deleted_codes, surviving_codes))
+    }
+
+    /// The `ET` of each text object of `blocks`, read from `pristine`, whose
+    /// every glyph shown in a clipping render mode `to_delete` deletes, by the
+    /// stream it is in: its clip, once the union of those glyphs' outlines, is
+    /// left with none, which a viewer may read as no clip at all.
+    ///
+    /// # Errors
+    ///
+    /// As [`Streams::of`].
+    fn emptied_clips(&self) -> Result<Emptied> {
+        let deleted = located_set(&self.to_delete, |_| true);
+        let mut emptied = Emptied::new();
+        for block in self.blocks {
+            let mut stream = Streams::new(self.pristine, block.page_id);
+            for text in &block.clipping {
+                let mut all = true;
+                for glyph in &text.glyphs {
+                    if !deleted.contains(&stream.locate(glyph)?) {
+                        all = false;
+                        break;
+                    }
+                }
+                if all {
+                    emptied
+                        .entry(stream.target(text.stream)?)
+                        .or_default()
+                        .insert(text.end);
+                }
+            }
+        }
+        Ok(emptied)
+    }
+
+    /// Write each stream of `to_delete` in `doc` once, from its `pristine`
+    /// bytes, with every deletion in it and an empty clip after each `ET`
+    /// `emptied` names, and return the kerns zeroed.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) for a stream
+    /// changed since it was read; as [`apply_deletions`]; and
+    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// one can't be decoded or encoded.
+    fn rewrite(&self, doc: &mut Document, emptied: &Emptied) -> Result<Zeroed> {
+        let mut zeroed = Zeroed::new();
+        let none = BTreeSet::new();
+        for (id, sites) in &self.to_delete {
+            let bytes = stream_content(self.pristine, *id)?;
+            if stream_content(doc, *id)? != bytes {
+                return Err(Error::redaction(format!(
+                    "content stream {id:?} changed after its text was read, so its glyphs \
+                     cannot be located"
+                )));
+            }
+            let mut content = parse_content(&bytes)?;
+            let ends = emptied.get(id).unwrap_or(&none);
+            let kerns = apply_deletions(&mut content, sites, ends)?;
+            zeroed.extend(kerns.into_iter().map(|address| (*id, address)));
+            let new_content = encoded(&content)?;
+            doc.set_stream_content(*id, new_content)?;
+        }
+        Ok(zeroed)
+    }
+
+    /// Draw a box of its color over the covered glyphs of `to_delete` on every
+    /// page of `blocks` that shows them, a form's on each page drawing it: a box per
+    /// line, over their glyph boxes joined across the word gaps between them,
+    /// drawn after the page's content at its initial graphics state. A glyph a
+    /// clip hides has no box, so draws none. Each box is drawn where its glyphs
+    /// are once the removals and `zeroed` kerns before them on their line have
+    /// closed up.
+    ///
+    /// # Errors
+    ///
+    /// As [`Streams::of`], [`content_stream`] and [`moved_rects`], and
+    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
+    /// page's content can't be read or the boxes encoded.
+    fn draw_covers(&self, doc: &mut Document, zeroed: &Zeroed) -> Result<()> {
+        let marks = Marks {
+            covered: located(&self.to_delete, |cut| cut.cover.map(|cover| cover.color)),
+            removed: located_set(&self.to_delete, |cut| cut.cover.is_none()),
+        };
+        if marks.covered.is_empty() {
+            return Ok(());
+        }
+        for block in self.blocks {
+            let runs = self.box_runs(block, &marks.covered)?;
+            let rects = self.moved_rects(block, &marks, zeroed)?;
+            let geometry = PageGeometry {
+                rects: &rects,
+                frame: &block.frame,
+            };
+            let boxes = geometry.lines_for_each(&covered_spans(&runs));
+            if boxes.is_empty() {
+                continue;
+            }
+            // The page's content is wrapped in `q … Q`, so the boxes after it are
+            // drawn at its initial graphics state.
+            let space = name_cover_space(doc, block.page_id)?;
+            let id = content_stream(doc, block.page_id)?;
+            let content = [
+                b"q\n".as_slice(),
+                &stream_content(doc, id)?,
+                b"\nQ\n",
+                &encoded(&Content {
+                    operations: filled(&space, &boxes),
+                })?,
+            ]
+            .concat();
+            doc.set_stream_content(id, content)?;
+        }
+        Ok(())
+    }
+
+    /// The glyph boxes of `block`, read from `pristine`, each `covered` glyph's
+    /// moved as far as the text before it on its line moves: back by each glyph
+    /// `removed` and each kern `zeroed` there, as they close up, through the
+    /// transform each copy of it is drawn with. A copy its clip hid stays put,
+    /// hidden: a box marks only text that showed.
+    ///
+    /// # Errors
+    ///
+    /// As [`Streams::of`].
+    fn moved_rects(
+        &self,
+        block: &TextBlock,
+        marks: &Marks,
+        zeroed: &Zeroed,
+    ) -> Result<Vec<GlyphRect>> {
+        let mut stream = Streams::new(self.pristine, block.page_id);
+        // How far each line has closed up so far, and each covered glyph's move,
+        // by its first character: both along the line in text space.
+        let mut closed: BTreeMap<u64, f64> = BTreeMap::new();
+        let mut moves: BTreeMap<usize, f64> = BTreeMap::new();
+        for step in &block.steps {
+            let line = closed.entry(step.line).or_default();
+            let gone = match &step.mover {
+                Mover::Glyph { glyph, chars, .. } => {
+                    let glyph = stream.locate(glyph)?;
+                    if marks.covered.contains_key(&glyph) && *line != 0.0 && !chars.is_empty() {
+                        moves.insert(chars.start, -*line);
+                    }
+                    marks.removed.contains(&glyph)
+                }
+                Mover::Kern(address) => {
+                    zeroed.contains(&(stream.target(address.stream)?, *address))
+                }
+            };
+            if gone {
+                *line += step.advance;
+            }
+        }
+        Ok(block
+            .rects
+            .iter()
+            .map(|rect| match moves.get(&rect.chars.start) {
+                Some(&advance) if rect.visible().is_some() => rect.moved(advance),
+                _ => rect.clone(),
+            })
+            .collect())
+    }
+
+    /// Each run of `block`'s offset map, read from `pristine`, as covers' boxes
+    /// are drawn over it: a gap, glyphs `covered` holds with their color, or
+    /// others.
+    ///
+    /// # Errors
+    ///
+    /// As [`Streams::of`].
+    fn box_runs(
+        &self,
+        block: &TextBlock,
+        covered: &BTreeMap<Located, Color>,
+    ) -> Result<Vec<BoxRun>> {
+        let mut stream = Streams::new(self.pristine, block.page_id);
+        let mut runs = Vec::new();
+        for run in block.offsets.runs() {
+            let kind = match &run.source {
+                None => RunKind::Gap,
+                Some(glyph) => match covered.get(&stream.locate(glyph)?) {
+                    Some(&color) => RunKind::Covered(color),
+                    None => RunKind::Uncovered,
+                },
+            };
+            runs.push(BoxRun {
+                chars: run.chars.clone(),
+                kind,
+            });
+        }
+        Ok(runs)
+    }
 }
 
 /// The glyphs of `blocks`, read from `pristine`, that `detections` delete,
@@ -333,249 +578,6 @@ fn cover_number(numbers: &Numbers, glyph: Located) -> Result<f64> {
             address.op, address.operand, address.stream
         ))
     })
-}
-
-/// The codes each font's glyphs in `blocks` draw, split into those
-/// `to_delete` deletes and those surviving text still draws. A code is
-/// scrubbed only if no surviving glyph anywhere uses it, as fonts and their
-/// CMaps are shared and the same code recurs in text that stays; a font
-/// without a `/ToUnicode` contributes nothing, having no code-to-Unicode
-/// table to leak. A glyph is deleted whole, wherever it is drawn: one drawing
-/// a ligature some of whose characters are detected is gone, and so is one
-/// in a form another page's detection deletes from, so its code survives in
-/// no text.
-///
-/// # Errors
-///
-/// As [`Streams::of`] and [`record_code`].
-fn codes(
-    pristine: &Document,
-    blocks: &[TextBlock],
-    to_delete: &Deletions,
-) -> Result<(Codes, Codes)> {
-    let deleted = located_set(to_delete, |_| true);
-    let mut deleted_codes = Codes::new();
-    let mut surviving_codes = Codes::new();
-    for block in blocks {
-        let mut stream = Streams::new(pristine, block.page_id);
-        for glyph in block
-            .offsets
-            .runs()
-            .iter()
-            .filter_map(|run| run.source.as_ref())
-        {
-            let codes = if deleted.contains(&stream.locate(glyph)?) {
-                &mut deleted_codes
-            } else {
-                &mut surviving_codes
-            };
-            record_code(block, glyph, codes)?;
-        }
-    }
-    Ok((deleted_codes, surviving_codes))
-}
-
-/// The `ET` of each text object of `blocks`, read from `pristine`, whose
-/// every glyph shown in a clipping render mode `to_delete` deletes, by the
-/// stream it is in: its clip, once the union of those glyphs' outlines, is
-/// left with none, which a viewer may read as no clip at all.
-///
-/// # Errors
-///
-/// As [`Streams::of`].
-fn emptied_clips(
-    pristine: &Document,
-    blocks: &[TextBlock],
-    to_delete: &Deletions,
-) -> Result<Emptied> {
-    let deleted = located_set(to_delete, |_| true);
-    let mut emptied = Emptied::new();
-    for block in blocks {
-        let mut stream = Streams::new(pristine, block.page_id);
-        for text in &block.clipping {
-            let mut all = true;
-            for glyph in &text.glyphs {
-                if !deleted.contains(&stream.locate(glyph)?) {
-                    all = false;
-                    break;
-                }
-            }
-            if all {
-                emptied
-                    .entry(stream.target(text.stream)?)
-                    .or_default()
-                    .insert(text.end);
-            }
-        }
-    }
-    Ok(emptied)
-}
-
-/// Write each stream of `to_delete` in `doc` once, from its `pristine`
-/// bytes, with every deletion in it and an empty clip after each `ET`
-/// `emptied` names, and return the kerns zeroed.
-///
-/// # Errors
-///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) for a stream
-/// changed since it was read; as [`apply_deletions`]; and
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
-/// one can't be decoded or encoded.
-fn rewrite(
-    pristine: &Document,
-    doc: &mut Document,
-    to_delete: &Deletions,
-    emptied: &Emptied,
-) -> Result<Zeroed> {
-    let mut zeroed = Zeroed::new();
-    let none = BTreeSet::new();
-    for (id, sites) in to_delete {
-        let bytes = stream_content(pristine, *id)?;
-        if stream_content(doc, *id)? != bytes {
-            return Err(Error::redaction(format!(
-                "content stream {id:?} changed after its text was read, so its glyphs \
-                 cannot be located"
-            )));
-        }
-        let mut content = parse_content(&bytes)?;
-        let ends = emptied.get(id).unwrap_or(&none);
-        let kerns = apply_deletions(&mut content, sites, ends)?;
-        zeroed.extend(kerns.into_iter().map(|address| (*id, address)));
-        let new_content = encoded(&content)?;
-        doc.set_stream_content(*id, new_content)?;
-    }
-    Ok(zeroed)
-}
-
-/// Draw a box of its color over the covered glyphs of `to_delete` on every
-/// page of `blocks` that shows them, a form's on each page drawing it: a box per
-/// line, over their glyph boxes joined across the word gaps between them,
-/// drawn after the page's content at its initial graphics state. A glyph a
-/// clip hides has no box, so draws none. Each box is drawn where its glyphs
-/// are once the removals and `zeroed` kerns before them on their line have
-/// closed up.
-///
-/// # Errors
-///
-/// As [`Streams::of`], [`content_stream`] and [`moved_rects`], and
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
-/// page's content can't be read or the boxes encoded.
-fn draw_covers(
-    pristine: &Document,
-    doc: &mut Document,
-    blocks: &[TextBlock],
-    to_delete: &Deletions,
-    zeroed: &Zeroed,
-) -> Result<()> {
-    let covered = located(to_delete, |cut| cut.cover.map(|cover| cover.color));
-    if covered.is_empty() {
-        return Ok(());
-    }
-    let removed = located_set(to_delete, |cut| cut.cover.is_none());
-    for block in blocks {
-        let runs = box_runs(pristine, block, &covered)?;
-        let rects = moved_rects(pristine, block, &covered, &removed, zeroed)?;
-        let geometry = PageGeometry {
-            rects: &rects,
-            frame: &block.frame,
-        };
-        let boxes = geometry.lines_for_each(&covered_spans(&runs));
-        if boxes.is_empty() {
-            continue;
-        }
-        // The page's content is wrapped in `q … Q`, so the boxes after it are
-        // drawn at its initial graphics state.
-        let space = name_cover_space(doc, block.page_id)?;
-        let id = content_stream(doc, block.page_id)?;
-        let content = [
-            b"q\n".as_slice(),
-            &stream_content(doc, id)?,
-            b"\nQ\n",
-            &encoded(&Content {
-                operations: filled(&space, &boxes),
-            })?,
-        ]
-        .concat();
-        doc.set_stream_content(id, content)?;
-    }
-    Ok(())
-}
-
-/// The glyph boxes of `block`, read from `pristine`, each `covered` glyph's
-/// moved as far as the text before it on its line moves: back by each glyph
-/// `removed` and each kern `zeroed` there, as they close up, through the
-/// transform each copy of it is drawn with. A copy its clip hid stays put,
-/// hidden: a box marks only text that showed.
-///
-/// # Errors
-///
-/// As [`Streams::of`].
-fn moved_rects(
-    pristine: &Document,
-    block: &TextBlock,
-    covered: &BTreeMap<Located, Color>,
-    removed: &BTreeSet<Located>,
-    zeroed: &Zeroed,
-) -> Result<Vec<GlyphRect>> {
-    let mut stream = Streams::new(pristine, block.page_id);
-    // How far each line has closed up so far, and each covered glyph's move,
-    // by its first character: both along the line in text space.
-    let mut closed: BTreeMap<u64, f64> = BTreeMap::new();
-    let mut moves: BTreeMap<usize, f64> = BTreeMap::new();
-    for step in &block.steps {
-        let line = closed.entry(step.line).or_default();
-        let gone = match &step.mover {
-            Mover::Glyph { glyph, chars, .. } => {
-                let glyph = stream.locate(glyph)?;
-                if covered.contains_key(&glyph) && *line != 0.0 && !chars.is_empty() {
-                    moves.insert(chars.start, -*line);
-                }
-                removed.contains(&glyph)
-            }
-            Mover::Kern(address) => zeroed.contains(&(stream.target(address.stream)?, *address)),
-        };
-        if gone {
-            *line += step.advance;
-        }
-    }
-    Ok(block
-        .rects
-        .iter()
-        .map(|rect| match moves.get(&rect.chars.start) {
-            Some(&advance) if rect.visible().is_some() => rect.moved(advance),
-            _ => rect.clone(),
-        })
-        .collect())
-}
-
-/// Each run of `block`'s offset map, read from `pristine`, as covers' boxes
-/// are drawn over it: a gap, glyphs `covered` holds with their color, or
-/// others.
-///
-/// # Errors
-///
-/// As [`Streams::of`].
-fn box_runs(
-    pristine: &Document,
-    block: &TextBlock,
-    covered: &BTreeMap<Located, Color>,
-) -> Result<Vec<BoxRun>> {
-    let mut stream = Streams::new(pristine, block.page_id);
-    let mut runs = Vec::new();
-    for run in block.offsets.runs() {
-        let kind = match &run.source {
-            None => RunKind::Gap,
-            Some(glyph) => match covered.get(&stream.locate(glyph)?) {
-                Some(&color) => RunKind::Covered(color),
-                None => RunKind::Uncovered,
-            },
-        };
-        runs.push(BoxRun {
-            chars: run.chars.clone(),
-            kind,
-        });
-    }
-    Ok(runs)
 }
 
 /// The calibrated RGB colour space covers are drawn in (8.6.5.3): sRGB's

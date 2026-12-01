@@ -153,9 +153,9 @@ pub(crate) fn entries(xml: &str, vocabulary: &Vocabulary) -> Result<Vec<Entry>> 
     let mut open: Option<(Entry, Skipped)> = None;
     let mut depth = 0usize;
     loop {
-        let (namespace, event, span) = reader.read_resolved_event().map_err(|e| malformed(&e))?;
+        let resolved = reader.read_resolved_event().map_err(|e| malformed(&e))?;
         if let Some((_, skipped)) = &mut open {
-            if let Some(whole) = skipped.read(&event, span.end)? {
+            if let Some(whole) = skipped.read(&resolved.event, resolved.span.end)? {
                 let (mut entry, _) = open.take().expect("an open entry");
                 entry.span = whole;
                 entries.push(entry);
@@ -163,7 +163,7 @@ pub(crate) fn entries(xml: &str, vocabulary: &Vocabulary) -> Result<Vec<Entry>> 
             }
             continue;
         }
-        let (e, is_start) = match &event {
+        let (e, is_start) = match &resolved.event {
             Event::Eof => break,
             Event::Start(e) => (e, true),
             Event::Empty(e) => (e, false),
@@ -174,7 +174,8 @@ pub(crate) fn entries(xml: &str, vocabulary: &Vocabulary) -> Result<Vec<Entry>> 
             _ => continue,
         };
         if depth == 1
-            && let Some(rule) = vocabulary.entry(namespace.as_deref(), e.local_name().into_inner())
+            && let Some(rule) =
+                vocabulary.entry(resolved.namespace.as_deref(), e.local_name().into_inner())
         {
             let mut attributes = Vec::new();
             for attr in e.attributes() {
@@ -199,11 +200,11 @@ pub(crate) fn entries(xml: &str, vocabulary: &Vocabulary) -> Result<Vec<Entry>> 
             }
             let entry = Entry {
                 name: rule.name,
-                span: span.clone(),
+                span: resolved.span.clone(),
                 attributes,
             };
             if is_start {
-                open = Some((entry, Skipped::new(span.start)));
+                open = Some((entry, Skipped::new(resolved.span.start)));
                 depth += 1;
             } else {
                 entries.push(entry);
@@ -259,27 +260,27 @@ impl Edit for PackageMarkup {
         let mut removing: Option<Skipped> = None;
         let mut seen_root = false;
         loop {
-            let (namespace, event, span) = reader.read_resolved_event().map_err(malformed_xml)?;
-            refuse_doctype(&event)?;
-            if Skipped::skip(&mut removing, &event, span.end, &mut cuts)? {
+            let resolved = reader.read_resolved_event().map_err(malformed_xml)?;
+            refuse_doctype(&resolved.event)?;
+            if Skipped::skip(&mut removing, &resolved.event, resolved.span.end, &mut cuts)? {
                 continue;
             }
-            match event {
+            match resolved.event {
                 // The part is its root element, whole.
                 Event::Eof if !seen_root => {
                     return Err(malformed_xml("a part without a root element"));
                 }
                 Event::Eof if !open.is_empty() => return Err(malformed_xml("unclosed element")),
                 Event::Eof => break,
-                Event::PI(_) => cuts.push(Cut::remove(span)),
+                Event::PI(_) => cuts.push(Cut::remove(resolved.span)),
                 Event::Start(ref e) | Event::Empty(ref e) => {
-                    let is_start = matches!(event, Event::Start(_));
+                    let is_start = matches!(resolved.event, Event::Start(_));
                     let local = e.local_name().into_inner();
                     let kept = match open.last() {
                         None if seen_root => {
                             return Err(malformed_xml("a second root element"));
                         }
-                        None if vocabulary.owns(namespace.as_deref())
+                        None if vocabulary.owns(resolved.namespace.as_deref())
                             && local == vocabulary.root =>
                         {
                             seen_root = true;
@@ -291,16 +292,18 @@ impl Edit for PackageMarkup {
                                 vocabulary.root
                             )));
                         }
-                        Some(Kept::Root) => match vocabulary.entry(namespace.as_deref(), local) {
-                            Some(rule) => Kept::Entry(rule.attributes),
-                            None => {
-                                removing = Skipped::begin(span, is_start, &mut cuts);
-                                continue;
+                        Some(Kept::Root) => {
+                            match vocabulary.entry(resolved.namespace.as_deref(), local) {
+                                Some(rule) => Kept::Entry(rule.attributes),
+                                None => {
+                                    removing = Skipped::begin(resolved.span, is_start, &mut cuts);
+                                    continue;
+                                }
                             }
-                        },
+                        }
                         // An entry holds nothing.
                         Some(Kept::Entry(_)) => {
-                            removing = Skipped::begin(span, is_start, &mut cuts);
+                            removing = Skipped::begin(resolved.span, is_start, &mut cuts);
                             continue;
                         }
                     };
@@ -308,7 +311,7 @@ impl Edit for PackageMarkup {
                         Kept::Root => &[][..],
                         Kept::Entry(attributes) => attributes,
                     };
-                    cut_attributes(raw, e, allowed, &mut cuts)?;
+                    cuts.extend(attribute_cuts(raw, e, allowed)?);
                     if is_start {
                         open.push(kept);
                     }
@@ -324,14 +327,14 @@ impl Edit for PackageMarkup {
     }
 }
 
-/// Cut every attribute of `e` but a namespace declaration or an unqualified
-/// one named in `allowed`, each with its leading whitespace.
-fn cut_attributes(
-    raw: &str,
+/// The cut of every attribute of `e` but a namespace declaration or an
+/// unqualified one named in `allowed`, each with its leading whitespace.
+fn attribute_cuts<'r>(
+    raw: &'r str,
     e: &BytesStart<'_>,
     allowed: &[&str],
-    cuts: &mut Vec<Cut<&str>>,
-) -> Result<()> {
+) -> Result<Vec<Cut<&'r str>>> {
+    let mut cuts = Vec::new();
     for attr in e.attributes() {
         let attr = attr.map_err(malformed_xml)?;
         let key = attr.key;
@@ -345,7 +348,7 @@ fn cut_attributes(
         }
         cuts.push(Cut::remove(attribute_extent(raw, &attr)?.whole));
     }
-    Ok(())
+    Ok(cuts)
 }
 
 /// The text of a package part, which holds none: every non-blank text, CDATA

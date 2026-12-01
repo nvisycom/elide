@@ -16,8 +16,8 @@ use elide_core::recognition::{Context, Subject};
 use elide_image::modality::Image;
 
 use super::Prompt;
-use super::image_prompt::ImagePromptBuilder;
-use super::text_prompt::TextPromptBuilder;
+use super::image_prompt::image_prompt;
+use super::text_prompt::text_prompt;
 
 /// The shipped [`Prompt`], with wording for both [`Text`] and [`Image`].
 ///
@@ -31,23 +31,12 @@ pub struct DefaultPrompt;
 
 impl Prompt<Text> for DefaultPrompt {
     fn build(&self, subject: &Subject<Text>, ctx: &Context<'_>) -> Result<String> {
-        let target_labels = ctx.target_label_defs();
-        Ok(TextPromptBuilder::new(
-            subject.data().text.as_str(),
-            ctx.tags(),
-            &target_labels,
-            ctx.languages(subject).primary(),
-        )
-        .build())
+        Ok(text_prompt(subject, ctx))
     }
 }
 
 impl Prompt<Image> for DefaultPrompt {
     fn build(&self, subject: &Subject<Image>, ctx: &Context<'_>) -> Result<String> {
-        let target_labels = ctx.target_label_defs();
-        Ok(
-            ImagePromptBuilder::new(ctx.tags(), &target_labels, ctx.languages(subject).primary())
-                .build(),
-        )
+        Ok(image_prompt(subject, ctx))
     }
 }

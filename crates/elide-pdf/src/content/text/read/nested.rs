@@ -20,12 +20,11 @@ use crate::pdf::reader::{
 };
 
 /// A soft mask group queued to be walked once the page's own text is: the
-/// group, and the CTM and nesting depth left where its graphics state was set.
+/// group, with the nesting depth left where its graphics state was set, and
+/// the CTM there.
 pub(super) struct Mask<'d> {
-    id: ObjectId,
-    group: &'d Stream,
+    group: Nested<'d>,
     ctm: Matrix,
-    depth: u8,
     /// The tiling pattern whose cell set the mask, if any.
     cell: Option<ObjectId>,
 }
@@ -43,10 +42,10 @@ const MAX_TILE_CANDIDATES: f64 = (1u64 << 22) as f64;
 /// tile a page's tiling patterns make, together.
 const MAX_COVERAGE_CHECKS: usize = 1 << 24;
 
-/// A tiling pattern selected to paint with, to be walked once the page's own
-/// text is: the pattern, and the nesting depth left where it was first
-/// selected.
-pub(super) struct Selected<'d> {
+/// Content nested in a page's, to walk: a form, a soft mask group, or a tiling
+/// pattern selected to paint with, and the nesting depth left where it is
+/// drawn.
+pub(super) struct Nested<'d> {
     id: ObjectId,
     stream: &'d Stream,
     depth: u8,
@@ -56,7 +55,7 @@ pub(super) struct Selected<'d> {
 /// boxes its text has as walked in pattern space (through its `/Matrix`
 /// alone), placed on its tiles once every cell is.
 pub(super) struct Cell<'d> {
-    pattern: Selected<'d>,
+    pattern: Nested<'d>,
     glyphs: Vec<GlyphRect>,
 }
 
@@ -88,9 +87,9 @@ struct Layout {
     y_step: f64,
 }
 
-impl Selected<'_> {
-    /// The pattern's layout, or `None` when it has no usable cell or step,
-    /// and so tiles nothing.
+impl Nested<'_> {
+    /// The layout of the tiling pattern this is, or `None` when it has no
+    /// usable cell or step, and so tiles nothing.
     fn layout(&self, doc: &Document) -> Option<Layout> {
         let dict = &self.stream.dict;
         let step = |key: &[u8]| {
@@ -112,14 +111,13 @@ impl Selected<'_> {
 impl Layout {
     /// The tiles, laid out in `space`, whose cell overlaps one of `regions`,
     /// each once, by column and row, with the distinct regions that overlap
-    /// it; `None` past `limit` tiles, when the regions name more than
-    /// [`MAX_TILE_CANDIDATES`] together with those counted in `candidates`
-    /// already, or tiles too far out to place.
+    /// it; `None` past [`MAX_TILED_GLYPHS`] tiles, when the regions name more
+    /// than [`MAX_TILE_CANDIDATES`] together with those counted in
+    /// `candidates` already, or tiles too far out to place.
     fn tiles<'r>(
         &self,
         space: Matrix,
         regions: impl IntoIterator<Item = &'r DeviceRect>,
-        limit: usize,
         candidates: &mut f64,
     ) -> Option<BTreeMap<(i64, i64), Vec<DeviceRect>>> {
         let mut placed: BTreeMap<(i64, i64), Vec<DeviceRect>> = BTreeMap::new();
@@ -150,7 +148,7 @@ impl Layout {
             for column in first_column as i64..=last_column as i64 {
                 for row in first_row as i64..=last_row as i64 {
                     placed.entry((column, row)).or_default().push(*region);
-                    if placed.len() > limit {
+                    if placed.len() > MAX_TILED_GLYPHS {
                         return None;
                     }
                 }
@@ -231,7 +229,7 @@ impl<'d> Walk<'_, 'd> {
         if !stream.dict.is_subtype(doc, b"Form") {
             return Ok(());
         }
-        self.walk_nested(id, stream, depth, inherited)
+        self.walk_nested(&Nested { id, stream, depth }, inherited)
     }
 
     /// The tiling pattern named `name` in `scope`, the pattern a `scn`/`SCN`
@@ -261,7 +259,7 @@ impl<'d> Walk<'_, 'd> {
             return None;
         }
         if self.patterns.insert(id) {
-            self.selected.push(Selected { id, stream, depth });
+            self.selected.push(Nested { id, stream, depth });
         }
         Some(id)
     }
@@ -282,10 +280,12 @@ impl<'d> Walk<'_, 'd> {
         };
         if let Ok(Object::Stream(group)) = doc.get_object(id) {
             self.masks.push(Mask {
-                id,
-                group,
+                group: Nested {
+                    id,
+                    stream: group,
+                    depth,
+                },
                 ctm,
-                depth,
                 cell: self.cell,
             });
         }
@@ -310,7 +310,7 @@ impl<'d> Walk<'_, 'd> {
         self.set_apart(|walk| {
             let start = walk.accum.rects.len();
             let outer = mem::replace(&mut walk.cell, mask.cell);
-            let walked = walk.walk_nested(mask.id, mask.group, mask.depth, inherited);
+            let walked = walk.walk_nested(&mask.group, inherited);
             walk.cell = outer;
             walked?;
             if let Some(cell) = mask.cell.and_then(|cell| walk.cells.get_mut(&cell)) {
@@ -359,7 +359,7 @@ impl<'d> Walk<'_, 'd> {
     /// # Errors
     ///
     /// As [`walk_nested`](Self::walk_nested).
-    pub(super) fn walk_pattern(&mut self, pattern: Selected<'d>) -> Result<()> {
+    pub(super) fn walk_pattern(&mut self, pattern: Nested<'d>) -> Result<()> {
         let inherited = Graphics {
             font: None,
             state: TextState::default(),
@@ -368,7 +368,7 @@ impl<'d> Walk<'_, 'd> {
         self.set_apart(|walk| {
             let cell_start = walk.accum.rects.len();
             let outer = walk.cell.replace(pattern.id);
-            let walked = walk.walk_nested(pattern.id, pattern.stream, pattern.depth, inherited);
+            let walked = walk.walk_nested(&pattern, inherited);
             walk.cell = outer;
             walked?;
             let glyphs = walk.accum.rects.drain(cell_start..).collect();
@@ -482,7 +482,7 @@ impl<'d> Walk<'_, 'd> {
         if let Some(layout) = cell.pattern.layout(self.doc) {
             for (space, regions) in self.regions(id, placed, nesting)? {
                 let found = layout
-                    .tiles(space, &regions, MAX_TILED_GLYPHS, &mut placed.candidates)
+                    .tiles(space, &regions, &mut placed.candidates)
                     .ok_or_else(|| self.over_tiled("on more tiles than are placed"))?;
                 tiles.extend(found.into_iter().filter_map(|(tile, coverage)| {
                     Some(Tile {
@@ -568,50 +568,43 @@ impl<'d> Walk<'_, 'd> {
         ))
     }
 
-    /// Walk the content of the form or tiling pattern `stream` (object `id`),
-    /// drawn under the `inherited` state, its `/Matrix` composed onto
-    /// that state's transform.
+    /// Walk the content of the form or tiling pattern `nested`, drawn under the
+    /// `inherited` state, its `/Matrix` composed onto that state's transform.
     ///
     /// Skips a re-entrant reference (cycle guard); content nested past
     /// [`MAX_XOBJECT_DEPTH`], or more walks than [`MAX_XOBJECT_WALKS`], is an
     /// error.
-    fn walk_nested(
-        &mut self,
-        id: ObjectId,
-        stream: &'d Stream,
-        depth: u8,
-        mut inherited: Graphics<'_>,
-    ) -> Result<()> {
+    fn walk_nested(&mut self, nested: &Nested<'d>, mut inherited: Graphics<'_>) -> Result<()> {
         let doc = self.doc;
-        if self.active.contains(&id) {
+        if self.active.contains(&nested.id) {
             return Ok(());
         }
-        if depth == 0 {
+        if nested.depth == 0 {
             return Err(Error::resource_limit(format!(
                 "page {} nests forms and patterns deeper than {MAX_XOBJECT_DEPTH} levels; \
                  its text cannot be walked",
                 self.page
             )));
         }
-        let decoded = stream.decoded()?;
+        let decoded = nested.stream.decoded()?;
         self.charge_walk(decoded.len())?;
         let content = Content::decode(&decoded)
             .map_err(|e| Error::malformed(format!("decode XObject content: {e}")))?;
         // Its own resources: in a rebuild, every form and pattern has them.
-        let inner_scope = Scope::new(Scope::own(doc, &stream.dict));
-        drawn_in(doc, stream, &mut inherited);
+        let inner_scope = Scope::new(Scope::own(doc, &nested.stream.dict));
+        drawn_in(doc, nested.stream, &mut inherited);
 
-        self.active.insert(id);
+        self.active.insert(nested.id);
         let result = self.walk_stream(
             &content,
             Frame {
-                stream: StreamTarget::XObject(id),
+                stream: StreamTarget::XObject(nested.id),
                 scope: &inner_scope,
-                depth: depth - 1,
+                depth: nested.depth - 1,
                 inherited: Some(inherited),
             },
         );
-        self.active.remove(&id);
+        self.active.remove(&nested.id);
         result
     }
 

@@ -267,126 +267,6 @@ const CELL: f64 = 0.01;
 /// text twice to embolden or shadow it, in points.
 const COPY: f64 = 3.0;
 
-/// Compare the reader's glyphs on a page of a rebuilt document with
-/// PDFium's characters: each glyph must be drawn from where a character
-/// PDFium reads as it does is, paired whatever order PDFium reads them in
-/// (it reverses right-to-left text). A glyph no such character is drawn
-/// from where it is is an error, with where PDFium draws the nearest that
-/// reads alike, but a space or a copy of text drawn over or beside itself,
-/// which PDFium's text leaves out. A glyph drawn where a character PDFium reads
-/// otherwise is, is placed alike but read unlike: that goes to `readings`.
-/// So is a character PDFium reads that no glyph pairs, but one
-/// [`excused`] by what it reads as, where it is, or what `hidden` counts.
-fn compare_rebuilt(
-    ours: &[Placed<String>],
-    theirs: &[Placed<char>],
-    errors: &mut Vec<String>,
-    readings: &mut Vec<String>,
-    mut hidden: HashMap<char, usize>,
-) {
-    let cell = |Point { x, y }: Point| ((x / CELL).floor() as i64, (y / CELL).floor() as i64);
-    let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
-    for (i, c) in theirs.iter().enumerate() {
-        grid.entry(cell(c.origin)).or_default().push(i);
-    }
-    let mut paired = vec![false; theirs.len()];
-    // PDFium's unpaired characters drawn from where `glyph` is.
-    let there = |glyph: &Placed<String>, paired: &[bool]| -> Vec<usize> {
-        let (x, y) = cell(glyph.origin);
-        let mut there: Vec<usize> = (x - 1..=x + 1)
-            .flat_map(|x| (y - 1..=y + 1).map(move |y| (x, y)))
-            .filter_map(|key| grid.get(&key))
-            .flatten()
-            .copied()
-            .filter(|&i| !paired[i] && same(theirs[i].origin, glyph.origin))
-            .collect();
-        there.sort_unstable();
-        there
-    };
-
-    // Each glyph paired with characters that read alike where it is, none
-    // of them paired already: a ligature's letters, each once.
-    let mut unpaired = Vec::new();
-    for (i, glyph) in ours.iter().enumerate() {
-        let len = glyph.text.chars().count();
-        let found = there(glyph, &paired)
-            .into_iter()
-            .find(|&at| reads(theirs, at, &glyph.text) && !paired[at..at + len].contains(&true));
-        match found {
-            Some(found) => paired[found..found + len].fill(true),
-            None => unpaired.push(i),
-        }
-    }
-
-    // A copy: more glyphs that read as it does are drawn near it than
-    // characters PDFium reads so, of which there is one at least, as
-    // PDFium's text leaves out text a producer draws over or beside itself
-    // to embolden or shadow it. Both are found by the grid of cells as wide
-    // as a copy is drawn from its text.
-    let ours_near = Near::of(ours.iter().map(|glyph| glyph.origin));
-    let theirs_near = Near::of(theirs.iter().map(|c| c.origin));
-    let copied = |glyph: &Placed<String>, unlike: &HashMap<usize, &str>| {
-        let ours = ours_near
-            .around(glyph.origin)
-            .filter(|&i| ours[i].text == glyph.text)
-            .count();
-        let theirs = theirs_near
-            .around(glyph.origin)
-            .filter(|at| {
-                reads(theirs, *at, &glyph.text) || unlike.get(at) == Some(&glyph.text.as_str())
-            })
-            .count();
-        theirs > 0 && ours > theirs
-    };
-
-    let mut unlike: HashMap<usize, &str> = HashMap::new();
-    for i in unpaired {
-        let glyph = &ours[i];
-        // PDFium's text extraction drops spaces (it collapses a run, and
-        // trims one ending a line); the glyphs about one place the pen it
-        // moved.
-        if glyph.text.chars().all(char::is_whitespace) {
-            continue;
-        }
-        // Drawn where a character PDFium reads otherwise is: placed alike,
-        // read unlike.
-        if let Some(&other) = there(glyph, &paired).first() {
-            paired[other] = true;
-            unlike.insert(other, &glyph.text);
-            let text = theirs[other].text;
-            readings.push(format!("{:?} reads as {text:?} to PDFium", glyph.text));
-            continue;
-        }
-        if copied(glyph, &unlike) {
-            continue;
-        }
-        let first = glyph.text.chars().next();
-        let nearest = theirs
-            .iter()
-            .filter(|c| Some(c.text) == first)
-            .map(|c| c.origin)
-            .min_by(|a, b| distance(*a, glyph.origin).total_cmp(&distance(*b, glyph.origin)));
-        errors.push(match nearest {
-            Some(nearest) => format!(
-                "{:?} is drawn from {:?}, PDFium's nearest from {nearest:?}",
-                glyph.text, glyph.origin
-            ),
-            None => format!(
-                "the reader places {:?} from {:?}, PDFium nowhere",
-                glyph.text, glyph.origin
-            ),
-        });
-    }
-    for (at, _) in paired.iter().enumerate().filter(|(_, paired)| !**paired) {
-        if !excused(theirs, at, &mut hidden) {
-            let Placed { text, origin } = theirs[at];
-            errors.push(format!(
-                "PDFium reads {text:?} from {origin:?}, the reader nowhere"
-            ));
-        }
-    }
-}
-
 /// Points found by whether they are within [`COPY`] of another, by a grid
 /// of cells that wide.
 struct Near {
@@ -425,38 +305,211 @@ fn distance(a: Point, b: Point) -> f64 {
     (a - b).length()
 }
 
-/// Compare the reader's glyphs on a page of a rebuilt document with
-/// PDFium's characters on the page of the source document: the move from
-/// each glyph to the next must be PDFium's, where PDFium read no code
-/// between them. A character PDFium reads that no glyph pairs is an error,
-/// but one [`excused`], `hidden` counting what the reader places nowhere.
-fn compare_source(
-    ours: &[Placed<String>],
-    theirs: &[Placed<char>],
-    mut hidden: HashMap<char, usize>,
-    errors: &mut Vec<String>,
-) {
-    let pairs = paired(ours, theirs, &mut hidden, errors);
-    let mut steps = 0;
-    for pair in pairs.windows(2) {
-        let [(glyph, c, _), (next, next_c, adjacent)] = pair else {
-            continue;
-        };
-        if !adjacent {
-            continue;
+/// One page's comparison of the reader's glyphs with PDFium's characters.
+struct Comparison<'a> {
+    /// The reader's glyphs.
+    ours: &'a [Placed<String>],
+    /// PDFium's characters.
+    theirs: &'a [Placed<char>],
+    /// What the reader places nowhere, counted by character, which excuses
+    /// a character of PDFium's no glyph pairs.
+    hidden: HashMap<char, usize>,
+}
+
+impl<'a> Comparison<'a> {
+    /// Compare the reader's glyphs on a page of a rebuilt document with
+    /// PDFium's characters: each glyph must be drawn from where a character
+    /// PDFium reads as it does is, paired whatever order PDFium reads them in
+    /// (it reverses right-to-left text). A glyph no such character is drawn
+    /// from where it is is an error, with where PDFium draws the nearest that
+    /// reads alike, but a space or a copy of text drawn over or beside itself,
+    /// which PDFium's text leaves out. A glyph drawn where a character PDFium reads
+    /// otherwise is, is placed alike but read unlike: that goes to `readings`.
+    /// So is a character PDFium reads that no glyph pairs, but one
+    /// [`excused`] by what it reads as, where it is, or what `hidden` counts.
+    fn rebuilt(mut self, errors: &mut Vec<String>, readings: &mut Vec<String>) {
+        let cell = |Point { x, y }: Point| ((x / CELL).floor() as i64, (y / CELL).floor() as i64);
+        let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+        for (i, c) in self.theirs.iter().enumerate() {
+            grid.entry(cell(c.origin)).or_default().push(i);
         }
-        steps += 1;
-        let ours = next.origin - glyph.origin;
-        let theirs = next_c.origin - c.origin;
-        if !negligible(ours - theirs) {
-            errors.push(format!(
-                "{:?} moves the pen {ours:?}, PDFium's {theirs:?}",
-                glyph.text
-            ));
+        let mut paired = vec![false; self.theirs.len()];
+        // PDFium's unpaired characters drawn from where `glyph` is.
+        let there = |glyph: &Placed<String>, paired: &[bool]| -> Vec<usize> {
+            let (x, y) = cell(glyph.origin);
+            let mut there: Vec<usize> = (x - 1..=x + 1)
+                .flat_map(|x| (y - 1..=y + 1).map(move |y| (x, y)))
+                .filter_map(|key| grid.get(&key))
+                .flatten()
+                .copied()
+                .filter(|&i| !paired[i] && same(self.theirs[i].origin, glyph.origin))
+                .collect();
+            there.sort_unstable();
+            there
+        };
+
+        // Each glyph paired with characters that read alike where it is, none
+        // of them paired already: a ligature's letters, each once.
+        let mut unpaired = Vec::new();
+        for (i, glyph) in self.ours.iter().enumerate() {
+            let len = glyph.text.chars().count();
+            let found = there(glyph, &paired).into_iter().find(|&at| {
+                reads(self.theirs, at, &glyph.text) && !paired[at..at + len].contains(&true)
+            });
+            match found {
+                Some(found) => paired[found..found + len].fill(true),
+                None => unpaired.push(i),
+            }
+        }
+
+        // A copy: more glyphs that read as it does are drawn near it than
+        // characters PDFium reads so, of which there is one at least, as
+        // PDFium's text leaves out text a producer draws over or beside itself
+        // to embolden or shadow it. Both are found by the grid of cells as wide
+        // as a copy is drawn from its text.
+        let ours_near = Near::of(self.ours.iter().map(|glyph| glyph.origin));
+        let theirs_near = Near::of(self.theirs.iter().map(|c| c.origin));
+        let copied = |glyph: &Placed<String>, unlike: &HashMap<usize, &str>| {
+            let drawn = ours_near
+                .around(glyph.origin)
+                .filter(|&i| self.ours[i].text == glyph.text)
+                .count();
+            let read = theirs_near
+                .around(glyph.origin)
+                .filter(|at| {
+                    reads(self.theirs, *at, &glyph.text)
+                        || unlike.get(at) == Some(&glyph.text.as_str())
+                })
+                .count();
+            read > 0 && drawn > read
+        };
+
+        let mut unlike: HashMap<usize, &str> = HashMap::new();
+        for i in unpaired {
+            let glyph = &self.ours[i];
+            // PDFium's text extraction drops spaces (it collapses a run, and
+            // trims one ending a line); the glyphs about one place the pen it
+            // moved.
+            if glyph.text.chars().all(char::is_whitespace) {
+                continue;
+            }
+            // Drawn where a character PDFium reads otherwise is: placed alike,
+            // read unlike.
+            if let Some(&other) = there(glyph, &paired).first() {
+                paired[other] = true;
+                unlike.insert(other, &glyph.text);
+                let text = self.theirs[other].text;
+                readings.push(format!("{:?} reads as {text:?} to PDFium", glyph.text));
+                continue;
+            }
+            if copied(glyph, &unlike) {
+                continue;
+            }
+            let first = glyph.text.chars().next();
+            let nearest = self
+                .theirs
+                .iter()
+                .filter(|c| Some(c.text) == first)
+                .map(|c| c.origin)
+                .min_by(|a, b| distance(*a, glyph.origin).total_cmp(&distance(*b, glyph.origin)));
+            errors.push(match nearest {
+                Some(nearest) => format!(
+                    "{:?} is drawn from {:?}, PDFium's nearest from {nearest:?}",
+                    glyph.text, glyph.origin
+                ),
+                None => format!(
+                    "the reader places {:?} from {:?}, PDFium nowhere",
+                    glyph.text, glyph.origin
+                ),
+            });
+        }
+        for (at, _) in paired.iter().enumerate().filter(|(_, paired)| !**paired) {
+            if !excused(self.theirs, at, &mut self.hidden) {
+                let Placed { text, origin } = self.theirs[at];
+                errors.push(format!(
+                    "PDFium reads {text:?} from {origin:?}, the reader nowhere"
+                ));
+            }
         }
     }
-    if steps == 0 && ours.len() > 1 {
-        errors.push("no move of the pen is compared".into());
+
+    /// Compare the reader's glyphs on a page of a rebuilt document with
+    /// PDFium's characters on the page of the source document: the move from
+    /// each glyph to the next must be PDFium's, where PDFium read no code
+    /// between them. A character PDFium reads that no glyph pairs is an error,
+    /// but one [`excused`], `hidden` counting what the reader places nowhere.
+    fn source(mut self, errors: &mut Vec<String>) {
+        let pairs = self.paired(errors);
+        let mut steps = 0;
+        for pair in pairs.windows(2) {
+            let [(glyph, c, _), (next, next_c, adjacent)] = pair else {
+                continue;
+            };
+            if !adjacent {
+                continue;
+            }
+            steps += 1;
+            let drawn = next.origin - glyph.origin;
+            let read = next_c.origin - c.origin;
+            if !negligible(drawn - read) {
+                errors.push(format!(
+                    "{:?} moves the pen {drawn:?}, PDFium's {read:?}",
+                    glyph.text
+                ));
+            }
+        }
+        if steps == 0 && self.ours.len() > 1 {
+            errors.push("no move of the pen is compared".into());
+        }
+    }
+
+    /// Pairs of the reader's glyphs and PDFium's characters in a source
+    /// document, each glyph with the first character that reads as it does, up
+    /// to [`LOOKAHEAD`] past characters that carry text, and whether PDFium
+    /// read no code between it and the pair before. A glyph PDFium reads no character for is an error, but a
+    /// space, which PDFium's text may leave out, and the glyphs after it are
+    /// paired still; so is a character PDFium reads that the reader places no
+    /// glyph for, but one [`excused`].
+    fn paired(
+        &mut self,
+        errors: &mut Vec<String>,
+    ) -> Vec<(&'a Placed<String>, &'a Placed<char>, bool)> {
+        let mut pairs = Vec::new();
+        let mut at = 0;
+        for glyph in self.ours {
+            let mut budget = LOOKAHEAD;
+            let found = (at..self.theirs.len())
+                .take_while(|&i| {
+                    let within = budget > 0;
+                    let c = self.theirs[i].text;
+                    let carries = !(c.is_whitespace() || c.is_control());
+                    budget = budget.saturating_sub(usize::from(carries));
+                    within
+                })
+                .find(|&i| reads(self.theirs, i, &glyph.text));
+            let Some(found) = found else {
+                if !glyph.text.chars().all(char::is_whitespace) {
+                    errors.push(format!("the reader places {:?} PDFium doesn't", glyph.text));
+                }
+                continue;
+            };
+            self.unread(at..found, errors);
+            pairs.push((glyph, &self.theirs[found], found == at));
+            at = found + glyph.text.chars().count();
+        }
+        self.unread(at..self.theirs.len(), errors);
+        pairs
+    }
+
+    /// Report each of PDFium's characters `skipped` in the source document,
+    /// which the reader places no glyph for, but those [`excused`].
+    fn unread(&mut self, skipped: Range<usize>, errors: &mut Vec<String>) {
+        for at in skipped {
+            if !excused(self.theirs, at, &mut self.hidden) {
+                let text = self.theirs[at].text;
+                errors.push(format!("PDFium reads {text:?} the reader doesn't"));
+            }
+        }
     }
 }
 
@@ -464,59 +517,3 @@ fn compare_source(
 /// for among in a source document, so that one PDFium reads none for passes
 /// over none.
 const LOOKAHEAD: usize = 8;
-
-/// Pairs of the reader's glyphs and PDFium's characters in a source
-/// document, each glyph with the first character that reads as it does, up
-/// to [`LOOKAHEAD`] past characters that carry text, and whether PDFium read no code between it and the
-/// pair before. A glyph PDFium reads no character for is an error, but a
-/// space, which PDFium's text may leave out, and the glyphs after it are
-/// paired still; so is a character PDFium reads that the reader places no
-/// glyph for, but one [`excused`].
-fn paired<'a>(
-    ours: &'a [Placed<String>],
-    theirs: &'a [Placed<char>],
-    hidden: &mut HashMap<char, usize>,
-    errors: &mut Vec<String>,
-) -> Vec<(&'a Placed<String>, &'a Placed<char>, bool)> {
-    let mut pairs = Vec::new();
-    let mut at = 0;
-    for glyph in ours {
-        let mut budget = LOOKAHEAD;
-        let found = (at..theirs.len())
-            .take_while(|&i| {
-                let within = budget > 0;
-                let c = theirs[i].text;
-                let carries = !(c.is_whitespace() || c.is_control());
-                budget = budget.saturating_sub(usize::from(carries));
-                within
-            })
-            .find(|&i| reads(theirs, i, &glyph.text));
-        let Some(found) = found else {
-            if !glyph.text.chars().all(char::is_whitespace) {
-                errors.push(format!("the reader places {:?} PDFium doesn't", glyph.text));
-            }
-            continue;
-        };
-        unread(theirs, at..found, hidden, errors);
-        pairs.push((glyph, &theirs[found], found == at));
-        at = found + glyph.text.chars().count();
-    }
-    unread(theirs, at..theirs.len(), hidden, errors);
-    pairs
-}
-
-/// Report each of PDFium's characters `skipped` in the source document's
-/// `theirs`, which the reader places no glyph for, but those [`excused`].
-fn unread(
-    theirs: &[Placed<char>],
-    skipped: Range<usize>,
-    hidden: &mut HashMap<char, usize>,
-    errors: &mut Vec<String>,
-) {
-    for at in skipped {
-        if !excused(theirs, at, hidden) {
-            let text = theirs[at].text;
-            errors.push(format!("PDFium reads {text:?} the reader doesn't"));
-        }
-    }
-}

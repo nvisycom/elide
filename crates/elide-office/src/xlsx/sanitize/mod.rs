@@ -129,13 +129,13 @@ fn cut_notes(raw: &str, cut: NoteCut) -> Result<Option<Edited>> {
     let mut cuts: Vec<Range<usize>> = Vec::new();
     let mut count = 0;
     loop {
-        let (namespace, event, span) = reader.read_resolved_event().map_err(malformed_xml)?;
-        match event {
+        let resolved = reader.read_resolved_event().map_err(malformed_xml)?;
+        match resolved.event {
             Event::Eof => break,
             Event::Start(ref e) | Event::Empty(ref e) => {
                 let local = e.local_name();
                 let local = local.into_inner();
-                let in_ns = |ns: &str| namespace.as_deref() == Some(ns);
+                let in_ns = |ns: &str| resolved.namespace.as_deref() == Some(ns);
                 if in_ns(VML_EXCEL) && local == "ClientData" {
                     // The kind as XML reads it, its references decoded; one
                     // that does not decode may be a note.
@@ -149,11 +149,11 @@ fn cut_notes(raw: &str, cut: NoteCut) -> Result<Option<Edited>> {
                         shape.note = true;
                     }
                 }
-                if matches!(event, Event::Start(_)) {
+                if matches!(resolved.event, Event::Start(_)) {
                     let shape = in_ns(VML) && local == "shape";
                     if shape {
                         shapes.push(OpenShape {
-                            start: span.start,
+                            start: resolved.span.start,
                             note: false,
                             text: Vec::new(),
                         });
@@ -168,10 +168,11 @@ fn cut_notes(raw: &str, cut: NoteCut) -> Result<Option<Edited>> {
                 }
             }
             Event::Text(_) | Event::GeneralRef(_) | Event::CData(_)
-                if open.contains(&Opened::TextBox) && !raw[span.clone()].trim().is_empty() =>
+                if open.contains(&Opened::TextBox)
+                    && !raw[resolved.span.clone()].trim().is_empty() =>
             {
                 if let Some(shape) = shapes.last_mut() {
-                    shape.text.push(span);
+                    shape.text.push(resolved.span);
                 }
             }
             Event::End(_) => {
@@ -182,7 +183,7 @@ fn cut_notes(raw: &str, cut: NoteCut) -> Result<Option<Edited>> {
                     match cut {
                         NoteCut::Shape => {
                             count += 1;
-                            cuts.push(shape.start..span.end);
+                            cuts.push(shape.start..resolved.span.end);
                         }
                         NoteCut::Text if !shape.text.is_empty() => {
                             count += 1;

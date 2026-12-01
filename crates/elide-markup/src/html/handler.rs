@@ -9,14 +9,14 @@
 
 use elide_codec::{Format, FormatId};
 
-use super::HtmlLoader;
+use super::loader;
 
 /// Stable [`FormatId`] for the HTML codec.
 pub const FORMAT_ID: FormatId = FormatId::new("elide.text.html");
 
 /// The HTML [`Format`], resolved by `.html`/`.htm` and `text/html`.
 pub fn format() -> Format {
-    Format::with_document_loader(FORMAT_ID, HtmlLoader)
+    Format::with_document_loader(FORMAT_ID, loader())
         .with_extensions(["html", "htm"])
         .with_content_types(["text/html"])
 }

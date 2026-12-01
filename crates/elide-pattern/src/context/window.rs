@@ -3,12 +3,11 @@
 //! Two coordinate systems matter here:
 //!
 //! - **Bytes**: source-text offsets. `word_window` walks Unicode
-//!   word segments to expand an entity's `[start, end)` to
-//!   `prefix`/`suffix` words on either side.
+//!   word segments to expand an entity's `[start, end)` by a few words
+//!   on either side.
 //! - **Tokens**: pre-tokenized stream from an upstream NLP engine.
-//!   `slice_tokens_around` takes a `prefix`/`suffix` count and
-//!   returns the contiguous token slice that covers the entity
-//!   plus that many neighbours.
+//!   `slice_tokens_around` returns the contiguous token slice that
+//!   covers the entity plus as many neighbouring tokens.
 //!
 //! Both paths feed the same downstream [`KeywordMatcher`]:
 //! [`token_span`] reduces a non-empty token slice back to its
@@ -21,45 +20,48 @@ use std::ops::Range;
 use elide_core::modality::text::Token;
 use unicode_segmentation::UnicodeSegmentation;
 
-/// Walk `prefix` words before `range` and `suffix` words after, via
+/// Words searched before a match for its keywords and anchors.
+const PREFIX_WORDS: usize = 5;
+
+/// Words searched after a match. Equal to [`PREFIX_WORDS`], so trailing
+/// context ("123-45-6789 (social security)") counts the same as leading.
+const SUFFIX_WORDS: usize = 5;
+
+/// Walk [`PREFIX_WORDS`] words before `range` and [`SUFFIX_WORDS`] after, via
 /// Unicode word segmentation, and return the spanning substring
 /// (including any non-word whitespace and punctuation between words)
 /// together with its **stream-byte start offset** in `text`. The
 /// returned slice covers `range` itself plus the prefix / suffix
 /// words; the entity's own bytes are always inside. The offset lets a
 /// caller rebase a window-relative match into stream coordinates.
-pub(super) fn word_window(
-    text: &str,
-    range: Range<usize>,
-    prefix: usize,
-    suffix: usize,
-) -> (&str, usize) {
+pub(super) fn word_window(text: &str, range: Range<usize>) -> (&str, usize) {
     let Range { start, end } = range;
     let prefix_text = &text[..start.min(text.len())];
     let suffix_text = &text[end.min(text.len())..];
 
     // `unicode_word_indices` yields `(byte_offset, word_str)` for every "word"
-    // (alphanumeric run) in source order. Take the last `prefix` on the prefix
-    // side, the first `suffix` on the suffix side, and compute the spanning byte
-    // range.
+    // (alphanumeric run) in source order. Take the last `PREFIX_WORDS` on the
+    // prefix side, the first `SUFFIX_WORDS` on the suffix side, and compute the
+    // spanning byte range.
     //
     // The prefix side iterates from the *end* (the iterator is double-ended), so
-    // it visits at most `prefix` words rather than segmenting the whole prefix,
-    // which would re-scan a growing span per entity (quadratic in document size).
+    // it visits at most `PREFIX_WORDS` words rather than segmenting the whole
+    // prefix, which would re-scan a growing span per entity (quadratic in
+    // document size).
     let prefix_byte = prefix_text
         .unicode_word_indices()
         .rev()
-        .take(prefix)
+        .take(PREFIX_WORDS)
         .last()
         .map(|(idx, _)| idx)
         .unwrap_or(start.min(text.len()));
 
-    let suffix_byte = if suffix == 0 {
+    let suffix_byte = if SUFFIX_WORDS == 0 {
         end.min(text.len())
     } else {
         suffix_text
             .unicode_word_indices()
-            .nth(suffix - 1)
+            .nth(SUFFIX_WORDS - 1)
             .map(|(idx, word)| end + idx + word.len())
             .unwrap_or(text.len())
     };
@@ -69,15 +71,10 @@ pub(super) fn word_window(
     (&text[lo..hi], lo)
 }
 
-/// Slice tokens by *count*: take `prefix` tokens before the first
-/// token overlapping `range` and `suffix` tokens after the last. The
+/// Slice tokens by *count*: take [`PREFIX_WORDS`] tokens before the first
+/// token overlapping `range` and [`SUFFIX_WORDS`] after the last. The
 /// returned slice is contiguous.
-pub(super) fn slice_tokens_around(
-    tokens: &[Token],
-    range: Range<usize>,
-    prefix: usize,
-    suffix: usize,
-) -> &[Token] {
+pub(super) fn slice_tokens_around(tokens: &[Token], range: Range<usize>) -> &[Token] {
     if tokens.is_empty() {
         return &[];
     }
@@ -85,8 +82,8 @@ pub(super) fn slice_tokens_around(
     let first_overlap = tokens.partition_point(|t| t.offset.end <= range.start);
     // One past the last token whose `offset.start < range.end` overlaps the entity.
     let last_overlap = tokens.partition_point(|t| t.offset.start < range.end);
-    let lo = first_overlap.saturating_sub(prefix);
-    let hi = (last_overlap + suffix).min(tokens.len());
+    let lo = first_overlap.saturating_sub(PREFIX_WORDS);
+    let hi = (last_overlap + SUFFIX_WORDS).min(tokens.len());
     if lo >= hi {
         return &[];
     }

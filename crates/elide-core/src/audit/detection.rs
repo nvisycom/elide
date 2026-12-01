@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::hash::AuditHasher;
-use crate::entity::{EntityCoRef, LabelRef};
+use crate::entity::{Entity, EntityCoRef, LabelRef};
 use crate::modality::{Hint, Modality, ModalityLocation};
 use crate::primitive::{ComponentId, Confidence, LanguageTag};
 
@@ -81,19 +81,13 @@ impl Resolved {
     /// This kind's discriminant byte, unique across all kinds.
     pub(crate) const TAG: u8 = 3;
 
-    /// The loser of a cross-label arbitration, `competing_id` with its
-    /// `competing_label` and `competing_confidence`, and the reconciler
-    /// (`resolved_by`) that chose the winner.
-    pub fn new(
-        competing_id: Uuid,
-        competing_label: LabelRef,
-        competing_confidence: Confidence,
-        resolved_by: ComponentId,
-    ) -> Self {
+    /// `loser` lost a cross-label arbitration to this entity, and the
+    /// reconciler `resolved_by` chose the winner.
+    pub fn new<M: Modality>(loser: &Entity<M>, resolved_by: ComponentId) -> Self {
         Self {
-            competing_id,
-            competing_label,
-            competing_confidence,
+            competing_id: loser.id(),
+            competing_label: loser.label().clone(),
+            competing_confidence: loser.confidence(),
             resolved_by,
         }
     }
@@ -129,19 +123,13 @@ impl Contested {
     /// This kind's discriminant byte, unique across all kinds.
     pub(crate) const TAG: u8 = 4;
 
-    /// The other side of an unresolved cross-label overlap, `competing_id`
-    /// with its `competing_label` and `competing_confidence`, and the
-    /// reconciler (`flagged_by`) that flagged the contest.
-    pub fn new(
-        competing_id: Uuid,
-        competing_label: LabelRef,
-        competing_confidence: Confidence,
-        flagged_by: ComponentId,
-    ) -> Self {
+    /// `rival` is the other side of an unresolved cross-label overlap, and
+    /// the reconciler `flagged_by` flagged the contest.
+    pub fn new<M: Modality>(rival: &Entity<M>, flagged_by: ComponentId) -> Self {
         Self {
-            competing_id,
-            competing_label,
-            competing_confidence,
+            competing_id: rival.id(),
+            competing_label: rival.label().clone(),
+            competing_confidence: rival.confidence(),
             flagged_by,
         }
     }

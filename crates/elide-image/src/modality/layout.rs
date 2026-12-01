@@ -195,23 +195,19 @@ mod tests {
         ))
     }
 
-    fn region(x: f64, y: f64, w: f64, h: f64, text: &str) -> LayoutRegion {
-        LayoutRegion::new(loc(x, y, w, h), text)
-    }
-
     /// "Call Alice" as two boxed regions.
     fn two_region_layout() -> Layout {
         Layout::new(vec![
-            region(0.0, 0.0, 40.0, 20.0, "Call"),
-            region(50.0, 0.0, 50.0, 20.0, "Alice"),
+            LayoutRegion::new(loc(0.0, 0.0, 40.0, 20.0), "Call"),
+            LayoutRegion::new(loc(50.0, 0.0, 50.0, 20.0), "Alice"),
         ])
     }
 
     #[test]
     fn text_is_regions_joined() {
         let l = Layout::new(vec![
-            region(0.0, 0.0, 10.0, 10.0, "hello"),
-            region(0.0, 20.0, 10.0, 10.0, "world"),
+            LayoutRegion::new(loc(0.0, 0.0, 10.0, 10.0), "hello"),
+            LayoutRegion::new(loc(0.0, 20.0, 10.0, 10.0), "world"),
         ]);
         assert_eq!(l.text(), "hello world");
     }
@@ -241,8 +237,8 @@ mod tests {
         // A match spanning two regions covers both boxes — no part is left
         // visible even when the regions have unequal widths.
         let l = Layout::new(vec![
-            region(0.0, 0.0, 40.0, 20.0, "Alice"),
-            region(50.0, 0.0, 60.0, 20.0, "Smith"),
+            LayoutRegion::new(loc(0.0, 0.0, 40.0, 20.0), "Alice"),
+            LayoutRegion::new(loc(50.0, 0.0, 60.0, 20.0), "Smith"),
         ]);
         // "Alice Smith" -> bytes 0..11.
         let region = l.resolve(0..11).expect("in bounds");

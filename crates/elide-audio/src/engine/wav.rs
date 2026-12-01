@@ -9,7 +9,7 @@ use elide_core::redaction::Redactions;
 use elide_core::{Error, Result};
 use hound::{SampleFormat, WavReader, WavSpec, WavWriter};
 
-use super::redact;
+use super::redact::{Pcm, ToneSample};
 use crate::modality::Audio;
 
 /// Validate that `bytes` parse as WAV.
@@ -56,11 +56,11 @@ pub(crate) fn redact_all(source: &Bytes, redactions: &Redactions<Audio>) -> Resu
 /// then re-encode to fresh bytes at `spec`.
 fn redact_typed<S>(source: &Bytes, spec: WavSpec, redactions: &Redactions<Audio>) -> Result<Bytes>
 where
-    S: hound::Sample + Default + Clone + redact::ToneSample,
+    S: hound::Sample + Default + Clone + ToneSample,
 {
     let mut reader = WavReader::new(Cursor::new(source.clone()))
         .map_err(|e| Error::malformed(format!("WAV read failed: {e}")))?;
-    let mut samples: Vec<S> = reader
+    let samples: Vec<S> = reader
         .samples::<S>()
         .collect::<result::Result<_, _>>()
         .map_err(|e| Error::malformed(format!("WAV decode failed: {e}")))?;
@@ -73,26 +73,20 @@ where
         SampleFormat::Int => (1u64 << (spec.bits_per_sample - 1)) as f32 - 1.0,
         SampleFormat::Float => 1.0,
     };
+    let mut pcm = Pcm::new(samples, spec.sample_rate, spec.channels).with_full_scale(full_scale);
 
     // Walk the position-sorted batch in reverse, applying right-to-left so a
     // `Removed` span doesn't shift the sample indices of spans not yet
     // applied.
     for (location, replacement) in redactions.iter().rev() {
-        redact::apply(
-            &mut samples,
-            location.span,
-            replacement,
-            spec.sample_rate,
-            spec.channels,
-            full_scale,
-        );
+        pcm.redact(location.span, replacement);
     }
 
     let mut buf = Cursor::new(Vec::new());
     {
         let mut writer = WavWriter::new(&mut buf, spec)
             .map_err(|e| Error::processing(format!("WAV write failed: {e}")))?;
-        for sample in samples {
+        for sample in pcm.samples {
             writer
                 .write_sample(sample)
                 .map_err(|e| Error::processing(format!("WAV encode failed: {e}")))?;

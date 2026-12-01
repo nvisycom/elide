@@ -155,13 +155,13 @@ fn cut_deleted_table_parts(raw: &str) -> Result<Option<Edited>> {
     let mut open: Vec<Opened> = Vec::new();
     let mut cuts: Vec<Range<usize>> = Vec::new();
     loop {
-        let (namespace, event, span) = reader.read_resolved_event().map_err(malformed_xml)?;
-        match event {
+        let resolved = reader.read_resolved_event().map_err(malformed_xml)?;
+        match resolved.event {
             Event::Eof => break,
             Event::Start(ref e) | Event::Empty(ref e) => {
                 let local = e.local_name();
                 let local = local.into_inner();
-                let in_w = namespace.as_deref().map(transitional) == Some(W);
+                let in_w = resolved.namespace.as_deref().map(transitional) == Some(W);
                 // A marker in the properties of the open row or cell.
                 if let Some(&Opened::Properties { marker }) = open.last()
                     && in_w
@@ -170,11 +170,11 @@ fn cut_deleted_table_parts(raw: &str) -> Result<Option<Edited>> {
                 {
                     *deleted = true;
                 }
-                if matches!(event, Event::Start(_)) {
+                if matches!(resolved.event, Event::Start(_)) {
                     let parent_table = matches!(open.last(), Some(Opened::Table { .. }));
                     open.push(match local {
                         "tr" | "tc" if in_w => Opened::Table {
-                            start: span.start,
+                            start: resolved.span.start,
                             deleted: false,
                         },
                         "trPr" if in_w && parent_table => Opened::Properties { marker: "del" },
@@ -189,7 +189,7 @@ fn cut_deleted_table_parts(raw: &str) -> Result<Option<Edited>> {
                     deleted: true,
                 }) = open.pop()
                 {
-                    cuts.push(start..span.end);
+                    cuts.push(start..resolved.span.end);
                 }
             }
             _ => {}

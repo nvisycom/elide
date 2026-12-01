@@ -25,6 +25,6 @@ mod declaration;
 pub mod matching;
 mod window;
 
-pub(crate) use self::boost::{Boost, Surroundings, boost};
+pub(crate) use self::boost::{Boost, Booster, Surroundings};
 pub(crate) use self::compiled::CompiledContext;
 pub use self::declaration::{Anchor, Matching, RuleContext};

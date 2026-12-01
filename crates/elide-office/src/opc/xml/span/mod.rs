@@ -363,10 +363,18 @@ impl<'r> TextSpans<'r> {
     }
 
     /// Emit the separator span of the element `local` opening at `span`, if
-    /// it stands for a character of its passage.
+    /// it stands for a character of the passage it reads on in. Its range is
+    /// the start tag: a separator is never replaced, so the children of a
+    /// break (PowerPoint's `<a:br><a:rPr/></a:br>`) need no address.
     fn separator(&mut self, local: &str, span: Range<usize>) {
-        if let Some(found) = separator_span(local, &self.open, &self.passages, span) {
-            self.spans.push(found);
+        if let Some(separator) = separator(local, &self.open).filter(|_| self.passages.continues())
+        {
+            self.spans.push(Span {
+                range: span,
+                kind: BlockKind::Separator(separator),
+                passage: Passage::Separator,
+                collaboration: None,
+            });
         }
     }
 
@@ -519,13 +527,13 @@ impl CollapsingRuns {
         let mut reader = SpannedReader::new_ns(raw);
         let mut ends = HashSet::new();
         loop {
-            let (namespace, event, span) = reader.read_resolved_event().map_err(|_| Unreadable)?;
-            let e = match event {
+            let resolved = reader.read_resolved_event().map_err(|_| Unreadable)?;
+            let e = match &resolved.event {
                 Event::Eof => break,
-                Event::Start(ref e) => e,
+                Event::Start(e) => e,
                 _ => continue,
             };
-            let collapsing = namespace.as_deref().is_some_and(|namespace| {
+            let collapsing = resolved.namespace.as_deref().is_some_and(|namespace| {
                 SPACE_COLLAPSING_NAMESPACES.contains(&transitional(namespace))
             });
             if !collapsing || !RUN_TEXT_ELEMENTS.contains(&e.local_name().into_inner()) {
@@ -539,7 +547,7 @@ impl CollapsingRuns {
                     && local.into_inner() == "space";
             }
             if !says_space {
-                ends.insert(span.end);
+                ends.insert(resolved.span.end);
             }
         }
         Ok(Self(ends))
@@ -634,25 +642,6 @@ impl Passages {
 /// spreadsheet comment.
 fn is_paragraph(local: &str, open: &[String]) -> bool {
     local == "p" || (local == "text" && open.last().is_some_and(|parent| parent == "comment"))
-}
-
-/// The separator span of the element `local` opening at `span` inside the
-/// elements `open`, when it stands for a character of the passage it reads on
-/// in. Its range is the start tag: a separator is never replaced, so the
-/// children of a break (PowerPoint's `<a:br><a:rPr/></a:br>`) need no address.
-fn separator_span(
-    local: &str,
-    open: &[String],
-    passages: &Passages,
-    span: Range<usize>,
-) -> Option<Span> {
-    let separator = separator(local, open).filter(|_| passages.continues())?;
-    Some(Span {
-        range: span,
-        kind: BlockKind::Separator(separator),
-        passage: Passage::Separator,
-        collaboration: None,
-    })
 }
 
 /// The character the element `local` inside the elements `open` stands for in

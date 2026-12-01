@@ -388,21 +388,21 @@ pub(crate) fn edit(raw: &str, rules: &dyn Rules) -> Result<Option<Edited>> {
     let mut removing: Option<Skipped> = None;
 
     loop {
-        let (namespace, event, span) = reader.read_resolved_event().map_err(malformed_xml)?;
-        refuse_doctype(&event)?;
-        if Skipped::skip(&mut removing, &event, span.end, &mut cuts)? {
+        let resolved = reader.read_resolved_event().map_err(malformed_xml)?;
+        refuse_doctype(&resolved.event)?;
+        if Skipped::skip(&mut removing, &resolved.event, resolved.span.end, &mut cuts)? {
             continue;
         }
-        match event {
+        match resolved.event {
             Event::Eof => break,
             Event::Start(ref e) | Event::Empty(ref e) => {
-                let is_start = matches!(event, Event::Start(_));
+                let is_start = matches!(resolved.event, Event::Start(_));
                 if is_start && open.len() >= MAX_DEPTH {
                     return Err(malformed_xml("elements nest too deep"));
                 }
                 let local = e.local_name();
                 let name = Name {
-                    namespace: namespace.as_deref().map(transitional),
+                    namespace: resolved.namespace.as_deref().map(transitional),
                     local: local.into_inner(),
                 };
                 let namespaces = attribute_namespaces(&reader.reader, e)?;
@@ -418,13 +418,13 @@ pub(crate) fn edit(raw: &str, rules: &dyn Rules) -> Result<Option<Edited>> {
                 let action = rules.element(name, &attributes);
                 match action {
                     Action::Remove => {
-                        removing = Skipped::begin(span, is_start, &mut cuts);
+                        removing = Skipped::begin(resolved.span, is_start, &mut cuts);
                         count += 1;
                     }
                     // The tags go, the namespaces they declare carried to the
                     // children they held.
                     Action::Unwrap => {
-                        cuts.push(Cut::remove(span.clone()));
+                        cuts.push(Cut::remove(resolved.span.clone()));
                         count += 1;
                         if is_start {
                             carried_from = around;
@@ -432,9 +432,9 @@ pub(crate) fn edit(raw: &str, rules: &dyn Rules) -> Result<Option<Edited>> {
                         }
                     }
                     Action::Keep => {
-                        let missing = redeclared(&carried, around, raw, e)?;
+                        let missing = redeclared(&carried[around.min(carried.len())..], raw, e)?;
                         if !missing.is_empty() {
-                            let at = span.start + 1 + e.name().as_ref().len();
+                            let at = resolved.span.start + 1 + e.name().as_ref().len();
                             cuts.push(Cut::new(at..at, Cow::Owned(missing)));
                             growth.count(&cuts)?;
                         }
@@ -467,7 +467,7 @@ pub(crate) fn edit(raw: &str, rules: &dyn Rules) -> Result<Option<Edited>> {
                 if let Some(closed) = open.pop() {
                     carried.truncate(closed.own_from);
                     if closed.action == Action::Unwrap {
-                        cuts.push(Cut::remove(span));
+                        cuts.push(Cut::remove(resolved.span));
                     }
                 }
             }
@@ -614,14 +614,37 @@ impl<'a> SpannedReader<NsReader<&'a [u8]>> {
     }
 
     /// The next event, the namespace URI its name is bound to, and its span.
-    pub(crate) fn read_resolved_event(
-        &mut self,
-    ) -> quick_xml::Result<(Option<String>, Event<'a>, Range<usize>)> {
+    pub(crate) fn read_resolved_event(&mut self) -> quick_xml::Result<Resolved<'a>> {
         let (resolved, event) = self.reader.read_resolved_event()?;
         let namespace = bound(&resolved);
         let span = self.span(self.reader.buffer_position());
-        Ok((namespace, event, span))
+        Ok(Resolved {
+            namespace,
+            event,
+            span,
+        })
     }
+}
+
+/// An event as a namespace-aware [`SpannedReader`] reads it.
+pub(crate) struct Resolved<'a> {
+    /// The namespace URI the event's name is bound to.
+    pub(crate) namespace: Option<String>,
+    /// The event.
+    pub(crate) event: Event<'a>,
+    /// Its byte span in the part.
+    pub(crate) span: Range<usize>,
+}
+
+/// A start tag as read: the element, the span of its tag, and whether it opens
+/// an element (`<a>`) rather than closing itself (`<a/>`).
+pub(crate) struct StartTag<'a, 'e> {
+    /// The element the tag starts.
+    pub(crate) e: &'a BytesStart<'e>,
+    /// The span of the tag.
+    pub(crate) span: Range<usize>,
+    /// Whether it opens an element whose content follows.
+    pub(crate) opens: bool,
 }
 
 /// An element being skipped with everything inside it, read event by event.
@@ -749,25 +772,23 @@ pub(crate) fn splice_with<S: AsRef<str>>(
     out
 }
 
-/// The declarations in `carried` from `around` on that the element `e` does
-/// not make itself, each written with a space before it, the innermost
-/// binding of each name kept: what a child of an unwrapped frame must declare
-/// again.
+/// The declarations in `carried` that the element `e` does not make itself,
+/// each written with a space before it, the innermost binding of each name
+/// kept: what a child of an unwrapped frame must declare again.
 pub(crate) fn redeclared(
     carried: &[(&str, &str)],
-    around: usize,
     raw: &str,
     e: &BytesStart<'_>,
 ) -> Result<String> {
     let mut missing = String::new();
-    if around >= carried.len() {
+    if carried.is_empty() {
         return Ok(missing);
     }
     let mut bound: HashSet<&str> = declarations(raw, e)?
         .into_iter()
         .map(|(key, _)| key)
         .collect();
-    let unbound: Vec<&str> = carried[around..]
+    let unbound: Vec<&str> = carried
         .iter()
         .rev()
         .filter(|(key, _)| bound.insert(key))

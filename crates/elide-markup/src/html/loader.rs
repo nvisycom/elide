@@ -3,7 +3,7 @@
 //! HTML has no engine of its own. The [`MarkupSanitizer`] first rebuilds the
 //! document from what renders, leaving out scripts and other active content,
 //! anything else it does not name, and, under the policy, comments and
-//! `<meta>` fields; then the markup engine ([`decode`]) reads the rest
+//! `<meta>` fields; then the markup engine ([`MarkupLoader`]) reads the rest
 //! leniently (tolerating void elements, stray end tags, and bare `&`) with the
 //! three HTML vocabularies it takes as plain element-name lists: the block
 //! elements that group sibling text for context hints, the `<style>` bodies
@@ -12,15 +12,11 @@
 //! engine's, as for XML.
 //!
 //! [`MarkupSanitizer`]: crate::sanitize::MarkupSanitizer
-
-use elide_codec::content::ContentData;
-use elide_codec::{Document, DocumentLoader};
-use elide_core::Result;
-use elide_core::redaction::HiddenContentPolicy;
+//! [`MarkupLoader`]: crate::engine::document::MarkupLoader
 
 use super::handler::FORMAT_ID;
 use crate::engine::config::MarkupConfig;
-use crate::engine::document::decode;
+use crate::engine::document::MarkupLoader;
 
 /// HTML block-level elements: each ends a passage, and its text children form
 /// one sibling-hint group, so a label and a value in separate passages of one
@@ -77,24 +73,24 @@ const PASSAGE_BOUNDS: &[&str] = &[
 /// not content. (Scripts never reach the engine; the sanitizer removes them.)
 const SKIP_BODY_ELEMENTS: &[&str] = &["style"];
 
-/// Loader for HTML files. Produces one leaf [`Document`] per input.
-#[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct HtmlLoader;
-
-impl DocumentLoader for HtmlLoader {
-    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document> {
-        let config = MarkupConfig::html(BLOCK_ELEMENTS, SKIP_BODY_ELEMENTS, PASSAGE_BOUNDS);
-        decode(FORMAT_ID, config, content, policy)
+/// The loader for HTML files, which produces one leaf [`Document`] per input.
+///
+/// [`Document`]: elide_codec::Document
+pub(crate) fn loader() -> MarkupLoader {
+    MarkupLoader {
+        format_id: FORMAT_ID,
+        config: MarkupConfig::html(BLOCK_ELEMENTS, SKIP_BODY_ELEMENTS, PASSAGE_BOUNDS),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use elide_codec::{Document, TypedStream};
+    use elide_codec::content::ContentData;
+    use elide_codec::{Document, DocumentLoader, TypedStream};
     use elide_core::entity::builtins;
     use elide_core::modality::text::{Text, TextReplacement};
     use elide_core::modality::{Chunk, ChunkReader, DataReader, DataWriter};
-    use elide_core::redaction::{Disposition, HiddenContentKind, Redactions};
+    use elide_core::redaction::{Disposition, HiddenContentKind, HiddenContentPolicy, Redactions};
 
     use super::*;
     use crate::engine::test_util::hint_texts;
@@ -106,7 +102,7 @@ mod tests {
     }
 
     async fn load_with(raw: &str, policy: HiddenContentPolicy) -> Document {
-        HtmlLoader
+        loader()
             .decode(ContentData::from_text(raw), policy)
             .await
             .expect("html decode succeeds")

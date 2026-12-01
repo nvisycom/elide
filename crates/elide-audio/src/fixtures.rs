@@ -7,6 +7,10 @@
 
 use bytes::Bytes;
 
+#[cfg(feature = "mp3")]
+use crate::engine::mp3;
+#[cfg(feature = "mp3")]
+use crate::engine::redact::Pcm;
 use crate::modality::{AudioData, AudioFormat};
 
 /// Wrap fixture `bytes` of a known `format` into an [`AudioData`] payload.
@@ -70,7 +74,7 @@ pub fn mp3_tone(secs: u32) -> Bytes {
     let samples: Vec<f32> = (0..(16_000 * secs))
         .map(|i| ((i as f32) * 0.05).sin() * 0.5)
         .collect();
-    let encoded = crate::engine::mp3::encode_from_pcm(&samples, 16_000, 1, 64_000)
-        .expect("encode mp3 fixture");
+    let encoded =
+        mp3::encode_from_pcm(&Pcm::new(samples, 16_000, 1), 64_000).expect("encode mp3 fixture");
     Bytes::from(encoded)
 }
