@@ -110,7 +110,7 @@ where
             // The document holds the replacement text as data; lift it back
             // to the modality's replacement so the operator can reverse it.
             let current = M::Replacement::from(TextReplacement::replaced(data.as_str()));
-            let Some(original) = operator.deanonymize(entity, &current).await? else {
+            let Some(original) = operator.dyn_deanonymize(entity, &current).await? else {
                 tracing::debug!(
                     modality = M::NAME,
                     label = entity.label().as_str(),
@@ -156,20 +156,31 @@ mod tests {
 
     use elide_core::entity::LabelRef;
     use elide_core::modality::text::Text;
-    use elide_core::redaction::ReversibleOperator;
+    use elide_core::redaction::DynReversibleOperator;
 
     use crate::Deanonymizer;
     use crate::operators::AesEncrypt;
 
-    /// A dynamically built reversible trait object flows into the builder:
-    /// `ReversibleOperator` is implemented for `Box<dyn ReversibleOperator>`
-    /// and `Arc<dyn ReversibleOperator>`, so neither needs unwrapping. That
-    /// this compiles is the assertion.
+    /// One reversible operator shared behind an [`Arc`] serves several rules:
+    /// `ReversibleOperator` is implemented for `Arc<O>`. That this compiles is
+    /// the assertion.
     #[test]
-    fn boxed_and_arced_reversible_trait_objects_satisfy_the_builder() {
-        let boxed: Box<dyn ReversibleOperator<Text>> =
+    fn a_shared_reversible_operator_satisfies_the_builder() {
+        let aes = Arc::new(AesEncrypt::with_key([0u8; 32].to_vec()));
+
+        let _ = Deanonymizer::<Text>::new()
+            .with_label(LabelRef::new("EMAIL_ADDRESS"), Arc::clone(&aes))
+            .with_fallback(aes);
+    }
+
+    /// Reversible operators chosen at run time attach as trait objects: a
+    /// `Box<dyn DynReversibleOperator>` and an `Arc<dyn DynReversibleOperator>`
+    /// are each a `ReversibleOperator`. That this compiles is the assertion.
+    #[test]
+    fn reversible_operators_chosen_at_run_time_satisfy_the_builder() {
+        let boxed: Box<dyn DynReversibleOperator<Text>> =
             Box::new(AesEncrypt::with_key([0u8; 32].to_vec()));
-        let arced: Arc<dyn ReversibleOperator<Text>> =
+        let arced: Arc<dyn DynReversibleOperator<Text>> =
             Arc::new(AesEncrypt::with_key([1u8; 32].to_vec()));
 
         let _ = Deanonymizer::<Text>::new()

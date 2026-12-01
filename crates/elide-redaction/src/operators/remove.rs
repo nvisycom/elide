@@ -32,7 +32,6 @@ pub struct Remove;
 /// `impl Operator<$modality> for Remove`, writing `$removed`.
 macro_rules! removes {
     ($modality:ty => $removed:expr) => {
-        #[async_trait::async_trait]
         impl Operator<$modality> for Remove {
             fn leak_profile(&self) -> LeakProfile {
                 LeakProfile::Irrecoverable

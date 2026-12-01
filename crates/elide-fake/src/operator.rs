@@ -35,8 +35,7 @@ use crate::synth::Draw;
 /// fake whose length doesn't need to match.
 ///
 /// Generic over the fallback operator type, so each `Fake` binds one
-/// concrete fallback at construction; pass an `Arc<dyn Operator<…>>` to
-/// choose it at runtime.
+/// concrete fallback at construction.
 #[derive(Clone, Debug, Component)]
 #[component(name = "fake", version = "1.0.0")]
 pub struct Fake<F> {
@@ -78,7 +77,6 @@ impl<F> Fake<F> {
     }
 }
 
-#[async_trait::async_trait]
 impl<M, F> Operator<M> for Fake<F>
 where
     M: TextRedactable,

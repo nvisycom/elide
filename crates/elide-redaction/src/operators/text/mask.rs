@@ -85,7 +85,6 @@ impl Mask {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: TextRedactable> Operator<M> for Mask {
     fn leak_profile(&self) -> LeakProfile {
         // Length, position, and any kept prefix/suffix are observable.

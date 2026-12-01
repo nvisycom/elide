@@ -28,6 +28,6 @@ pub use self::document::{
     Blob, Document, Encode, LeafDocument, LocalId, Native, Stripped, StrippedContent,
 };
 pub use self::format::{Format, FormatId};
-pub(crate) use self::loader::LeafLoader;
 pub use self::loader::{DocumentLoader, Loader};
+pub(crate) use self::loader::{DynDocumentLoader, LeafLoader};
 pub use self::stream::{FlaggedItem, Stream, StreamMut, TypedStream};

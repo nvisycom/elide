@@ -68,7 +68,6 @@ updates:
         patterns:
           - "jsonschema"
           - "criterion"
-          - "mockall"
       # Only elide-pdf uses these.
       pdf:
         patterns:

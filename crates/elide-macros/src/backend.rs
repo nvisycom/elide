@@ -13,7 +13,7 @@ pub(crate) fn derive_request(input: &DeriveInput) -> Result<TokenStream> {
     let language = marked(input, "Request", "language")?.map(|member| {
         quote! {
             fn language(&self) -> ::core::option::Option<&#core::primitive::LanguageTag> {
-                self.#member
+                self.#member.as_ref()
             }
         }
     });

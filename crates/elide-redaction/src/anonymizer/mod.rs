@@ -24,13 +24,13 @@ use elide_core::audit::redaction::{Redacted, Selected};
 use elide_core::entity::{Entity, LabelCatalog};
 use elide_core::modality::{DataReader, DataWriter, Modality, ModalityLocation};
 use elide_core::recognition::Scope;
-use elide_core::redaction::{Operator, Redactions};
+use elide_core::redaction::{DynOperator, Redactions};
 
 use self::registry::OperatorRegistry;
 pub use self::rule::{MatchContext, Rule};
 
 /// An operator stored in a [`Rule`], type-erased and shared.
-pub(crate) type SharedOperator<M> = Arc<dyn Operator<M>>;
+pub(crate) type SharedOperator<M> = Arc<dyn DynOperator<M>>;
 
 /// Boxed predicate over a [`MatchContext`], the matcher of a
 /// [predicate rule](Rule::predicate).
@@ -240,8 +240,8 @@ impl<M: Modality> Anonymizer<M> {
                 .filter_map(|i| self.operators.resolve(&entities[i], scope).map(|r| (i, r)))
                 .max_by(|(i, a), (j, b)| {
                     a.operator
-                        .leak_profile()
-                        .cmp(&b.operator.leak_profile())
+                        .dyn_leak_profile()
+                        .cmp(&b.operator.dyn_leak_profile())
                         .then_with(|| entities[*i].location().span_cmp(entities[*j].location()))
                         .then_with(|| {
                             entities[*j]
@@ -252,7 +252,7 @@ impl<M: Modality> Anonymizer<M> {
                 })
                 .map(|(i, r)| {
                     let mut selection =
-                        Selected::new(r.operator.id(), r.operator.leak_profile(), r.matched_by);
+                        Selected::new(r.operator.id(), r.operator.dyn_leak_profile(), r.matched_by);
                     if let Some(attribution) = r.attribution {
                         selection = selection.with_attribution(attribution.clone());
                     }
@@ -344,7 +344,7 @@ impl<M: Modality> Anonymizer<M> {
             // members keep only their selection, and no redaction is recorded.
             let Some(treatment) = cluster
                 .operator
-                .anonymize(&entities[cluster.winner], &data)
+                .dyn_anonymize(&entities[cluster.winner], &data)
                 .await?
             else {
                 continue;

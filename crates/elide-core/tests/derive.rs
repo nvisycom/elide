@@ -63,9 +63,9 @@ fn a_delegating_component_takes_the_wrapped_identity() {
 }
 
 #[derive(Request)]
-struct Hinted<'a> {
+struct Hinted {
     #[backend(language)]
-    language: Option<&'a LanguageTag>,
+    language: Option<LanguageTag>,
 }
 
 #[derive(Request)]
@@ -75,7 +75,7 @@ struct Unhinted;
 fn a_request_reads_its_language_from_the_marked_field() {
     let polish: LanguageTag = "pl".parse().unwrap();
     let request = Hinted {
-        language: Some(&polish),
+        language: Some(polish.clone()),
     };
     assert_eq!(request.language(), Some(&polish));
     assert_eq!(Unhinted.language(), None);

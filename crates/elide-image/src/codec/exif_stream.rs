@@ -49,14 +49,12 @@ impl Stream<Metadata> for ExifStream {
     }
 }
 
-#[async_trait::async_trait]
 impl DataReader<Metadata> for ExifStream {
     async fn read_at(&self, location: &MetadataLocation) -> Result<MetadataData> {
         self.fields.read_at(location)
     }
 }
 
-#[async_trait::async_trait]
 impl DataWriter<Metadata> for ExifStream {
     async fn write_at(&mut self, redactions: Redactions<Metadata>) -> Result<()> {
         // The fields change only once the image takes the edits too.

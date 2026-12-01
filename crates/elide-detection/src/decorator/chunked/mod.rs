@@ -156,7 +156,6 @@ fn dedupe_exact(entities: Vec<Entity<Text>>) -> Vec<Entity<Text>> {
     kept.into_iter().flatten().collect()
 }
 
-#[async_trait::async_trait]
 impl<R: Recognizer<Text>, C: Chunking> Recognizer<Text> for Chunked<R, C> {
     async fn recognize(
         &self,
@@ -304,7 +303,6 @@ mod tests {
         }
     }
 
-    #[async_trait::async_trait]
     impl Recognizer<Text> for FindsSubstring {
         async fn recognize(
             &self,
@@ -340,7 +338,6 @@ mod tests {
         batches: Mutex<Vec<Batch>>,
     }
 
-    #[async_trait::async_trait]
     impl Recognizer<Text> for Recorder {
         async fn recognize(
             &self,
@@ -551,7 +548,6 @@ mod tests {
         per_window_hint_count: Mutex<Vec<usize>>,
     }
 
-    #[async_trait::async_trait]
     impl Recognizer<Text> for RecordsHints {
         async fn recognize(
             &self,

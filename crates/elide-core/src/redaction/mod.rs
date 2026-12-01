@@ -26,6 +26,8 @@ mod treatment;
 
 use std::sync::Arc;
 
+use futures::future::BoxFuture;
+
 pub(crate) use self::attribution::hash_opt;
 pub use self::attribution::{Attribution, CitedAttribution, FreeformAttribution};
 pub use self::generator::Generator;
@@ -60,7 +62,6 @@ use crate::modality::Modality;
 ///
 /// [`Data`]: Modality::Data
 /// [`Replacement`]: Modality::Replacement
-#[async_trait::async_trait]
 pub trait Operator<M: Modality>: Component + Send + Sync {
     /// How much this operator's output leaks about the original it replaces,
     /// for policy authoring and audit reporting.
@@ -74,13 +75,16 @@ pub trait Operator<M: Modality>: Component + Send + Sync {
     /// [`leak_profile`](Self::leak_profile), with [`Treatment::declared`]. One
     /// that chooses per value (one with a fallback) reports the treatment it
     /// chose, which can leak less than it declares.
-    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>>;
+    fn anonymize(
+        &self,
+        entity: &Entity<M>,
+        data: &M::Data,
+    ) -> impl Future<Output = Result<Option<Treatment<M>>>> + Send;
 }
 
 /// What an [`Operator`] writes, for a test: the replacement alone.
 #[cfg(feature = "fixtures")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
-#[async_trait::async_trait]
 pub trait OperatorFixture<M: Modality>: Operator<M> {
     /// The replacement [`anonymize`](Operator::anonymize) gives `entity` over
     /// `data`, or `None` when it leaves it as it is.
@@ -88,44 +92,38 @@ pub trait OperatorFixture<M: Modality>: Operator<M> {
     /// # Panics
     ///
     /// When the operator fails.
-    async fn replacement(&self, entity: &Entity<M>, data: &M::Data) -> Option<M::Replacement> {
-        self.anonymize(entity, data)
-            .await
-            .expect("the operator runs")
-            .map(|treatment| treatment.replacement)
+    fn replacement(
+        &self,
+        entity: &Entity<M>,
+        data: &M::Data,
+    ) -> impl Future<Output = Option<M::Replacement>> + Send {
+        async move {
+            self.anonymize(entity, data)
+                .await
+                .expect("the operator runs")
+                .map(|treatment| treatment.replacement)
+        }
     }
 }
 
 #[cfg(feature = "fixtures")]
-impl<M: Modality, O: Operator<M> + ?Sized> OperatorFixture<M> for O {}
+impl<M: Modality, O: Operator<M>> OperatorFixture<M> for O {}
 
-#[async_trait::async_trait]
-impl<M, T> Operator<M> for Box<T>
-where
-    M: Modality,
-    T: Operator<M> + ?Sized,
-{
-    fn leak_profile(&self) -> LeakProfile {
-        (**self).leak_profile()
-    }
-
-    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
-        (**self).anonymize(entity, data).await
-    }
-}
-
-#[async_trait::async_trait]
 impl<M, T> Operator<M> for Arc<T>
 where
     M: Modality,
-    T: Operator<M> + ?Sized,
+    T: Operator<M>,
 {
     fn leak_profile(&self) -> LeakProfile {
         (**self).leak_profile()
     }
 
-    async fn anonymize(&self, entity: &Entity<M>, data: &M::Data) -> Result<Option<Treatment<M>>> {
-        (**self).anonymize(entity, data).await
+    fn anonymize(
+        &self,
+        entity: &Entity<M>,
+        data: &M::Data,
+    ) -> impl Future<Output = Result<Option<Treatment<M>>>> + Send {
+        (**self).anonymize(entity, data)
     }
 }
 
@@ -147,43 +145,128 @@ where
 /// [`id`]: Component::id
 /// [`Replacement`]: Modality::Replacement
 /// [`Data`]: Modality::Data
-#[async_trait::async_trait]
 pub trait ReversibleOperator<M: Modality>: Operator<M> {
     /// Recover the original data for `entity` from its `replacement`, or
     /// `None` if it cannot be reversed.
-    async fn deanonymize(
+    fn deanonymize(
         &self,
         entity: &Entity<M>,
         replacement: &M::Replacement,
-    ) -> Result<Option<M::Data>>;
+    ) -> impl Future<Output = Result<Option<M::Data>>> + Send;
 }
 
-#[async_trait::async_trait]
-impl<M, T> ReversibleOperator<M> for Box<T>
-where
-    M: Modality,
-    T: ReversibleOperator<M> + ?Sized,
-{
-    async fn deanonymize(
-        &self,
-        entity: &Entity<M>,
-        replacement: &M::Replacement,
-    ) -> Result<Option<M::Data>> {
-        (**self).deanonymize(entity, replacement).await
-    }
-}
-
-#[async_trait::async_trait]
 impl<M, T> ReversibleOperator<M> for Arc<T>
 where
     M: Modality,
-    T: ReversibleOperator<M> + ?Sized,
+    T: ReversibleOperator<M>,
 {
-    async fn deanonymize(
+    fn deanonymize(
         &self,
         entity: &Entity<M>,
         replacement: &M::Replacement,
-    ) -> Result<Option<M::Data>> {
-        (**self).deanonymize(entity, replacement).await
+    ) -> impl Future<Output = Result<Option<M::Data>>> + Send {
+        (**self).deanonymize(entity, replacement)
     }
 }
+
+/// An [`Operator`] as a trait object, for choosing an operator at run time.
+///
+/// `Operator::anonymize` returns `impl Future`, so it cannot be a trait object
+/// itself; this companion returns a boxed future instead. Every operator is
+/// one, and a `Box<dyn DynOperator<M>>` or `Arc<dyn DynOperator<M>>` is an
+/// [`Operator`] again, so an operator picked from configuration attaches to a
+/// rule like any other.
+pub trait DynOperator<M: Modality>: Component + Send + Sync {
+    /// [`Operator::leak_profile`].
+    fn dyn_leak_profile(&self) -> LeakProfile;
+
+    /// [`Operator::anonymize`], boxed.
+    fn dyn_anonymize<'a>(
+        &'a self,
+        entity: &'a Entity<M>,
+        data: &'a M::Data,
+    ) -> BoxFuture<'a, Result<Option<Treatment<M>>>>;
+}
+
+impl<M: Modality, O: Operator<M>> DynOperator<M> for O {
+    fn dyn_leak_profile(&self) -> LeakProfile {
+        Operator::leak_profile(self)
+    }
+
+    fn dyn_anonymize<'a>(
+        &'a self,
+        entity: &'a Entity<M>,
+        data: &'a M::Data,
+    ) -> BoxFuture<'a, Result<Option<Treatment<M>>>> {
+        Box::pin(Operator::anonymize(self, entity, data))
+    }
+}
+
+/// A [`ReversibleOperator`] as a trait object, for choosing one at run time.
+///
+/// Every reversible operator is one, and a `Box<dyn DynReversibleOperator<M>>`
+/// or `Arc<dyn DynReversibleOperator<M>>` is a [`ReversibleOperator`] again.
+pub trait DynReversibleOperator<M: Modality>: DynOperator<M> {
+    /// [`ReversibleOperator::deanonymize`], boxed.
+    fn dyn_deanonymize<'a>(
+        &'a self,
+        entity: &'a Entity<M>,
+        replacement: &'a M::Replacement,
+    ) -> BoxFuture<'a, Result<Option<M::Data>>>;
+}
+
+impl<M: Modality, O: ReversibleOperator<M>> DynReversibleOperator<M> for O {
+    fn dyn_deanonymize<'a>(
+        &'a self,
+        entity: &'a Entity<M>,
+        replacement: &'a M::Replacement,
+    ) -> BoxFuture<'a, Result<Option<M::Data>>> {
+        Box::pin(ReversibleOperator::deanonymize(self, entity, replacement))
+    }
+}
+
+/// A boxed or shared [`DynOperator`] or [`DynReversibleOperator`] is an
+/// [`Operator`], and the latter a [`ReversibleOperator`].
+macro_rules! dyn_operator {
+    ($($handle:ident),*) => {$(
+        impl<M: Modality> Operator<M> for $handle<dyn DynOperator<M>> {
+            fn leak_profile(&self) -> LeakProfile {
+                DynOperator::dyn_leak_profile(&**self)
+            }
+
+            fn anonymize(
+                &self,
+                entity: &Entity<M>,
+                data: &M::Data,
+            ) -> impl Future<Output = Result<Option<Treatment<M>>>> + Send {
+                async move { DynOperator::dyn_anonymize(&**self, entity, data).await }
+            }
+        }
+
+        impl<M: Modality> Operator<M> for $handle<dyn DynReversibleOperator<M>> {
+            fn leak_profile(&self) -> LeakProfile {
+                DynOperator::dyn_leak_profile(&**self)
+            }
+
+            fn anonymize(
+                &self,
+                entity: &Entity<M>,
+                data: &M::Data,
+            ) -> impl Future<Output = Result<Option<Treatment<M>>>> + Send {
+                async move { DynOperator::dyn_anonymize(&**self, entity, data).await }
+            }
+        }
+
+        impl<M: Modality> ReversibleOperator<M> for $handle<dyn DynReversibleOperator<M>> {
+            fn deanonymize(
+                &self,
+                entity: &Entity<M>,
+                replacement: &M::Replacement,
+            ) -> impl Future<Output = Result<Option<M::Data>>> + Send {
+                async move { DynReversibleOperator::dyn_deanonymize(&**self, entity, replacement).await }
+            }
+        }
+    )*};
+}
+
+dyn_operator!(Box, Arc);

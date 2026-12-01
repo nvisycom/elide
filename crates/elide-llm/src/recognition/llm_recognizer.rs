@@ -115,7 +115,6 @@ where
     }
 }
 
-#[async_trait::async_trait]
 impl<B: LlmBackend> Recognizer<B::Modality> for LlmRecognizer<B> {
     async fn recognize(
         &self,
@@ -123,7 +122,7 @@ impl<B: LlmBackend> Recognizer<B::Modality> for LlmRecognizer<B> {
         ctx: &Context<'_>,
     ) -> Result<Vec<Entity<B::Modality>>> {
         let prompt = self.prompt.build(subject, ctx)?;
-        let response = self.backend.call(request(&prompt, subject, ctx)).await?;
+        let response = self.backend.call(request(prompt, subject, ctx)).await?;
         let candidates = response.candidates.entities.len();
         let id = self.id();
         let lifter = Lifter::new(&id, &response.model);
@@ -151,7 +150,7 @@ impl<B: LlmBackend> Recognizer<B::Modality> for LlmRecognizer<B> {
             .map(|subject| self.prompt.build(subject, ctx))
             .collect::<Result<Vec<_>>>()?;
         let requests = prompts
-            .iter()
+            .into_iter()
             .zip(subjects)
             .map(|(prompt, subject)| request(prompt, subject, ctx))
             .collect();
@@ -180,15 +179,15 @@ impl<B: LlmBackend> Recognizer<B::Modality> for LlmRecognizer<B> {
 
 /// The backend request for `subject`, carrying its rendered `prompt` and the
 /// call's primary language.
-fn request<'a, M: LlmModality>(
-    prompt: &'a str,
-    subject: &'a Subject<M>,
-    ctx: &'a Context<'_>,
-) -> LlmRequest<'a, M> {
+fn request<M: LlmModality>(
+    prompt: String,
+    subject: &Subject<M>,
+    ctx: &Context<'_>,
+) -> LlmRequest<M> {
     LlmRequest {
-        prompt,
-        data: subject.data(),
-        language: ctx.languages(subject).primary(),
+        prompt: prompt.into(),
+        data: subject.data().clone(),
+        language: ctx.languages(subject).primary().cloned(),
     }
 }
 
@@ -230,20 +229,16 @@ mod tests {
         )
     }
 
-    #[async_trait::async_trait]
     impl Backend for Jane {
-        type Request<'a> = LlmRequest<'a, Text>;
+        type Request = LlmRequest<Text>;
         type Response = LlmResponse<Text>;
 
-        async fn call(&self, _request: LlmRequest<'_, Text>) -> Result<LlmResponse<Text>> {
+        async fn call(&self, _request: Self::Request) -> Result<LlmResponse<Text>> {
             self.calls.fetch_add(1, Ordering::Relaxed);
             Ok(jane())
         }
 
-        async fn call_batch(
-            &self,
-            requests: Vec<LlmRequest<'_, Text>>,
-        ) -> Result<Vec<LlmResponse<Text>>> {
+        async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<LlmResponse<Text>>> {
             self.batches.fetch_add(1, Ordering::Relaxed);
             Ok(requests.iter().map(|_| jane()).collect())
         }

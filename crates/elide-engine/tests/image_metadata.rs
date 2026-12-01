@@ -233,7 +233,6 @@ async fn registering_a_metadata_analyzer_keeps_the_flagged_fields() {
 #[component(name = "whole-frame", version = "1.0.0")]
 struct WholeFrame;
 
-#[async_trait::async_trait]
 impl Recognizer<Image> for WholeFrame {
     async fn recognize(
         &self,

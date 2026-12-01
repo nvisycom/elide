@@ -2,16 +2,18 @@
 //! [`Anonymizer::anonymize`] path: disjoint entities redact separately,
 //! overlapping ones collapse to one redaction over the union span run by the
 //! safest operator, transitive chains still coalesce, non-coalescible overlaps
-//! stay apart, and boxed/arced trait objects flow in as operators.
+//! stay apart, one operator shared behind an `Arc` serves several rules, and
+//! operators chosen at run time attach as trait objects.
 
 mod fixtures;
 
 use std::num::NonZeroU32;
+use std::sync::Arc;
 
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::text::Text;
 use elide_core::recognition::Scope;
-use elide_core::redaction::Operator;
+use elide_core::redaction::DynOperator;
 use elide_redaction::operators::{Remove, Replace};
 use elide_redaction::{Anonymizer, Rule};
 use fixtures::TextDoc;
@@ -120,17 +122,36 @@ async fn non_coalescible_overlap_stays_separate() {
     }
 }
 
-/// A trait object built dynamically (as a policy layer would from config)
-/// flows straight into the builder: `Operator` is implemented for
-/// `Box<dyn Operator>` and `Arc<dyn Operator>`, so neither needs unwrapping to
-/// a concrete type first.
+/// One operator shared behind an [`Arc`] serves several rules: `Operator` is
+/// implemented for `Arc<O>`, so a caller builds it once and hands out clones.
 #[tokio::test]
-async fn boxed_and_arced_trait_objects_are_operators() {
-    use std::sync::Arc;
-
+async fn a_shared_operator_serves_several_rules() {
     let mut doc = TextDoc::new("alice bob");
-    let boxed: Box<dyn Operator<Text>> = Box::new(Replace::default());
-    let arced: Arc<dyn Operator<Text>> = Arc::new(Remove);
+    let remove = Arc::new(Remove);
+
+    let mut entities = vec![
+        Entity::fixture("NAME", 0..5),
+        Entity::fixture("SECRET", 6..9),
+    ];
+    Anonymizer::new()
+        .with(Rule::label(LabelRef::new("NAME"), Arc::clone(&remove)))
+        .with(Rule::label(LabelRef::new("SECRET"), remove))
+        .anonymize(&mut doc, &mut entities, &Scope::default())
+        .await
+        .unwrap();
+
+    // The one operator ran for both rules: both spans erased.
+    assert_eq!(doc.text(), " ");
+}
+
+/// Operators chosen at run time (as a policy layer would from config) attach
+/// as trait objects: a `Box<dyn DynOperator>` and an `Arc<dyn DynOperator>`
+/// are each an `Operator`.
+#[tokio::test]
+async fn operators_chosen_at_run_time_attach_as_trait_objects() {
+    let mut doc = TextDoc::new("alice bob");
+    let boxed: Box<dyn DynOperator<Text>> = Box::new(Replace::default());
+    let arced: Arc<dyn DynOperator<Text>> = Arc::new(Remove);
 
     let mut entities = vec![
         Entity::fixture("NAME", 0..5),
@@ -143,6 +164,6 @@ async fn boxed_and_arced_trait_objects_are_operators() {
         .await
         .unwrap();
 
-    // Both trait-object operators ran: NAME replaced, SECRET erased.
+    // Both ran: NAME replaced, SECRET erased.
     assert_eq!(doc.text(), "[NAME] ");
 }

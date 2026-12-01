@@ -17,6 +17,8 @@
 //! [`LabelExcluded`]: crate::backend::LabelExcluded
 //! [`Recognizer<Text>`]: elide_core::recognition::Recognizer
 
+use std::sync::Arc;
+
 use elide_core::audit::recognition::Model;
 use elide_core::backend::{Backend, BackendBatchExt};
 use elide_core::entity::{Entity, Label};
@@ -50,7 +52,7 @@ pub struct NerRecognizer<B> {
 
 impl<B> NerRecognizer<B>
 where
-    B: for<'a> Backend<Request<'a> = NerRequest<'a>, Response = NerResponse>,
+    B: Backend<Request = NerRequest, Response = NerResponse>,
 {
     /// A NER recognizer over `backend`, named after the crate until
     /// [`with_name`](Self::with_name) sets another.
@@ -92,16 +94,15 @@ impl<B> NerRecognizer<B> {
     }
 }
 
-#[async_trait::async_trait]
 impl<M, B> Recognizer<M> for NerRecognizer<B>
 where
     M: TextRecognizable,
-    B: for<'a> Backend<Request<'a> = NerRequest<'a>, Response = NerResponse>,
+    B: Backend<Request = NerRequest, Response = NerResponse>,
 {
     async fn recognize(&self, subject: &Subject<M>, ctx: &Context<'_>) -> Result<Vec<Entity<M>>> {
         // No recognizable text at this chunk (an un-transcribed clip, an
         // un-OCR'd image): skip the model call and recognize nothing.
-        let labels = ctx.target_label_defs();
+        let labels: Arc<[Label]> = ctx.target_label_defs().into();
         let Some(request) = ner_request(subject, ctx, &labels) else {
             return Ok(Vec::new());
         };
@@ -128,7 +129,7 @@ where
         // One NER request per subject with recognizable text; no-text subjects are
         // skipped and recognize nothing. `targets` keeps each request aligned with
         // its subject index, so a response scatters back to the right subject.
-        let labels = ctx.target_label_defs();
+        let labels: Arc<[Label]> = ctx.target_label_defs().into();
         let mut requests = Vec::new();
         let mut targets = Vec::new();
         for (index, subject) in subjects.iter().enumerate() {
@@ -190,16 +191,16 @@ fn entities<M: TextRecognizable>(
 
 /// The per-call NER request for `subject`, or `None` when it carries no
 /// recognizable text (an un-transcribed clip, an un-OCR'd image).
-fn ner_request<'a, M: TextRecognizable>(
-    subject: &'a Subject<M>,
-    ctx: &'a Context<'_>,
-    labels: &'a [Label],
-) -> Option<NerRequest<'a>> {
+fn ner_request<M: TextRecognizable>(
+    subject: &Subject<M>,
+    ctx: &Context<'_>,
+    labels: &Arc<[Label]>,
+) -> Option<NerRequest> {
     let text = M::as_text(subject.data(), subject.artifact())?;
     Some(NerRequest {
-        text,
-        labels: (!labels.is_empty()).then_some(labels),
-        language: ctx.languages(subject).primary(),
+        text: HipStr::from(text),
+        labels: (!labels.is_empty()).then(|| Arc::clone(labels)),
+        language: ctx.languages(subject).primary().cloned(),
         correlation_id: ctx.correlation_id(),
     })
 }
@@ -240,12 +241,11 @@ mod tests {
         single_calls: Arc<AtomicUsize>,
     }
 
-    #[async_trait::async_trait]
     impl Backend for BatchCounting {
-        type Request<'a> = NerRequest<'a>;
+        type Request = NerRequest;
         type Response = NerResponse;
 
-        async fn call(&self, _request: NerRequest<'_>) -> Result<NerResponse> {
+        async fn call(&self, _request: Self::Request) -> Result<NerResponse> {
             self.single_calls.fetch_add(1, Ordering::Relaxed);
             Ok(NerResponse::new(
                 ModelId::new("batch-counting"),
@@ -253,7 +253,7 @@ mod tests {
             ))
         }
 
-        async fn call_batch(&self, requests: Vec<NerRequest<'_>>) -> Result<Vec<NerResponse>> {
+        async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<NerResponse>> {
             self.batch_calls.fetch_add(1, Ordering::Relaxed);
             Ok(requests
                 .iter()

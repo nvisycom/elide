@@ -86,26 +86,25 @@ impl<P: fmt::Debug, F: fmt::Debug> fmt::Debug for FallbackRouted<P, F> {
     }
 }
 
-#[async_trait::async_trait]
 impl<P, F> Backend for FallbackRouted<P, F>
 where
     P: Backend,
-    for<'a> P::Request<'a>: Clone,
-    F: for<'a> Backend<Request<'a> = P::Request<'a>, Response = P::Response>,
+    P::Request: Clone,
+    F: Backend<Request = P::Request, Response = P::Response>,
 {
-    type Request<'a> = P::Request<'a>;
+    type Request = P::Request;
     type Response = P::Response;
 
-    async fn call(&self, request: Self::Request<'_>) -> Result<Self::Response> {
-        // A request borrows its payload, so the clone kept for the fallback is
-        // cheap.
+    async fn call(&self, request: Self::Request) -> Result<Self::Response> {
+        // A request's payload is shared, not copied, so the clone kept for the
+        // fallback is cheap.
         match self.primary.call(request.clone()).await {
             Err(error) if (self.condition)(&error) => self.fallback.call(request).await,
             result => result,
         }
     }
 
-    async fn call_batch(&self, requests: Vec<Self::Request<'_>>) -> Result<Vec<Self::Response>> {
+    async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<Self::Response>> {
         match self.primary.call_batch(requests.clone()).await {
             Err(error) if (self.condition)(&error) => self.fallback.call_batch(requests).await,
             result => result,
@@ -115,7 +114,6 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::marker::PhantomData;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use elide_core::audit::recognition::ModelId;
@@ -124,8 +122,8 @@ mod tests {
     use super::*;
 
     #[derive(Clone, Copy)]
-    struct Req<'a>(usize, PhantomData<&'a ()>);
-    impl Request for Req<'_> {}
+    struct Req(usize);
+    impl Request for Req {}
 
     /// The id of the request it answers, and the model that answered it.
     #[derive(Debug)]
@@ -180,12 +178,11 @@ mod tests {
         }
     }
 
-    #[async_trait::async_trait]
     impl Backend for Named {
-        type Request<'a> = Req<'a>;
+        type Request = Req;
         type Response = Resp;
 
-        async fn call(&self, request: Req<'_>) -> Result<Resp> {
+        async fn call(&self, request: Self::Request) -> Result<Resp> {
             self.calls.fetch_add(1, Ordering::SeqCst);
             match self.fails {
                 Some(kind) => Err(Error::new(kind, self.name)),
@@ -193,7 +190,7 @@ mod tests {
             }
         }
 
-        async fn call_batch(&self, requests: Vec<Req<'_>>) -> Result<Vec<Resp>> {
+        async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<Resp>> {
             self.calls.fetch_add(1, Ordering::SeqCst);
             match self.fails {
                 Some(kind) => Err(Error::new(kind, self.name)),
@@ -202,8 +199,8 @@ mod tests {
         }
     }
 
-    fn req(id: usize) -> Req<'static> {
-        Req(id, PhantomData)
+    fn req(id: usize) -> Req {
+        Req(id)
     }
 
     #[tokio::test]

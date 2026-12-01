@@ -51,7 +51,6 @@ impl TextDoc {
     }
 }
 
-#[async_trait::async_trait]
 impl DataReader<Text> for TextDoc {
     async fn read_at(&self, location: &TextLocation) -> Result<TextData> {
         location
@@ -62,7 +61,6 @@ impl DataReader<Text> for TextDoc {
     }
 }
 
-#[async_trait::async_trait]
 impl DataWriter<Text> for TextDoc {
     async fn write_at(&mut self, mut redactions: Redactions<Text>) -> Result<()> {
         if self.fail_writes {

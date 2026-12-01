@@ -137,7 +137,6 @@ impl PatternRecognizer {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: TextRecognizable> Recognizer<M> for PatternRecognizer {
     async fn recognize(&self, subject: &Subject<M>, ctx: &Context<'_>) -> Result<Vec<Entity<M>>> {
         // No recognizable text at this chunk (an un-transcribed clip, an

@@ -122,7 +122,6 @@ impl Stream<Image> for PageStream {
     }
 }
 
-#[async_trait::async_trait]
 impl DataReader<Image> for PageStream {
     async fn read_at(&self, location: &ImageLocation) -> Result<ImageData> {
         self.on_this_page(location)?;
@@ -130,7 +129,6 @@ impl DataReader<Image> for PageStream {
     }
 }
 
-#[async_trait::async_trait]
 impl DataWriter<Image> for PageStream {
     /// Paint each redaction into the render and keep its region; a region
     /// outside the render, or of another page, refuses the whole batch,

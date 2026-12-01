@@ -373,7 +373,6 @@ impl Encode for CsvHandler {
     }
 }
 
-#[async_trait::async_trait]
 impl DataReader<Tabular> for CsvHandler {
     async fn read_at(&self, location: &TabularLocation) -> Result<TextData> {
         unsheeted(location)?;
@@ -388,7 +387,6 @@ impl DataReader<Tabular> for CsvHandler {
     }
 }
 
-#[async_trait::async_trait]
 impl DataWriter<Tabular> for CsvHandler {
     async fn write_at(&mut self, redactions: Redactions<Tabular>) -> Result<()> {
         // Apply to a copy, kept only once the whole batch applies.

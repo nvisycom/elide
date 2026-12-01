@@ -41,9 +41,6 @@ elide-markup = { workspace = true, features = [] }
 hipstr = { workspace = true, features = [] }
 bytes = { workspace = true, features = [] }
 
-# Async runtime & parallelism
-async-trait = { workspace = true, features = [] }
-
 # Markup parsing
 quick-xml = { workspace = true, features = [] }
 

@@ -122,14 +122,12 @@ impl Encode for JsonHandler {
     }
 }
 
-#[async_trait::async_trait]
 impl DataReader<Text> for JsonHandler {
     async fn read_at(&self, location: &TextLocation) -> Result<TextData> {
         self.body.read_at(location).await
     }
 }
 
-#[async_trait::async_trait]
 impl DataWriter<Text> for JsonHandler {
     async fn write_at(&mut self, redactions: Redactions<Text>) -> Result<()> {
         self.body.write_at(redactions).await

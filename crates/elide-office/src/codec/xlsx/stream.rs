@@ -76,7 +76,6 @@ impl Stream<Tabular> for XlsxStream {
     }
 }
 
-#[async_trait::async_trait]
 impl DataReader<Tabular> for XlsxStream {
     async fn read_at(&self, location: &TabularLocation) -> Result<TextData> {
         let cell = self.state.cell_at(location)?.ok_or_else(|| {
@@ -98,7 +97,6 @@ impl DataReader<Tabular> for XlsxStream {
     }
 }
 
-#[async_trait::async_trait]
 impl DataWriter<Tabular> for XlsxStream {
     async fn write_at(&mut self, mut redactions: Redactions<Tabular>) -> Result<()> {
         redactions.sort_by_position();

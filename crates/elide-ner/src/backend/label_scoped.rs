@@ -14,8 +14,8 @@
 
 use std::collections::HashSet;
 use std::slice;
+use std::sync::Arc;
 
-use async_trait::async_trait;
 use elide_core::Result;
 use elide_core::backend::Backend;
 use elide_core::entity::{Label, LabelRef};
@@ -70,9 +70,9 @@ impl<B> LabelScoped<B> {
 
     /// The labels of `request` the model supports, in their requested order;
     /// `None` when it requests none.
-    fn narrow_request(&self, request: &NerRequest<'_>) -> Option<Vec<Label>> {
-        let requested = request.labels?;
-        let narrowed: Vec<Label> = requested
+    fn narrow_request(&self, request: &NerRequest) -> Option<Arc<[Label]>> {
+        let requested = request.labels.as_deref()?;
+        let narrowed: Arc<[Label]> = requested
             .iter()
             .filter(|label| self.labels.contains(&label.to_ref()))
             .cloned()
@@ -103,18 +103,16 @@ impl<B> LabelScoped<B> {
     }
 }
 
-#[async_trait]
 impl<B> Backend for LabelScoped<B>
 where
-    B: for<'a> Backend<Request<'a> = NerRequest<'a>, Response = NerResponse>,
+    B: Backend<Request = NerRequest, Response = NerResponse>,
 {
-    type Request<'a> = NerRequest<'a>;
+    type Request = NerRequest;
     type Response = NerResponse;
 
-    async fn call(&self, request: NerRequest<'_>) -> Result<NerResponse> {
-        let narrowed = self.narrow_request(&request);
+    async fn call(&self, request: Self::Request) -> Result<NerResponse> {
         let request = NerRequest {
-            labels: narrowed.as_deref(),
+            labels: self.narrow_request(&request),
             ..request
         };
         let mut response = self.inner.call(request).await?;
@@ -122,16 +120,11 @@ where
         Ok(response)
     }
 
-    async fn call_batch(&self, requests: Vec<NerRequest<'_>>) -> Result<Vec<NerResponse>> {
-        let narrowed: Vec<Option<Vec<Label>>> = requests
-            .iter()
-            .map(|request| self.narrow_request(request))
-            .collect();
+    async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<NerResponse>> {
         let requests = requests
             .into_iter()
-            .zip(&narrowed)
-            .map(|(request, labels)| NerRequest {
-                labels: labels.as_deref(),
+            .map(|request| NerRequest {
+                labels: self.narrow_request(&request),
                 ..request
             })
             .collect();
@@ -147,7 +140,7 @@ mod tests {
 
     use elide_core::audit::recognition::ModelId;
     use elide_core::entity::builtins;
-    use elide_core::primitive::{Confidence, LanguageTag};
+    use elide_core::primitive::Confidence;
 
     use super::*;
     use crate::backend::NerSpan;
@@ -160,16 +153,15 @@ mod tests {
         emits: Vec<LabelRef>,
     }
 
-    #[async_trait]
     impl Backend for Recording {
-        type Request<'a> = NerRequest<'a>;
+        type Request = NerRequest;
         type Response = NerResponse;
 
-        async fn call(&self, request: NerRequest<'_>) -> Result<NerResponse> {
+        async fn call(&self, request: Self::Request) -> Result<NerResponse> {
             self.asked
                 .lock()
                 .unwrap()
-                .push(request.labels.map(|labels| {
+                .push(request.labels.as_deref().map(|labels| {
                     labels
                         .iter()
                         .map(|l| l.to_ref().as_str().to_owned())
@@ -187,11 +179,11 @@ mod tests {
         }
     }
 
-    fn request<'a>(labels: Option<&'a [Label]>) -> NerRequest<'a> {
+    fn request(labels: Option<&[Label]>) -> NerRequest {
         NerRequest {
-            text: "x",
-            labels,
-            language: None::<&LanguageTag>,
+            text: "x".into(),
+            labels: labels.map(Arc::from),
+            language: None,
             correlation_id: None,
         }
     }

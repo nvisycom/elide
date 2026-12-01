@@ -87,7 +87,6 @@ impl Default for LinguaEnricher {
 /// `Tabular` project their payload as text identically, and an audio transcript
 /// or OCR layout is read from the subject's artifact, so the same enricher
 /// scopes a text, tabular, transcript, or OCR pipeline to its language.
-#[async_trait::async_trait]
 impl<M: TextRecognizable> Enricher<M> for LinguaEnricher {
     async fn enrich(&self, subject: &mut Subject<M>, ctx: &Context<'_>) -> Result<()> {
         let asserted = ctx.scope().languages();

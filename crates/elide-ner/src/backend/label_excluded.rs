@@ -12,7 +12,6 @@
 use std::collections::HashSet;
 use std::slice;
 
-use async_trait::async_trait;
 use elide_core::Result;
 use elide_core::backend::Backend;
 use elide_core::entity::LabelRef;
@@ -68,21 +67,20 @@ impl<B> LabelExcluded<B> {
     }
 }
 
-#[async_trait]
 impl<B> Backend for LabelExcluded<B>
 where
-    B: for<'a> Backend<Request<'a> = NerRequest<'a>, Response = NerResponse>,
+    B: Backend<Request = NerRequest, Response = NerResponse>,
 {
-    type Request<'a> = NerRequest<'a>;
+    type Request = NerRequest;
     type Response = NerResponse;
 
-    async fn call(&self, request: NerRequest<'_>) -> Result<NerResponse> {
+    async fn call(&self, request: Self::Request) -> Result<NerResponse> {
         let mut response = self.inner.call(request).await?;
         self.filter(slice::from_mut(&mut response));
         Ok(response)
     }
 
-    async fn call_batch(&self, requests: Vec<NerRequest<'_>>) -> Result<Vec<NerResponse>> {
+    async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<NerResponse>> {
         // Forward to the inner backend's batch path so its native batching (if
         // any) is preserved, then apply the label filter to each response.
         let mut responses = self.inner.call_batch(requests).await?;
@@ -101,12 +99,11 @@ mod tests {
 
     struct FixedBackend(Vec<NerSpan>);
 
-    #[async_trait]
     impl Backend for FixedBackend {
-        type Request<'a> = NerRequest<'a>;
+        type Request = NerRequest;
         type Response = NerResponse;
 
-        async fn call(&self, _request: NerRequest<'_>) -> Result<NerResponse> {
+        async fn call(&self, _request: Self::Request) -> Result<NerResponse> {
             Ok(NerResponse::new(ModelId::new("fixed"), self.0.clone()))
         }
     }
@@ -120,7 +117,7 @@ mod tests {
         let filtered = LabelExcluded::new(inner, [LabelRef::new("MISC")]);
 
         let request = NerRequest {
-            text: "x",
+            text: "x".into(),
             labels: None,
             language: None,
             correlation_id: None,
@@ -139,12 +136,11 @@ mod tests {
         single_calls: std::sync::atomic::AtomicUsize,
     }
 
-    #[async_trait]
     impl Backend for CountingBackend {
-        type Request<'a> = NerRequest<'a>;
+        type Request = NerRequest;
         type Response = NerResponse;
 
-        async fn call(&self, _request: NerRequest<'_>) -> Result<NerResponse> {
+        async fn call(&self, _request: Self::Request) -> Result<NerResponse> {
             self.single_calls
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             Ok(NerResponse::new(
@@ -153,7 +149,7 @@ mod tests {
             ))
         }
 
-        async fn call_batch(&self, requests: Vec<NerRequest<'_>>) -> Result<Vec<NerResponse>> {
+        async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<NerResponse>> {
             self.batch_calls
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             Ok(requests
@@ -168,9 +164,9 @@ mod tests {
         }
     }
 
-    fn request() -> NerRequest<'static> {
+    fn request() -> NerRequest {
         NerRequest {
-            text: "x",
+            text: "x".into(),
             labels: None,
             language: None,
             correlation_id: None,

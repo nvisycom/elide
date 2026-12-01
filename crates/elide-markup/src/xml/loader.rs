@@ -21,7 +21,6 @@ use crate::engine::document::decode;
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct XmlLoader;
 
-#[async_trait::async_trait]
 impl DocumentLoader for XmlLoader {
     async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document> {
         decode(FORMAT_ID, MarkupConfig::xml(), content, policy)

@@ -39,9 +39,18 @@ and this project adheres to
   stream is named after its format, and a format is looked up by its
   `FormatId`; `#[derive(Component)]` takes the identity from the crate, fixed
   attributes, a name field, or a wrapped component
+- Recognizers, enrichers, redaction operators, backends, codec loaders and
+  streams, and vaults are native async traits: an implementor writes `async fn`
+  with no macro, and every call's future is `Send`. A recognizer or operator
+  shared behind an `Arc` is one itself. One chosen at run time is held as a
+  `Box` or `Arc` of `dyn DynRecognizer`, `DynEnricher`, `DynOperator`, or
+  `DynReversibleOperator`, which is one again
 - Every backend response names the model that produced it, so an entity
   found by a model is attributed to the model that answered its request,
   through language routing and failover alike
+- A backend request owns its payload, which costs a reference count: a
+  modality's data is shared, not copied. A request can be kept, retried, or
+  handed to a task
 - WebAssembly bindings (`elide-wasm`) that run the detect-and-redact pipeline
   in a browser, over every format but MP3; a blob with no format hint is
   recognized by its leading bytes, and a PDF's text is located on its page.

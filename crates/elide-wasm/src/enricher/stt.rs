@@ -36,13 +36,12 @@ struct Segment {
 /// An STT backend that defers transcription to a JavaScript callback.
 pub(crate) struct JsSttBackend(JsCallback);
 
-#[async_trait::async_trait]
 impl BackendTrait for JsSttBackend {
-    type Request<'a> = SttRequest<'a>;
+    type Request = SttRequest;
     type Response = SttResponse;
 
-    async fn call(&self, request: SttRequest<'_>) -> Result<SttResponse> {
-        let (audio, language) = (request.audio, request.language);
+    async fn call(&self, request: Self::Request) -> Result<SttResponse> {
+        let (audio, language) = (&request.audio[..], request.language.as_ref());
         let segments: Vec<Segment> = self
             .0
             .call("STT", move || {

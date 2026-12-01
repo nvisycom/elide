@@ -24,14 +24,12 @@ impl Stream<Text> for StrStream {
     }
 }
 
-#[async_trait::async_trait]
 impl DataReader<Text> for StrStream {
     async fn read_at(&self, _location: &TextLocation) -> Result<TextData> {
         Err(Error::malformed("a test stream holds no text"))
     }
 }
 
-#[async_trait::async_trait]
 impl DataWriter<Text> for StrStream {
     async fn write_at(&mut self, _redactions: Redactions<Text>) -> Result<()> {
         Ok(())

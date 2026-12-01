@@ -23,7 +23,6 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DropColumn;
 
-#[async_trait::async_trait]
 impl Operator<Tabular> for DropColumn {
     fn leak_profile(&self) -> LeakProfile {
         // The column is gone entirely across all rows; nothing remains.

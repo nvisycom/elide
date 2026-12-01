@@ -73,7 +73,6 @@ impl Sha2Hash {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: TextRedactable> Operator<M> for Sha2Hash {
     fn leak_profile(&self) -> LeakProfile {
         // Recoverable when the candidate plaintext space is small enough

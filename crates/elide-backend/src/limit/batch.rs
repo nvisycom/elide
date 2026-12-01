@@ -58,16 +58,15 @@ impl<B> BatchChunked<B> {
     }
 }
 
-#[async_trait::async_trait]
 impl<B: Backend> Backend for BatchChunked<B> {
-    type Request<'a> = B::Request<'a>;
+    type Request = B::Request;
     type Response = B::Response;
 
-    async fn call(&self, request: Self::Request<'_>) -> Result<Self::Response> {
+    async fn call(&self, request: Self::Request) -> Result<Self::Response> {
         self.inner.call(request).await
     }
 
-    async fn call_batch(&self, requests: Vec<Self::Request<'_>>) -> Result<Vec<Self::Response>> {
+    async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<Self::Response>> {
         // A batch within the limit is one round-trip, unchanged.
         if requests.len() <= self.max_batch_size {
             return self.inner.call_batch(requests).await;
@@ -91,7 +90,6 @@ impl<B: Backend> Backend for BatchChunked<B> {
 
 #[cfg(test)]
 mod tests {
-    use std::marker::PhantomData;
     use std::sync::{LazyLock, Mutex};
 
     use elide_core::audit::recognition::ModelId;
@@ -99,16 +97,14 @@ mod tests {
 
     use super::*;
 
-    /// A request carrying an id, so a test can assert response order. The
-    /// lifetime matches the `Backend::Request<'a>` GAT even though nothing is
-    /// borrowed.
+    /// A request carrying an id, so a test can assert response order.
     #[derive(Clone, Copy)]
-    struct Req<'a>(usize, PhantomData<&'a ()>);
-    impl Request for Req<'_> {}
+    struct Req(usize);
+    impl Request for Req {}
 
-    impl Req<'_> {
+    impl Req {
         fn new(id: usize) -> Self {
-            Self(id, PhantomData)
+            Self(id)
         }
     }
 
@@ -141,22 +137,21 @@ mod tests {
         }
     }
 
-    #[async_trait::async_trait]
     impl Backend for Recording {
-        type Request<'a> = Req<'a>;
+        type Request = Req;
         type Response = Resp;
 
-        async fn call(&self, request: Req<'_>) -> Result<Resp> {
+        async fn call(&self, request: Self::Request) -> Result<Resp> {
             Ok(Resp(request.0))
         }
 
-        async fn call_batch(&self, requests: Vec<Req<'_>>) -> Result<Vec<Resp>> {
+        async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<Resp>> {
             self.batch_sizes.lock().unwrap().push(requests.len());
             Ok(requests.into_iter().map(|r| Resp(r.0)).collect())
         }
     }
 
-    fn reqs(n: usize) -> Vec<Req<'static>> {
+    fn reqs(n: usize) -> Vec<Req> {
         (0..n).map(Req::new).collect()
     }
 
@@ -195,16 +190,15 @@ mod tests {
     /// A backend that answers every batch with one response too few.
     struct Short;
 
-    #[async_trait::async_trait]
     impl Backend for Short {
-        type Request<'a> = Req<'a>;
+        type Request = Req;
         type Response = Resp;
 
-        async fn call(&self, request: Req<'_>) -> Result<Resp> {
+        async fn call(&self, request: Self::Request) -> Result<Resp> {
             Ok(Resp(request.0))
         }
 
-        async fn call_batch(&self, requests: Vec<Req<'_>>) -> Result<Vec<Resp>> {
+        async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<Resp>> {
             Ok(requests.into_iter().skip(1).map(|r| Resp(r.0)).collect())
         }
     }

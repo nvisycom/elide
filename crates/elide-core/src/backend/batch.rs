@@ -12,7 +12,6 @@ use crate::{Error, Result};
 /// reply is a plain list, so nothing holds a backend to it. Every caller that
 /// pairs responses with requests calls [`call_aligned`](Self::call_aligned)
 /// instead, so the check is made in one place. Implemented for every backend.
-#[async_trait::async_trait]
 pub trait BackendBatchExt: Backend {
     /// Call the backend with a batch of `requests`, returning one response per
     /// request in the same order.
@@ -21,12 +20,14 @@ pub trait BackendBatchExt: Backend {
     ///
     /// The backend's own error, or a provider error when it answered with a
     /// different number of responses than it was sent requests.
-    async fn call_aligned(&self, requests: Vec<Self::Request<'_>>) -> Result<Vec<Self::Response>>;
+    fn call_aligned(
+        &self,
+        requests: Vec<Self::Request>,
+    ) -> impl Future<Output = Result<Vec<Self::Response>>> + Send;
 }
 
-#[async_trait::async_trait]
-impl<B: Backend + ?Sized> BackendBatchExt for B {
-    async fn call_aligned(&self, requests: Vec<Self::Request<'_>>) -> Result<Vec<Self::Response>> {
+impl<B: Backend> BackendBatchExt for B {
+    async fn call_aligned(&self, requests: Vec<Self::Request>) -> Result<Vec<Self::Response>> {
         let sent = requests.len();
         let responses = self.call_batch(requests).await?;
         if responses.len() != sent {
@@ -114,9 +115,9 @@ impl<R> BatchMerge<R> {
     /// # Errors
     ///
     /// The error [`call_aligned`](BackendBatchExt::call_aligned) returns.
-    pub async fn call<'a, B>(&mut self, backend: &B, part: BatchPart<B::Request<'a>>) -> Result<()>
+    pub async fn call<B>(&mut self, backend: &B, part: BatchPart<B::Request>) -> Result<()>
     where
-        B: Backend<Response = R> + ?Sized,
+        B: Backend<Response = R>,
     {
         let responses = backend.call_aligned(part.requests).await?;
         for (position, response) in part.positions.into_iter().zip(responses) {
@@ -141,7 +142,6 @@ impl<R> BatchMerge<R> {
 
 #[cfg(test)]
 mod tests {
-    use std::marker::PhantomData;
     use std::sync::LazyLock;
 
     use super::*;
@@ -149,8 +149,8 @@ mod tests {
     use crate::audit::recognition::ModelId;
     use crate::backend::{Request, Response};
 
-    struct Req<'a>(usize, PhantomData<&'a ()>);
-    impl Request for Req<'_> {}
+    struct Req(usize);
+    impl Request for Req {}
 
     static ECHO: LazyLock<ModelId> = LazyLock::new(|| ModelId::new("echo"));
 
@@ -167,23 +167,22 @@ mod tests {
         short: usize,
     }
 
-    #[async_trait::async_trait]
     impl Backend for Echo {
-        type Request<'a> = Req<'a>;
+        type Request = Req;
         type Response = Resp;
 
-        async fn call(&self, request: Req<'_>) -> Result<Resp> {
+        async fn call(&self, request: Self::Request) -> Result<Resp> {
             Ok(Resp(request.0))
         }
 
-        async fn call_batch(&self, requests: Vec<Req<'_>>) -> Result<Vec<Resp>> {
+        async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<Resp>> {
             let keep = requests.len().saturating_sub(self.short);
             Ok(requests.into_iter().take(keep).map(|r| Resp(r.0)).collect())
         }
     }
 
-    fn reqs(ids: impl IntoIterator<Item = usize>) -> Vec<Req<'static>> {
-        ids.into_iter().map(|id| Req(id, PhantomData)).collect()
+    fn reqs(ids: impl IntoIterator<Item = usize>) -> Vec<Req> {
+        ids.into_iter().map(Req).collect()
     }
 
     #[tokio::test]

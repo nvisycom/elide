@@ -38,6 +38,7 @@ pub use self::response::OcrResponse;
 
 #[cfg(test)]
 mod tests {
+    use bytes::Bytes;
     use elide_core::backend::Backend;
 
     use super::*;
@@ -47,9 +48,8 @@ mod tests {
     #[tokio::test]
     async fn mock_returns_empty() {
         let backend = MockBackend::new();
-        let image = vec![0u8; 8];
         let request = OcrRequest {
-            image: &image,
+            image: Bytes::from_static(&[0; 8]),
             format: ImageFormat::Png,
             dimensions: Dimensions::new(1, 1),
             language: None,

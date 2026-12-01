@@ -73,7 +73,6 @@ impl Default for Blur {
     }
 }
 
-#[async_trait::async_trait]
 impl Operator<Image> for Blur {
     fn leak_profile(&self) -> LeakProfile {
         // The region's position and bounding box stay observable, and a

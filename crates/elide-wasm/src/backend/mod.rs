@@ -16,6 +16,7 @@
 //! one of those, so a [`Backend`] holds its decorators unbuilt, and the
 //! recognizer or enricher builds them around its own leaf backend.
 
+use std::pin::Pin;
 use std::time::Duration;
 
 use elide::backend::Backend as BackendTrait;
@@ -247,33 +248,56 @@ pub(crate) enum Composed<L> {
     LanguageRouted(Box<LanguageRouted<Composed<L>>>),
 }
 
-#[async_trait::async_trait]
+/// A boxed call's future, typed in full so the recursion through the
+/// decorators (each wraps a further [`Composed`]) has a type to stop at.
+type CallFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
+
+impl<L> Composed<L>
+where
+    L: BackendTrait,
+    L::Request: Clone,
+{
+    /// The call, dispatched to the leaf or the decorator.
+    fn dispatch(&self, request: L::Request) -> CallFuture<'_, L::Response> {
+        Box::pin(async move {
+            match self {
+                Self::Leaf(backend) => backend.call(request).await,
+                Self::RateLimited(backend) => backend.call(request).await,
+                Self::ConcurrencyLimited(backend) => backend.call(request).await,
+                Self::FallbackRouted(backend) => backend.call(request).await,
+                Self::LanguageRouted(backend) => backend.call(request).await,
+            }
+        })
+    }
+
+    /// The batch call, dispatched to the leaf or the decorator.
+    fn dispatch_batch(&self, requests: Vec<L::Request>) -> CallFuture<'_, Vec<L::Response>> {
+        Box::pin(async move {
+            match self {
+                Self::Leaf(backend) => backend.call_batch(requests).await,
+                Self::RateLimited(backend) => backend.call_batch(requests).await,
+                Self::ConcurrencyLimited(backend) => backend.call_batch(requests).await,
+                Self::FallbackRouted(backend) => backend.call_batch(requests).await,
+                Self::LanguageRouted(backend) => backend.call_batch(requests).await,
+            }
+        })
+    }
+}
+
 impl<L> BackendTrait for Composed<L>
 where
     L: BackendTrait,
-    for<'a> L::Request<'a>: Clone,
+    L::Request: Clone,
 {
-    type Request<'a> = L::Request<'a>;
+    type Request = L::Request;
     type Response = L::Response;
 
-    async fn call(&self, request: Self::Request<'_>) -> Result<Self::Response> {
-        match self {
-            Self::Leaf(backend) => backend.call(request).await,
-            Self::RateLimited(backend) => backend.call(request).await,
-            Self::ConcurrencyLimited(backend) => backend.call(request).await,
-            Self::FallbackRouted(backend) => backend.call(request).await,
-            Self::LanguageRouted(backend) => backend.call(request).await,
-        }
+    async fn call(&self, request: Self::Request) -> Result<Self::Response> {
+        self.dispatch(request).await
     }
 
-    async fn call_batch(&self, requests: Vec<Self::Request<'_>>) -> Result<Vec<Self::Response>> {
-        match self {
-            Self::Leaf(backend) => backend.call_batch(requests).await,
-            Self::RateLimited(backend) => backend.call_batch(requests).await,
-            Self::ConcurrencyLimited(backend) => backend.call_batch(requests).await,
-            Self::FallbackRouted(backend) => backend.call_batch(requests).await,
-            Self::LanguageRouted(backend) => backend.call_batch(requests).await,
-        }
+    async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<Self::Response>> {
+        self.dispatch_batch(requests).await
     }
 }
 

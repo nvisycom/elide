@@ -16,7 +16,9 @@
 // The core recognition vocabulary, minus `Enricher`, enrichers are a
 // pre-recognition concern and live in the `enrichment` module.
 #[doc(inline)]
-pub use elide_core::recognition::{Context, LabelMap, Recognizer, Scope, ScopeMetadata, Subject};
+pub use elide_core::recognition::{
+    Context, DynRecognizer, LabelMap, Recognizer, Scope, ScopeMetadata, Subject,
+};
 
 /// Recognizer decorators: change *how* a recognizer runs, not *what* it finds.
 ///

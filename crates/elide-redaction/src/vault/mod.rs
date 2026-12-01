@@ -35,11 +35,10 @@ pub use self::memory::InMemoryVault;
 /// stored entry always wins and consistency holds by construction.
 ///
 /// [`get_or_try_insert_with`]: Vault::get_or_try_insert_with
-#[async_trait::async_trait]
 pub trait Vault<K, V: Clone + Send + Sync>: Send + Sync {
     /// Look up the value previously stored under `key`. Returns
     /// `Ok(None)` for unknown keys; reserve `Err` for backend failures.
-    async fn get(&self, key: &K) -> Result<Option<V>>;
+    fn get(&self, key: &K) -> impl Future<Output = Result<Option<V>>> + Send;
 
     /// Return the value under `key`, or compute one with `init`, store it,
     /// and return that. The value already present always wins, so repeated
@@ -50,7 +49,7 @@ pub trait Vault<K, V: Clone + Send + Sync>: Send + Sync {
     /// lock to make the check-and-insert atomic, so it must not itself
     /// touch the vault or otherwise block. An [`Err`] from `init`
     /// propagates and stores nothing.
-    async fn get_or_try_insert_with<F>(&self, key: K, init: F) -> Result<V>
+    fn get_or_try_insert_with<F>(&self, key: K, init: F) -> impl Future<Output = Result<V>> + Send
     where
         F: FnOnce() -> Result<V> + Send;
 }

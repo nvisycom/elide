@@ -15,8 +15,9 @@ holds a backend and drives it; the backend owns the transport.
 With the `mocks` feature, each has a `MockBackend` that finds nothing, for
 tests and offline examples.
 
-A request borrows its payload, so a large image or recording is not copied
-to make a call. `call_batch` sends many requests together; a backend whose
+A request owns its payload, but a large image or recording is not copied to
+make one: a modality's data is shared, and the request holds a reference to
+it. `call_batch` sends many requests together; a backend whose
 provider accepts batches overrides it to make one round trip instead of
 many. A caller makes the call through `call_aligned`, which checks the
 backend answered every request. Every response names the model that

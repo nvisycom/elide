@@ -57,9 +57,6 @@ all = ["lingua/default"]
 # Internal crates
 elide-core = { workspace = true, features = [] }
 
-# Async runtime & parallelism
-async-trait = { workspace = true, features = [] }
-
 # Observability
 tracing = { workspace = true, features = [] }
 

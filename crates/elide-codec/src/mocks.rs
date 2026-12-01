@@ -115,7 +115,6 @@ impl Stream<Text> for MockStream {
     }
 }
 
-#[async_trait::async_trait]
 impl DataReader<Text> for MockStream {
     async fn read_at(&self, location: &TextLocation) -> Result<TextData> {
         location
@@ -126,7 +125,6 @@ impl DataReader<Text> for MockStream {
     }
 }
 
-#[async_trait::async_trait]
 impl DataWriter<Text> for MockStream {
     async fn write_at(&mut self, mut redactions: Redactions<Text>) -> Result<()> {
         // Apply right-to-left so each edit's length delta leaves earlier
@@ -188,7 +186,6 @@ impl Native for MockDocument {
 #[derive(Debug)]
 pub struct MockLoader;
 
-#[async_trait::async_trait]
 impl DocumentLoader for MockLoader {
     async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Document> {
         let (body, parts) = decode_mock(content.as_bytes());

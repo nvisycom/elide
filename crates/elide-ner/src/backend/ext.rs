@@ -19,7 +19,7 @@ use crate::backend::{LabelExcluded, LabelScoped, NerRequest, NerResponse};
 /// Implemented for every NER backend.
 pub trait NerBackendExt: Sized
 where
-    Self: for<'a> Backend<Request<'a> = NerRequest<'a>, Response = NerResponse>,
+    Self: Backend<Request = NerRequest, Response = NerResponse>,
 {
     /// Scope the model to the labels it supports; see [`LabelScoped`].
     fn label_scoped(self, labels: impl IntoIterator<Item = LabelRef>) -> LabelScoped<Self> {
@@ -32,7 +32,4 @@ where
     }
 }
 
-impl<B> NerBackendExt for B where
-    B: for<'a> Backend<Request<'a> = NerRequest<'a>, Response = NerResponse>
-{
-}
+impl<B> NerBackendExt for B where B: Backend<Request = NerRequest, Response = NerResponse> {}

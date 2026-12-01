@@ -6,10 +6,10 @@
 //! a [`Response`]. One contract, so the decorators in the
 //! `elide-backend` crate wrap any of them without per-backend code.
 //!
-//! Request and response are associated types: [`Request`](Backend::Request) is
-//! a GAT so a request may borrow its (often large) payload without cloning, and
-//! the trait models the call exactly. The trait is therefore not object-safe: a
-//! consumer is generic over `B: Backend` rather than holding a `dyn Backend`.
+//! Request and response are associated types, so the trait models the call
+//! exactly. A request owns its payload, which costs a reference count: a
+//! modality's data is shared, not copied. A consumer is generic over
+//! `B: Backend`.
 
 mod batch;
 
@@ -28,7 +28,7 @@ use crate::primitive::LanguageTag;
 /// per-backend code.
 ///
 /// Derive it: `#[derive(Request)]`, with the request's
-/// `Option<&LanguageTag>` field marked `#[backend(language)]` when it has one.
+/// `Option<LanguageTag>` field marked `#[backend(language)]` when it has one.
 pub trait Request: Send + Sync {
     /// The language of the request's content, if known: the call's primary
     /// language, asserted by the caller or detected.
@@ -65,15 +65,10 @@ pub trait Response: Send + Sync {
 /// associated types, and each response names the model that produced it
 /// ([`Response::model`]). Because the contract is uniform, the
 /// decorators in `elide-backend` wrap any backend generically.
-///
-/// Not object-safe (the GAT `Request`): a consumer is generic over `B: Backend`
-/// rather than holding a `dyn Backend`. This is what lets a request borrow its
-/// payload (audio, image, VLM bytes) without cloning it into a `'static` box.
-#[async_trait::async_trait]
 pub trait Backend: Send + Sync {
-    /// The request this backend accepts. A GAT, so the request may borrow its
-    /// payload for the duration of the call.
-    type Request<'a>: Request;
+    /// The request this backend accepts. It owns its payload, which is cheap:
+    /// a modality's data is reference-counted.
+    type Request: Request;
     /// The response this backend returns.
     type Response: Response;
 
@@ -82,7 +77,7 @@ pub trait Backend: Send + Sync {
     /// # Errors
     ///
     /// The underlying transport / provider / extraction error.
-    async fn call(&self, request: Self::Request<'_>) -> Result<Self::Response>;
+    fn call(&self, request: Self::Request) -> impl Future<Output = Result<Self::Response>> + Send;
 
     /// Call the model with a batch of `requests`, returning one response per
     /// request in the same order.
@@ -102,11 +97,16 @@ pub trait Backend: Send + Sync {
     ///
     /// The first underlying transport / provider / extraction error; a batched
     /// backend surfaces a whole-batch failure the same way.
-    async fn call_batch(&self, requests: Vec<Self::Request<'_>>) -> Result<Vec<Self::Response>> {
-        let mut responses = Vec::with_capacity(requests.len());
-        for request in requests {
-            responses.push(self.call(request).await?);
+    fn call_batch(
+        &self,
+        requests: Vec<Self::Request>,
+    ) -> impl Future<Output = Result<Vec<Self::Response>>> + Send {
+        async move {
+            let mut responses = Vec::with_capacity(requests.len());
+            for request in requests {
+                responses.push(self.call(request).await?);
+            }
+            Ok(responses)
         }
-        Ok(responses)
     }
 }

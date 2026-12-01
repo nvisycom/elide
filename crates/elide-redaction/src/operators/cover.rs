@@ -54,7 +54,6 @@ impl Default for Cover {
 /// color bound to `$color`.
 macro_rules! covers {
     ($modality:ty, $color:pat => $covered:expr) => {
-        #[async_trait::async_trait]
         impl Operator<$modality> for Cover {
             fn leak_profile(&self) -> LeakProfile {
                 // The value is gone; its extent stays observable.

@@ -51,7 +51,6 @@ impl<R> Resilient<R> {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: Modality, R: Recognizer<M>> Recognizer<M> for Resilient<R> {
     async fn recognize(&self, subject: &Subject<M>, ctx: &Context<'_>) -> Result<Vec<Entity<M>>> {
         match self.inner.recognize(subject, ctx).await {
@@ -120,7 +119,6 @@ mod tests {
     #[component(name = "always-fails", version = "0")]
     struct AlwaysFails;
 
-    #[async_trait::async_trait]
     impl Recognizer<Text> for AlwaysFails {
         async fn recognize(
             &self,
@@ -168,7 +166,6 @@ mod tests {
     #[component(name = "fails-on-bad", version = "0")]
     struct FailsOnBad;
 
-    #[async_trait::async_trait]
     impl Recognizer<Text> for FailsOnBad {
         async fn recognize(
             &self,
@@ -217,7 +214,6 @@ mod tests {
     #[component(name = "rejects-every-batch", version = "0")]
     struct RejectsEveryBatch;
 
-    #[async_trait::async_trait]
     impl Recognizer<Text> for RejectsEveryBatch {
         async fn recognize(
             &self,

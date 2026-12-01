@@ -44,7 +44,7 @@ pub struct SttEnricher<B = ()> {
 
 impl<B> SttEnricher<B>
 where
-    B: for<'a> Backend<Request<'a> = SttRequest<'a>, Response = SttResponse>,
+    B: Backend<Request = SttRequest, Response = SttResponse>,
 {
     /// A transcription enricher over `backend`.
     ///
@@ -87,10 +87,9 @@ impl<B> SttEnricher<B> {
     }
 }
 
-#[async_trait::async_trait]
 impl<B> Enricher<Audio> for SttEnricher<B>
 where
-    B: for<'a> Backend<Request<'a> = SttRequest<'a>, Response = SttResponse>,
+    B: Backend<Request = SttRequest, Response = SttResponse>,
 {
     async fn enrich(&self, subject: &mut Subject<Audio>, ctx: &Context<'_>) -> Result<()> {
         // Already transcribed (a second enricher pass, or a restored artifact on
@@ -136,12 +135,12 @@ where
 }
 
 /// Build the per-call STT request from a subject's decoded audio.
-fn stt_request<'a>(subject: &'a Subject<Audio>, ctx: &'a Context<'_>) -> SttRequest<'a> {
+fn stt_request(subject: &Subject<Audio>, ctx: &Context<'_>) -> SttRequest {
     let data = subject.data();
     SttRequest {
-        audio: &data.bytes,
+        audio: data.bytes.clone(),
         format: data.format(),
-        language: ctx.languages(subject).primary(),
+        language: ctx.languages(subject).primary().cloned(),
         correlation_id: ctx.correlation_id(),
     }
 }
@@ -150,6 +149,9 @@ fn stt_request<'a>(subject: &'a Subject<Audio>, ctx: &'a Context<'_>) -> SttRequ
 // for the fixture encoder).
 #[cfg(all(test, feature = "fixtures", feature = "wav"))]
 mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use elide_core::audit::recognition::ModelId;
     use elide_core::backend::Backend;
     use elide_core::modality::TextRecognizable;
@@ -199,17 +201,30 @@ mod tests {
         assert_eq!(loc.span.end_millis(), 900);
     }
 
-    mockall::mock! {
-        /// A spy STT backend whose `call`s are counted and verifiable, for
-        /// asserting the enricher's self-skip on a re-run.
-        SttSpy {}
+    /// A spy STT backend that counts its calls and answers each with the
+    /// canned segment, for asserting the enricher's self-skip on a re-run.
+    #[derive(Clone, Default)]
+    struct SttSpy {
+        calls: Arc<AtomicUsize>,
+    }
 
-        #[async_trait::async_trait]
-        impl Backend for SttSpy {
-            type Request<'a> = SttRequest<'a>;
-            type Response = SttResponse;
-            #[mockall::concretize]
-            async fn call(&self, request: SttRequest<'_>) -> Result<SttResponse>;
+    impl SttSpy {
+        /// How many times the backend was called.
+        fn calls(&self) -> usize {
+            self.calls.load(Ordering::SeqCst)
+        }
+    }
+
+    impl Backend for SttSpy {
+        type Request = SttRequest;
+        type Response = SttResponse;
+
+        async fn call(&self, _request: Self::Request) -> Result<SttResponse> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Ok(SttResponse::new(
+                ModelId::new("spy"),
+                vec![canned_segment()],
+            ))
         }
     }
 
@@ -218,17 +233,8 @@ mod tests {
     /// entirely, so re-recognition never re-invokes the STT model.
     #[tokio::test]
     async fn a_present_artifact_skips_the_backend() {
-        let mut backend = MockSttSpy::new();
-        // The self-skip, asserted as a call cardinality: transcribe fires exactly
-        // once across both enrich calls. mockall fails the test on drop if not.
-        backend.expect_call().times(1).returning(|_| {
-            Ok(SttResponse::new(
-                ModelId::new("spy"),
-                vec![canned_segment()],
-            ))
-        });
-
-        let enricher = SttEnricher::new(backend);
+        let backend = SttSpy::default();
+        let enricher = SttEnricher::new(backend.clone());
         let data = fixtures::blank_audio_data();
         let scope = Scope::new();
         let ctx = Context::new(&scope);
@@ -238,8 +244,8 @@ mod tests {
         enricher.enrich(&mut subject, &ctx).await.unwrap();
 
         // Re-run: seed the subject with the prior (restored) artifact. The
-        // enricher self-skips, transcribe is not called again, enforced by the
-        // `.times(1)` above, and the seeded transcript is still readable.
+        // enricher self-skips, so transcribe is not called again, and the
+        // seeded transcript is still readable.
         let restored = subject
             .artifact()
             .cloned()
@@ -250,6 +256,7 @@ mod tests {
             Audio::as_text(subject.data(), subject.artifact()),
             Some("hi Alice")
         );
+        assert_eq!(backend.calls(), 1, "transcribed once across both passes");
     }
 
     /// A restored *empty* `Transcription`, a clip a prior pass transcribed to
@@ -258,11 +265,8 @@ mod tests {
     /// hold.
     #[tokio::test]
     async fn a_restored_empty_artifact_skips_the_backend() {
-        let mut backend = MockSttSpy::new();
-        // The backend must never run: the seeded (empty) artifact is enrichment.
-        backend.expect_call().times(0);
-
-        let enricher = SttEnricher::new(backend);
+        let backend = SttSpy::default();
+        let enricher = SttEnricher::new(backend.clone());
         let data = fixtures::blank_audio_data();
         let scope = Scope::new();
         let ctx = Context::new(&scope);
@@ -274,6 +278,11 @@ mod tests {
         // A present-but-empty artifact reads as `Some("")`, not `None`: the clip
         // *was* enriched (to silence), which is distinct from never-transcribed.
         assert_eq!(Audio::as_text(subject.data(), subject.artifact()), Some(""));
+        assert_eq!(
+            backend.calls(),
+            0,
+            "the seeded (empty) artifact is enrichment"
+        );
     }
 
     /// A backend that shorts the batch must error, not silently leave the tail

@@ -203,7 +203,6 @@ impl GeneralizeDate {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: TextRedactable> Operator<M> for GeneralizeDate {
     fn leak_profile(&self) -> LeakProfile {
         // The retained granularity (the year, say) survives; the finer
@@ -222,7 +221,6 @@ impl<M: TextRedactable> Operator<M> for GeneralizeDate {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: TextRedactable> TryOperator<M> for GeneralizeDate {
     async fn try_anonymize(
         &self,

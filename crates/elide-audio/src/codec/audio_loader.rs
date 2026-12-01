@@ -31,7 +31,6 @@ impl AudioDocumentLoader {
     }
 }
 
-#[async_trait::async_trait]
 impl DocumentLoader for AudioDocumentLoader {
     async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Document> {
         // The registry routed to this loader for its one format; open the bytes

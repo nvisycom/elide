@@ -25,7 +25,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 default = []
 
 ## The XML format, over the shared markup engine.
-xml = ["dep:async-trait"]
+xml = []
 ## The HTML format: the markup engine read as a browser reads HTML.
 html = ["xml", "quick-xml/escape-html"]
 
@@ -33,9 +33,6 @@ html = ["xml", "quick-xml/escape-html"]
 # Internal crates
 elide-core = { workspace = true, features = [] }
 elide-codec = { workspace = true, features = ["extract"] }
-
-# Async runtime & parallelism
-async-trait = { workspace = true, features = [], optional = true }
 
 # Markup parsing
 quick-xml = { workspace = true, features = [] }

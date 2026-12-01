@@ -3,6 +3,7 @@
 use elide_core::backend::Request;
 use elide_core::modality::Modality;
 use elide_core::primitive::LanguageTag;
+use hipstr::HipStr;
 
 /// One per-call LLM request handed to an LLM backend, generic over
 /// the modality.
@@ -12,15 +13,15 @@ use elide_core::primitive::LanguageTag;
 /// provider message, folding in the image bytes for a multimodal call.
 ///
 /// [`Prompt`]: crate::prompt::Prompt
-#[derive(Debug, Clone, Copy, Request)]
-pub struct LlmRequest<'a, M: Modality> {
+#[derive(Debug, Clone, Request)]
+pub struct LlmRequest<M: Modality> {
     /// Fully-rendered user prompt wording.
-    pub prompt: &'a str,
+    pub prompt: HipStr<'static>,
     /// The source payload (text, image bytes, …) the backend folds into
     /// the provider message.
-    pub data: &'a M::Data,
+    pub data: M::Data,
     /// The call's primary language, asserted or detected, for a
     /// language-routed backend.
     #[backend(language)]
-    pub language: Option<&'a LanguageTag>,
+    pub language: Option<LanguageTag>,
 }

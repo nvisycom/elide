@@ -81,7 +81,6 @@ const SKIP_BODY_ELEMENTS: &[&str] = &["style"];
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct HtmlLoader;
 
-#[async_trait::async_trait]
 impl DocumentLoader for HtmlLoader {
     async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document> {
         let config = MarkupConfig::html(BLOCK_ELEMENTS, SKIP_BODY_ELEMENTS, PASSAGE_BOUNDS);

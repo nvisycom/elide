@@ -242,7 +242,6 @@ impl Clamp {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: TextRedactable> Operator<M> for Clamp {
     fn leak_profile(&self) -> LeakProfile {
         // An in-range value passes through exactly, so the profile a caller
@@ -261,7 +260,6 @@ impl<M: TextRedactable> Operator<M> for Clamp {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: TextRedactable> TryOperator<M> for Clamp {
     async fn try_anonymize(
         &self,

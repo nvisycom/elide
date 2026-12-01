@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::Modality;
-use elide_core::redaction::ReversibleOperator;
+use elide_core::redaction::{DynReversibleOperator, ReversibleOperator};
 
 /// How a rule decides whether it applies to an entity.
 enum Matcher {
@@ -32,7 +32,7 @@ impl Matcher {
 /// One rule: a matcher and the reversible operator to run when it accepts.
 struct Rule<M: Modality> {
     matcher: Matcher,
-    operator: Arc<dyn ReversibleOperator<M>>,
+    operator: Arc<dyn DynReversibleOperator<M>>,
 }
 
 /// Ordered list of reversal rules.
@@ -71,7 +71,7 @@ impl<M: Modality> ReversibleRegistry<M> {
 
     /// Resolve the operator for `entity`: the first rule whose matcher
     /// accepts it, or `None` when no rule matches.
-    pub(crate) fn resolve(&self, entity: &Entity<M>) -> Option<&Arc<dyn ReversibleOperator<M>>> {
+    pub(crate) fn resolve(&self, entity: &Entity<M>) -> Option<&Arc<dyn DynReversibleOperator<M>>> {
         self.rules
             .iter()
             .find(|rule| rule.matcher.matches(entity))

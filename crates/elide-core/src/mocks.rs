@@ -47,7 +47,6 @@ impl<M: Modality> MockRecognizer<M> {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: Modality> Recognizer<M> for MockRecognizer<M> {
     async fn recognize(&self, _subject: &Subject<M>, _ctx: &Context<'_>) -> Result<Vec<Entity<M>>> {
         Ok(self.entities.clone())
@@ -84,7 +83,6 @@ impl MockOperator {
     }
 }
 
-#[async_trait::async_trait]
 impl Operator<Text> for MockOperator {
     fn leak_profile(&self) -> LeakProfile {
         self.leak

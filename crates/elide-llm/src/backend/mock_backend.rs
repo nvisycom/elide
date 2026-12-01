@@ -36,12 +36,11 @@ impl<M> MockBackend<M> {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: LlmModality> Backend for MockBackend<M> {
-    type Request<'a> = LlmRequest<'a, M>;
+    type Request = LlmRequest<M>;
     type Response = LlmResponse<M>;
 
-    async fn call(&self, _request: LlmRequest<'_, M>) -> Result<LlmResponse<M>> {
+    async fn call(&self, _request: Self::Request) -> Result<LlmResponse<M>> {
         Ok(LlmResponse::new(
             ModelId::new("mock"),
             Candidates::default(),

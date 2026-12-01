@@ -126,14 +126,12 @@ impl Stream<Metadata> for DocPropsStream {
     }
 }
 
-#[::async_trait::async_trait]
 impl DataReader<Metadata> for DocPropsStream {
     async fn read_at(&self, location: &MetadataLocation) -> Result<MetadataData> {
         self.fields.read_at(location)
     }
 }
 
-#[::async_trait::async_trait]
 impl DataWriter<Metadata> for DocPropsStream {
     async fn write_at(&mut self, redactions: Redactions<Metadata>) -> Result<()> {
         self.edits.extend(self.fields.redact(redactions)?);

@@ -33,12 +33,11 @@ use elide_llm::LlmRecognizer;
 # /// Stands in for a real model: finds the name in the text.
 # struct MyModel;
 #
-# #[async_trait::async_trait]
 # impl Backend for MyModel {
-#     type Request<'a> = LlmRequest<'a, Text>;
+#     type Request = LlmRequest<Text>;
 #     type Response = LlmResponse<Text>;
 #
-#     async fn call(&self, _request: LlmRequest<'_, Text>) -> elide_core::Result<LlmResponse<Text>> {
+#     async fn call(&self, _request: Self::Request) -> elide_core::Result<LlmResponse<Text>> {
 #         Ok(LlmResponse::new(ModelId::new("my-model"), Candidates {
 #             entities: vec![TextCandidate {
 #                 value: "Jane Doe".to_owned(),

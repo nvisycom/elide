@@ -52,16 +52,15 @@ impl MockBackend {
     }
 }
 
-#[async_trait::async_trait]
 impl Backend for MockBackend {
-    type Request<'a> = OcrRequest<'a>;
+    type Request = OcrRequest;
     type Response = OcrResponse;
 
-    async fn call(&self, _request: OcrRequest<'_>) -> Result<OcrResponse> {
+    async fn call(&self, _request: Self::Request) -> Result<OcrResponse> {
         Ok(self.answer())
     }
 
-    async fn call_batch(&self, requests: Vec<OcrRequest<'_>>) -> Result<Vec<OcrResponse>> {
+    async fn call_batch(&self, requests: Vec<Self::Request>) -> Result<Vec<OcrResponse>> {
         let kept = requests.len().saturating_sub(self.dropped);
         Ok((0..kept).map(|_| self.answer()).collect())
     }

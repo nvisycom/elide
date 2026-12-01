@@ -25,7 +25,6 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Keep;
 
-#[async_trait::async_trait]
 impl<M: Modality> Operator<M> for Keep {
     /// The original value is unchanged.
     fn leak_profile(&self) -> LeakProfile {

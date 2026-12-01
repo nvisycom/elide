@@ -86,7 +86,7 @@ aes-gcm = { workspace = true, features = ["aes", "getrandom"], optional = true }
 zeroize = { workspace = true, features = [], optional = true }
 
 # Async runtime & parallelism
-async-trait = { workspace = true, features = [] }
+futures = { workspace = true, features = [] }
 
 # Observability
 tracing = { workspace = true, features = [] }

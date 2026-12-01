@@ -90,12 +90,11 @@ impl OcrsBackend {
     }
 }
 
-#[async_trait::async_trait]
 impl Backend for OcrsBackend {
-    type Request<'a> = OcrRequest<'a>;
+    type Request = OcrRequest;
     type Response = OcrResponse;
 
-    async fn call(&self, request: OcrRequest<'_>) -> Result<OcrResponse> {
+    async fn call(&self, request: Self::Request) -> Result<OcrResponse> {
         // OCR inference is CPU-bound and has no await points; running it inline
         // would occupy the polling worker for the whole inference. Offload it to
         // a Rayon worker (runtime-neutral, no Tokio) and await the result over a

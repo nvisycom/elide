@@ -268,7 +268,6 @@ fn operator_trait_shape() {
     #[component(name = "replace", version = "1.0.0")]
     struct Replace;
 
-    #[async_trait::async_trait]
     impl Operator<Text> for Replace {
         fn leak_profile(&self) -> LeakProfile {
             LeakProfile::Partial

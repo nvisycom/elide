@@ -72,7 +72,6 @@ impl<B, E, D> Escalating<B, E, D> {
     }
 }
 
-#[async_trait::async_trait]
 impl<M, B, E, D> Recognizer<M> for Escalating<B, E, D>
 where
     M: Modality,
@@ -160,7 +159,6 @@ mod tests {
         calls: Arc<AtomicUsize>,
     }
 
-    #[async_trait::async_trait]
     impl Recognizer<Text> for Spy {
         async fn recognize(
             &self,
@@ -293,7 +291,6 @@ mod tests {
         #[derive(Component)]
         #[component(name = "per-subject", version = "1")]
         struct PerSubject;
-        #[async_trait::async_trait]
         impl Recognizer<Text> for PerSubject {
             async fn recognize(
                 &self,
@@ -315,7 +312,6 @@ mod tests {
         struct Batches {
             seen: Arc<Mutex<Vec<Vec<String>>>>,
         }
-        #[async_trait::async_trait]
         impl Recognizer<Text> for Batches {
             async fn recognize(
                 &self,

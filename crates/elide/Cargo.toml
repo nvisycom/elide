@@ -163,9 +163,6 @@ elide-format = { workspace = true, features = ["serde"] }
 elide-engine = { workspace = true, features = [] }
 elide-redaction = { workspace = true, features = ["serde"] }
 
-# Async runtime & parallelism
-async-trait = { workspace = true, features = [] }
-
 [dev-dependencies]
 # Internal crates
 elide-core = { workspace = true, features = ["fixtures", "mocks"] }

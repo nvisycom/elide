@@ -117,14 +117,12 @@ impl Encode for TxtHandler {
     }
 }
 
-#[async_trait::async_trait]
 impl DataReader<Text> for TxtHandler {
     async fn read_at(&self, location: &TextLocation) -> Result<TextData> {
         slice(&self.text, span(location)?).map(TextData::new)
     }
 }
 
-#[async_trait::async_trait]
 impl DataWriter<Text> for TxtHandler {
     async fn write_at(&mut self, mut redactions: Redactions<Text>) -> Result<()> {
         // Check every span against the text before any edit, so a batch that

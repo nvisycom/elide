@@ -78,7 +78,6 @@ impl Truncate {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: TextRedactable> Operator<M> for Truncate {
     fn leak_profile(&self) -> LeakProfile {
         // The dropped middle is gone irrecoverably; the kept ends leak
@@ -97,7 +96,6 @@ impl<M: TextRedactable> Operator<M> for Truncate {
     }
 }
 
-#[async_trait::async_trait]
 impl<M: TextRedactable> TryOperator<M> for Truncate {
     async fn try_anonymize(
         &self,
