@@ -84,8 +84,8 @@ use self::table::{NAMESPACES, ROOTS, TYPES};
 use crate::opc::package::archive::MAX_PART_BYTES;
 use crate::opc::package::content_types::{ContentType, DML, PML, SML, WML};
 use crate::opc::xml::edit::{
-    Cut, Growth, Name, Skipped, SpannedReader, attribute_extent, declarations, namespace_of,
-    push_joined, redeclared, refuse_doctype, splice_with,
+    Cut, Growth, Name, Skipped, SpannedReader, StartTag, attribute_extent, declarations,
+    namespace_of, push_joined, redeclared, refuse_doctype, splice_with,
 };
 use crate::opc::xml::ns::{
     A, C, CS, CX, DGM, DSP, LC, MC, P, P188, PIC, R, THREADED, VML, VML_EXCEL, VML_OFFICE,
@@ -422,9 +422,14 @@ fn rebuild_within(raw: &str, root: Root, limit: u64) -> Result<Option<Rebuilt>> 
     let drawingml = namespace_index(Some(A));
 
     loop {
-        let (namespace, event, span) = reader.read_resolved_event().map_err(malformed_xml)?;
-        refuse_doctype(&event)?;
-        if Skipped::skip(&mut rebuild.removing, &event, span.end, &mut rebuild.cuts)? {
+        let resolved = reader.read_resolved_event().map_err(malformed_xml)?;
+        refuse_doctype(&resolved.event)?;
+        if Skipped::skip(
+            &mut rebuild.removing,
+            &resolved.event,
+            resolved.span.end,
+            &mut rebuild.cuts,
+        )? {
             continue;
         }
 
@@ -432,7 +437,7 @@ fn rebuild_within(raw: &str, root: Root, limit: u64) -> Result<Option<Rebuilt>> 
             .open
             .last()
             .map_or(Scope::Document, |open| open.frame.scope());
-        match event {
+        match resolved.event {
             // The part is its root element, whole.
             Event::Eof if !seen_root => return Err(malformed_xml("a part without a root element")),
             Event::Eof if !rebuild.open.is_empty() => {
@@ -444,59 +449,67 @@ fn rebuild_within(raw: &str, root: Root, limit: u64) -> Result<Option<Rebuilt>> 
             Event::DocType(_) => {}
             // Comments are cut by their own edit.
             Event::Comment(_) => {}
-            Event::PI(_) => rebuild.cut(span, HiddenContent::ApplicationData),
+            Event::PI(_) => rebuild.cut(resolved.span, HiddenContent::ApplicationData),
             // CDATA is text written another way: where text shows, it is
             // written as the text it stands for, which extraction reads.
             Event::CData(ref text) if holds_text(scope) => {
                 let text: &str = text.as_ref();
                 rebuild
                     .cuts
-                    .push(Cut::new(span, partial_escape(text).into_owned()));
+                    .push(Cut::new(resolved.span, partial_escape(text).into_owned()));
             }
-            Event::CData(_) => rebuild.cut(span, HiddenContent::Undisplayed),
+            Event::CData(_) => rebuild.cut(resolved.span, HiddenContent::Undisplayed),
             Event::Text(ref text) => {
                 let text: &str = text.as_ref();
                 let blank = text.bytes().all(|byte| byte.is_ascii_whitespace());
                 if !blank && !holds_text(scope) {
-                    rebuild.cut(span, HiddenContent::Undisplayed);
+                    rebuild.cut(resolved.span, HiddenContent::Undisplayed);
                 }
             }
             Event::GeneralRef(_) => {
                 if !holds_text(scope) {
-                    rebuild.cut(span, HiddenContent::Undisplayed);
+                    rebuild.cut(resolved.span, HiddenContent::Undisplayed);
                 }
             }
-            Event::End(_) => rebuild.close(span),
+            Event::End(_) => rebuild.close(resolved.span),
             Event::Start(ref e) | Event::Empty(ref e) => {
-                let is_start = matches!(event, Event::Start(_));
-                let local = e.local_name().into_inner();
+                let tag = StartTag {
+                    e,
+                    span: resolved.span,
+                    opens: matches!(resolved.event, Event::Start(_)),
+                };
+                let local = tag.e.local_name().into_inner();
                 let decision = if !seen_root {
                     seen_root = true;
-                    root_frame(root, namespace.as_deref(), local)?
+                    root_frame(root, resolved.namespace.as_deref(), local)?
                 } else {
                     let parent = rebuild.open.last().map(|open| open.frame);
                     // An empty extension holds no payload to keep.
-                    let extension = if is_start && local == "ext" {
-                        extension_payload(e)?
+                    let extension = if tag.opens && local == "ext" {
+                        extension_payload(tag.e)?
                     } else {
                         None
                     };
-                    decide(scope, namespace.as_deref(), local, parent, extension)
+                    decide(
+                        scope,
+                        resolved.namespace.as_deref(),
+                        local,
+                        parent,
+                        extension,
+                    )
                 };
                 let decision = match decision {
                     Decision::Keep(Frame::Typed(ty))
-                        if namespace_index(namespace.as_deref()) == drawingml
+                        if namespace_index(resolved.namespace.as_deref()) == drawingml
                             && local == "graphicData" =>
                     {
-                        Decision::Keep(Frame::Graphic(ty, graphic_payload(e)?))
+                        Decision::Keep(Frame::Graphic(ty, graphic_payload(tag.e)?))
                     }
                     decision => decision,
                 };
                 match decision {
-                    Decision::Keep(frame) => {
-                        rebuild.keep(&reader.reader, e, span, is_start, frame)?
-                    }
-                    Decision::Drop(content) => rebuild.drop(span, is_start, content),
+                    Decision::Keep(frame) => rebuild.keep(&reader.reader, &tag, frame)?,
+                    Decision::Drop(content) => rebuild.drop(tag.span, tag.opens, content),
                 }
             }
         }
@@ -579,16 +592,14 @@ impl<'a> Rebuild<'a> {
         self.removing = Skipped::begin(span, is_start, &mut self.cuts);
     }
 
-    /// Keep the element `e`, whose tag spans `span`, reading its content in
-    /// `frame`: cut the attributes its type does not declare and declare again
-    /// what an unwrapped frame around it carried, or, for an unwrapped frame,
-    /// cut its tag and carry its declarations to its children.
+    /// Keep the element `tag` starts, reading its content in `frame`: cut the
+    /// attributes its type does not declare and declare again what an
+    /// unwrapped frame around it carried, or, for an unwrapped frame, cut its
+    /// tag and carry its declarations to its children.
     fn keep(
         &mut self,
         reader: &NsReader<&[u8]>,
-        e: &BytesStart<'_>,
-        span: Range<usize>,
-        is_start: bool,
+        tag: &StartTag<'_, '_>,
         frame: Frame,
     ) -> Result<()> {
         let raw = self.raw;
@@ -600,7 +611,7 @@ impl<'a> Rebuild<'a> {
         };
         let own_from = self.carried.len();
         let mut carried_from = own_from;
-        let start = span.start;
+        let start = tag.span.start;
         let cuts_from = self.cuts.len();
         if !frame.unwrapped()
             && let Some(parent) = self
@@ -613,31 +624,32 @@ impl<'a> Rebuild<'a> {
         }
         match frame {
             Frame::Typed(ty) | Frame::Graphic(ty, _) | Frame::Extension(ty, _) => {
-                self.cut_attributes(reader, e, Some(ty))?;
-                let missing = redeclared(&self.carried, around, raw, e)?;
+                self.cut_attributes(reader, tag.e, Some(ty))?;
+                let missing =
+                    redeclared(&self.carried[around.min(self.carried.len())..], raw, tag.e)?;
                 if !missing.is_empty() {
-                    let at = span.start + 1 + e.name().into_inner().len();
+                    let at = tag.span.start + 1 + tag.e.name().into_inner().len();
                     self.insert(at, missing)?;
                 }
             }
-            Frame::Vml => self.cut_attributes(reader, e, None)?,
+            Frame::Vml => self.cut_attributes(reader, tag.e, None)?,
             // The unwrapped tag goes whole, its declarations carried to the
             // children it held and its other attributes recorded.
             Frame::Alternate(_) | Frame::Fallback(_) => {
-                self.cuts.push(Cut::remove(span));
-                for attr in e.attributes() {
+                self.cuts.push(Cut::remove(tag.span.clone()));
+                for attr in tag.e.attributes() {
                     let attr = attr.map_err(malformed_xml)?;
                     if attr.key.as_namespace_binding().is_none() {
                         self.record(HiddenContent::ApplicationData);
                     }
                 }
-                if is_start {
+                if tag.opens {
                     carried_from = around;
-                    self.carried.extend(declarations(raw, e)?);
+                    self.carried.extend(declarations(raw, tag.e)?);
                 }
             }
         }
-        if is_start {
+        if tag.opens {
             self.open.push(Open {
                 frame,
                 start,

@@ -88,12 +88,7 @@ impl Verdicts {
     fn record_conflicts<M: Modality>(&self, entities: &mut [Entity<M>], by: &ComponentId) {
         for (loser, winner) in self.beaten_by.iter().enumerate() {
             let Some(winner) = *winner else { continue };
-            let conflict = Resolved::new(
-                entities[loser].id(),
-                entities[loser].label().clone(),
-                entities[loser].confidence(),
-                by.clone(),
-            );
+            let conflict = Resolved::new(&entities[loser], by.clone());
             let event = AuditEvent::new(entities[winner].confidence(), conflict);
             entities[winner].record(event);
         }
@@ -108,21 +103,11 @@ impl Verdicts {
             }
             let on_a = AuditEvent::new(
                 entities[a].confidence(),
-                Contested::new(
-                    entities[b].id(),
-                    entities[b].label().clone(),
-                    entities[b].confidence(),
-                    by.clone(),
-                ),
+                Contested::new(&entities[b], by.clone()),
             );
             let on_b = AuditEvent::new(
                 entities[b].confidence(),
-                Contested::new(
-                    entities[a].id(),
-                    entities[a].label().clone(),
-                    entities[a].confidence(),
-                    by.clone(),
-                ),
+                Contested::new(&entities[a], by.clone()),
             );
             entities[a].record(on_a);
             entities[b].record(on_b);

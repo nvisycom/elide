@@ -4,4 +4,4 @@ mod handler;
 mod loader;
 
 pub use self::handler::format;
-pub(crate) use self::loader::XmlLoader;
+pub(crate) use self::loader::loader;

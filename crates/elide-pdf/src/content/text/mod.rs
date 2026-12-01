@@ -69,7 +69,7 @@ impl Redact for TextRedaction<'_> {
         if self.detections.is_empty() {
             return Ok(());
         }
-        redact::delete(self.source, self.blocks, edit, self.detections)
+        redact::delete(&self, edit)
     }
 }
 

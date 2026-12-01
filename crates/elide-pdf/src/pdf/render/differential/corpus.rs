@@ -12,9 +12,7 @@
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
-use super::{
-    compare_rebuilt, compare_source, hidden, placed, reads_programs, rebuilt, theirs, widths_alike,
-};
+use super::{Comparison, hidden, placed, reads_programs, rebuilt, theirs, widths_alike};
 use crate::content::text::Text;
 use crate::pdf::Pdf;
 
@@ -93,13 +91,23 @@ fn document(bytes: &[u8]) -> Result<Reading, String> {
             .ok_or_else(|| format!("PDFium reads no page {page}"))?;
         let mut errors = Vec::new();
         let mut readings = Vec::new();
-        compare_rebuilt(&ours, theirs, &mut errors, &mut readings, hidden(block));
+        Comparison {
+            ours: &ours,
+            theirs,
+            hidden: hidden(block),
+        }
+        .rebuilt(&mut errors, &mut readings);
         outcome
             .readings
             .extend(readings.into_iter().take(MAX_REPORTED).map(|r| (page, r)));
         let mut found: Vec<String> = errors.drain(..).map(|e| format!("(rebuilt) {e}")).collect();
         if let Some(theirs) = source_pages.as_ref().and_then(|pages| pages.get(index)) {
-            compare_source(&ours, theirs, hidden(block), &mut errors);
+            Comparison {
+                ours: &ours,
+                theirs,
+                hidden: hidden(block),
+            }
+            .source(&mut errors);
             found.extend(errors.into_iter().map(|e| format!("(source) {e}")));
         }
         outcome.compared += 1;

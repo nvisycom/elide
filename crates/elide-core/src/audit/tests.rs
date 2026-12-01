@@ -6,7 +6,7 @@ use super::recognition::{Flagged, Model, ModelId, Pattern, PatternRule};
 use super::redaction::{Redacted, RuleMatch, Selected};
 use super::review::{Included, Manual, ManualIntent};
 use super::*;
-use crate::entity::{EntityCoRef, LabelRef};
+use crate::entity::{Entity, EntityCoRef, LabelRef};
 use crate::modality::Hint;
 use crate::modality::text::{Text, TextLocation};
 use crate::primitive::{ComponentId, Confidence};
@@ -24,7 +24,16 @@ fn every_kind() -> AuditLog<Text> {
     let at = TextLocation::inline(3..9);
     let conf = Confidence::new(0.5).unwrap();
     let operator = ComponentId::new("mask", "1");
-    let rival = Uuid::from_u128(7);
+    let rival = Entity::<Text>::with_id(
+        Uuid::from_u128(7),
+        conf,
+        Pattern::new(
+            ComponentId::new("t", "1"),
+            "iban",
+            at.clone(),
+            PatternRule::default(),
+        ),
+    );
     let why = Attribution::cited("GDPR", "Art. 17").with_rationale("erasure");
     let events = [
         AuditEvent::new(
@@ -66,21 +75,11 @@ fn every_kind() -> AuditLog<Text> {
         AuditEvent::new(conf, Fused::new(ComponentId::new("union", "1"), at.clone())),
         AuditEvent::new(
             conf,
-            Resolved::new(
-                rival,
-                LabelRef::new("iban"),
-                conf,
-                ComponentId::new("longest", "1"),
-            ),
+            Resolved::new(&rival, ComponentId::new("longest", "1")),
         ),
         AuditEvent::new(
             conf,
-            Contested::new(
-                rival,
-                LabelRef::new("iban"),
-                conf,
-                ComponentId::new("review", "1"),
-            ),
+            Contested::new(&rival, ComponentId::new("review", "1")),
         ),
         AuditEvent::new(
             conf,

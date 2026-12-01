@@ -15,7 +15,7 @@ use elide_core::audit::detection::Refined;
 use elide_core::audit::recognition::Pattern;
 use elide_core::entity::Entity;
 use elide_core::modality::TextRecognizable;
-use elide_core::primitive::{ComponentId, LanguageTag};
+use elide_core::primitive::LanguageTag;
 use elide_core::recognition::{Context, Languages, Recognizer, Subject};
 use elide_core::{Component, Result};
 use regex::RegexSet;
@@ -23,7 +23,7 @@ use regex::RegexSet;
 pub use self::builder::{PatternRecognizerBuilder, RegexBudget};
 pub(crate) use self::raw::RawMatch;
 use crate::context::matching::KeywordMatcher;
-use crate::context::{self, CompiledContext, Surroundings};
+use crate::context::{self, Booster, CompiledContext, Surroundings};
 use crate::rule::{CompiledDictionary, CompiledPattern, DictionaryTerms};
 
 /// Runtime text recognizer composed of a regex pool and an
@@ -113,12 +113,12 @@ impl PatternRecognizer {
             languages: &languages,
             hints: &hints,
         };
-        context::boost(
-            matches,
-            &self.contexts,
-            self.keyword_matcher.as_ref(),
-            &around,
-        )
+        let booster = Booster {
+            contexts: &self.contexts,
+            matcher: self.keyword_matcher.as_ref(),
+            around: &around,
+        };
+        booster.boost(matches)
     }
 
     /// Place a match at `range` of the recognized text into a located
@@ -134,6 +134,31 @@ impl PatternRecognizer {
         let found = Pattern::new(self.id(), raw.label.clone(), location, raw.rule)
             .with_recognized_range(raw.range);
         Some(Entity::new(raw.score, found))
+    }
+
+    /// Record `boost` on `entity` as a refinement event, located where its keyword
+    /// was found: on the hint it came from, or at its range in the medium (a pixel
+    /// box, a time span), mirroring how the entity itself was located.
+    fn record_boost<M: TextRecognizable>(
+        &self,
+        entity: &mut Entity<M>,
+        boost: context::Boost,
+        subject: &Subject<M>,
+    ) {
+        let hint = boost.hint.map(|i| &subject.hints()[i]);
+        let location = match (hint, boost.keyword_range) {
+            (Some(hint), _) => Some(hint.hint.location.clone()),
+            (None, Some(range)) => M::locate(range, subject.data(), subject.artifact()),
+            (None, None) => None,
+        };
+        let mut refinement = Refined::new(self.id(), boost.keyword);
+        if let Some(hint) = hint {
+            refinement = refinement.with_hint(hint.hint.clone());
+        }
+        if let Some(location) = location {
+            refinement = refinement.with_location(location);
+        }
+        entity.record(AuditEvent::new(boost.confidence, refinement));
     }
 }
 
@@ -155,34 +180,9 @@ impl<M: TextRecognizable> Recognizer<M> for PatternRecognizer {
             .collect();
         for boost in boosts {
             if let Some(entity) = entities[boost.target].as_mut() {
-                record_boost(entity, self.id(), boost, subject);
+                self.record_boost(entity, boost, subject);
             }
         }
         Ok(entities.into_iter().flatten().collect())
     }
-}
-
-/// Record `boost` on `entity` as a refinement event, located where its keyword
-/// was found: on the hint it came from, or at its range in the medium (a pixel
-/// box, a time span), mirroring how the entity itself was located.
-fn record_boost<M: TextRecognizable>(
-    entity: &mut Entity<M>,
-    recognizer: ComponentId,
-    boost: context::Boost,
-    subject: &Subject<M>,
-) {
-    let hint = boost.hint.map(|i| &subject.hints()[i]);
-    let location = match (hint, boost.keyword_range) {
-        (Some(hint), _) => Some(hint.hint.location.clone()),
-        (None, Some(range)) => M::locate(range, subject.data(), subject.artifact()),
-        (None, None) => None,
-    };
-    let mut refinement = Refined::new(recognizer, boost.keyword);
-    if let Some(hint) = hint {
-        refinement = refinement.with_hint(hint.hint.clone());
-    }
-    if let Some(location) = location {
-        refinement = refinement.with_location(location);
-    }
-    entity.record(AuditEvent::new(boost.confidence, refinement));
 }

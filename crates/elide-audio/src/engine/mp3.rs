@@ -18,16 +18,8 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::default::{get_codecs, get_probe};
 
 use super::duration::probe_duration_ms;
-use super::redact;
+use super::redact::Pcm;
 use crate::modality::Audio;
-
-/// Decoded MP3 as interleaved f32 PCM, with the parameters needed to
-/// re-encode.
-pub(crate) struct DecodedMp3 {
-    pub samples: Vec<f32>,
-    pub sample_rate: u32,
-    pub channels: u16,
-}
 
 /// Probe the channel count of the first audio track without decoding.
 ///
@@ -64,7 +56,7 @@ pub(crate) fn probe_channels(bytes: &Bytes) -> Result<u16> {
 }
 
 /// Decode the whole MP3 to interleaved f32 PCM.
-pub(crate) fn decode_to_pcm(bytes: &Bytes) -> Result<DecodedMp3> {
+pub(crate) fn decode_to_pcm(bytes: &Bytes) -> Result<Pcm<f32>> {
     let mss = MediaSourceStream::new(Box::new(Cursor::new(bytes.clone())), Default::default());
     let mut hint = Hint::new();
     hint.with_extension("mp3");
@@ -129,11 +121,7 @@ pub(crate) fn decode_to_pcm(bytes: &Bytes) -> Result<DecodedMp3> {
         }
     }
 
-    Ok(DecodedMp3 {
-        samples,
-        sample_rate,
-        channels: channels_u16,
-    })
+    Ok(Pcm::new(samples, sample_rate, channels_u16))
 }
 
 /// Interleave one decoded packet's planar channels into `out`.
@@ -176,21 +164,16 @@ fn append_interleaved_f32(
     }
 }
 
-/// Encode interleaved f32 PCM back to MP3 at `bitrate_bps`.
-pub(crate) fn encode_from_pcm(
-    samples: &[f32],
-    sample_rate: u32,
-    channels: u16,
-    bitrate_bps: u32,
-) -> Result<Vec<u8>> {
+/// Encode `pcm` back to MP3 at `bitrate_bps`.
+pub(crate) fn encode_from_pcm(pcm: &Pcm<f32>, bitrate_bps: u32) -> Result<Vec<u8>> {
     let bitrate = snap_bitrate(bitrate_bps);
 
     let mut builder = Builder::new().ok_or_else(|| Error::processing("LAME builder failed"))?;
     builder
-        .set_sample_rate(sample_rate)
+        .set_sample_rate(pcm.sample_rate)
         .map_err(|e| Error::processing(format!("LAME sample-rate: {e:?}")))?;
     builder
-        .set_num_channels(channels as u8)
+        .set_num_channels(pcm.channels as u8)
         .map_err(|e| Error::processing(format!("LAME channels: {e:?}")))?;
     builder
         .set_brate(bitrate)
@@ -203,14 +186,14 @@ pub(crate) fn encode_from_pcm(
         .build()
         .map_err(|e| Error::processing(format!("LAME init failed: {e:?}")))?;
 
-    let frames = samples.len() / channels.max(1) as usize;
+    let frames = pcm.samples.len() / pcm.channels.max(1) as usize;
     let mut out = Vec::<u8>::with_capacity(mp3lame_encoder::max_required_buffer_size(frames));
-    match channels {
+    match pcm.channels {
         1 => encoder
-            .encode_to_vec(MonoPcm(samples), &mut out)
+            .encode_to_vec(MonoPcm(&pcm.samples), &mut out)
             .map_err(|e| Error::processing(format!("LAME encode: {e:?}")))?,
         2 => encoder
-            .encode_to_vec(InterleavedPcm(samples), &mut out)
+            .encode_to_vec(InterleavedPcm(&pcm.samples), &mut out)
             .map_err(|e| Error::processing(format!("LAME encode: {e:?}")))?,
         n => {
             return Err(Error::processing(format!(
@@ -281,22 +264,10 @@ pub(crate) fn redact_all(source: &Bytes, redactions: &Redactions<Audio>) -> Resu
     sorted.sort_by_position();
     for (location, replacement) in sorted.iter().rev() {
         // MP3 decodes to `f32` PCM, so a synthesized tone uses unit full-scale.
-        redact::apply(
-            &mut decoded.samples,
-            location.span,
-            replacement,
-            decoded.sample_rate,
-            decoded.channels,
-            1.0,
-        );
+        decoded.redact(location.span, replacement);
     }
 
-    let reencoded = encode_from_pcm(
-        &decoded.samples,
-        decoded.sample_rate,
-        decoded.channels,
-        bitrate_bps,
-    )?;
+    let reencoded = encode_from_pcm(&decoded, bitrate_bps)?;
     Ok(Bytes::from(reencoded))
 }
 
@@ -316,7 +287,7 @@ mod tests {
     fn round_trips_silence() {
         // 0.5s of mono silence at 16 kHz: encode, decode, compare length.
         let samples = vec![0f32; 8_000];
-        let encoded = encode_from_pcm(&samples, 16_000, 1, 64_000).unwrap();
+        let encoded = encode_from_pcm(&Pcm::new(samples.clone(), 16_000, 1), 64_000).unwrap();
         assert!(!encoded.is_empty());
         let decoded = decode_to_pcm(&Bytes::from(encoded)).unwrap();
         assert_eq!(decoded.sample_rate, 16_000);

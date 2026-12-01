@@ -12,8 +12,8 @@ use little_exif::metadata::Metadata as ExifMetadata;
 use super::container::{Scrubbed, scrub_jpeg, scrub_png};
 use super::guard;
 use super::tags::{
-    FIELD_KEYS, THUMBNAIL_TAGS, is_transferable_ifd0_tag, kept_as_content, render_tags,
-    tags_for_key, written_tag,
+    ContentTags, FIELD_KEYS, THUMBNAIL_TAGS, is_transferable_ifd0_tag, render_tags, tags_for_key,
+    written_tag,
 };
 use super::value::render;
 
@@ -188,7 +188,6 @@ impl<'a> Source<'a> {
     /// The `(tag, IFD group)` of every EXIF tag in `exif` a redacted image may
     /// not keep, each once.
     fn unsurfaced(&self, exif: &ExifMetadata) -> Vec<(u16, ExifTagGroup)> {
-        let tiff = matches!(self.format, FileExtension::TIFF);
         let surfaced: Vec<&str> = FIELD_KEYS
             .into_iter()
             .filter(|key| {
@@ -198,6 +197,10 @@ impl<'a> Source<'a> {
                     .is_some()
             })
             .collect();
+        let kept = ContentTags {
+            tiff: matches!(self.format, FileExtension::TIFF),
+            surfaced: &surfaced,
+        };
         let mut out: Vec<(u16, ExifTagGroup)> = exif
             .get_ifds()
             .iter()
@@ -205,7 +208,7 @@ impl<'a> Source<'a> {
                 let group = ifd.get_ifd_type();
                 ifd.get_tags().iter().map(move |tag| (tag.as_u16(), group))
             })
-            .filter(|&(hex, group)| !kept_as_content(hex, group, tiff, &surfaced))
+            .filter(|&(hex, group)| !kept.keeps(hex, group))
             .collect();
         out.sort_unstable_by_key(|&(hex, group)| (hex, group as u8));
         out.dedup();

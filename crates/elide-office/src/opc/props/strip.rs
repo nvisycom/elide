@@ -14,8 +14,8 @@ use super::walk::{Entered, Place, Walk};
 use super::{FIRST_PID, resolve_ref};
 use crate::opc::props::vocabulary::is_known;
 use crate::opc::xml::edit::{
-    AttributeExtent, Cut, Edit, Edited, Skipped, SpannedReader, attribute_extent, attribute_source,
-    namespace_of, refuse_doctype,
+    AttributeExtent, Cut, Edit, Edited, Resolved, Skipped, SpannedReader, StartTag,
+    attribute_extent, attribute_source, namespace_of, refuse_doctype,
 };
 use crate::opc::xml::ns::{DCTERMS, XSI, transitional};
 use crate::opc::{attribute_value, malformed_xml, unescape};
@@ -47,8 +47,8 @@ impl Edit for UnsurfacedProperties {
         let mut reader = SpannedReader::new_ns(raw);
         let mut stripping = Stripping::new(raw);
         loop {
-            let (namespace, event, span) = reader.read_resolved_event().map_err(malformed_xml)?;
-            if !stripping.read(&reader.reader, namespace.as_deref(), &event, span)? {
+            let resolved = reader.read_resolved_event().map_err(malformed_xml)?;
+            if !stripping.read(&reader.reader, resolved)? {
                 break;
             }
         }
@@ -115,46 +115,53 @@ impl<'a> Stripping<'a> {
         }
     }
 
-    /// Read `event`, spanning `span`, its name bound to `namespace` as
-    /// `reader` resolves it: `false` once the part ends.
+    /// Read the event `resolved`, its attributes' namespaces resolved by
+    /// `reader`: `false` once the part ends.
     ///
     /// # Errors
     ///
     /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
     /// the part is not well-formed XML or declares a document type.
-    fn read(
-        &mut self,
-        reader: &NsReader<&[u8]>,
-        namespace: Option<&str>,
-        event: &Event<'_>,
-        span: Range<usize>,
-    ) -> Result<bool> {
+    fn read(&mut self, reader: &NsReader<&[u8]>, resolved: Resolved<'_>) -> Result<bool> {
         // Before every branch: a heading count's content is rewritten, not
         // read, so a declaration inside it must not pass unseen.
-        refuse_doctype(event)?;
+        refuse_doctype(&resolved.event)?;
         if let Some(counting) = &mut self.counting {
-            if counting.read(event)?
+            if counting.read(&resolved.event)?
                 && let Some(counting) = self.counting.take()
             {
-                self.counts.push(counting.into_count(span.start));
+                self.counts.push(counting.into_count(resolved.span.start));
                 self.walk.leave();
             }
             return Ok(true);
         }
-        if Skipped::skip(&mut self.removing, event, span.end, &mut self.cuts)? {
+        if Skipped::skip(
+            &mut self.removing,
+            &resolved.event,
+            resolved.span.end,
+            &mut self.cuts,
+        )? {
             return Ok(true);
         }
-        match event {
+        match &resolved.event {
             Event::Eof => return Ok(false),
-            Event::Start(e) => self.on_start(reader, namespace, e, span, true)?,
-            Event::Empty(e) => self.on_start(reader, namespace, e, span, false)?,
-            Event::End(_) => self.on_end(span),
-            Event::Text(text) if self.reading.is_none() && !is_blank(text) => self.remove(span),
-            Event::CData(_) if self.reading.is_none() => self.remove(span),
-            Event::GeneralRef(r) if self.reading.is_none() || resolve_ref(r).is_empty() => {
-                self.remove(span);
+            Event::Start(e) | Event::Empty(e) => {
+                let tag = StartTag {
+                    e,
+                    span: resolved.span,
+                    opens: matches!(resolved.event, Event::Start(_)),
+                };
+                self.on_start(reader, resolved.namespace.as_deref(), &tag)?;
             }
-            Event::PI(_) => self.remove(span),
+            Event::End(_) => self.on_end(resolved.span),
+            Event::Text(text) if self.reading.is_none() && !is_blank(text) => {
+                self.remove(resolved.span)
+            }
+            Event::CData(_) if self.reading.is_none() => self.remove(resolved.span),
+            Event::GeneralRef(r) if self.reading.is_none() || resolve_ref(r).is_empty() => {
+                self.remove(resolved.span);
+            }
+            Event::PI(_) => self.remove(resolved.span),
             _ => {}
         }
         Ok(true)
@@ -165,19 +172,16 @@ impl<'a> Stripping<'a> {
         self.cuts.push(Cut::remove(span));
     }
 
-    /// Read the start tag `e` spanning `span`, of an element that holds
-    /// content (`is_start`) or an empty one.
+    /// Read the start `tag`, its name bound to `namespace`.
     fn on_start(
         &mut self,
         reader: &NsReader<&[u8]>,
         namespace: Option<&str>,
-        e: &BytesStart<'_>,
-        span: Range<usize>,
-        is_start: bool,
+        tag: &StartTag<'_, '_>,
     ) -> Result<()> {
         let depth = self.walk.depth();
-        let field = self.walk.enter(namespace, e);
-        let local = e.local_name().into_inner();
+        let field = self.walk.enter(namespace, tag.e);
+        let local = tag.e.local_name().into_inner();
         let namespace = namespace.map(transitional);
         // A heading's count is kept, its value written from the titles it
         // groups.
@@ -188,8 +192,8 @@ impl<'a> Stripping<'a> {
                 local,
                 role: Role::Other,
             };
-            cut_attributes(reader, self.raw, e, &element, &mut self.cuts)?;
-            self.on_count(e, span, is_start);
+            self.cut_attributes(reader, tag.e, &element)?;
+            self.on_count(tag);
             return Ok(());
         }
         // An array is a custom property's whole value, and nothing reads its
@@ -203,12 +207,12 @@ impl<'a> Stripping<'a> {
             self.cuts.truncate(cuts);
             self.properties -= 1;
             self.reading = None;
-            self.removing = Some(Skipped::open(start, if is_start { 2 } else { 1 }));
+            self.removing = Some(Skipped::open(start, if tag.opens { 2 } else { 1 }));
             return Ok(());
         }
-        let Some(role) = self.role(depth, field, local, is_start) else {
+        let Some(role) = self.role(depth, field, tag) else {
             self.walk.leave();
-            self.removing = Skipped::begin(span, is_start, &mut self.cuts);
+            self.removing = Skipped::begin(tag.span.clone(), tag.opens, &mut self.cuts);
             return Ok(());
         };
         if let Some(vector) = self.vectors.last_mut()
@@ -217,26 +221,26 @@ impl<'a> Stripping<'a> {
             vector.children += 1;
         }
         let sized = local == "vector";
-        if !is_start {
+        if !tag.opens {
             self.walk.leave();
         } else if self.reading.is_some_and(|field| field < depth) {
             if sized {
-                let size = size(self.raw, e)?;
+                let size = size(self.raw, tag.e)?;
                 self.vectors
-                    .push(Frame::new(depth, span.start, self.cuts.len(), size));
+                    .push(Frame::new(depth, tag.span.start, self.cuts.len(), size));
             }
         } else if self.reading.is_none() {
-            let size = if sized { size(self.raw, e)? } else { None };
+            let size = if sized { size(self.raw, tag.e)? } else { None };
             self.frames
-                .push(Frame::new(depth, span.start, self.cuts.len(), size));
+                .push(Frame::new(depth, tag.span.start, self.cuts.len(), size));
         }
-        if matches!(role, Role::Property(_)) && is_start {
+        if matches!(role, Role::Property(_)) && tag.opens {
             self.property = Some(OpenProperty {
-                start: span.start,
+                start: tag.span.start,
                 cuts: self.cuts.len(),
             });
         }
-        let role = if sized && is_start {
+        let role = if sized && tag.opens {
             Role::Vector
         } else {
             role
@@ -246,34 +250,34 @@ impl<'a> Stripping<'a> {
             local,
             role,
         };
-        cut_attributes(reader, self.raw, e, &element, &mut self.cuts)
+        self.cut_attributes(reader, tag.e, &element)
     }
 
-    /// Begin reading the heading count `e` spanning `span`: a started one is
-    /// read to its end tag, an empty one is a count of none, closed once it
-    /// holds a value.
-    fn on_count(&mut self, e: &BytesStart<'_>, span: Range<usize>, is_start: bool) {
-        if is_start {
-            self.counting = Some(Counting::new(span.end));
+    /// Begin reading the heading count `tag` starts: a started one is read to
+    /// its end tag, an empty one is a count of none, closed once it holds a
+    /// value.
+    fn on_count(&mut self, tag: &StartTag<'_, '_>) {
+        if tag.opens {
+            self.counting = Some(Counting::new(tag.span.end));
         } else {
             self.walk.leave();
             self.counts.push(Count {
-                range: span.end - 2..span.end,
-                close: Some(&self.raw[span.start + 1..][..e.name().as_ref().len()]),
+                range: tag.span.end - 2..tag.span.end,
+                close: Some(&self.raw[tag.span.start + 1..][..tag.e.name().as_ref().len()]),
                 said: None,
             });
         }
     }
 
-    /// How the element `local`, opening at `depth` and holding `field`, is
-    /// kept, or `None` when it goes.
+    /// How the element `tag` starts, opening at `depth` and holding `field`,
+    /// is kept, or `None` when it goes.
     fn role(
         &mut self,
         depth: usize,
         field: Option<Entered>,
-        local: &str,
-        is_start: bool,
+        tag: &StartTag<'_, '_>,
     ) -> Option<Role> {
+        let local = tag.e.local_name().into_inner();
         if self.reading.is_some() {
             // An array's bounds are numbers nothing reads, and nothing reads
             // an unreviewed vocabulary.
@@ -283,15 +287,15 @@ impl<'a> Stripping<'a> {
             return Some(Role::Other);
         }
         let Some(field) = field else {
-            return (is_start && self.walk.is_list_path()).then_some(Role::Other);
+            return (tag.opens && self.walk.is_list_path()).then_some(Role::Other);
         };
         // A custom property's name is read only when it holds a value, so an
         // empty one is never surfaced.
-        if !is_start && field.place == Place::Custom {
+        if !tag.opens && field.place == Place::Custom {
             return None;
         }
         keep_child(&mut self.frames);
-        if is_start {
+        if tag.opens {
             self.reading = Some(depth);
         }
         match field.place {
@@ -335,9 +339,114 @@ impl<'a> Stripping<'a> {
     /// The part as edited, the heading counts written, or `None` when the
     /// edit changes nothing.
     fn finish(mut self) -> Option<Edited> {
-        write_counts(self.raw, &self.counts, self.titles, &mut self.cuts);
+        self.write_counts();
         let count = self.cuts.iter().filter(|cut| cut.with.counted()).count();
         Edited::from_cuts(self.raw, self.cuts, count)
+    }
+
+    /// Write each heading count as the titles of parts its heading groups: of
+    /// the titles kept, in order, as many as it says, the last heading taking the
+    /// rest. A count that is no number groups none, so none carries data.
+    fn write_counts(&mut self) {
+        let mut rest = self.titles;
+        for (at, count) in self.counts.iter().enumerate() {
+            let written = &self.raw[count.range.clone()];
+            let value = if at + 1 == self.counts.len() {
+                rest
+            } else {
+                count.said.unwrap_or(0).min(rest)
+            };
+            rest -= value;
+            let value = value.to_string();
+            match count.close {
+                None if written == value => {}
+                None => self
+                    .cuts
+                    .push(Cut::new(count.range.clone(), Fill::Replaced(value))),
+                Some(name) => self.cuts.push(Cut::new(
+                    count.range.clone(),
+                    Fill::Replaced(format!(">{value}</{name}>")),
+                )),
+            }
+        }
+    }
+
+    /// Cut from the kept `element` (its start tag `e`) each attribute no reader
+    /// reads and its structure does not need, and give a structural number or
+    /// id its own value, so no attribute value carries text:
+    ///
+    /// - a namespace declaration of a reviewed vocabulary, or an empty one;
+    /// - `xsi:type` on a DC terms element, only as `W3CDTF` in DC terms;
+    /// - a custom property's `name` (read as a field), its `pid` (renumbered by
+    ///   position), and its `fmtid` (the user-defined format id);
+    /// - a vector's `size` (kept to its entries) and its `baseType` when it is a
+    ///   variant type.
+    fn cut_attributes(
+        &mut self,
+        reader: &NsReader<&[u8]>,
+        e: &BytesStart<'_>,
+        element: &Element<'_>,
+    ) -> Result<()> {
+        for attr in e.attributes() {
+            let attr = attr.map_err(malformed_xml)?;
+            let AttributeExtent {
+                whole: extent,
+                value: value_range,
+            } = attribute_extent(self.raw, &attr)?;
+            let written = &self.raw[value_range.clone()];
+            let value = attribute_value(written).ok();
+            let value = value.as_deref();
+            let edit = if attr.key.as_namespace_binding().is_some() {
+                let reviewed =
+                    value.is_some_and(|uri| uri.is_empty() || is_known(transitional(uri)));
+                if reviewed {
+                    AttributeEdit::Keep
+                } else {
+                    AttributeEdit::Remove
+                }
+            } else {
+                let (resolved, local) = reader.resolver().resolve_attribute(attr.key);
+                let qualified = namespace_of(&resolved);
+                match (element.local, qualified.as_deref(), local.into_inner()) {
+                    (_, Some(XSI), "type")
+                        if element.namespace == Some(DCTERMS) && is_w3cdtf(reader, value) =>
+                    {
+                        AttributeEdit::Keep
+                    }
+                    (_, None, "name") if matches!(element.role, Role::Property(_)) => {
+                        AttributeEdit::Keep
+                    }
+                    (_, None, "pid") => match element.role {
+                        Role::Property(pid) if written == pid.to_string() => AttributeEdit::Keep,
+                        Role::Property(pid) => AttributeEdit::Replace(pid.to_string()),
+                        _ => AttributeEdit::Remove,
+                    },
+                    (_, None, "fmtid") if matches!(element.role, Role::Property(_)) => {
+                        if written == USER_DEFINED {
+                            AttributeEdit::Keep
+                        } else {
+                            AttributeEdit::Replace(USER_DEFINED.to_owned())
+                        }
+                    }
+                    // Kept to the vector's entries when it closes.
+                    (_, None, "size") if element.role == Role::Vector => AttributeEdit::Keep,
+                    ("vector", None, "baseType")
+                        if value.is_some_and(|t| BASE_TYPES.contains(&t)) =>
+                    {
+                        AttributeEdit::Keep
+                    }
+                    _ => AttributeEdit::Remove,
+                }
+            };
+            match edit {
+                AttributeEdit::Keep => {}
+                AttributeEdit::Replace(value) => {
+                    self.cuts.push(Cut::new(value_range, Fill::Replaced(value)))
+                }
+                AttributeEdit::Remove => self.cuts.push(Cut::remove(extent)),
+            }
+        }
+        Ok(())
     }
 }
 
@@ -420,31 +529,6 @@ struct Count<'a> {
     said: Option<usize>,
 }
 
-/// Write each of `counts` as the titles of parts its heading groups: of the
-/// `titles` kept, in order, as many as it says, the last heading taking the
-/// rest. A count that is no number groups none, so none carries data.
-fn write_counts(raw: &str, counts: &[Count<'_>], titles: usize, cuts: &mut Vec<Cut<Fill>>) {
-    let mut rest = titles;
-    for (at, count) in counts.iter().enumerate() {
-        let written = &raw[count.range.clone()];
-        let value = if at + 1 == counts.len() {
-            rest
-        } else {
-            count.said.unwrap_or(0).min(rest)
-        };
-        rest -= value;
-        let value = value.to_string();
-        match count.close {
-            None if written == value => {}
-            None => cuts.push(Cut::new(count.range.clone(), Fill::Replaced(value))),
-            Some(name) => cuts.push(Cut::new(
-                count.range.clone(),
-                Fill::Replaced(format!(">{value}</{name}>")),
-            )),
-        }
-    }
-}
-
 /// A kept element of a property part, as its attributes are decided.
 struct Element<'a> {
     /// Its namespace, a strict one as its transitional twin.
@@ -483,82 +567,6 @@ enum AttributeEdit {
     Replace(String),
     /// Remove the attribute.
     Remove,
-}
-
-/// Cut from the kept `element` (its start tag `e`) each attribute no reader
-/// reads and its structure does not need, and give a structural number or
-/// id its own value, so no attribute value carries text:
-///
-/// - a namespace declaration of a reviewed vocabulary, or an empty one;
-/// - `xsi:type` on a DC terms element, only as `W3CDTF` in DC terms;
-/// - a custom property's `name` (read as a field), its `pid` (renumbered by
-///   position), and its `fmtid` (the user-defined format id);
-/// - a vector's `size` (kept to its entries) and its `baseType` when it is a
-///   variant type.
-fn cut_attributes(
-    reader: &NsReader<&[u8]>,
-    raw: &str,
-    e: &BytesStart<'_>,
-    element: &Element<'_>,
-    cuts: &mut Vec<Cut<Fill>>,
-) -> Result<()> {
-    for attr in e.attributes() {
-        let attr = attr.map_err(malformed_xml)?;
-        let AttributeExtent {
-            whole: extent,
-            value: value_range,
-        } = attribute_extent(raw, &attr)?;
-        let written = &raw[value_range.clone()];
-        let value = attribute_value(written).ok();
-        let value = value.as_deref();
-        let edit = if attr.key.as_namespace_binding().is_some() {
-            let reviewed = value.is_some_and(|uri| uri.is_empty() || is_known(transitional(uri)));
-            if reviewed {
-                AttributeEdit::Keep
-            } else {
-                AttributeEdit::Remove
-            }
-        } else {
-            let (resolved, local) = reader.resolver().resolve_attribute(attr.key);
-            let qualified = namespace_of(&resolved);
-            match (element.local, qualified.as_deref(), local.into_inner()) {
-                (_, Some(XSI), "type")
-                    if element.namespace == Some(DCTERMS) && is_w3cdtf(reader, value) =>
-                {
-                    AttributeEdit::Keep
-                }
-                (_, None, "name") if matches!(element.role, Role::Property(_)) => {
-                    AttributeEdit::Keep
-                }
-                (_, None, "pid") => match element.role {
-                    Role::Property(pid) if written == pid.to_string() => AttributeEdit::Keep,
-                    Role::Property(pid) => AttributeEdit::Replace(pid.to_string()),
-                    _ => AttributeEdit::Remove,
-                },
-                (_, None, "fmtid") if matches!(element.role, Role::Property(_)) => {
-                    if written == USER_DEFINED {
-                        AttributeEdit::Keep
-                    } else {
-                        AttributeEdit::Replace(USER_DEFINED.to_owned())
-                    }
-                }
-                // Kept to the vector's entries when it closes.
-                (_, None, "size") if element.role == Role::Vector => AttributeEdit::Keep,
-                ("vector", None, "baseType") if value.is_some_and(|t| BASE_TYPES.contains(&t)) => {
-                    AttributeEdit::Keep
-                }
-                _ => AttributeEdit::Remove,
-            }
-        };
-        match edit {
-            AttributeEdit::Keep => {}
-            AttributeEdit::Replace(value) => {
-                cuts.push(Cut::new(value_range, Fill::Replaced(value)))
-            }
-            AttributeEdit::Remove => cuts.push(Cut::remove(extent)),
-        }
-    }
-    Ok(())
 }
 
 /// Whether `value`, an `xsi:type`, names DC terms' `W3CDTF` by a prefix bound

@@ -7,9 +7,7 @@ use lopdf::{Dictionary, Object, Stream, StringFormat, dictionary};
 use read_fonts::types::Tag;
 use read_fonts::{FontRef, TableProvider};
 
-use super::{
-    Placed, compare_rebuilt, compare_source, hidden, placed, reads_programs, rebuilt, theirs,
-};
+use super::{Comparison, Placed, hidden, placed, reads_programs, rebuilt, theirs};
 use crate::content::text::Text;
 use crate::fixtures::{
     Cff, DocBuilder, FontFile, Page, Sfnt, Type1, embedding, to_unicode_cmap, type1,
@@ -76,17 +74,21 @@ impl Case {
             |pages: Vec<Vec<Placed<char>>>| pages.into_iter().next().ok_or("PDFium reads no page");
         let mut found = Vec::new();
         let mut readings = Vec::new();
-        compare_rebuilt(
-            &ours,
-            &first(theirs(&rebuilt)?)?,
-            &mut found,
-            &mut readings,
-            hidden(block),
-        );
+        Comparison {
+            ours: &ours,
+            theirs: &first(theirs(&rebuilt)?)?,
+            hidden: hidden(block),
+        }
+        .rebuilt(&mut found, &mut readings);
         found.append(&mut readings);
         let mut errors: Vec<String> = found.drain(..).map(|e| format!("(rebuilt) {e}")).collect();
         if self.source && reads_programs(source.doc()) {
-            compare_source(&ours, &first(theirs(&source)?)?, hidden(block), &mut found);
+            Comparison {
+                ours: &ours,
+                theirs: &first(theirs(&source)?)?,
+                hidden: hidden(block),
+            }
+            .source(&mut found);
             errors.extend(found.into_iter().map(|e| format!("(source) {e}")));
         }
         Ok(errors)

@@ -170,46 +170,140 @@ pub(crate) fn fit_names<'a>(
     if names.rules.is_empty() || replacements.is_empty() {
         return Ok(replacements.to_vec());
     }
-    let mut pending: Vec<&Replacement> = replacements.iter().collect();
-    let found = find_names(names, parts.clone(), &mut pending)?;
+    let parts = parts.map(|(path, raw)| PartText { path, raw });
+    let mut fitting = Fitting {
+        names,
+        pending: replacements.iter().collect(),
+    };
+    let found = fitting.find_names(parts.clone())?;
     let (mut out, renamed) = fit_found(&found);
     if !renamed.is_empty() {
-        for (part, raw) in parts {
-            out.extend(retarget_part(names, part, raw, &renamed, &mut pending)?);
+        for part in parts {
+            out.extend(fitting.retarget_part(part, &renamed)?);
         }
     }
-    out.extend(pending.into_iter().cloned());
+    out.extend(fitting.pending.into_iter().cloned());
     Ok(out)
 }
 
-/// Every name in `parts`, with the redaction that lands in it taken from
-/// `pending`.
-fn find_names<'a>(
+/// One XML part's path and text.
+#[derive(Clone, Copy)]
+struct PartText<'a> {
+    path: &'a PartPath,
+    raw: &'a str,
+}
+
+impl PartText<'_> {
+    /// The value ranges of each of `attributes`, one list per attribute, read
+    /// in one pass over the part.
+    fn spans(&self, attributes: &[TextAttribute]) -> Result<Vec<Vec<Range<usize>>>> {
+        attribute_ranges(self.raw, attributes).map_err(|_| malformed_part(self.path))
+    }
+
+    /// The attribute text at `range`, its entities resolved.
+    fn decoded(&self, range: Range<usize>) -> Result<String> {
+        attribute_value(&self.raw[range])
+            .map(|text| text.into_owned())
+            .map_err(|e| {
+                Error::malformed(format!(
+                    "`{}` has a malformed attribute value: {e}",
+                    self.path
+                ))
+            })
+    }
+
+    /// The value at `range` with `inside` applied, entities resolved.
+    fn redacted(&self, range: &Range<usize>, inside: &[&Replacement]) -> Result<String> {
+        let mut inside = inside.to_vec();
+        inside.sort_by_key(|r| r.span.start);
+        let mut value = String::new();
+        let mut cursor = range.start;
+        for r in inside {
+            value.push_str(&self.decoded(cursor..r.span.start)?);
+            value.push_str(&r.text);
+            cursor = r.span.end;
+        }
+        value.push_str(&self.decoded(cursor..range.end)?);
+        Ok(value)
+    }
+}
+
+/// A fitting of the redactions that land in names: the names a format has, and
+/// the redactions not yet folded into a replacement of a whole name.
+struct Fitting<'r> {
     names: &'static Names,
-    parts: impl Iterator<Item = (&'a PartPath, &'a str)>,
-    pending: &mut Vec<&Replacement>,
-) -> Result<Vec<Found>> {
-    let mut found: Vec<Found> = Vec::new();
-    let rule_attributes: Vec<TextAttribute> = names.rules.iter().map(|r| r.attribute).collect();
-    for (part, raw) in parts {
-        let ranges = spans(part, raw, &rule_attributes)?;
-        for (rule, ranges) in names.rules.iter().zip(ranges) {
+    pending: Vec<&'r Replacement>,
+}
+
+impl<'r> Fitting<'r> {
+    /// Take from the pending redactions those inside `range` of `part`.
+    /// Another part's replacement at the same offsets stays pending.
+    fn take_inside(&mut self, part: &PartText<'_>, range: &Range<usize>) -> Vec<&'r Replacement> {
+        let (inside, outside) = std::mem::take(&mut self.pending)
+            .into_iter()
+            .partition(|r| {
+                r.part == *part.path && range.start <= r.span.start && r.span.end <= range.end
+            });
+        self.pending = outside;
+        inside
+    }
+
+    /// Every name in `parts`, with the redaction that lands in it taken from
+    /// the pending ones.
+    fn find_names<'a>(&mut self, parts: impl Iterator<Item = PartText<'a>>) -> Result<Vec<Found>> {
+        let mut found: Vec<Found> = Vec::new();
+        let rule_attributes: Vec<TextAttribute> =
+            self.names.rules.iter().map(|r| r.attribute).collect();
+        for part in parts {
+            let ranges = part.spans(&rule_attributes)?;
+            for (rule, ranges) in self.names.rules.iter().zip(ranges) {
+                for range in ranges {
+                    let inside = self.take_inside(&part, &range);
+                    found.push(Found {
+                        part: part.path.clone(),
+                        original: part.decoded(range.clone())?,
+                        redacted: (!inside.is_empty())
+                            .then(|| part.redacted(&range, &inside))
+                            .transpose()?,
+                        range,
+                        rule,
+                    });
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    /// A replacement of every reference in `part` to a `renamed` name
+    /// pointing it at its new one, each taking the place of what was pending
+    /// for it. An attribute that may refer to names of several groups is
+    /// retargeted once.
+    fn retarget_part(&mut self, part: PartText<'_>, renamed: &Renamed) -> Result<Vec<Replacement>> {
+        let mut out = Vec::new();
+        let mut retargeted: HashSet<usize> = HashSet::new();
+        let reference_attributes: Vec<TextAttribute> =
+            self.names.references.iter().map(|r| r.attribute).collect();
+        let ranges = part.spans(&reference_attributes)?;
+        for (reference, ranges) in self.names.references.iter().zip(ranges) {
             for range in ranges {
-                let (inside, outside) = take_inside(std::mem::take(pending), part, &range);
-                *pending = outside;
-                found.push(Found {
-                    part: part.clone(),
-                    original: decoded(part, &raw[range.clone()])?,
-                    redacted: (!inside.is_empty())
-                        .then(|| redacted(part, raw, &range, &inside))
-                        .transpose()?,
-                    range,
-                    rule,
+                if retargeted.contains(&range.start) {
+                    continue;
+                }
+                let value = part.decoded(range.clone())?;
+                let Some(text) = retarget(&value, reference, renamed) else {
+                    continue;
+                };
+                self.take_inside(&part, &range);
+                retargeted.insert(range.start);
+                out.push(Replacement {
+                    part: part.path.clone(),
+                    span: range.clone(),
+                    text: text.into(),
                 });
             }
         }
+        Ok(out)
     }
-    Ok(found)
 }
 
 /// A replacement of each redacted name in `found` fitted to its rule, unique
@@ -243,92 +337,6 @@ fn fit_found(found: &[Found]) -> (Vec<Replacement>, Renamed) {
         });
     }
     (out, renamed)
-}
-
-/// A replacement of every reference in `part` to a `renamed` name pointing
-/// it at its new one, each taking the place of what `pending` had for it. An
-/// attribute that may refer to names of several groups is retargeted once.
-fn retarget_part(
-    names: &'static Names,
-    part: &PartPath,
-    raw: &str,
-    renamed: &Renamed,
-    pending: &mut Vec<&Replacement>,
-) -> Result<Vec<Replacement>> {
-    let mut out = Vec::new();
-    let mut retargeted: HashSet<usize> = HashSet::new();
-    let reference_attributes: Vec<TextAttribute> =
-        names.references.iter().map(|r| r.attribute).collect();
-    let ranges = spans(part, raw, &reference_attributes)?;
-    for (reference, ranges) in names.references.iter().zip(ranges) {
-        for range in ranges {
-            if retargeted.contains(&range.start) {
-                continue;
-            }
-            let value = decoded(part, &raw[range.clone()])?;
-            let Some(text) = retarget(&value, reference, renamed) else {
-                continue;
-            };
-            let (_, outside) = take_inside(std::mem::take(pending), part, &range);
-            *pending = outside;
-            retargeted.insert(range.start);
-            out.push(Replacement {
-                part: part.clone(),
-                span: range.clone(),
-                text: text.into(),
-            });
-        }
-    }
-    Ok(out)
-}
-
-/// The value ranges in `raw` of each of `attributes`, one list per attribute,
-/// read in one pass over the part.
-fn spans(
-    part: &PartPath,
-    raw: &str,
-    attributes: &[TextAttribute],
-) -> Result<Vec<Vec<Range<usize>>>> {
-    attribute_ranges(raw, attributes).map_err(|_| malformed_part(part))
-}
-
-/// `pending` split into the replacements inside `range` of `part` and the
-/// rest. Another part's replacement at the same offsets stays pending.
-fn take_inside<'r>(
-    pending: Vec<&'r Replacement>,
-    part: &PartPath,
-    range: &Range<usize>,
-) -> (Vec<&'r Replacement>, Vec<&'r Replacement>) {
-    pending
-        .into_iter()
-        .partition(|r| &r.part == part && range.start <= r.span.start && r.span.end <= range.end)
-}
-
-/// The value at `range` of `raw` with `inside` applied, entities resolved.
-fn redacted(
-    part: &PartPath,
-    raw: &str,
-    range: &Range<usize>,
-    inside: &[&Replacement],
-) -> Result<String> {
-    let mut inside = inside.to_vec();
-    inside.sort_by_key(|r| r.span.start);
-    let mut value = String::new();
-    let mut cursor = range.start;
-    for r in inside {
-        value.push_str(&decoded(part, &raw[cursor..r.span.start])?);
-        value.push_str(&r.text);
-        cursor = r.span.end;
-    }
-    value.push_str(&decoded(part, &raw[cursor..range.end])?);
-    Ok(value)
-}
-
-/// `raw` attribute text with its entities resolved.
-fn decoded(part: &PartPath, raw: &str) -> Result<String> {
-    attribute_value(raw)
-        .map(|text| text.into_owned())
-        .map_err(|e| Error::malformed(format!("`{part}` has a malformed attribute value: {e}")))
 }
 
 /// `name`, or it numbered by `rule` within its length, whichever is first not

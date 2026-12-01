@@ -40,7 +40,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use bytes::Bytes;
 use elide_codec::{LocalId, StrippedContent};
 use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
 use elide_core::{Error, Result};
@@ -200,6 +199,8 @@ struct Repack<'a> {
     document: &'a [u8],
     index: &'a Index,
     plan: Plan<'a>,
+    /// The relationships dropped, once [`run`](Self::run) has worked them out.
+    dropped: Dropped,
 }
 
 impl<'a> Repack<'a> {
@@ -208,6 +209,7 @@ impl<'a> Repack<'a> {
             document,
             index,
             plan,
+            dropped: Dropped::new(),
         }
     }
 
@@ -215,7 +217,7 @@ impl<'a> Repack<'a> {
     /// relationship dropped, each element edit, and each removal of the
     /// rebuild is recorded in `stripped`.
     fn run(mut self, stripped: &mut StrippedContent) -> Result<Option<Vec<u8>>> {
-        let dropped = self.drop_relationships(stripped);
+        self.dropped = self.drop_relationships(stripped);
 
         // Rewrite every kept part that changes: the manifest and the
         // relationships parts that lost entries or carry more than their
@@ -227,8 +229,8 @@ impl<'a> Repack<'a> {
                 continue;
             }
             let edited = match package_xml::vocabulary_of(&part.path) {
-                Some(vocabulary) => self.edit_package_part(part, vocabulary, &dropped, stripped)?,
-                None => self.edit_kept_part(part, &dropped, stripped)?,
+                Some(vocabulary) => self.edit_package_part(part, vocabulary, stripped)?,
+                None => self.edit_kept_part(part, stripped)?,
             };
             if let Some(edited) = edited {
                 changed.insert(part.path.clone(), edited.into_bytes());
@@ -291,7 +293,6 @@ impl<'a> Repack<'a> {
         &self,
         part: &RawPart,
         vocabulary: &'static Vocabulary,
-        dropped: &Dropped,
         stripped: &mut StrippedContent,
     ) -> Result<Option<String>> {
         let RawPart { path, bytes } = part;
@@ -300,19 +301,15 @@ impl<'a> Repack<'a> {
                 .then(|| content_types::without_parts(text(path, bytes)?, &self.plan.gone))
                 .transpose()?
         } else {
-            dropped
+            self.dropped
                 .get(path)
                 .map(|ids| relationships::without(text(path, bytes)?, ids))
                 .transpose()?
         };
         let allowlist = PackageMarkup(vocabulary);
-        edit_part(
-            path,
-            bytes,
-            edited,
-            vec![&XmlComments, &allowlist, &PackageText],
-            stripped,
-        )
+        let part = EditedPart { part, text: edited }
+            .apply(vec![&XmlComments, &allowlist, &PackageText], stripped)?;
+        Ok(part.text)
     }
 
     /// The kept `part` with its element edits and the removal of the elements
@@ -321,7 +318,6 @@ impl<'a> Repack<'a> {
     fn edit_kept_part(
         &self,
         part: &RawPart,
-        dropped: &Dropped,
         stripped: &mut StrippedContent,
     ) -> Result<Option<String>> {
         let RawPart { path, bytes } = part;
@@ -329,7 +325,8 @@ impl<'a> Repack<'a> {
         if xml {
             edit::check(text(path, bytes)?)?;
         }
-        let references = dropped
+        let references = self
+            .dropped
             .get(&relationships::rels_of(path))
             .map(References::dropping);
         let mut part_edits: Edits<'_> = match self.plan.edits {
@@ -342,11 +339,11 @@ impl<'a> Repack<'a> {
         if xml {
             part_edits.push(&XmlComments);
         }
-        let edited = edit_part(path, bytes, None, part_edits, stripped)?;
-        match self.plan.roots.get(path) {
-            Some(&root) => rebuild_part(path, bytes, edited, root, stripped),
-            None => Ok(edited),
+        let mut edited = EditedPart { part, text: None }.apply(part_edits, stripped)?;
+        if let Some(&root) = self.plan.roots.get(path) {
+            edited = edited.rebuild(root, stripped)?;
         }
+        Ok(edited.text)
     }
 }
 
@@ -381,27 +378,47 @@ fn fate(kind: PartKind, policy: HiddenContentPolicy) -> Fate {
     }
 }
 
-/// The kept XML part `path`, `edited` already or else as `bytes`, with `edits`
-/// applied in turn, each recording in `stripped` what it removed, or `None` when
-/// nothing changes.
-fn edit_part(
-    path: &PartPath,
-    bytes: &Bytes,
-    edited: Option<String>,
-    edits: Edits<'_>,
-    stripped: &mut StrippedContent,
-) -> Result<Option<String>> {
-    let mut current = edited;
-    for edit in edits {
-        let source = current.as_deref().map_or_else(|| text(path, bytes), Ok)?;
-        if let Some(edited) = edit.apply(source)? {
-            if let Some(content) = edit.content() {
-                stripped.record(content, Some(local_id(path)), edited.count);
-            }
-            current = Some(edited.text);
-        }
+/// A kept XML part being edited: the part, and what it reads as once edited,
+/// `None` while nothing has changed it.
+struct EditedPart<'a> {
+    part: &'a RawPart,
+    text: Option<String>,
+}
+
+impl EditedPart<'_> {
+    /// What the part reads as now.
+    fn source(&self) -> Result<&str> {
+        self.text
+            .as_deref()
+            .map_or_else(|| text(&self.part.path, &self.part.bytes), Ok)
     }
-    Ok(current)
+
+    /// The part with `edits` applied in turn, each recording in `stripped`
+    /// what it removed.
+    fn apply(mut self, edits: Edits<'_>, stripped: &mut StrippedContent) -> Result<Self> {
+        for edit in edits {
+            if let Some(edited) = edit.apply(self.source()?)? {
+                if let Some(content) = edit.content() {
+                    stripped.record(content, Some(local_id(&self.part.path)), edited.count);
+                }
+                self.text = Some(edited.text);
+            }
+        }
+        Ok(self)
+    }
+
+    /// The part rebuilt from its schema with `root`, recording in `stripped`
+    /// what was left out; unchanged when the rebuild leaves nothing out.
+    fn rebuild(mut self, root: Root, stripped: &mut StrippedContent) -> Result<Self> {
+        let Some(rebuilt) = schema::rebuild(self.source()?, root)? else {
+            return Ok(self);
+        };
+        for (content, count) in rebuilt.removed {
+            stripped.record(content, Some(local_id(&self.part.path)), count);
+        }
+        self.text = Some(rebuilt.text);
+        Ok(self)
+    }
 }
 
 /// Whether a kept part of `kind` is rebuilt from its schema. The manifest and
@@ -417,26 +434,6 @@ pub(crate) fn rebuilt(kind: PartKind) -> bool {
             | PartKind::Embedding(_)
             | PartKind::Font
     )
-}
-
-/// The kept XML part `path`, `edited` already or else as `bytes`, rebuilt from
-/// its schema with `root`, recording in `stripped` what was left out, or
-/// `edited` when the rebuild leaves nothing out.
-fn rebuild_part(
-    path: &PartPath,
-    bytes: &Bytes,
-    edited: Option<String>,
-    root: Root,
-    stripped: &mut StrippedContent,
-) -> Result<Option<String>> {
-    let source = edited.as_deref().map_or_else(|| text(path, bytes), Ok)?;
-    let Some(rebuilt) = schema::rebuild(source, root)? else {
-        return Ok(edited);
-    };
-    for (content, count) in rebuilt.removed {
-        stripped.record(content, Some(local_id(path)), count);
-    }
-    Ok(Some(rebuilt.text))
 }
 
 /// The container-local id of the package part `path`, the place a record

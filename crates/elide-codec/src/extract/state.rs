@@ -233,30 +233,34 @@ impl<A> SpliceState<A> {
             replacement.written(&original).into_owned()
         };
         // Right to left, so an edit never shifts the ones still to come.
-        for ItemEdit { item, local } in edits.into_iter().rev() {
-            let before_len = self.items[item].value.len();
-            let value = &mut self.items[item].value;
+        for edit in edits.into_iter().rev() {
+            let before_len = self.items[edit.item].value.len();
+            let value = &mut self.items[edit.item].value;
             if covered {
-                value.redact_with(replacement, local.clone())?;
+                value.redact_with(replacement, edit.local.clone())?;
             } else {
-                let text = if item == first { written.as_str() } else { "" };
-                value.redact_range(text, local.clone())?;
+                let text = if edit.item == first {
+                    written.as_str()
+                } else {
+                    ""
+                };
+                value.redact_range(text, edit.local.clone())?;
             }
-            let after_len = self.items[item].value.len();
-            if !local.is_empty() {
-                self.record(item, local, before_len, after_len);
+            let after_len = self.items[edit.item].value.len();
+            if !edit.local.is_empty() {
+                self.record(&edit, before_len, after_len);
             }
-            self.shift_starts_after(item, after_len as isize - before_len as isize);
+            self.shift_starts_after(edit.item, after_len as isize - before_len as isize);
         }
         Ok(())
     }
 
-    /// Record a redaction of `local` in `item`, which took its value from
-    /// `before` bytes to `after`: what was written there maps onto all it
-    /// replaced, the rest onto itself.
-    fn record(&mut self, item: usize, local: Range<usize>, before: usize, after: usize) {
-        let written = local.len() + after - before;
-        self.reads[item] = self.reads[item].edited(local, written, before);
+    /// Record `edit`, which took its item's value from `before` bytes to
+    /// `after`: what was written there maps onto all it replaced, the rest
+    /// onto itself.
+    fn record(&mut self, edit: &ItemEdit, before: usize, after: usize) {
+        let written = edit.local.len() + after - before;
+        self.reads[edit.item] = self.reads[edit.item].edited(edit.local.clone(), written, before);
     }
 
     /// Shift every offset after item `i` by `delta` (an edit's length change).

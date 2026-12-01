@@ -81,7 +81,10 @@ pub(crate) fn start_tag(raw: &str, e: &BytesStart<'_>, dialect: Dialect) -> Resu
                 .clone()
                 .filter(|_| attr.name.eq_ignore_ascii_case("content"))
                 .map(|label| ItemFlag::new(label, HiddenContentKind::Metadata));
-            push_attribute(raw, &mut attributes, attr.name, value, flag)?;
+            if let Some(mut span) = AttributeSpan::placed(raw, attr.name, value)? {
+                span.flag = flag;
+                attributes.push(span);
+            }
         }
         return Ok(StartTag {
             name: tag.name.to_ascii_lowercase(),
@@ -98,7 +101,7 @@ pub(crate) fn start_tag(raw: &str, e: &BytesStart<'_>, dialect: Dialect) -> Resu
                 "an XML attribute value is not in the source",
             ));
         };
-        push_attribute(raw, &mut attributes, attr.key.into_inner(), value, None)?;
+        attributes.extend(AttributeSpan::placed(raw, attr.key.into_inner(), value)?);
     }
     let written = e.xml_name().to_owned();
     Ok(StartTag {
@@ -108,27 +111,22 @@ pub(crate) fn start_tag(raw: &str, e: &BytesStart<'_>, dialect: Dialect) -> Resu
     })
 }
 
-/// Push the attribute `name` with `value`, both borrowed from `raw`, flagged
-/// by `flag`, unless its value is blank. Fails closed when the value cannot be
-/// placed in the source, which would leave it unredactable.
-fn push_attribute(
-    raw: &str,
-    out: &mut Vec<AttributeSpan>,
-    name: &str,
-    value: &str,
-    flag: Option<ItemFlag>,
-) -> Result<()> {
-    let value_span = span_in(raw, value)
-        .ok_or_else(|| Error::malformed("an attribute value is not in the source"))?;
-    if value.trim().is_empty() {
-        return Ok(());
+impl AttributeSpan {
+    /// The attribute `name` with `value`, both borrowed from `raw`, unflagged,
+    /// or `None` when its value is blank. Fails closed when the value cannot be
+    /// placed in the source, which would leave it unredactable.
+    fn placed(raw: &str, name: &str, value: &str) -> Result<Option<Self>> {
+        let value_span = span_in(raw, value)
+            .ok_or_else(|| Error::malformed("an attribute value is not in the source"))?;
+        if value.trim().is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            name: span_in(raw, name),
+            value: value_span,
+            flag: None,
+        }))
     }
-    out.push(AttributeSpan {
-        name: span_in(raw, name),
-        value: value_span,
-        flag,
-    });
-    Ok(())
 }
 
 /// The byte range `slice`, borrowed out of `raw`, occupies in it, or `None` if

@@ -1,5 +1,5 @@
 //! [`MarkupDocument`]: a decoded markup document, its body stream and how it is
-//! re-serialised, and [`decode`], which reads one.
+//! re-serialised, and the [`MarkupLoader`] that reads one.
 //!
 //! Re-serialisation preserves the document **verbatim**: [`MarkupDocument`]
 //! writes back only the stretch of each item's value a redaction changed,
@@ -10,7 +10,7 @@
 
 use elide_codec::content::ContentData;
 use elide_codec::extract::{self, ExtractStream, Passage};
-use elide_codec::{Blob, Document, FormatId, LocalId, Native, StreamMut};
+use elide_codec::{Blob, Document, DocumentLoader, FormatId, LocalId, Native, StreamMut};
 use elide_core::Result;
 use elide_core::modality::text::Text;
 use elide_core::redaction::HiddenContentPolicy;
@@ -53,25 +53,30 @@ impl Native for MarkupDocument {
     }
 }
 
-/// Decode `content` as a markup [`Document`] under `format_id`, read by
-/// `config`: rebuilt by the sanitizer of its dialect under `policy`, then
-/// parsed into its body items over the rebuilt source, which the output is
-/// checked against on encode. Shared by the XML and HTML loaders.
-pub(crate) fn decode(
-    format_id: FormatId,
-    config: MarkupConfig<'_>,
-    content: ContentData,
-    policy: HiddenContentPolicy,
-) -> Result<Document> {
-    let sanitizer = MarkupSanitizer::new(config.dialect, policy);
-    let (raw, stripped) = sanitizer.sanitize(content.decode()?)?;
-    let items = build_items(&raw, config)?;
-    let native = MarkupDocument {
-        body: ExtractStream::new(format_id, items, MarkupAddresser),
-        raw,
-        sanitizer,
-    };
-    Ok(Document::new(format_id, native, Vec::new()).with_stripped(stripped))
+/// The loader of a markup format: its id, and how the shared engine reads its
+/// documents. The XML and HTML formats are each one.
+pub(crate) struct MarkupLoader {
+    /// The format the documents are decoded as.
+    pub(crate) format_id: FormatId,
+    /// How the engine reads them.
+    pub(crate) config: MarkupConfig<'static>,
+}
+
+impl DocumentLoader for MarkupLoader {
+    /// Decode `content` as a markup [`Document`]: rebuilt by the sanitizer of
+    /// its dialect under `policy`, then parsed into its body items over the
+    /// rebuilt source, which the output is checked against on encode.
+    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document> {
+        let sanitizer = MarkupSanitizer::new(self.config.dialect, policy);
+        let (raw, stripped) = sanitizer.sanitize(content.decode()?)?;
+        let items = build_items(&raw, self.config)?;
+        let native = MarkupDocument {
+            body: ExtractStream::new(self.format_id, items, MarkupAddresser),
+            raw,
+            sanitizer,
+        };
+        Ok(Document::new(self.format_id, native, Vec::new()).with_stripped(stripped))
+    }
 }
 
 /// Write each item's current value back into `raw`, returning the rebuilt

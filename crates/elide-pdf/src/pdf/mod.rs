@@ -143,7 +143,10 @@ impl Pdf {
 /// the values inlined, shared ones counted once per stream that holds them,
 /// come to more than [`MAX_INLINED_BYTES`].
 fn inline_encodings(doc: &mut Document) -> Result<()> {
-    let mut budget = MAX_INLINED_BYTES;
+    let mut inlining = Inlining {
+        doc,
+        budget: MAX_INLINED_BYTES,
+    };
     let mut inlined = Vec::new();
     for (&id, object) in &doc.objects {
         let Object::Stream(stream) = object else {
@@ -153,7 +156,7 @@ fn inline_encodings(doc: &mut Document) -> Result<()> {
             if let Ok(value) = stream.dict.get(key)
                 && holds_reference(value, 0)
             {
-                inlined.push((id, key, inline(doc, value, 0, &mut budget)?));
+                inlined.push((id, key, inlining.inline(value, 0)?));
             }
         }
     }
@@ -185,45 +188,55 @@ fn holds_reference(value: &Object, depth: usize) -> bool {
     }
 }
 
-/// `value` with the references in it, and in the arrays and dictionaries it
-/// holds two levels down, followed; a reference to nothing is null. Each
-/// value copied is taken from `budget`.
-///
-/// # Errors
-///
-/// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
-/// `budget` runs out.
-fn inline(doc: &Document, value: &Object, depth: usize, budget: &mut usize) -> Result<Object> {
-    let resolved = doc.resolve(value);
-    let followed = depth < 2 && matches!(resolved, Some(Object::Array(_) | Object::Dictionary(_)));
-    // A value not followed into is copied whole, at its whole size; a null
-    // standing for a reference to nothing costs a value too.
-    let cost = match resolved {
-        Some(value) if !followed => size(value),
-        _ => INLINED_VALUE_COST,
-    };
-    *budget = budget.checked_sub(cost).ok_or_else(|| {
-        Error::resource_limit(format!(
-            "stream encodings reference more than {MAX_INLINED_BYTES} bytes of values"
-        ))
-    })?;
-    let Some(value) = resolved else {
-        return Ok(Object::Null);
-    };
-    Ok(match value {
-        Object::Array(items) if depth < 2 => Object::Array(
-            items
-                .iter()
-                .map(|item| inline(doc, item, depth + 1, budget))
-                .collect::<Result<_>>()?,
-        ),
-        Object::Dictionary(dict) if depth < 2 => Object::Dictionary(
-            dict.iter()
-                .map(|(key, value)| Ok((key.clone(), inline(doc, value, depth + 1, budget)?)))
-                .collect::<Result<_>>()?,
-        ),
-        value => value.clone(),
-    })
+/// The inlining of the references in a document's stream encodings: the
+/// document, and the bytes of values still left to copy.
+struct Inlining<'a> {
+    doc: &'a Document,
+    budget: usize,
+}
+
+impl Inlining<'_> {
+    /// `value` with the references in it, and in the arrays and dictionaries it
+    /// holds two levels down, followed; a reference to nothing is null. Each
+    /// value copied is taken from the budget.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
+    /// the budget runs out.
+    fn inline(&mut self, value: &Object, depth: usize) -> Result<Object> {
+        let resolved = self.doc.resolve(value);
+        let followed =
+            depth < 2 && matches!(resolved, Some(Object::Array(_) | Object::Dictionary(_)));
+        // A value not followed into is copied whole, at its whole size; a null
+        // standing for a reference to nothing costs a value too.
+        let cost = match resolved {
+            Some(value) if !followed => size(value),
+            _ => INLINED_VALUE_COST,
+        };
+        self.budget = self.budget.checked_sub(cost).ok_or_else(|| {
+            Error::resource_limit(format!(
+                "stream encodings reference more than {MAX_INLINED_BYTES} bytes of values"
+            ))
+        })?;
+        let Some(value) = resolved else {
+            return Ok(Object::Null);
+        };
+        Ok(match value {
+            Object::Array(items) if depth < 2 => Object::Array(
+                items
+                    .iter()
+                    .map(|item| self.inline(item, depth + 1))
+                    .collect::<Result<_>>()?,
+            ),
+            Object::Dictionary(dict) if depth < 2 => Object::Dictionary(
+                dict.iter()
+                    .map(|(key, value)| Ok((key.clone(), self.inline(value, depth + 1)?)))
+                    .collect::<Result<_>>()?,
+            ),
+            value => value.clone(),
+        })
+    }
 }
 
 /// What a copy of `value` costs: [`INLINED_VALUE_COST`] for it and each
