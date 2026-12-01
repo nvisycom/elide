@@ -17,6 +17,7 @@
 //! [`Data`]: crate::modality::Modality::Data
 //! [`Replacement`]: crate::modality::Modality::Replacement
 
+mod attribution;
 mod generator;
 mod hidden_content;
 mod leak_profile;
@@ -25,6 +26,8 @@ mod treatment;
 
 use std::sync::Arc;
 
+pub(crate) use self::attribution::hash_opt;
+pub use self::attribution::{Attribution, CitedAttribution, FreeformAttribution};
 pub use self::generator::Generator;
 pub use self::hidden_content::{
     Disposition, HiddenContent, HiddenContentKind, HiddenContentPolicy,

@@ -19,8 +19,9 @@
 // under, re-surfaced through the redaction crate.
 #[doc(inline)]
 pub use elide_core::redaction::{
-    Disposition, HiddenContent, HiddenContentKind, HiddenContentPolicy, LeakProfile, Operator,
-    Redactions, ReversibleOperator, Treatment,
+    Attribution, CitedAttribution, Disposition, FreeformAttribution, HiddenContent,
+    HiddenContentKind, HiddenContentPolicy, LeakProfile, Operator, Redactions, ReversibleOperator,
+    Treatment,
 };
 #[doc(inline)]
 pub use elide_redaction::{

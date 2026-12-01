@@ -197,9 +197,9 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    use elide_core::audit::recognition::ModelId;
+    use elide_core::audit::{Actor, AuditKind};
     use elide_core::backend::Backend;
-    use elide_core::entity::audit::recognition::ModelId;
-    use elide_core::entity::audit::{Actor, AuditKind};
     use elide_core::modality::text::{Text, TextData};
     use elide_core::recognition::Scope;
 

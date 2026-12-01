@@ -145,7 +145,7 @@ where
 mod tests {
     use std::sync::Mutex;
 
-    use elide_core::entity::audit::recognition::ModelId;
+    use elide_core::audit::recognition::ModelId;
     use elide_core::entity::builtins;
     use elide_core::primitive::{Confidence, LanguageTag};
 

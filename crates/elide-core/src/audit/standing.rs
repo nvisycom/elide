@@ -8,21 +8,21 @@
 /// and redaction considers it. A relabel or a relocation decides nothing about
 /// redaction, so it never sets the standing.
 ///
-/// [`AuditLog::standing`]: crate::entity::audit::AuditLog::standing
+/// [`AuditLog::standing`]: crate::audit::AuditLog::standing
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Standing {
     /// Detection left the entity out of its findings, a [`Dropped`] event.
     ///
-    /// [`Dropped`]: crate::entity::audit::detection::Dropped
+    /// [`Dropped`]: crate::audit::detection::Dropped
     Dropped,
     /// A reviewer marked it a false positive, a [`Suppress`].
     ///
-    /// [`Suppress`]: crate::entity::audit::review::ManualIntent::Suppress
+    /// [`Suppress`]: crate::audit::review::ManualIntent::Suppress
     Suppressed,
     /// A reviewer marked it a true finding, a [`Confirm`], taking back any
     /// drop or suppression before it.
     ///
-    /// [`Confirm`]: crate::entity::audit::review::ManualIntent::Confirm
+    /// [`Confirm`]: crate::audit::review::ManualIntent::Confirm
     Confirmed,
 }
 

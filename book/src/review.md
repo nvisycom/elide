@@ -8,7 +8,7 @@ reviewer's decisions arrive as a `Review`, which `review` applies, and the
 [certificate](certificates.md) of the applied report records each of them.
 
 ```rust,no_run
-use elide::entity::audit::Attribution;
+use elide::redaction::Attribution;
 use elide::modality::text::TextLocation;
 use elide::prelude::*;
 use elide::{Protect, RequireReason, Review, ReviewPolicy};

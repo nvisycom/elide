@@ -23,13 +23,13 @@
 //! own tamper-evident audit trail ([`AuditLog`]) natively, so there is no
 //! separate document-level audit type.
 //!
-//! [`AuditLog`]: elide_core::entity::audit::AuditLog
+//! [`AuditLog`]: elide_core::audit::AuditLog
 //! [`anonymize_with`]: crate::Orchestrator::anonymize_with
 
 use std::collections::{BTreeMap, HashMap};
 
+use elide_core::audit::AuditHash;
 use elide_core::entity::Entity;
-use elide_core::entity::audit::AuditHash;
 use elide_core::modality::Modality;
 use elide_core::redaction::{HiddenContent, HiddenContentKind};
 use serde::de::{DeserializeOwned, Error as _};
@@ -258,7 +258,7 @@ impl Report {
     /// against, and what a [`Restorer`] checks it against when it is read
     /// back.
     ///
-    /// Each entity's trail [verifies](elide_core::entity::audit::AuditLog::verify)
+    /// Each entity's trail [verifies](elide_core::audit::AuditLog::verify)
     /// on its own, and an entity is refused when it says what its trail does
     /// not, but that cannot catch a report rewritten whole: the trail hashes
     /// are unkeyed, so whoever rewrites an entity can recompute its trail; a

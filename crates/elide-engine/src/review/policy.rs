@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 
 use elide_core::entity::LabelRef;
-use elide_core::entity::audit::Attribution;
+use elide_core::redaction::Attribution;
 use elide_core::{Error, Result};
 use uuid::Uuid;
 

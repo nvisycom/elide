@@ -6,15 +6,14 @@
 use std::any::{Any, TypeId};
 
 use elide_codec::{FlaggedItem, TypedStream};
+use elide_core::audit::recognition::Flagged;
 use elide_core::entity::Entity;
-use elide_core::entity::audit::Attribution;
-use elide_core::entity::audit::recognition::Flagged;
 use elide_core::modality::Modality;
 use elide_core::modality::metadata::Metadata;
 use elide_core::modality::text::Text;
 use elide_core::primitive::{ComponentId, Confidence};
 use elide_core::recognition::Scope;
-use elide_core::redaction::{Disposition, HiddenContentPolicy, Operator};
+use elide_core::redaction::{Attribution, Disposition, HiddenContentPolicy, Operator};
 use elide_core::{Error, Result};
 use elide_redaction::operators::Remove;
 use elide_redaction::{MatchContext, Rule};

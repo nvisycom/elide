@@ -34,7 +34,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::marker::PhantomData;
 
-use elide_core::entity::audit::AuditHash;
+use elide_core::audit::AuditHash;
 use serde::de::{
     DeserializeSeed, Deserializer, Error as DeError, IgnoredAny, IntoDeserializer, MapAccess,
     SeqAccess, Visitor,
@@ -691,13 +691,13 @@ impl<'de> Visitor<'de> for ReviewSeed<'_> {
 #[cfg(test)]
 mod tests {
     use elide_core::ErrorKind;
-    #[cfg(feature = "schema")]
-    use elide_core::entity::audit::Attribution;
-    use elide_core::entity::audit::review::{Manual, ManualIntent};
+    use elide_core::audit::review::{Manual, ManualIntent};
     use elide_core::entity::{Entity, LabelRef};
     use elide_core::modality::metadata::Metadata;
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::modality::{Modality, ModalityArtifact};
+    #[cfg(feature = "schema")]
+    use elide_core::redaction::Attribution;
     use elide_core::redaction::HiddenContent;
     #[cfg(feature = "image")]
     use elide_image::modality::{Image, ImageLocation, Layout, LayoutRegion};

@@ -4,8 +4,8 @@
 use std::marker::PhantomData;
 
 use elide_core::Result;
+use elide_core::audit::recognition::ModelId;
 use elide_core::backend::Backend;
-use elide_core::entity::audit::recognition::ModelId;
 
 use super::{LlmRequest, LlmResponse};
 use crate::candidates::Candidates;

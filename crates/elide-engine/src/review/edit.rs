@@ -1,8 +1,8 @@
 //! [`Edit`] and [`Change`]: one reviewer decision about one part of a report.
 
 use elide_core::entity::LabelRef;
-use elide_core::entity::audit::Attribution;
 use elide_core::modality::{Modality, ModalityLocation};
+use elide_core::redaction::Attribution;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

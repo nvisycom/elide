@@ -2,7 +2,7 @@
 //! which a [`Restorer`](crate::Restorer) reads back against the digest it had
 //! when it was written, and the fields that digest covers.
 
-use elide_core::entity::audit::AuditHash;
+use elide_core::audit::AuditHash;
 
 use crate::{PartId, StrippedItem};
 

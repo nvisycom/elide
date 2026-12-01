@@ -8,8 +8,8 @@
 //! that the resulting entity carries the native location, not a stream offset.
 #![cfg(all(feature = "ocr", feature = "stt"))]
 
+use elide::audit::AuditKind;
 use elide::entity::LabelRef;
-use elide::entity::audit::AuditKind;
 use elide::modality::audio::{Audio, TranscriptSegment, TranscriptWord, Transcription};
 use elide::modality::image::{Image, ImageLocation, Layout, LayoutRegion};
 use elide::primitive::{BoundingBox, Confidence, ConfidenceThreshold, Dimensions, Point, TimeSpan};

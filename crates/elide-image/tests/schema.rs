@@ -7,8 +7,8 @@
 
 #![cfg(feature = "schema")]
 
+use elide_core::audit::AuditLog;
 use elide_core::entity::Entity;
-use elide_core::entity::audit::AuditLog;
 use elide_core::modality::text::Text;
 use elide_image::modality::{Image, ImageLocation};
 use elide_image::primitive::{BoundingBox, Dimensions, Point, Polygon};

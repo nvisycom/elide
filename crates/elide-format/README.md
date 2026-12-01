@@ -61,4 +61,4 @@ Apache 2.0 License, see [LICENSE](../../LICENSE)
 
 - **Documentation**: [docs.nvisy.com](https://docs.nvisy.com)
 - **Issues**: [GitHub Issues](https://github.com/nvisycom/elide/issues)
-- **Email**: [support@nvisy.com](mailto:support@nvisy.com)
+- **Email**: [hello@nvisy.com](mailto:hello@nvisy.com)

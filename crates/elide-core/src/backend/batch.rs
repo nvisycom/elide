@@ -146,8 +146,8 @@ mod tests {
 
     use super::*;
     use crate::ErrorKind;
+    use crate::audit::recognition::ModelId;
     use crate::backend::{Request, Response};
-    use crate::entity::audit::recognition::ModelId;
 
     struct Req<'a>(usize, PhantomData<&'a ()>);
     impl Request for Req<'_> {}

@@ -18,7 +18,7 @@ pub struct Analysis<M: Modality> {
     /// be dropped too. An analyzer that [discards its
     /// drops](crate::Analyzer::discard_dropped) returns only the findings.
     ///
-    /// [`Dropped`]: elide_core::entity::audit::detection::Dropped
+    /// [`Dropped`]: elide_core::audit::detection::Dropped
     pub entities: Vec<Entity<M>>,
     /// The enrichment artifact the analysis produced (or was seeded with): the
     /// OCR `Layout` / STT `Transcription` the recognizers read. Carried out

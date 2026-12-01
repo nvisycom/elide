@@ -1,5 +1,7 @@
-//! What starts an entity's trail: a [`Pattern`] or [`Model`] recognizer
-//! matched it, or a format's stream [`Flagged`] an item of hidden content.
+//! What starts an entity's trail.
+//!
+//! A [`Pattern`] or [`Model`] recognizer matched it, or a format's stream
+//! [`Flagged`] an item of hidden content.
 //!
 //! Each carries the label it found and where, and names the component that
 //! made it. What matched is recorded beside it: the [`PatternRule`] or the

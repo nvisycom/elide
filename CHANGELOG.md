@@ -151,10 +151,10 @@ and this project adheres to
   or released a document) is the deployment's to add around it
 - Audit events record what each decision set: a recognition its label and
   location, a fusion the merged location, a redaction the location it wrote.
-  `entity::audit` holds the trail (`AuditLog`, `AuditEvent`, `AuditKind`),
-  and each event's payload sits in the module of the stage that records it:
-  `recognition`, `detection`, `review`, and `redaction`, with the stated
-  reasons in `attribution`
+  The crate-level `audit` module holds the trail (`AuditLog`, `AuditEvent`,
+  `AuditKind`), and each event's payload sits in the module of the stage
+  that records it: `recognition`, `detection`, `review`, and `redaction`.
+  The stated reason behind a redaction is `redaction::Attribution`
 - An `Entity` is its audit trail: everything it says (label, location,
   confidence, recognized range, language, coreference, suppression, the
   operator picked and applied) is read along the trail's `line`, from its

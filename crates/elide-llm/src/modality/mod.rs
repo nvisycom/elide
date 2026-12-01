@@ -9,7 +9,7 @@ mod image;
 mod localize;
 mod text;
 
-use elide_core::entity::audit::recognition::{Model, ModelId};
+use elide_core::audit::recognition::{Model, ModelId};
 use elide_core::entity::{Entity, EntityCoRef, LabelRef};
 use elide_core::modality::Modality;
 use elide_core::primitive::{ComponentId, Confidence};

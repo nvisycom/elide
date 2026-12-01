@@ -7,11 +7,11 @@
 //! ordered list expresses every selection policy with no hidden
 //! precedence between kinds.
 
-use elide_core::entity::audit::Attribution;
-use elide_core::entity::audit::redaction::RuleMatch;
+use elide_core::audit::redaction::RuleMatch;
 use elide_core::entity::{Entity, LabelCatalog};
 use elide_core::modality::Modality;
 use elide_core::recognition::Scope;
+use elide_core::redaction::Attribution;
 
 use super::{Rule, SharedOperator};
 

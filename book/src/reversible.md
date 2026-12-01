@@ -44,7 +44,7 @@ AES-256-GCM ciphertext. A `Deanonymizer` with the same key decrypts it in
 place:
 
 ```rust
-use elide::entity::audit::review::Included;
+use elide::audit::review::Included;
 use elide::modality::text::TextLocation;
 use elide::prelude::operators::*;
 use elide::prelude::*;

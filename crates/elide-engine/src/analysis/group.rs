@@ -15,8 +15,8 @@
 
 use std::any::{Any, TypeId};
 
+use elide_core::audit::AuditHash;
 use elide_core::entity::Entity;
-use elide_core::entity::audit::AuditHash;
 use elide_core::modality::{Modality, ModalityArtifact};
 use serde::Serialize;
 use serde::de::DeserializeOwned;

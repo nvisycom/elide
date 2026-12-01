@@ -10,7 +10,7 @@
 #![cfg(feature = "image")]
 
 use bytes::Bytes;
-use elide_core::entity::audit::recognition::{Model, ModelId};
+use elide_core::audit::recognition::{Model, ModelId};
 use elide_core::entity::{Entity, LabelCatalog, builtins};
 use elide_core::modality::metadata::Metadata;
 use elide_core::primitive::{ComponentId, Confidence};

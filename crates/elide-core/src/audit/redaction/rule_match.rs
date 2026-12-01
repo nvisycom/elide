@@ -20,7 +20,7 @@ use crate::entity::LabelRef;
 /// closure into provenance, so [`Predicate`] records only that a predicate
 /// matched, not which one.
 ///
-/// [`Selected`]: crate::entity::audit::AuditKind::Selected
+/// [`Selected`]: crate::audit::AuditKind::Selected
 /// [`Predicate`]: RuleMatch::Predicate
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

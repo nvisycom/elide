@@ -150,8 +150,8 @@ fn stt_request<'a>(subject: &'a Subject<Audio>, ctx: &'a Context<'_>) -> SttRequ
 // for the fixture encoder).
 #[cfg(all(test, feature = "fixtures", feature = "wav"))]
 mod tests {
+    use elide_core::audit::recognition::ModelId;
     use elide_core::backend::Backend;
-    use elide_core::entity::audit::recognition::ModelId;
     use elide_core::modality::TextRecognizable;
     use elide_core::recognition::Scope;
     use elide_core::{Component, ErrorKind};

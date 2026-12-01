@@ -20,8 +20,8 @@ pub use self::test_doc::TextDoc;
 pub use self::tokens::{Token, Tokens};
 use super::Modality;
 use super::text_recognizable::TextRecognizable;
+use crate::audit::detection::Annotated;
 use crate::entity::Entity;
-use crate::entity::audit::detection::Annotated;
 
 /// The text modality: located by byte range, redacted by replacement text.
 ///
@@ -92,7 +92,7 @@ impl TextRecognizable for Text {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::audit::recognition::{Pattern, PatternRule};
+    use crate::audit::recognition::{Pattern, PatternRule};
     use crate::primitive::{ComponentId, Confidence};
     use crate::redaction::Redactions;
 

@@ -23,7 +23,7 @@ use crate::modality::Modality;
 /// payload:
 ///
 /// ```
-/// # use elide_core::entity::audit::AuditKind;
+/// # use elide_core::audit::AuditKind;
 /// # use elide_core::modality::text::Text;
 /// # fn show(kind: &AuditKind<Text>) {
 /// if let AuditKind::Redacted(redaction) = kind {

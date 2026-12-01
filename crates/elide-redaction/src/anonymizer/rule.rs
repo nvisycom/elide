@@ -3,12 +3,11 @@
 
 use std::sync::Arc;
 
-use elide_core::entity::audit::Attribution;
-use elide_core::entity::audit::redaction::RuleMatch;
+use elide_core::audit::redaction::RuleMatch;
 use elide_core::entity::{Entity, LabelCatalog, LabelRef};
 use elide_core::modality::Modality;
 use elide_core::recognition::Scope;
-use elide_core::redaction::Operator;
+use elide_core::redaction::{Attribution, Operator};
 use hipstr::HipStr;
 
 use super::{Predicate, SharedOperator};
@@ -101,7 +100,7 @@ impl<M: Modality> Matcher<M> {
 ///
 /// ```
 /// # use elide_core::entity::LabelRef;
-/// # use elide_core::entity::audit::Attribution;
+/// # use elide_core::redaction::Attribution;
 /// # use elide_core::modality::text::Text;
 /// # use elide_redaction::Rule;
 /// # use elide_redaction::operators::{Mask, Remove, Replace};
@@ -192,7 +191,7 @@ impl<M: Modality> Rule<M> {
     /// `Attribution`, so a builder chain flows in directly:
     /// `.because(Attribution::freeform("gdpr-art-17").with_description("…"))`.
     ///
-    /// [`Attribution`]: elide_core::entity::audit::Attribution
+    /// [`Attribution`]: elide_core::redaction::Attribution
     pub fn because(mut self, attribution: impl Into<Attribution>) -> Self {
         self.attribution = Some(attribution.into());
         self

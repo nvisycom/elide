@@ -1,15 +1,16 @@
-//! A reviewer's work: an entity detection missed ([`Included`]), and their
-//! decisions about one ([`Manual`], by its [`ManualIntent`]).
+//! A reviewer's inclusions and decisions.
+//!
+//! An entity detection missed ([`Included`]), and the reviewer's decisions
+//! about one ([`Manual`], by its [`ManualIntent`]).
 
 use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use super::Attribution;
-use super::attribution::hash_opt;
 use super::hash::AuditHasher;
 use crate::entity::LabelRef;
 use crate::modality::{Modality, ModalityLocation};
+use crate::redaction::{Attribution, hash_opt};
 
 /// A reviewer's inclusion: an entity at `location` that detection missed.
 ///
@@ -107,7 +108,7 @@ pub struct Manual<M: Modality> {
     /// [`AuditLog::is_suppressed`] reads it, so there is no separate flag to
     /// keep in sync.
     ///
-    /// [`AuditLog::is_suppressed`]: crate::entity::audit::AuditLog::is_suppressed
+    /// [`AuditLog::is_suppressed`]: crate::audit::AuditLog::is_suppressed
     #[cfg_attr(feature = "serde", serde(flatten))]
     pub intent: ManualIntent,
     /// Where the decision applies, in modality-native coordinates: the
@@ -176,7 +177,7 @@ pub enum ManualIntent {
     /// A reviewer marked a detected entity to leave alone (a false positive).
     /// The redaction pass skips it, see [`AuditLog::is_suppressed`].
     ///
-    /// [`AuditLog::is_suppressed`]: crate::entity::audit::AuditLog::is_suppressed
+    /// [`AuditLog::is_suppressed`]: crate::audit::AuditLog::is_suppressed
     Suppress,
     /// A reviewer gave the entity the label `label`.
     Relabel {

@@ -5,15 +5,15 @@
 use std::assert_matches;
 use std::ops::Range;
 
+use elide::audit::recognition::Pattern;
 use elide::detection::Analyzer;
 use elide::detection::filter::{CatalogFilter, ThresholdLayer};
 use elide::detection::overlap::{FuseLayer, ReconcileLayer};
-use elide::entity::audit::recognition::Pattern;
 use elide::recognition::decorator::calibrated::{Calibrated, Calibration, Multiplier};
 use elide_core::Component;
-use elide_core::entity::audit::AuditKind;
-use elide_core::entity::audit::detection::Dropped;
-use elide_core::entity::audit::recognition::PatternRule;
+use elide_core::audit::AuditKind;
+use elide_core::audit::detection::Dropped;
+use elide_core::audit::recognition::PatternRule;
 use elide_core::entity::{Entity, Label, LabelCatalog, LabelRef};
 use elide_core::mocks::MockRecognizer;
 use elide_core::primitive::{ComponentId, Confidence};

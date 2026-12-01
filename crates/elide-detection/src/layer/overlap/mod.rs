@@ -164,7 +164,7 @@ where
 mod tests {
     use std::ops::Range;
 
-    use elide_core::entity::audit::AuditKind;
+    use elide_core::audit::AuditKind;
     use elide_core::entity::{Entity, LabelRef};
     use elide_core::modality::text::Text;
     use elide_core::primitive::Confidence;

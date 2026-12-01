@@ -7,8 +7,8 @@
 
 use std::assert_matches;
 
+use elide::audit::AuditKind;
 use elide::codec::FormatRegistry;
-use elide::entity::audit::AuditKind;
 use elide::modality::text::Text;
 use elide::redaction::HiddenContentPolicy;
 use elide::{PartId, RegistryDocumentExt, Report, Result};

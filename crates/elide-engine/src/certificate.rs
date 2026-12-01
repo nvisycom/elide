@@ -13,13 +13,13 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use elide_core::entity::audit::recognition::{Flagged, Model, Pattern};
-use elide_core::entity::audit::redaction::Selected;
-use elide_core::entity::audit::review::{Included, Manual, ManualIntent};
-use elide_core::entity::audit::{Attribution, AuditEvent, AuditHash, AuditKind, Standing};
+use elide_core::audit::recognition::{Flagged, Model, Pattern};
+use elide_core::audit::redaction::Selected;
+use elide_core::audit::review::{Included, Manual, ManualIntent};
+use elide_core::audit::{AuditEvent, AuditHash, AuditKind, Standing};
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::{Modality, ModalityLocation};
-use elide_core::redaction::LeakProfile;
+use elide_core::redaction::{Attribution, LeakProfile};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -400,8 +400,8 @@ fn decisions<M: Modality>(entity: &Entity<M>, into: &mut Vec<Decision>) {
 
 #[cfg(test)]
 mod tests {
-    use elide_core::entity::audit::AuditEvent;
-    use elide_core::entity::audit::redaction::{Redacted, RuleMatch};
+    use elide_core::audit::AuditEvent;
+    use elide_core::audit::redaction::{Redacted, RuleMatch};
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::primitive::{ComponentId, Confidence};
     use elide_core::redaction::LeakProfile;

@@ -27,10 +27,10 @@ mod analysis;
 use std::iter;
 use std::sync::Arc;
 
+use elide_core::audit::AuditEvent;
+use elide_core::audit::detection::Dropped;
 use elide_core::enrichment::Enricher;
 use elide_core::entity::Entity;
-use elide_core::entity::audit::AuditEvent;
-use elide_core::entity::audit::detection::Dropped;
 use elide_core::modality::{Chunk, ChunkReader, Modality};
 use elide_core::recognition::{Context, Recognizer, Scope, Subject};
 use elide_core::{Component, Error, Result};
@@ -386,9 +386,9 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use elide_core::entity::audit::AuditEvent;
-    use elide_core::entity::audit::detection::Calibrated;
-    use elide_core::entity::audit::recognition::{Pattern, PatternRule};
+    use elide_core::audit::AuditEvent;
+    use elide_core::audit::detection::Calibrated;
+    use elide_core::audit::recognition::{Pattern, PatternRule};
     use elide_core::entity::{Entity, Label, LabelCatalog, LabelRef};
     use elide_core::mocks::MockRecognizer;
     use elide_core::modality::Chunk;

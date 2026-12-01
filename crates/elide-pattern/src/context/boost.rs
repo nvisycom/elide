@@ -218,8 +218,8 @@ fn window_bounds(range: &Range<usize>, around: &Surroundings<'_>) -> Range<usize
 mod tests {
     use std::collections::HashMap;
 
+    use elide_core::audit::recognition::PatternRule;
     use elide_core::entity::LabelRef;
-    use elide_core::entity::audit::recognition::PatternRule;
 
     use super::*;
     use crate::context::matching::SubstringMatcher;

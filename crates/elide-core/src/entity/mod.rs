@@ -6,7 +6,6 @@
 //! module also defines the entity's building blocks: the [`Label`]
 //! taxonomy and the [`EntityCoRef`] coreference identifier.
 
-pub mod audit;
 mod coref;
 mod label;
 mod origin;
@@ -19,15 +18,15 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use self::audit::detection::{Annotated, Fused};
-#[cfg(any(test, feature = "fixtures"))]
-use self::audit::recognition::{Pattern, PatternRule};
-use self::audit::review::{Manual, ManualIntent};
-use self::audit::{AuditEvent, AuditHash, AuditHasher, AuditLog, Standing};
 pub use self::coref::EntityCoRef;
 pub use self::label::{Category, Label, LabelCatalog, LabelLocale, LabelRef, builtins};
 pub use self::origin::Origin;
 use self::state::State;
+use crate::audit::detection::{Annotated, Fused};
+#[cfg(any(test, feature = "fixtures"))]
+use crate::audit::recognition::{Pattern, PatternRule};
+use crate::audit::review::{Manual, ManualIntent};
+use crate::audit::{AuditEvent, AuditHash, AuditHasher, AuditLog, Standing};
 #[cfg(any(test, feature = "fixtures"))]
 use crate::modality::text::{Text, TextLocation};
 use crate::modality::{Modality, ModalityLocation};
@@ -61,7 +60,7 @@ use crate::{Error, Result};
 /// retained in its audit trail.
 ///
 /// [`Location`]: Modality::Location
-/// [`AuditEvent`]: crate::entity::audit::AuditEvent
+/// [`AuditEvent`]: crate::audit::AuditEvent
 /// [`audit`]: Entity::audit
 /// [`location`]: Entity::location
 /// [`confidence`]: Entity::confidence
@@ -302,8 +301,8 @@ impl<M: Modality> Entity<M> {
     /// happened to the entity without changing what it says; a recognition or
     /// an inclusion after the origin is provenance, and changes nothing.
     ///
-    /// [`Manual`]: crate::entity::audit::review::Manual
-    /// [`Fused`]: crate::entity::audit::detection::Fused
+    /// [`Manual`]: crate::audit::review::Manual
+    /// [`Fused`]: crate::audit::detection::Fused
     pub fn record(&mut self, event: AuditEvent<M>) {
         self.state.apply(&event);
         self.audit.record(event);
@@ -342,11 +341,11 @@ impl<M: Modality> Entity<M> {
     /// stands as the drop, so confirming again records. Returns whether an
     /// event was recorded.
     ///
-    /// [`Manual`]: crate::entity::audit::AuditKind::Manual
-    /// [`Suppress`]: audit::review::ManualIntent::Suppress
-    /// [`Confirm`]: audit::review::ManualIntent::Confirm
-    /// [`Relabel`]: audit::review::ManualIntent::Relabel
-    /// [`Relocate`]: audit::review::ManualIntent::Relocate
+    /// [`Manual`]: crate::audit::AuditKind::Manual
+    /// [`Suppress`]: crate::audit::review::ManualIntent::Suppress
+    /// [`Confirm`]: crate::audit::review::ManualIntent::Confirm
+    /// [`Relabel`]: crate::audit::review::ManualIntent::Relabel
+    /// [`Relocate`]: crate::audit::review::ManualIntent::Relocate
     pub fn record_manual(&mut self, manual: Manual<M>) -> bool {
         let repeated = matches!(
             (&manual.intent, self.audit.standing()),
@@ -367,7 +366,7 @@ impl<M: Modality> Entity<M> {
     /// audit trail records.
     ///
     /// The audit trail is the single source of truth. Delegates to
-    /// [`AuditLog::is_suppressed`](crate::entity::audit::AuditLog::is_suppressed).
+    /// [`AuditLog::is_suppressed`](crate::audit::AuditLog::is_suppressed).
     #[must_use]
     pub fn is_suppressed(&self) -> bool {
         self.audit.is_suppressed()
@@ -375,10 +374,10 @@ impl<M: Modality> Entity<M> {
 
     /// Whether detection left this entity out of its findings, a [`Dropped`]
     /// event is on its [`audit`](Self::audit) line. A convenience for
-    /// [`audit().dropped()`](crate::entity::audit::AuditLog::dropped), which
+    /// [`audit().dropped()`](crate::audit::AuditLog::dropped), which
     /// says why.
     ///
-    /// [`Dropped`]: crate::entity::audit::detection::Dropped
+    /// [`Dropped`]: crate::audit::detection::Dropped
     #[must_use]
     pub fn is_dropped(&self) -> bool {
         self.audit.dropped().is_some()
@@ -386,9 +385,9 @@ impl<M: Modality> Entity<M> {
 
     /// Whether an operator has hidden this entity, a [`Redacted`] event is on
     /// its [`audit`](Self::audit) trail. A convenience for
-    /// [`audit().is_redacted()`](crate::entity::audit::AuditLog::is_redacted).
+    /// [`audit().is_redacted()`](crate::audit::AuditLog::is_redacted).
     ///
-    /// [`Redacted`]: crate::entity::audit::AuditKind::Redacted
+    /// [`Redacted`]: crate::audit::AuditKind::Redacted
     #[must_use]
     pub fn is_redacted(&self) -> bool {
         self.audit.is_redacted()
@@ -447,16 +446,15 @@ impl Entity<Text> {
 mod tests {
     use std::slice;
 
-    use super::audit::Attribution;
-    use super::audit::detection::Dropped;
-    use super::audit::recognition::{Pattern, PatternRule};
-    use super::audit::redaction::{Redacted, RuleMatch, Selected};
-    use super::audit::review::{Included, ManualIntent};
     use super::*;
     use crate::ErrorKind;
+    use crate::audit::detection::Dropped;
+    use crate::audit::recognition::{Pattern, PatternRule};
+    use crate::audit::redaction::{Redacted, RuleMatch, Selected};
+    use crate::audit::review::{Included, ManualIntent};
     use crate::modality::text::{Text, TextLocation};
     use crate::primitive::ComponentId;
-    use crate::redaction::LeakProfile;
+    use crate::redaction::{Attribution, LeakProfile};
 
     /// Two recognizers' findings fused: swapping the sibling origins leaves a
     /// trail that verifies, with the same tip, the same line, and so the same

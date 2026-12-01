@@ -19,9 +19,10 @@ mod policy;
 use std::collections::HashSet;
 use std::fmt;
 
+use elide_core::audit::AuditHash;
 use elide_core::entity::LabelRef;
-use elide_core::entity::audit::{Attribution, AuditHash};
 use elide_core::modality::Modality;
+use elide_core::redaction::Attribution;
 use elide_core::{Error, Result};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -313,10 +314,10 @@ mod tests {
     use std::ops::Range;
 
     use elide_core::ErrorKind;
+    use elide_core::audit::detection::Dropped;
+    use elide_core::audit::review::{Manual, ManualIntent};
+    use elide_core::audit::{AuditEvent, AuditKind};
     use elide_core::entity::Entity;
-    use elide_core::entity::audit::detection::Dropped;
-    use elide_core::entity::audit::review::{Manual, ManualIntent};
-    use elide_core::entity::audit::{AuditEvent, AuditKind};
     use elide_core::modality::metadata::Metadata;
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::primitive::{ComponentId, Confidence};

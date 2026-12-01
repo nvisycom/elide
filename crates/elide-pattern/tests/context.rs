@@ -3,9 +3,9 @@
 //! [`Refined`] step is appended only for matches that had a nearby
 //! keyword.
 //!
-//! [`Refined`]: elide_core::entity::audit::AuditKind::Refined
+//! [`Refined`]: elide_core::audit::AuditKind::Refined
 
-use elide_core::entity::audit::AuditKind;
+use elide_core::audit::AuditKind;
 use elide_core::entity::{LabelCatalog, builtins};
 use elide_core::modality::text::{Text, TextData};
 use elide_core::primitive::Confidence;

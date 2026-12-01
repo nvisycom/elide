@@ -5,7 +5,7 @@
 //! nest.
 
 use elide_codec::mocks::{MOCK_EXT, MockPart, encode_mock, mock_format};
-use elide_core::entity::audit::recognition::{Pattern, PatternRule};
+use elide_core::audit::recognition::{Pattern, PatternRule};
 use elide_core::entity::builtins::EMAIL_ADDRESS;
 use elide_core::entity::{Entity, LabelCatalog};
 use elide_core::mocks::MockOperator;

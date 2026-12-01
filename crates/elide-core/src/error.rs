@@ -292,7 +292,7 @@ pub enum ErrorKind {
     /// [`MalformedInput`]: the structure is well-formed, but its integrity
     /// guarantee is broken.
     ///
-    /// [`AuditLog`]: crate::entity::audit::AuditLog
+    /// [`AuditLog`]: crate::audit::AuditLog
     /// [`MalformedInput`]: Self::MalformedInput
     Integrity,
     /// Something the caller addressed is not there: a part a report does not

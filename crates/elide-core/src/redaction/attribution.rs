@@ -4,7 +4,7 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use super::hash::{AuditHash, AuditHasher};
+use crate::audit::{AuditHash, AuditHasher};
 
 /// Author-supplied rationale for a redaction: *under what authority* it was made.
 ///
@@ -22,14 +22,14 @@ use super::hash::{AuditHash, AuditHasher};
 /// shape's `with_*` builder, and let it convert into an `Attribution`:
 ///
 /// ```
-/// # use elide_core::entity::audit::Attribution;
+/// # use elide_core::redaction::Attribution;
 /// let attribution: Attribution =
 ///     Attribution::freeform("gdpr-art-17")
 ///         .with_description("right to erasure")
 ///         .into();
 /// ```
 ///
-/// [`Selected`]: crate::entity::audit::AuditKind::Selected
+/// [`Selected`]: crate::audit::AuditKind::Selected
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
@@ -193,7 +193,7 @@ impl From<CitedAttribution> for Attribution {
 
 /// Fold an optional [`Attribution`] into `out`: a presence byte, then the
 /// attribution's own bytes if present. Shared by every payload that carries one.
-pub(super) fn hash_opt(out: &mut AuditHasher, attribution: Option<&Attribution>) {
+pub(crate) fn hash_opt(out: &mut AuditHasher, attribution: Option<&Attribution>) {
     match attribution {
         Some(attribution) => {
             out.byte(1);
