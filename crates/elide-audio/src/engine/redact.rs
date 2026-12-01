@@ -213,15 +213,16 @@ mod tests {
 
     #[test]
     fn remove_drains_whole_frames_for_stereo() {
-        // 44100 Hz stereo. An unaligned span (its raw interleaved index is
-        // odd) must still drain an even sample count, so the surviving frames
-        // keep their L/R order rather than swapping for the rest of the clip.
-        let mut pcm = Pcm::new((0..8).collect::<Vec<i16>>(), 44_100, 2);
-        // 111 micros -> raw index 44100*2*111/1e6 = 9 (odd) -> aligned to 8.
+        // 44100 Hz stereo. A span whose raw interleaved indices are odd must
+        // still drain whole frames, so the surviving frames keep their L/R
+        // order rather than swapping for the rest of the clip.
+        let mut pcm = Pcm::new((0..20).collect::<Vec<i16>>(), 44_100, 2);
+        // 111 micros -> raw index 44100*2*111/1e6 = 9 -> aligned to 8;
+        // 200 micros -> raw index 17 -> aligned to 16.
         let span = TimeSpan::new(111, 200);
         pcm.redact(span, &AudioReplacement::Removed);
-        // An even number of samples was drained; the remainder stays paired.
-        assert_eq!(pcm.samples.len() % 2, 0);
+        let kept: Vec<i16> = (0..8).chain(16..20).collect();
+        assert_eq!(pcm.samples, kept);
     }
 
     #[test]
