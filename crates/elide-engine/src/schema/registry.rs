@@ -28,10 +28,12 @@ use schemars::{Schema as Json, SchemaGenerator};
 use serde::de::{DeserializeSeed, Deserializer};
 
 use super::SerdeModality;
-use super::digest::private::Sealed;
+#[cfg(feature = "schema")]
+use super::digest::StoredSchema;
 use super::digest::{Stored, digest};
 #[cfg(feature = "schema")]
 use super::json::{self, Describe};
+use super::nested::StoredSeed;
 use super::serde::{ArtifactSetSeed, ReportSeed, ReviewSeed};
 use crate::report::{AppliedReport, ArtifactGroup, Artifacts, EntityGroup, Report};
 use crate::review::{Edit, EditGroup, Review};
@@ -181,9 +183,9 @@ impl Schema {
             .map(|(&name, &entry)| (name, entry))
     }
 
-    /// Read a [`Report`], [`Review`], or [`Artifacts`] back and check it
-    /// against `expected`, the digest it had when it was written, routing each
-    /// part to its registered modality.
+    /// Read a [`Stored`] value (a [`Report`], [`Review`], [`Artifacts`], or a
+    /// downstream value) back and check it against `expected`, the digest it
+    /// had when it was written, routing each part to its registered modality.
     ///
     /// Each entity's trail verifies on its own, but whoever carries a report
     /// can still rewrite an entity whole, cut a trail back to an earlier event,
@@ -216,7 +218,7 @@ impl Schema {
         T: Stored,
         D: Deserializer<'de>,
     {
-        let value = T::parse(self, deserializer)?;
+        let value = self.read_unchecked(deserializer)?;
         if digest(&value) != *expected {
             return Err(Error::integrity(format!(
                 "the {} does not match its digest: it was changed after it was written",
@@ -226,8 +228,9 @@ impl Schema {
         Ok(value)
     }
 
-    /// Read a [`Report`], [`Review`], or [`Artifacts`] back without checking
-    /// its digest.
+    /// Read a [`Stored`] value back without checking its digest: how a
+    /// downstream value holding a report reads it, under the registry it is
+    /// handed.
     ///
     /// A report's trails still verify, and each entity must still agree with
     /// its trail, but nothing catches a trail cut back to an earlier event, an
@@ -246,9 +249,16 @@ impl Schema {
         T::parse(self, deserializer)
     }
 
-    /// The JSON schema of a [`Report`], [`Review`], or [`Artifacts`] this
-    /// schema reads: an arm for each part of a registered modality, and none
-    /// for any other.
+    /// The [`DeserializeSeed`] that reads a [`Stored`] value under this
+    /// schema, without checking its digest: how a hand-written visitor reads
+    /// a nested value (an audit's report) in place, in one pass.
+    #[must_use]
+    pub fn seed<T: Stored>(&self) -> StoredSeed<'_, T> {
+        StoredSeed::new(self)
+    }
+
+    /// The JSON schema of a [`StoredSchema`] value this schema reads: an arm
+    /// for each part of a registered modality, and none for any other.
     ///
     /// The [`JsonSchema`](schemars::JsonSchema) impls describe what a
     /// [`builtin`](Self::builtin) schema reads. A deployment that registers
@@ -269,7 +279,7 @@ impl Schema {
     #[cfg(feature = "schema")]
     #[cfg_attr(docsrs, doc(cfg(feature = "schema")))]
     #[must_use]
-    pub fn json_schema<T: Stored>(&self, generator: &mut SchemaGenerator) -> Json {
+    pub fn json_schema<T: StoredSchema>(&self, generator: &mut SchemaGenerator) -> Json {
         T::schema(self, generator)
     }
 }
@@ -285,7 +295,7 @@ where
         .map_err(|e| Error::malformed(e.to_string()))
 }
 
-impl Sealed for Report {
+impl Stored for Report {
     const NAME: &'static str = "report";
 
     fn digest_fields(&self) -> Vec<Vec<u8>> {
@@ -295,14 +305,16 @@ impl Sealed for Report {
     fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self> {
         parse(ReportSeed::new(registry), de)
     }
+}
 
-    #[cfg(feature = "schema")]
+#[cfg(feature = "schema")]
+impl StoredSchema for Report {
     fn schema(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
         json::report(registry, generator)
     }
 }
 
-impl Sealed for AppliedReport {
+impl Stored for AppliedReport {
     const NAME: &'static str = "applied report";
 
     fn digest_fields(&self) -> Vec<Vec<u8>> {
@@ -310,16 +322,18 @@ impl Sealed for AppliedReport {
     }
 
     fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self> {
-        <Report as Sealed>::parse(registry, de).map(Self)
+        <Report as Stored>::parse(registry, de).map(Self)
     }
+}
 
-    #[cfg(feature = "schema")]
+#[cfg(feature = "schema")]
+impl StoredSchema for AppliedReport {
     fn schema(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
         json::report(registry, generator)
     }
 }
 
-impl Sealed for Review {
+impl Stored for Review {
     const NAME: &'static str = "review";
 
     fn digest_fields(&self) -> Vec<Vec<u8>> {
@@ -329,14 +343,16 @@ impl Sealed for Review {
     fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self> {
         parse(ReviewSeed::new(registry), de)
     }
+}
 
-    #[cfg(feature = "schema")]
+#[cfg(feature = "schema")]
+impl StoredSchema for Review {
     fn schema(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
         json::review(registry, generator)
     }
 }
 
-impl Sealed for Artifacts {
+impl Stored for Artifacts {
     const NAME: &'static str = "artifact set";
 
     fn digest_fields(&self) -> Vec<Vec<u8>> {
@@ -346,8 +362,10 @@ impl Sealed for Artifacts {
     fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self> {
         parse(ArtifactSetSeed::new(registry), de)
     }
+}
 
-    #[cfg(feature = "schema")]
+#[cfg(feature = "schema")]
+impl StoredSchema for Artifacts {
     fn schema(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
         json::artifact_set(registry, generator)
     }

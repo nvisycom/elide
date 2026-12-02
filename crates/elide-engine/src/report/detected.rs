@@ -300,6 +300,8 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use elide_core::ErrorKind;
+    use elide_core::audit::AuditKindTag;
+    use elide_core::audit::review::{Manual, ManualIntent};
     use elide_core::entity::LabelRef;
     use elide_core::modality::NoArtifact;
     use elide_core::modality::text::{Text, TextLocation};
@@ -465,5 +467,76 @@ mod tests {
             Some("EMAIL_ADDRESS"),
         );
         assert!(report.parts().entity::<Text>(Uuid::now_v7()).is_none());
+    }
+
+    #[test]
+    fn entities_are_walked_across_modalities_and_name_their_reviewers() {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        struct Other;
+        impl Modality for Other {
+            type Artifact = NoArtifact;
+            type Data = <Text as Modality>::Data;
+            type Location = <Text as Modality>::Location;
+            type Replacement = <Text as Modality>::Replacement;
+
+            const NAME: &'static str = "other";
+        }
+
+        let mut reviewed = Entity::fixture("EMAIL_ADDRESS", 0..4);
+        let location = reviewed.location().clone();
+        reviewed.record_manual(Manual::new("alice", ManualIntent::Suppress, location));
+        let other = Entity::<Other>::fixture_at("PHONE_NUMBER", TextLocation::inline(0..3));
+        let report = Report::new()
+            .insert_part::<Other>(PartId::leaf("b.txt"), vec![other])
+            .insert_part::<Text>(PartId::leaf("a.txt"), vec![reviewed]);
+
+        let read: Vec<_> = report
+            .parts()
+            .entities()
+            .map(|found| {
+                let kinds: Vec<AuditKindTag> =
+                    found.entity.events().map(|event| event.tag()).collect();
+                (
+                    found.part.to_string(),
+                    found.modality,
+                    found.entity.label().as_str().to_owned(),
+                    found.entity.is_suppressed(),
+                    kinds,
+                )
+            })
+            .collect();
+        assert_eq!(
+            read,
+            [
+                (
+                    "a.txt".to_owned(),
+                    "text",
+                    "EMAIL_ADDRESS".to_owned(),
+                    true,
+                    vec![AuditKindTag::Pattern, AuditKindTag::Manual],
+                ),
+                (
+                    "b.txt".to_owned(),
+                    "other",
+                    "PHONE_NUMBER".to_owned(),
+                    false,
+                    vec![AuditKindTag::Pattern],
+                ),
+            ]
+        );
+        assert_eq!(
+            report.parts().reviewers().into_iter().collect::<Vec<_>>(),
+            ["alice"]
+        );
+
+        let first = report.parts().entities().next().unwrap();
+        let events: Vec<_> = first.entity.events().collect();
+        assert_eq!(
+            events[0].label().map(LabelRef::as_str),
+            Some("EMAIL_ADDRESS")
+        );
+        assert!(events[0].matched_by().is_some());
+        assert_eq!(events[1].intent(), Some(&ManualIntent::Suppress));
+        assert_eq!(events[1].reviewer(), Some("alice"));
     }
 }

@@ -21,11 +21,15 @@ mod digest;
 #[cfg(feature = "schema")]
 mod json;
 mod modality;
+mod nested;
 mod registry;
 mod serde;
 
-pub use self::digest::Stored;
-pub(crate) use self::digest::{digest, part_fields, stripped_fields};
+#[cfg(feature = "schema")]
+pub use self::digest::StoredSchema;
+pub use self::digest::{Stored, digest};
+pub(crate) use self::digest::{part_fields, stripped_fields};
 pub use self::modality::SerdeModality;
+pub use self::nested::{SchemaPending, StoredSeed};
 pub use self::registry::Schema;
 pub(crate) use self::serde::Erased;

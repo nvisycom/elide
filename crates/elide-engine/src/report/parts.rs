@@ -3,9 +3,9 @@
 //! [`Report`]: super::Report
 //! [`AppliedReport`]: super::AppliedReport
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use elide_core::entity::Entity;
+use elide_core::entity::{Entity, EntityView};
 use elide_core::modality::Modality;
 use elide_core::{Error, Result};
 use uuid::Uuid;
@@ -86,6 +86,34 @@ impl<'r> Parts<'r> {
         self.parts.keys().filter(|id| id.depth() == 1)
     }
 
+    /// Every entity of every part, read without naming its modality: in path
+    /// order, each part's in the order the part holds them.
+    ///
+    /// For what does not depend on the modality (an entity's id, label,
+    /// confidence, its trail's kinds and actors), so a reader walks every
+    /// modality the report holds, one added later too, without listing them.
+    /// A location depends on the modality; read it through [`get`](Self::get).
+    pub fn entities(self) -> impl Iterator<Item = PartEntity<'r>> {
+        self.parts.iter().flat_map(|(part, group)| {
+            let modality = group.modality_name();
+            group.views().map(move |entity| PartEntity {
+                part,
+                modality,
+                entity,
+            })
+        })
+    }
+
+    /// Every reviewer who included an entity or decided about one, by the id
+    /// they gave, each once, sorted by id.
+    pub fn reviewers(self) -> BTreeSet<&'r str> {
+        let mut reviewers = BTreeSet::new();
+        for part in self.entities() {
+            reviewers.extend(part.entity.events().filter_map(|event| event.reviewer()));
+        }
+        reviewers
+    }
+
     /// Every item of hidden content stripped from the documents, ordered by
     /// part then item.
     ///
@@ -114,6 +142,18 @@ impl<'r> Parts<'r> {
     pub fn stripped_from(self, id: &PartId) -> impl Iterator<Item = StrippedItem> + use<'r, '_> {
         self.stripped().filter(move |item| &item.part == id)
     }
+}
+
+/// An entity of a report's part, read without naming its modality: by
+/// [`Parts::entities`].
+#[derive(Debug, Clone)]
+pub struct PartEntity<'r> {
+    /// The part it was found in.
+    pub part: &'r PartId,
+    /// Its modality's name ([`Modality::NAME`]).
+    pub modality: &'static str,
+    /// The entity.
+    pub entity: EntityView<'r>,
 }
 
 /// The entities of `part` (keyed `id`), as modality `M`.

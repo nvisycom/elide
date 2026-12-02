@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use hipstr::HipStr;
 #[cfg(feature = "serde")]
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use super::LanguageTag;
 
@@ -24,10 +24,13 @@ use super::LanguageTag;
 /// added value is the fallback policy in [`resolve`], kept in one place
 /// rather than reimplemented at each use site.
 ///
+/// Serialized as a map from tag to text, sorted by tag, so the same value
+/// always writes the same bytes and a digest over it holds.
+///
 /// [`Label`]: crate::entity::Label
 /// [`resolve`]: LocalizedText::resolve
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "serde", derive(Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(transparent))]
@@ -100,6 +103,15 @@ impl From<HipStr<'static>> for LocalizedText<HipStr<'static>> {
     }
 }
 
+#[cfg(feature = "serde")]
+impl<T: Serialize> Serialize for LocalizedText<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut entries: Vec<_> = self.0.iter().collect();
+        entries.sort_unstable_by(|(a, _), (b, _)| a.as_str().cmp(b.as_str()));
+        serializer.collect_map(entries)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,5 +144,23 @@ mod tests {
         let text: LocalizedText<String> = LocalizedText::from_iter([]);
         assert!(text.is_empty());
         assert!(text.resolve(&LanguageTag::english()).is_none());
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn locales_serialize_sorted_whatever_their_order() {
+        let tags = [
+            "de", "zh-Hant", "fr", "ja", "es", "pl", "it", "uk", "pt", "ko",
+        ];
+        let text = |tags: &mut dyn Iterator<Item = &&str>| {
+            tags.fold(LocalizedText::<String>::new("en"), |text, tag| {
+                text.with(LanguageTag::parse(*tag).unwrap(), *tag)
+            })
+        };
+        let forward = serde_json::to_string(&text(&mut tags.iter())).unwrap();
+        let backward = serde_json::to_string(&text(&mut tags.iter().rev())).unwrap();
+        assert_eq!(forward, backward);
+        let at = |tag: &str| forward.find(&format!("\"{tag}\":")).unwrap();
+        assert!(at("de") < at("en") && at("en") < at("es") && at("uk") < at("zh-Hant"));
     }
 }

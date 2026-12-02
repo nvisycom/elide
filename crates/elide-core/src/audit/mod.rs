@@ -24,7 +24,7 @@ mod standing;
 mod tests;
 mod verify;
 
-pub use self::event::{Actor, AuditEvent, AuditKind};
+pub use self::event::{Actor, AuditEvent, AuditEventView, AuditKind, AuditKindTag};
 pub use self::hash::AuditHash;
 pub(crate) use self::hash::AuditHasher;
 pub use self::log::AuditLog;

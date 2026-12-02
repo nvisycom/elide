@@ -11,12 +11,14 @@
 //! operator's pick, a reviewer for their decisions.
 
 mod kind;
+mod view;
 
 use jiff::Timestamp;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
 pub use self::kind::AuditKind;
+pub use self::view::{AuditEventView, AuditKindTag};
 use super::AuditHash;
 use super::hash::AuditHasher;
 use crate::modality::Modality;

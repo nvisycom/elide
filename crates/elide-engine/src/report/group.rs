@@ -16,7 +16,7 @@
 use std::any::{Any, TypeId};
 
 use elide_core::audit::AuditHash;
-use elide_core::entity::Entity;
+use elide_core::entity::{Entity, EntityView};
 use elide_core::modality::{Modality, ModalityArtifact};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -87,6 +87,8 @@ pub(crate) trait EntityGroup: ErasedGroup {
     fn digests(&self) -> Vec<AuditHash>;
     /// Each entity's id.
     fn ids(&self) -> Vec<Uuid>;
+    /// Each entity read without naming its modality, in the group's order.
+    fn views(&self) -> Box<dyn Iterator<Item = EntityView<'_>> + '_>;
     /// Record the group, the entities of `part`, on a certificate's `ledger`.
     fn certify(&self, part: &PartId, ledger: &mut Ledger);
 }
@@ -103,6 +105,10 @@ where
 
     fn ids(&self) -> Vec<Uuid> {
         self.iter().map(Entity::id).collect()
+    }
+
+    fn views(&self) -> Box<dyn Iterator<Item = EntityView<'_>> + '_> {
+        Box::new(self.iter().map(Entity::view))
     }
 
     fn certify(&self, part: &PartId, ledger: &mut Ledger) {

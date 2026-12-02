@@ -343,11 +343,11 @@ mod tests {
 
     use super::*;
     use crate::report::test_support::doc;
-    use crate::schema::Stored;
+    use crate::schema::StoredSchema;
 
     /// The `parts` union of `T`'s schema as `registry` describes it, with the
     /// definitions it refers to, generated under `settings`.
-    fn parts_union<T: Stored>(
+    fn parts_union<T: StoredSchema>(
         registry: &Schema,
         settings: SchemaSettings,
     ) -> (Value, Map<String, Value>) {
@@ -429,7 +429,7 @@ mod tests {
 
     /// The whole schema of `T` as `registry` describes it, its definitions
     /// inlined under `$defs`, to validate against.
-    fn root_schema<T: Stored>(registry: &Schema) -> Value {
+    fn root_schema<T: StoredSchema>(registry: &Schema) -> Value {
         let mut generator = SchemaSettings::draft2020_12().into_generator();
         let mut schema = registry.json_schema::<T>(&mut generator).to_value();
         schema["$defs"] = Value::Object(generator.take_definitions(true));
