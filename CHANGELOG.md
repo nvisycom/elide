@@ -116,8 +116,12 @@ and this project adheres to
   `suppressed`, `unsuppressed`), `entity` finds an entity by id in any part,
   `ids` lists each part with its modality in path order (a document before
   the parts nested in it), `documents` names the documents the report holds
-  (its top-level parts), and `stripped` and `stripped_from` read the hidden
-  content stripped
+  (its top-level parts), `entities` walks every part's entities without
+  naming their modality (`EntityView`: id, label, confidence, whether it is
+  suppressed, and each audit event's `AuditKindTag`, actor, confidence,
+  timestamp, and attribution), `reviewers` names every reviewer who included
+  an entity or decided about one, and `stripped` and `stripped_from` read the
+  hidden content stripped
 - A reviewer's decisions are a `Review`, made against one version of a
   report and applied by `Orchestrator::review`: `include`, `relabel`,
   `relocate`, `suppress`, `suppress_within`, and `confirm`, each with its
@@ -198,11 +202,15 @@ and this project adheres to
   content stripped, which is read back with it; a review's the report
   version it was made against and every edit; an artifact set's every artifact
   as serialized. `Schema::read` checks it, and `read_unchecked` skips
-  the check by name. An `AuditHash` reads back from its hex (`parse`) or its 32
-  bytes (`from_bytes`)
+  the check by name. A downstream value is read the same way by implementing
+  `Stored` (its name, the fields its digest covers, and how it parses through
+  a registry), and described by implementing `StoredSchema`; `digest` is the
+  digest `read` checks. An `AuditHash` reads back from its hex (`parse`) or its
+  32 bytes (`from_bytes`)
 - A `Schema` registers any `SerdeModality`, and with the `schema` feature
   describes what it reads: `Schema::json_schema` is the JSON Schema of a report,
-  applied report, review, or artifact set with an arm per registered modality,
+  applied report, review, artifact set, or downstream `StoredSchema` value
+  with an arm per registered modality,
   each a named schema (`TextReportPart`) that an OpenAPI `discriminator` on
   `modality` maps to. The `JsonSchema` impls describe `Schema::builtin`, every
   modality compiled in

@@ -60,7 +60,7 @@ pub(crate) use self::detected::StrippedRecord;
 pub use self::detected::{Report, StrippedItem};
 pub(crate) use self::group::{ArtifactGroup, EntityGroup, ErasedGroup, GroupItem};
 pub use self::part::Part;
-pub use self::parts::Parts;
+pub use self::parts::{PartEntity, Parts};
 
 /// The result of an analysis: its findings and the enrichment behind them.
 ///

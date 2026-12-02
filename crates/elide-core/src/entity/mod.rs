@@ -10,6 +10,7 @@ mod coref;
 mod label;
 mod origin;
 mod state;
+mod view;
 
 use std::collections::HashSet;
 use std::ops::Range;
@@ -22,6 +23,7 @@ pub use self::coref::EntityCoRef;
 pub use self::label::{Label, LabelCatalog, LabelLocale, LabelRef, builtins};
 pub use self::origin::Origin;
 use self::state::State;
+pub use self::view::EntityView;
 use crate::audit::detection::{Annotated, Fused};
 #[cfg(any(test, feature = "fixtures"))]
 use crate::audit::recognition::{Pattern, PatternRule};
