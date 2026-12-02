@@ -744,7 +744,7 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
         };
         coverage.set_in_scope(in_scope.unwrap_or_default());
         for analyzed in analyzed.unwrap_or_default() {
-            coverage.analyzed(analyzed);
+            coverage.record(analyzed);
         }
         Ok(Report {
             id: id.ok_or_else(|| DeError::missing_field("id"))?,
@@ -966,10 +966,10 @@ mod tests {
             3,
         );
         let mut report = Report::new(SOURCE);
-        report.set_walk(WalkRecord {
+        report.walk = WalkRecord {
             stripped: record,
             ..WalkRecord::default()
-        });
+        };
 
         let value = serde_json::to_value(&report).unwrap();
         assert_eq!(
@@ -997,11 +997,11 @@ mod tests {
     #[test]
     fn the_walk_and_coverage_read_back_under_the_digest() {
         let mut report = Report::new(SOURCE);
-        report.set_walk(WalkRecord {
+        report.walk = WalkRecord {
             policy: HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent),
             format: "elide.document.docx".to_owned(),
             ..WalkRecord::default()
-        });
+        };
         let mut coverage = Coverage {
             unanalyzed: [(PartId::leaf("word/media/image1.png"), "image".to_owned())].into(),
             ..Coverage::default()
@@ -1010,12 +1010,12 @@ mod tests {
             LabelRef::new("phone_number"),
             LabelRef::new("email_address"),
         ]);
-        coverage.analyzed(Analyzed {
+        coverage.record(Analyzed {
             modality: "text".to_owned(),
             recognizers: vec![ComponentId::new("phone-pattern", "1")],
             enrichers: Vec::new(),
         });
-        report.set_coverage(coverage);
+        report.coverage = coverage;
 
         let value = serde_json::to_value(&report).unwrap();
         assert_eq!(value["format"], "elide.document.docx");
@@ -1064,10 +1064,10 @@ mod tests {
         );
         let mut report = Report::new(SOURCE)
             .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
-        report.set_walk(WalkRecord {
+        report.walk = WalkRecord {
             stripped: record,
             ..WalkRecord::default()
-        });
+        };
         let applied = AppliedReport(report);
         let registry = text_registry();
         let json = serde_json::to_string(&applied).unwrap();

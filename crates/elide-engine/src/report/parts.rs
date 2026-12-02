@@ -3,16 +3,17 @@
 //! [`Report`]: super::Report
 //! [`AppliedReport`]: super::AppliedReport
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use elide_core::entity::{Entity, EntityView};
 use elide_core::modality::Modality;
 use elide_core::{Error, Result};
 use uuid::Uuid;
 
-use super::detected::{Report, StrippedItem, StrippedRecord};
+use super::detected::Report;
 use super::group::EntityGroup;
 use super::part::Part;
+use super::walk::StrippedItem;
 use crate::PartId;
 
 /// Every part of a report, keyed by its [`PartId`], with its entities to read.
@@ -30,18 +31,12 @@ use crate::PartId;
 /// [`id`]: Entity::id
 #[derive(Clone, Copy)]
 pub struct Parts<'r> {
-    parts: &'r BTreeMap<PartId, Box<dyn EntityGroup>>,
-    stripped: &'r StrippedRecord,
-    unanalyzed: &'r BTreeMap<PartId, String>,
+    report: &'r Report,
 }
 
 impl<'r> Parts<'r> {
     pub(crate) fn new(report: &'r Report) -> Self {
-        Self {
-            parts: &report.parts,
-            stripped: &report.walk.stripped,
-            unanalyzed: &report.coverage.unanalyzed,
-        }
+        Self { report }
     }
 
     /// The part `id`, as modality `M`.
@@ -52,6 +47,7 @@ impl<'r> Parts<'r> {
     /// part `id`, or holds it as another modality.
     pub fn get<M: Modality>(self, id: &PartId) -> Result<Part<'r, M>> {
         let part = self
+            .report
             .parts
             .get(id)
             .ok_or_else(|| Error::not_found(format!("the report holds no part `{id}`")))?;
@@ -66,7 +62,8 @@ impl<'r> Parts<'r> {
     /// [`id`]: Entity::id
     #[must_use]
     pub fn entity<M: Modality>(self, id: Uuid) -> Option<&'r Entity<M>> {
-        self.parts
+        self.report
+            .parts
             .iter()
             .filter_map(|(part_id, part)| typed::<M>(part_id, part.as_ref()).ok())
             .find_map(|entities| entities.iter().find(|entity| entity.id() == id))
@@ -77,7 +74,8 @@ impl<'r> Parts<'r> {
     /// document's own content (the [root](PartId::root)) first, a part before
     /// the parts nested in it, siblings by name.
     pub fn ids(self) -> impl Iterator<Item = (&'r PartId, &'static str)> {
-        self.parts
+        self.report
+            .parts
             .iter()
             .map(|(id, part)| (id, part.modality_name()))
     }
@@ -90,7 +88,7 @@ impl<'r> Parts<'r> {
     /// modality the report holds, one added later too, without listing them.
     /// A location depends on the modality; read it through [`get`](Self::get).
     pub fn entities(self) -> impl Iterator<Item = PartEntity<'r>> {
-        self.parts.iter().flat_map(|(part, group)| {
+        self.report.parts.iter().flat_map(|(part, group)| {
             let modality = group.modality_name();
             group.views().map(move |entity| PartEntity {
                 part,
@@ -125,7 +123,9 @@ impl<'r> Parts<'r> {
     /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
     /// [`AppliedReport`]: crate::report::AppliedReport
     pub fn stripped(self) -> impl Iterator<Item = StrippedItem> + 'r {
-        self.stripped
+        self.report
+            .walk
+            .stripped
             .iter()
             .map(|(part, content, count)| StrippedItem {
                 part: part.clone(),
@@ -148,7 +148,9 @@ impl<'r> Parts<'r> {
     /// image pipeline, say) leaves every part of it here, whatever pipelines
     /// apply the report.
     pub fn unanalyzed(self) -> impl Iterator<Item = (&'r PartId, &'r str)> {
-        self.unanalyzed
+        self.report
+            .coverage
+            .unanalyzed
             .iter()
             .map(|(part, modality)| (part, modality.as_str()))
     }

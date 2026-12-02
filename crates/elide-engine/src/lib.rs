@@ -373,8 +373,8 @@ impl Orchestrator {
         let walk = walked(document, visitor.stripped);
         let mut coverage = visitor.coverage;
         coverage.set_in_scope(self.scope.catalog.refs());
-        report.set_walk(walk);
-        report.set_coverage(coverage);
+        report.walk = walk;
+        report.coverage = coverage;
 
         Ok(AnalyzedDocument { report, artifacts })
     }
@@ -443,7 +443,7 @@ impl Orchestrator {
                 "report part `{id}` names no part of the document"
             )));
         }
-        report.set_walk(walk);
+        report.walk = walk;
         Ok(AppliedReport(report))
     }
 
@@ -452,7 +452,9 @@ impl Orchestrator {
     ///
     /// `by` is the reviewer as the deployment authenticated them: a review
     /// carries what was decided and why, never who decided it, so it cannot
-    /// speak for anyone else. Each edit is recorded on the entities it touches,
+    /// speak for anyone else. A certificate shows `by` as given, so a
+    /// deployment that hands certificates out passes an identifier it is
+    /// willing to show (a role, a pseudonymous id), not an email. Each edit is recorded on the entities it touches,
     /// naming `by` and the edit's reason, and sets what it changes: an include
     /// adds an entity, started by an `Included` event, a relabel or relocation
     /// changes the entity's label or location, and a suppression or a

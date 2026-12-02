@@ -98,11 +98,8 @@ impl AppliedReport {
         for (id, entities) in &self.0.parts {
             entities.certify(id, &mut certificate);
         }
-        for item in self.parts().stripped() {
-            certificate.strip(item);
-        }
+        certificate.strip(self.parts().stripped());
         certificate.decisions.sort_by_key(|decision| decision.at);
-        certificate.stripped.sort_by_key(|counted| counted.content);
         certificate
     }
 }

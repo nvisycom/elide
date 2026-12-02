@@ -24,11 +24,13 @@ mod decision;
 mod finding;
 mod stripped;
 
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use elide_core::audit::{AuditHash, AuditKind};
 use elide_core::entity::Entity;
 use elide_core::modality::{Modality, ModalityLocation};
+use elide_core::redaction::HiddenContent;
 use jiff::Timestamp;
 #[cfg(feature = "schema")]
 use schemars::JsonSchema;
@@ -121,9 +123,7 @@ impl Certificate {
         reviewers.sort_by_key(|reviewer| reviewer.first);
         reviewers
     }
-}
 
-impl Certificate {
     /// An empty certificate of `applied`, naming it, to
     /// [record](Self::record) its parts on.
     pub(crate) fn new(applied: &AppliedReport) -> Self {
@@ -176,18 +176,15 @@ impl Certificate {
         }
     }
 
-    /// Count a stripped item toward its kind of hidden content.
-    pub(crate) fn strip(&mut self, item: StrippedItem) {
-        match self
-            .stripped
-            .iter_mut()
-            .find(|counted| counted.content == item.content)
-        {
-            Some(counted) => counted.count += item.count,
-            None => self.stripped.push(Stripped {
-                content: item.content,
-                count: item.count,
-            }),
+    /// Count the stripped `items` by kind of hidden content, in order.
+    pub(crate) fn strip(&mut self, items: impl IntoIterator<Item = StrippedItem>) {
+        let mut counts: BTreeMap<HiddenContent, usize> = BTreeMap::new();
+        for item in items {
+            *counts.entry(item.content).or_default() += item.count;
         }
+        self.stripped = counts
+            .into_iter()
+            .map(|(content, count)| Stripped { content, count })
+            .collect();
     }
 }

@@ -64,7 +64,7 @@ impl PartVisitor for Analyze<'_> {
                     analyzed.recognizers.clear();
                     analyzed.enrichers.clear();
                 }
-                self.coverage.analyzed(analyzed);
+                self.coverage.record(analyzed);
                 let (ids, handles): (Vec<PartId>, Vec<StreamMut<'_>>) = mine.into_iter().unzip();
                 let mut parts: Vec<Seeded<'_, '_>> = ids
                     .iter()

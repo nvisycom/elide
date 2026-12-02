@@ -1,5 +1,5 @@
 //! [`Analyzed`]: how far an analysis reached into a document, which the
-//! report records and its certificate shows.
+//! report records for its issuer.
 
 use std::collections::BTreeMap;
 
@@ -52,7 +52,7 @@ impl Coverage {
     }
 
     /// Record that a pipeline ran `analyzed` over one or more parts.
-    pub(crate) fn analyzed(&mut self, analyzed: Analyzed) {
+    pub(crate) fn record(&mut self, analyzed: Analyzed) {
         if let Err(at) = self
             .analyzed
             .binary_search_by(|known| known.modality.cmp(&analyzed.modality))

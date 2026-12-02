@@ -1,0 +1,196 @@
+//! What one walk over a document saw: the hidden content stripped, the
+//! policy, the format, and the engine.
+
+use std::collections::BTreeMap;
+
+use elide_core::redaction::{HiddenContent, HiddenContentKind, HiddenContentPolicy};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use crate::PartId;
+
+/// The version of the engine that walked the document.
+pub(crate) const ENGINE: &str = env!("CARGO_PKG_VERSION");
+
+/// What one walk over the document saw, which the report keeps whole until
+/// the next walk replaces it.
+#[derive(Debug, Default)]
+pub(crate) struct WalkRecord {
+    /// The hidden content stripped.
+    pub(crate) stripped: StrippedRecord,
+    /// The policy the document's hidden content was handled under.
+    pub(crate) policy: HiddenContentPolicy,
+    /// The document's format, as its [`FormatId`](elide_codec::FormatId)
+    /// names it; empty until a walk.
+    pub(crate) format: String,
+    /// The version of the engine that walked it; empty until a walk.
+    pub(crate) engine: String,
+}
+
+/// The hidden content a walk saw stripped, keyed by part and item, with how
+/// many. Each walk builds its own and hands it to the report whole.
+#[derive(Debug, Default)]
+pub(crate) struct StrippedRecord(BTreeMap<(PartId, HiddenContent), usize>);
+
+impl StrippedRecord {
+    /// Record `count` of `content` stripped from `part`.
+    pub(crate) fn record(&mut self, part: PartId, content: HiddenContent, count: usize) {
+        if count > 0 {
+            *self.0.entry((part, content)).or_default() += count;
+        }
+    }
+
+    /// The record a stripped section lists, as it was written: one entry per
+    /// part and item, each with a count of at least one, so none is added to
+    /// another.
+    ///
+    /// # Errors
+    ///
+    /// A message naming an item listed with no count, or twice for one part.
+    pub(crate) fn from_items(items: Vec<StrippedItem>) -> Result<Self, String> {
+        let mut record = Self::default();
+        for item in items {
+            if item.count == 0 {
+                return Err(format!(
+                    "stripped item `{:?}` of part `{}` has no count",
+                    item.content, item.part
+                ));
+            }
+            if record.0.contains_key(&(item.part.clone(), item.content)) {
+                return Err(format!(
+                    "stripped item `{:?}` of part `{}` is listed twice",
+                    item.content, item.part
+                ));
+            }
+            record.record(item.part, item.content, item.count);
+        }
+        Ok(record)
+    }
+
+    /// Every record, ordered by part then item.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&PartId, &HiddenContent, usize)> {
+        self.0
+            .iter()
+            .map(|((part, content), &count)| (part, content, count))
+    }
+}
+
+/// One item of hidden content stripped from a document: where, what, how many.
+///
+/// As a [`Report`](super::Report) records it. Never the stripped value itself, so the report
+/// can be shared without shipping what was removed. It serializes as
+/// `{ id, kind, item, count }`, its part's path as `id` and the item's
+/// [kind](HiddenContent::kind) beside it, so a consumer can group entries
+/// without its own table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StrippedItem {
+    /// The part it was stripped from: a document's own path, or a part within
+    /// it (a removed or edited package part, an embedded file).
+    pub part: PartId,
+    /// The item stripped.
+    pub content: HiddenContent,
+    /// How many were stripped: elements, parts, blocks, or objects, as the
+    /// format counts them.
+    pub count: usize,
+}
+
+impl Serialize for StrippedItem {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Wire<'a> {
+            id: &'a PartId,
+            #[serde(flatten)]
+            item: Kinded,
+            count: usize,
+        }
+        Wire {
+            id: &self.part,
+            item: Kinded(self.content),
+            count: self.count,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for StrippedItem {
+    /// Deserialize from `{ id, kind, item, count }`, refusing a `kind` that is
+    /// not the item's.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Wire {
+            id: PartId,
+            #[serde(flatten)]
+            item: Kinded,
+            count: usize,
+        }
+        let wire = Wire::deserialize(deserializer)?;
+        Ok(Self {
+            part: wire.id,
+            content: wire.item.0,
+            count: wire.count,
+        })
+    }
+}
+
+/// A [`HiddenContent`] item written beside its [kind](HiddenContent::kind),
+/// as `{ kind, item }`, so a consumer can group entries without its own
+/// table. Read back, a `kind` that is not the item's is refused.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Kinded(pub(crate) HiddenContent);
+
+impl Serialize for Kinded {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Wire {
+            kind: HiddenContentKind,
+            item: HiddenContent,
+        }
+        Wire {
+            kind: self.0.kind(),
+            item: self.0,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Kinded {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Wire {
+            kind: HiddenContentKind,
+            item: HiddenContent,
+        }
+        let wire = Wire::deserialize(deserializer)?;
+        if wire.kind != wire.item.kind() {
+            return Err(D::Error::custom(format!(
+                "stripped item kind `{:?}` is not the kind of `{:?}`",
+                wire.kind, wire.item
+            )));
+        }
+        Ok(Self(wire.item))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::test_support::doc;
+    use super::*;
+
+    #[test]
+    fn a_stripped_item_reads_back_only_with_its_own_kind() {
+        let item = StrippedItem {
+            part: doc(),
+            content: HiddenContent::Comment,
+            count: 2,
+        };
+        let json = serde_json::to_value(&item).unwrap();
+        assert_eq!(
+            serde_json::from_value::<StrippedItem>(json.clone()).unwrap(),
+            item
+        );
+
+        let mut other = json;
+        other["kind"] = serde_json::to_value(HiddenContent::Properties.kind()).unwrap();
+        assert!(serde_json::from_value::<StrippedItem>(other).is_err());
+    }
+}

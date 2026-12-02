@@ -3,12 +3,14 @@
 #[cfg(feature = "schema")]
 use std::borrow::Cow;
 
-use elide_core::redaction::{HiddenContent, HiddenContentKind};
+use elide_core::redaction::HiddenContent;
+#[cfg(feature = "schema")]
+use elide_core::redaction::HiddenContentKind;
 #[cfg(feature = "schema")]
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::report::Kinded;
 #[cfg(doc)]
 use crate::report::StrippedItem;
 
@@ -30,13 +32,12 @@ impl Serialize for Stripped {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(Serialize)]
         struct Wire {
-            kind: HiddenContentKind,
-            item: HiddenContent,
+            #[serde(flatten)]
+            item: Kinded,
             count: usize,
         }
         Wire {
-            kind: self.content.kind(),
-            item: self.content,
+            item: Kinded(self.content),
             count: self.count,
         }
         .serialize(serializer)
@@ -49,19 +50,13 @@ impl<'de> Deserialize<'de> for Stripped {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         struct Wire {
-            kind: HiddenContentKind,
-            item: HiddenContent,
+            #[serde(flatten)]
+            item: Kinded,
             count: usize,
         }
         let wire = Wire::deserialize(deserializer)?;
-        if wire.kind != wire.item.kind() {
-            return Err(D::Error::custom(format!(
-                "stripped item kind `{:?}` is not the kind of `{:?}`",
-                wire.kind, wire.item
-            )));
-        }
         Ok(Self {
-            content: wire.item,
+            content: wire.item.0,
             count: wire.count,
         })
     }

@@ -110,3 +110,20 @@ the result, and confirm it. The original's source stays on the applied report,
 with whoever issued it. To commit to the original publicly, salt the digest
 with a secret the issuer keeps, and reveal the salt only to whoever is entitled
 to check it.
+
+Some of what a certificate shows is the deployment's own text, passed through
+as it was set:
+
+- **Reviewers:** each decision names its reviewer by the `by` the deployment
+  passed to `review`. Pass an identifier fit to show (a role, a pseudonymous
+  id), not an email or a full name.
+- **Reasons:** a reviewer's reason and a rule's attribution (`Rule::because`)
+  are shown verbatim. Name the rule or the law, never a person, a case, or the
+  value.
+- **Labels:** each finding is shown with its label id, so a custom label named
+  after a person or a case discloses that name.
+- **Operators:** each withheld finding names the operator that hid it, and its
+  version. For a keyless, deterministic operator (an unkeyed hash), that tells
+  the recipient how to test a guess against what the output holds. Its leak
+  profile already says it is not irrecoverable; for a certificate that will be
+  handed out, prefer a keyed or irrecoverable operator.
