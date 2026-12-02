@@ -1,6 +1,6 @@
 //! [`EntityView`]: an [`Entity`] read without naming its modality.
 
-use std::fmt;
+use std::{fmt, iter};
 
 use uuid::Uuid;
 
@@ -11,8 +11,8 @@ use crate::primitive::Confidence;
 
 /// An [`Entity`] read without naming its modality: its id, label,
 /// confidence, coreference, whether redaction leaves it alone, and its audit
-/// trail's events. Its location, which depends on the modality, is left out;
-/// read it from the typed entity.
+/// trail's events and line. Its location, which depends on the modality, is
+/// left out; read it from the typed entity.
 ///
 /// It borrows the entity, so reading one allocates nothing: its events are
 /// read as they are walked.
@@ -32,6 +32,8 @@ trait Trail: Send + Sync {
     fn len(&self) -> usize;
     /// The event at `index`, read without its modality.
     fn event(&self, index: usize) -> AuditEventView<'_>;
+    /// The index of the first parent of the event at `index`.
+    fn first_parent(&self, index: usize) -> Option<usize>;
 }
 
 impl<M: Modality> Trail for AuditLog<M> {
@@ -41,6 +43,10 @@ impl<M: Modality> Trail for AuditLog<M> {
 
     fn event(&self, index: usize) -> AuditEventView<'_> {
         self.events()[index].view()
+    }
+
+    fn first_parent(&self, index: usize) -> Option<usize> {
+        AuditLog::first_parent(self, index)
     }
 }
 
@@ -97,6 +103,18 @@ impl<'a> EntityView<'a> {
         let trail = self.trail;
         (0..trail.len()).map(move |index| trail.event(index))
     }
+
+    /// The events on the entity's line, newest first, as
+    /// [`AuditLog::line`] walks them: what holds for the entity now (its
+    /// current pick, its redaction) is the latest such event on its line,
+    /// not on its whole trail.
+    pub fn line(&self) -> impl Iterator<Item = AuditEventView<'a>> + 'a {
+        let trail = self.trail;
+        iter::successors(trail.len().checked_sub(1), move |&index| {
+            trail.first_parent(index)
+        })
+        .map(move |index| trail.event(index))
+    }
 }
 
 impl fmt::Debug for EntityView<'_> {
@@ -109,5 +127,69 @@ impl fmt::Debug for EntityView<'_> {
             .field("suppressed", &self.suppressed)
             .field("events", &self.trail.len())
             .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::audit::detection::Fused;
+    use crate::audit::redaction::{RuleMatch, Selected};
+    use crate::audit::{AuditEvent, AuditKindTag};
+    use crate::entity::Entity;
+    use crate::modality::text::Text;
+    use crate::primitive::{ComponentId, Confidence};
+    use crate::redaction::LeakProfile;
+
+    fn pick(entity: &mut Entity<Text>) {
+        let selection = Selected::new(
+            ComponentId::new("mask", "1"),
+            LeakProfile::Partial,
+            RuleMatch::Fallback,
+        );
+        entity.record(AuditEvent::new(Confidence::MAX, selection));
+    }
+
+    /// An entity fused with one whose operator was picked.
+    fn fused_with_a_pick() -> Entity<Text> {
+        let mut absorbed = Entity::fixture("NAME", 0..5);
+        pick(&mut absorbed);
+        let mut base = Entity::fixture("NAME", 0..5);
+        let location = base.location().clone();
+        base.fuse(
+            &[absorbed],
+            Fused::new(ComponentId::new("max", "1"), location),
+            Confidence::MAX,
+        );
+        base
+    }
+
+    /// An absorbed trail's pick stays among the events but is not on the
+    /// line, so it is not what the entity is picked for now.
+    #[test]
+    fn the_line_leaves_out_an_absorbed_pick() {
+        let entity = fused_with_a_pick();
+        let view = entity.view();
+
+        assert!(view.events().any(|e| e.tag() == AuditKindTag::Selected));
+        assert!(!view.line().any(|e| e.tag() == AuditKindTag::Selected));
+        assert!(entity.audit().selection().is_none());
+    }
+
+    /// The view's line is the typed line, event for event.
+    #[test]
+    fn the_line_follows_the_typed_line() {
+        let mut entity = fused_with_a_pick();
+        pick(&mut entity);
+        let view = entity.view();
+
+        let line: Vec<_> = view.line().map(|e| e.hash()).collect();
+        let typed: Vec<_> = entity.audit().line().map(AuditEvent::hash).collect();
+        assert_eq!(line, typed);
+        assert_eq!(line.len(), 3, "origin, fusion, pick");
+        assert!(
+            view.line()
+                .next()
+                .is_some_and(|e| e.tag() == AuditKindTag::Selected)
+        );
     }
 }

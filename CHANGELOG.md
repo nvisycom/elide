@@ -120,7 +120,8 @@ and this project adheres to
   naming their modality (`EntityView`: id, label, confidence, coreference,
   whether it is suppressed, and each audit event's `AuditKindTag`, actor,
   the label it names, the pattern or model that matched, a reviewer's
-  decision, confidence, timestamp, and attribution, read as walked),
+  decision, confidence, timestamp, and attribution, read as walked, over the
+  whole trail or along the entity's line),
   `reviewers` names every reviewer who included an entity or decided about
   one, and `stripped` and `stripped_from` read the hidden content stripped
 - A reviewer's decisions are a `Review`, made against one version of a
