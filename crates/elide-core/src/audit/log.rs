@@ -141,18 +141,19 @@ impl<M: Modality> AuditLog<M> {
     /// The event at `index` and its first-parent ancestors, back to the
     /// origin it descends from.
     pub(super) fn ancestry(&self, index: Option<usize>) -> impl Iterator<Item = &AuditEvent<M>> {
-        let mut next = index;
-        iter::from_fn(move || {
-            let index = next?;
-            let event = &self.events[index];
-            // A parent is always recorded before its child.
-            next = event.parents.first().and_then(|parent| {
-                self.events[..index]
-                    .iter()
-                    .rposition(|earlier| earlier.hash == *parent)
-            });
-            Some(event)
-        })
+        iter::successors(index, |&index| self.first_parent(index)).map(|index| &self.events[index])
+    }
+
+    /// The index of the first parent of the event at `index`, or `None` for an
+    /// origin. Every walk along a line takes this step.
+    pub(crate) fn first_parent(&self, index: usize) -> Option<usize> {
+        let parent = self.events[index].parents.first()?;
+        // A parent is always recorded before its child, so each step searches
+        // only below the event it starts from, and a whole walk reads each
+        // event at most once.
+        self.events[..index]
+            .iter()
+            .rposition(|earlier| earlier.hash == *parent)
     }
 
     /// Record `event` as following the current head of the trail.
