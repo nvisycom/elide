@@ -69,20 +69,13 @@ async fn a_set_treats_each_file_as_a_named_part() -> Result<()> {
 
     // No single body: every file is a depth-1 part keyed by name, so a set of
     // two has two depth-1 parts (not one privileged body).
-    let tops: Vec<_> = analyzed
+    let names: Vec<_> = analyzed
         .report
         .parts()
-        .ids()
-        .filter(|(id, _)| id.depth() == 1)
-        .map(|(id, _)| id.to_string())
+        .documents()
+        .map(PartId::last_segment)
         .collect();
-    assert_eq!(
-        tops.len(),
-        2,
-        "each file is its own depth-1 part; got: {tops:?}"
-    );
-    assert!(tops.contains(&"scan-A.png".to_string()), "got: {tops:?}");
-    assert!(tops.contains(&"scan-B.png".to_string()), "got: {tops:?}");
+    assert_eq!(names, ["scan-A.png", "scan-B.png"]);
     for name in ["scan-A.png", "scan-B.png"] {
         let id = PartId::leaf(name);
         assert!(

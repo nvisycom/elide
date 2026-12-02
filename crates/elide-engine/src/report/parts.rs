@@ -3,7 +3,7 @@
 //! [`Report`]: super::Report
 //! [`AppliedReport`]: super::AppliedReport
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use elide_core::entity::Entity;
 use elide_core::modality::Modality;
@@ -28,13 +28,13 @@ use crate::PartId;
 /// [`id`]: Entity::id
 #[derive(Clone, Copy)]
 pub struct Parts<'r> {
-    parts: &'r HashMap<PartId, Box<dyn EntityGroup>>,
+    parts: &'r BTreeMap<PartId, Box<dyn EntityGroup>>,
     stripped: &'r StrippedRecord,
 }
 
 impl<'r> Parts<'r> {
     pub(crate) fn new(
-        parts: &'r HashMap<PartId, Box<dyn EntityGroup>>,
+        parts: &'r BTreeMap<PartId, Box<dyn EntityGroup>>,
         stripped: &'r StrippedRecord,
     ) -> Self {
         Self { parts, stripped }
@@ -69,13 +69,21 @@ impl<'r> Parts<'r> {
     }
 
     /// Each part's [`PartId`], paired with its modality's name
-    /// ([`Modality::NAME`], the tag the wire form carries). Includes every
-    /// named document's own depth-1 part as well as any nested container
-    /// parts.
+    /// ([`Modality::NAME`], the tag the wire form carries), in path order: a
+    /// document before the parts nested in it, siblings by name. Includes
+    /// every document's own part as well as any nested container parts.
     pub fn ids(self) -> impl Iterator<Item = (&'r PartId, &'static str)> {
         self.parts
             .iter()
             .map(|(id, part)| (id, part.modality_name()))
+    }
+
+    /// The [`PartId`] of each document the report holds, by name: its
+    /// top-level parts, whose [`last_segment`] is the document's name.
+    ///
+    /// [`last_segment`]: PartId::last_segment
+    pub fn documents(self) -> impl Iterator<Item = &'r PartId> {
+        self.parts.keys().filter(|id| id.depth() == 1)
     }
 
     /// Every item of hidden content stripped from the documents, ordered by

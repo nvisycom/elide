@@ -37,14 +37,10 @@ pub(super) type Values = HashMap<String, Matched>;
 
 /// The entities of modality `M` in `report`, each with its part, in part order.
 fn entities_of<M: Modality>(parts: Parts<'_>) -> Vec<(PartId, &RustEntity<M>)> {
-    let mut ids: Vec<&PartId> = parts
+    parts
         .ids()
         .filter(|(_, name)| *name == M::NAME)
-        .map(|(id, _)| id)
-        .collect();
-    ids.sort_unstable();
-    ids.into_iter()
-        .filter_map(|id| Some((id, parts.get::<M>(id).ok()?.entities())))
+        .filter_map(|(id, _)| Some((id, parts.get::<M>(id).ok()?.entities())))
         .flat_map(|(id, entities)| entities.iter().map(move |entity| (id.clone(), entity)))
         .collect()
 }

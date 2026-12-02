@@ -18,7 +18,7 @@
 //! [`Report`]: crate::report::Report
 
 use std::any::TypeId;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use elide_core::audit::AuditHash;
 use elide_core::modality::Modality;
@@ -84,7 +84,7 @@ impl ModalityTag {
 /// [`Report`]: crate::report::Report
 #[derive(Default)]
 pub struct Artifacts {
-    pub(crate) parts: HashMap<PartId, ArtifactEntry>,
+    pub(crate) parts: BTreeMap<PartId, ArtifactEntry>,
 }
 
 impl Artifacts {
