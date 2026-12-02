@@ -191,17 +191,18 @@ pub(super) fn report(registry: &Schema, generator: &mut SchemaGenerator) -> Json
         Some((describe.report)(generator))
     });
 
-    // `id` is the report's identity, a UUID the digest covers. `stripped`
-    // lists the hidden content stripped from each part, which the digest
-    // covers too.
+    // `id` is the report's identity, a UUID the digest covers, and
+    // `document` the name of the document it covers. `stripped` lists the
+    // hidden content stripped from each part, which the digest covers too.
     json_schema!({
         "type": "object",
         "properties": {
             "id": { "type": "string", "format": "uuid" },
+            "document": { "type": "string" },
             "parts": { "type": "array", "items": part },
             "stripped": { "type": "array", "items": generator.subschema_for::<StrippedItem>() },
         },
-        "required": ["id", "parts"],
+        "required": ["id", "document", "parts"],
     })
 }
 
@@ -250,7 +251,6 @@ impl JsonSchema for PartId {
         json_schema!({
             "type": "array",
             "items": { "type": "string" },
-            "minItems": 1,
         })
     }
 }

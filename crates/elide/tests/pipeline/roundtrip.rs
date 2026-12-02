@@ -18,7 +18,7 @@ use elide::redaction::operators::Replace;
 use elide::redaction::{Anonymizer, HiddenContentPolicy, Rule};
 use elide::report::Report;
 use elide::schema::Schema;
-use elide::{Orchestrator, RegistryDocumentExt, Result};
+use elide::{Orchestrator, PartId, RegistryDocumentExt, Result};
 
 use crate::support::orchestrator::TestOrchestrator;
 
@@ -47,7 +47,7 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
     let report = orchestrator.analyze(&mut doc).await?.report;
     let detected = report
         .parts()
-        .get::<Text>(&doc.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.entities())
         .expect("text content")
@@ -62,7 +62,7 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
     // Same entities, same modality, audit trail intact.
     let body = rebuilt
         .parts()
-        .get::<Text>(&doc.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.entities())
         .expect("content reconstructed as Text");
@@ -81,7 +81,7 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
     let applied = orchestrator.anonymize_with(&mut doc2, rebuilt).await?;
     for entity in applied
         .parts()
-        .get::<Text>(&doc2.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.entities())
         .expect("applied content")
@@ -135,7 +135,7 @@ async fn report_deserializer_rebuilds_a_report_standalone() -> Result<()> {
     let report = orchestrator.analyze(&mut doc).await?.report;
     let detected = report
         .parts()
-        .get::<Text>(&doc.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.entities())
         .expect("text content")
@@ -152,7 +152,7 @@ async fn report_deserializer_rebuilds_a_report_standalone() -> Result<()> {
     assert_eq!(
         rebuilt
             .parts()
-            .get::<Text>(&doc.id())
+            .get::<Text>(&PartId::root())
             .ok()
             .map(|part| part.entities())
             .expect("content reconstructed")
@@ -189,7 +189,7 @@ async fn split_pipeline_halves_detect_and_redact() -> Result<()> {
 
     let body = applied
         .parts()
-        .get::<Text>(&doc.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.entities())
         .expect("text content");

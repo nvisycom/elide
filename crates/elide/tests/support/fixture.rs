@@ -26,7 +26,7 @@ use elide::redaction::operators::{Mask, Remove, Replace};
 use elide::redaction::{Anonymizer, HiddenContentPolicy, Operator, Rule};
 use elide::report::Report;
 use elide::schema::SerdeModality;
-use elide::{Error, ErrorKind, NamedDocument, Orchestrator, RegistryDocumentExt, Result};
+use elide::{Error, ErrorKind, NamedDocument, Orchestrator, PartId, RegistryDocumentExt, Result};
 
 #[cfg(all(feature = "image", feature = "llm"))]
 use super::orchestrator::image_analyzer;
@@ -250,14 +250,14 @@ impl Fixture {
         let report = orchestrator.analyze(&mut document).await?.report;
         let entities: Vec<Entity<Audio>> = report
             .parts()
-            .get::<Audio>(&document.id())
+            .get::<Audio>(&PartId::root())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
         self.write_entities(&report);
         let applied = orchestrator.anonymize_with(&mut document, report).await?;
         let audited: Vec<Entity<Audio>> = applied
             .parts()
-            .get::<Audio>(&document.id())
+            .get::<Audio>(&PartId::root())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
 
@@ -308,14 +308,14 @@ impl Fixture {
         let report = orchestrator.analyze(&mut document).await?.report;
         let entities: Vec<Entity<Image>> = report
             .parts()
-            .get::<Image>(&document.id())
+            .get::<Image>(&PartId::root())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
         self.write_entities(&report);
         let applied = orchestrator.anonymize_with(&mut document, report).await?;
         let audited: Vec<Entity<Image>> = applied
             .parts()
-            .get::<Image>(&document.id())
+            .get::<Image>(&PartId::root())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
 
@@ -397,7 +397,7 @@ impl Fixture {
         let report = orchestrator.analyze(&mut document).await?.report;
         let entities: Vec<Entity<M>> = report
             .parts()
-            .get::<M>(&document.id())
+            .get::<M>(&PartId::root())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
         // Write the detected entities as JSON for inspection before the
@@ -408,7 +408,7 @@ impl Fixture {
         // the post-redaction audit trail.
         let audited: Vec<Entity<M>> = applied
             .parts()
-            .get::<M>(&document.id())
+            .get::<M>(&PartId::root())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
 

@@ -18,9 +18,13 @@ and this project adheres to
   reports and review, the format registry, serde, and the text and metadata
   modalities. Features add recognizers, modalities, formats, operators, and
   backend decorators
-- The `Orchestrator` and the `NamedDocument`s it runs over sit at the crate
+- The `Orchestrator` and the `NamedDocument` it runs over sit at the crate
   root; what it produces lives in `report`, `review`, and `certificate`, and
-  the `Schema` that reads any of it back from its serialized form in `schema`
+  the `Schema` that reads any of it back from its serialized form in `schema`.
+  A report covers one document: `analyze`, `re_analyze`, `anonymize_with`,
+  `anonymize`, and `read` each take one `&mut NamedDocument`, the report
+  names it (`Report::document`), and applying a report to a document of
+  another name is refused
 - Every detected entity carries a tamper-evident audit trail: the recognizers
   that found it, how overlapping findings were reconciled, confidence
   adjustments, reviewer decisions, the operator picked to hide it, and the
@@ -111,12 +115,12 @@ and this project adheres to
 #### Review
 
 - A `Report` and an `AppliedReport` are read the same way, through `parts()`,
-  a `Parts` view keyed by `PartId` (a document's own content by
-  `NamedDocument::id`): `get` returns a typed `Part` (`entities`, `entity`,
-  `suppressed`, `unsuppressed`), `entity` finds an entity by id in any part,
-  `ids` lists each part with its modality in path order (a document before
-  the parts nested in it), `documents` names the documents the report holds
-  (its top-level parts), `entities` walks every part's entities without
+  a `Parts` view keyed by `PartId`, each part's path in the document (the
+  document's own content at `PartId::root`, the empty path): `get` returns a
+  typed `Part` (`entities`, `entity`, `suppressed`, `unsuppressed`), `entity`
+  finds an entity by id in any part, `ids` lists each part with its modality
+  in path order (a part before the parts nested in it), `entities` walks
+  every part's entities without
   naming their modality (`EntityView`: id, label, confidence, coreference,
   whether it is suppressed, and each audit event's `AuditKindTag`, actor,
   the label it names, the pattern or model that matched, a reviewer's
@@ -160,17 +164,17 @@ and this project adheres to
   `#[must_use]`, so dropping it is a warning. It serializes as a report does
   and reads back only as an applied report, against its own digest
 - `AppliedReport::certificate` reads a redaction `Certificate` from the
-  record, one entry per document and none of the values withheld: each
+  record, of its one document and with none of the values withheld: each
   finding withheld, with its part, page, label, how much what replaced it
-  leaks, and the operator, rule, and policy reason that hid it; each left visible, with why (a reviewer
-  suppressed it, the policy kept it, or no rule matched it); every reviewer
-  decision with the finding's id, its reviewer, reason, and time (a relabel
-  with both labels); and the hidden content stripped. `Document::reviewers`
-  reads each reviewer's count and time span from the decisions, and
-  `Document::pages` the pages with a finding withheld. Each document names
-  when its last finding was redacted, and the certificate names the report's
-  id and the applied report's digest. A finding detection dropped is left
-  out.
+  leaks, and the operator, rule, and policy reason that hid it; each left
+  visible, with why (a reviewer suppressed it, the policy kept it, or no
+  rule matched it); every reviewer decision with the finding's id, its
+  reviewer, reason, and time (a relabel with both labels); and the hidden
+  content stripped. `Certificate::reviewers` reads each reviewer's count and
+  time span from the decisions, and `Certificate::pages` the pages with a
+  finding withheld. The certificate names the document, when its last
+  finding was redacted, the report's id, and the applied report's digest. A
+  finding detection dropped is left out.
   What only a deployment knows (the policy's name, file hashes, who uploaded
   or released a document) is the deployment's to add around it
 - Audit events record what each decision set: a recognition its label and
@@ -199,8 +203,8 @@ and this project adheres to
   with its trail is refused. `Entity::digest` is its id and trail tip
 - A report, applied report, review, or artifact set reads back only against the
   `digest` it had when it was written, kept where its carrier cannot change it.
-  A digest names the kind of value it covers; a report's covers its id, every
-  entity's fields and audit trail, by part and entity id, and the hidden
+  A digest names the kind of value it covers; a report's covers its id, its
+  document's name, every entity's fields and audit trail, by part and entity id, and the hidden
   content stripped, which is read back with it; a review's the report
   version it was made against and every edit; an artifact set's every artifact
   as serialized. `Schema::read` checks it, and `read_unchecked` skips
@@ -227,7 +231,7 @@ and this project adheres to
   reviews and round trips, so two reports with the same findings never share
   a digest
 - Applying a report fails closed: a part with entities that no registered
-  pipeline can apply, or that names no part of the documents, a mark the
+  pipeline can apply, or that names no part of the document, a mark the
   document cannot place, and a location a stream cannot read or write are
   each an error rather than content left unredacted
 

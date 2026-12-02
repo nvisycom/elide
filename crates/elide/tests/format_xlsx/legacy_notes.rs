@@ -34,12 +34,12 @@ async fn drawing(collaboration: Disposition) -> String {
         .decode(workbook(), "xlsx", policy)
         .await
         .expect("decode xlsx");
-    let mut documents = [NamedDocument::new("book.xlsx", handle)];
+    let mut document = NamedDocument::new("book.xlsx", handle);
     let _applied = orchestrator
-        .anonymize(&mut documents)
+        .anonymize(&mut document)
         .await
         .expect("anonymize");
-    let out = documents[0].document.encode().expect("encode").to_bytes();
+    let out = document.document.encode().expect("encode").to_bytes();
     String::from_utf8(read_part(&out, "xl/drawings/vmlDrawing1.vml").expect("drawing")).unwrap()
 }
 

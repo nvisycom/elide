@@ -30,7 +30,7 @@ fn orchestrator(registry: &FormatRegistry) -> Result<Orchestrator> {
 /// A report holding one reviewer mark over `rect` on `page`.
 fn marked(page: NonZeroU32, rect: UnitBoundingBox) -> Report {
     let mark = TextLocation::marked_rendered(page, rect);
-    included(&PartId::from(DOC), builtins::PHONE_NUMBER.to_ref(), mark)
+    included(DOC, builtins::PHONE_NUMBER.to_ref(), mark)
 }
 
 /// The page and first rectangle a detection of `label` is drawn in.
@@ -42,7 +42,7 @@ async fn drawn(
         .document(DOC, FIXTURE.source, HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut document).await?.report;
-    let part = report.parts().get::<Text>(&document.id())?;
+    let part = report.parts().get::<Text>(&PartId::root())?;
     let location = &part
         .entities()
         .iter()
@@ -114,7 +114,7 @@ async fn two_regions_with_text_between_fail() -> Result<()> {
         page: number,
         rects: vec![left, right],
     });
-    let report = included(&PartId::from(DOC), builtins::PHONE_NUMBER.to_ref(), mark);
+    let report = included(DOC, builtins::PHONE_NUMBER.to_ref(), mark);
 
     let mut document = registry
         .document(DOC, FIXTURE.source, HiddenContentPolicy::default())

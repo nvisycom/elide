@@ -6,13 +6,14 @@ use elide::report::Report;
 use elide::review::Review;
 use elide::{Orchestrator, PartId};
 
-/// A report holding one entity a reviewer included in `part` at `location`
-/// under `label`: one detection missed, redacted like any detected one.
-pub fn included(part: &PartId, label: LabelRef, location: TextLocation) -> Report {
-    let mut report = Report::new();
+/// A report on the document named `document` holding one entity a reviewer
+/// included in its own content at `location` under `label`: one detection
+/// missed, redacted like any detected one.
+pub fn included(document: &str, label: LabelRef, location: TextLocation) -> Report {
+    let mut report = Report::new(document);
     let mut review = Review::new(&report);
     review
-        .part::<Text>(part)
+        .part::<Text>(&PartId::root())
         .expect("a text part")
         .include(label, location);
     Orchestrator::new()

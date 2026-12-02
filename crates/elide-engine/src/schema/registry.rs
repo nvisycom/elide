@@ -84,7 +84,7 @@ pub(super) struct ModalityEntry {
 ///     .with_modality::<Text>()
 ///     .with_modality::<Metadata>();
 ///
-/// let written = Report::new();
+/// let written = Report::new("document");
 /// let digest = written.digest();
 /// let json = serde_json::to_string(&written)?;
 ///

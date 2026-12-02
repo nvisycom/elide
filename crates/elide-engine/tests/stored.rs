@@ -64,10 +64,8 @@ impl StoredSchema for Audit {
 fn audit() -> Audit {
     Audit {
         source: "sha256:abc".to_owned(),
-        report: Report::new().insert_part::<Text>(
-            PartId::leaf("a.txt"),
-            vec![Entity::fixture("EMAIL_ADDRESS", 0..4)],
-        ),
+        report: Report::new("a.txt")
+            .insert_part::<Text>(PartId::root(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]),
     }
 }
 

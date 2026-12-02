@@ -28,7 +28,7 @@ fn orchestrator(registry: &FormatRegistry) -> Result<Orchestrator> {
 /// A report holding one reviewer mark over raw source bytes `range`.
 fn marked(range: Range<usize>) -> Report {
     let mark = TextLocation::marked_source(SourceRef::new(range));
-    included(&PartId::from(NAME), builtins::PHONE_NUMBER.to_ref(), mark)
+    included(NAME, builtins::PHONE_NUMBER.to_ref(), mark)
 }
 
 #[tokio::test]
@@ -48,7 +48,7 @@ async fn a_mark_is_redacted() -> Result<()> {
         "the marked number survived: {out}"
     );
     assert!(out.contains("today"), "{out}");
-    let entities = applied.parts().get::<Text>(&document.id())?.entities();
+    let entities = applied.parts().get::<Text>(&PartId::root())?.entities();
     assert!(entities[0].is_redacted());
     assert!(
         entities[0].location().range().is_some(),
@@ -83,8 +83,8 @@ async fn a_suppressed_mark_is_not_resolved() -> Result<()> {
         .document(NAME, SOURCE.as_bytes(), HiddenContentPolicy::default())
         .await?;
     let mark = TextLocation::marked_source(SourceRef::new(0..1));
-    let part = PartId::from(NAME);
-    let mut report = included(&part, builtins::PHONE_NUMBER.to_ref(), mark);
+    let part = PartId::root();
+    let mut report = included(NAME, builtins::PHONE_NUMBER.to_ref(), mark);
     let id = report.parts().get::<Text>(&part)?.entities()[0].id();
     let mut review = Review::new(&report);
     review.part::<Text>(&part)?.suppress(id);

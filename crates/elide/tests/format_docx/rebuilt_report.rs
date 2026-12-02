@@ -34,7 +34,7 @@ async fn rebuilt_report_redacts_via_redecode() -> Result<()> {
     let report = orchestrator.analyze(&mut doc).await?.report;
     let body = report
         .parts()
-        .get::<Text>(&doc.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.entities())
         .map(|v| v.to_vec())
@@ -44,7 +44,7 @@ async fn rebuilt_report_redacts_via_redecode() -> Result<()> {
     // Phase 2: rebuild a FRESH report from the copied entities (no cached
     // handles), on a FRESH document handle, and apply. This forces the
     // re-decode path, the proof a deserialized report still redacts.
-    let rebuilt = Report::new().insert_part::<Text>(PartId::from(DOC), body);
+    let rebuilt = Report::new(DOC).insert_part::<Text>(PartId::root(), body);
     let mut doc2 = registry
         .document(DOC, FIXTURE.source, HiddenContentPolicy::default())
         .await?;
@@ -66,7 +66,7 @@ async fn rebuilt_report_redacts_via_redecode() -> Result<()> {
     // considers each end with a redaction event.
     let audited: Vec<_> = applied
         .parts()
-        .get::<Text>(&doc2.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.unsuppressed().cloned().collect())
         .unwrap_or_default();

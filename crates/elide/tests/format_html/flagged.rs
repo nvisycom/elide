@@ -10,12 +10,12 @@ use elide::recognition::Scope;
 use elide::redaction::{Disposition, HiddenContentPolicy};
 use elide::report::Report;
 use elide::review::Review;
-use elide::{NamedDocument, Orchestrator};
+use elide::{NamedDocument, Orchestrator, PartId};
 
 /// A page analyzed, to be reviewed and redacted.
 struct Run {
     orchestrator: Orchestrator,
-    documents: [NamedDocument; 1],
+    document: NamedDocument,
     report: Report,
 }
 
@@ -31,15 +31,15 @@ impl Run {
             .decode(bytes, "html", policy)
             .await
             .expect("decode html");
-        let mut documents = [NamedDocument::new("page.html", handle)];
+        let mut document = NamedDocument::new("page.html", handle);
         let report = orchestrator
-            .analyze(&mut documents)
+            .analyze(&mut document)
             .await
             .expect("analyze")
             .report;
         Self {
             orchestrator,
-            documents,
+            document,
             report,
         }
     }
@@ -48,7 +48,7 @@ impl Run {
     fn spare(&mut self, region: Range<usize>) {
         let mut review = Review::new(&self.report);
         review
-            .part::<Text>(&self.documents[0].id())
+            .part::<Text>(&PartId::root())
             .expect("the page is text")
             .suppress_within(TextLocation::inline(region));
         self.orchestrator
@@ -60,14 +60,10 @@ impl Run {
     async fn redact(mut self) -> String {
         let _applied = self
             .orchestrator
-            .anonymize_with(&mut self.documents, self.report)
+            .anonymize_with(&mut self.document, self.report)
             .await
             .expect("anonymize");
-        let out = self.documents[0]
-            .document
-            .encode()
-            .expect("encode")
-            .to_bytes();
+        let out = self.document.document.encode().expect("encode").to_bytes();
         String::from_utf8(out.to_vec()).unwrap()
     }
 }

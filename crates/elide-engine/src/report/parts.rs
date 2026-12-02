@@ -17,8 +17,9 @@ use crate::PartId;
 
 /// Every part of a report, keyed by its [`PartId`], to read.
 ///
-/// It also reads the hidden content stripped from them. Returned by [`Report::parts`] and [`AppliedReport::parts`], so a report is
-/// read the same way before it is applied and after. Read a part as modality
+/// It also reads the hidden content stripped from them. Returned by
+/// [`Report::parts`] and [`AppliedReport::parts`], so a report is read the
+/// same way before it is applied and after. Read a part as modality
 /// `M` with [`get`](Self::get); the view resolves the part and checks its
 /// modality once. To reach an entity when only its [`id`] is known, use
 /// [`entity`](Self::entity).
@@ -69,21 +70,13 @@ impl<'r> Parts<'r> {
     }
 
     /// Each part's [`PartId`], paired with its modality's name
-    /// ([`Modality::NAME`], the tag the wire form carries), in path order: a
-    /// document before the parts nested in it, siblings by name. Includes
-    /// every document's own part as well as any nested container parts.
+    /// ([`Modality::NAME`], the tag the wire form carries), in path order: the
+    /// document's own content (the [root](PartId::root)) first, a part before
+    /// the parts nested in it, siblings by name.
     pub fn ids(self) -> impl Iterator<Item = (&'r PartId, &'static str)> {
         self.parts
             .iter()
             .map(|(id, part)| (id, part.modality_name()))
-    }
-
-    /// The [`PartId`] of each document the report holds, by name: its
-    /// top-level parts, whose [`last_segment`] is the document's name.
-    ///
-    /// [`last_segment`]: PartId::last_segment
-    pub fn documents(self) -> impl Iterator<Item = &'r PartId> {
-        self.parts.keys().filter(|id| id.depth() == 1)
     }
 
     /// Every entity of every part, read without naming its modality: in path
@@ -114,10 +107,10 @@ impl<'r> Parts<'r> {
         reviewers
     }
 
-    /// Every item of hidden content stripped from the documents, ordered by
+    /// Every item of hidden content stripped from the document, ordered by
     /// part then item.
     ///
-    /// The section is a record of what a walk over the documents saw, never a
+    /// The section is a record of what a walk over the document saw, never a
     /// decision a reviewer edits. [`analyze`] fills it, so the removals can be
     /// reviewed before anything is redacted, and [`anonymize_with`] replaces it
     /// with what its own walk saw, so an [`AppliedReport`] is the audit of that

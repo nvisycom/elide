@@ -53,12 +53,12 @@ async fn encoded(collaboration: Disposition, anonymizer: Anonymizer<Text>) -> Ve
         .decode(docx(), "docx", policy)
         .await
         .expect("decode docx");
-    let mut documents = [NamedDocument::new("review.docx", handle)];
+    let mut document = NamedDocument::new("review.docx", handle);
     let _applied = orchestrator
-        .anonymize(&mut documents)
+        .anonymize(&mut document)
         .await
         .expect("anonymize");
-    documents[0]
+    document
         .document
         .encode()
         .expect("encode")
@@ -142,12 +142,12 @@ async fn a_plain_orchestrator_still_erases_what_is_flagged() {
         .decode(docx(), "docx", policy)
         .await
         .expect("decode docx");
-    let mut documents = [NamedDocument::new("review.docx", handle)];
+    let mut document = NamedDocument::new("review.docx", handle);
     let _applied = orchestrator
-        .anonymize(&mut documents)
+        .anonymize(&mut document)
         .await
         .expect("anonymize");
-    let out = documents[0].document.encode().expect("encode").to_bytes();
+    let out = document.document.encode().expect("encode").to_bytes();
     let body = part(&out, "word/document.xml");
     assert!(
         !body.contains("thirty") && !body.contains("Jane Roe"),

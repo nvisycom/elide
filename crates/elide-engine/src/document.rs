@@ -1,13 +1,8 @@
-//! [`NamedDocument`]: one named, decoded document the orchestrator redacts, plus the
-//! traits that shape how it is passed and built.
-//!
-//! - [`AsDocuments`] lets the orchestrator's methods accept a single
-//!   `&mut NamedDocument` or a `&mut [NamedDocument]` interchangeably.
-//! - [`RegistryDocumentExt`] decodes raw bytes straight into a named `NamedDocument`.
+//! [`NamedDocument`]: the named, decoded document the orchestrator redacts,
+//! and [`RegistryDocumentExt`], which decodes raw bytes straight into one.
 
 use std::future::Future;
 use std::path::Path;
-use std::slice;
 
 use elide_codec::content::ContentData;
 use elide_codec::{Document, FormatId};
@@ -15,15 +10,10 @@ use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
 use elide_format::FormatRegistry;
 
-use crate::PartId;
-
-/// One document the engine redacts: its name and its decoded document.
+/// The document the engine redacts: its name and its decoded document.
 ///
-/// A report describes a slice of these, analyzed and redacted as one logical
-/// unit ([`analyze`] / [`anonymize_with`]); a single document is a one-element
-/// slice. The name keys the document's own content (a depth-1 part) and prefixes
-/// its parts' paths, so two documents that share a local part id (two scans,
-/// each `page-1.png`) stay distinct, the collision a flat id would hit.
+/// A report covers one ([`analyze`] / [`anonymize_with`]), and names it by
+/// [`name`](Self::name); its parts are keyed by their paths within it.
 ///
 /// The name is the engine's, not the codec's: a [`Document`] is bytes and
 /// format, never a filename, so identity is attached here, one layer up.
@@ -31,9 +21,7 @@ use crate::PartId;
 /// [`analyze`]: crate::Orchestrator::analyze
 /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
 pub struct NamedDocument {
-    /// The document's name, the first path segment of every part beneath it,
-    /// and the key of its own content in the report. Must be unique within the
-    /// slice.
+    /// The document's name, which its report carries.
     pub name: String,
     /// The decoded document. Its streams are redacted in place; its blobs fold
     /// back on its `encode`.
@@ -60,75 +48,12 @@ impl NamedDocument {
     pub fn format_id(&self) -> FormatId {
         self.document.format_id()
     }
-
-    /// The [`PartId`] of this document's own content in a [`Report`] or
-    /// [`Artifacts`]: its name, as a one-segment path. Its container parts
-    /// key beneath it.
-    ///
-    /// [`Report`]: crate::report::Report
-    /// [`Artifacts`]: crate::report::Artifacts
-    #[must_use]
-    pub fn id(&self) -> PartId {
-        PartId::leaf(self.name.clone())
-    }
 }
 
-/// Seals [`AsDocuments`] and [`RegistryDocumentExt`] so neither is a public
-/// extension point, the engine owns their whole impl surface.
+/// Seals [`RegistryDocumentExt`] so it is no public extension point, the
+/// engine owns its whole impl surface.
 mod sealed {
     pub trait Sealed {}
-}
-
-/// One or many [`NamedDocument`]s, accepted interchangeably by the pipeline methods.
-///
-/// So [`analyze`], [`re_analyze`], [`anonymize_with`], and [`anonymize`] take a
-/// single `&mut NamedDocument` or a `&mut [NamedDocument]` alike: a single document is a
-/// one-element slice.
-///
-/// Sealed, implemented only for [`NamedDocument`] and `[NamedDocument]`.
-///
-/// [`analyze`]: crate::Orchestrator::analyze
-/// [`re_analyze`]: crate::Orchestrator::re_analyze
-/// [`anonymize_with`]: crate::Orchestrator::anonymize_with
-/// [`anonymize`]: crate::Orchestrator::anonymize
-pub trait AsDocuments: sealed::Sealed {
-    /// The documents as a mutable slice, one element for a single document,
-    /// the slice itself for many.
-    fn as_documents_mut(&mut self) -> &mut [NamedDocument];
-}
-
-impl sealed::Sealed for NamedDocument {}
-impl sealed::Sealed for [NamedDocument] {}
-impl<const N: usize> sealed::Sealed for [NamedDocument; N] {}
-impl<T: sealed::Sealed + ?Sized> sealed::Sealed for &mut T {}
-
-impl AsDocuments for NamedDocument {
-    fn as_documents_mut(&mut self) -> &mut [NamedDocument] {
-        slice::from_mut(self)
-    }
-}
-
-impl AsDocuments for [NamedDocument] {
-    fn as_documents_mut(&mut self) -> &mut [NamedDocument] {
-        self
-    }
-}
-
-impl<const N: usize> AsDocuments for [NamedDocument; N] {
-    fn as_documents_mut(&mut self) -> &mut [NamedDocument] {
-        self
-    }
-}
-
-/// A `&mut` to anything that is [`AsDocuments`] is too, so a caller holding a
-/// `&mut NamedDocument` or `&mut [NamedDocument]` (as the two-phase [`anonymize`] does
-/// internally) passes it straight through.
-///
-/// [`anonymize`]: crate::Orchestrator::anonymize
-impl<T: AsDocuments + ?Sized> AsDocuments for &mut T {
-    fn as_documents_mut(&mut self) -> &mut [NamedDocument] {
-        (**self).as_documents_mut()
-    }
 }
 
 /// Decodes raw bytes straight into a named [`NamedDocument`] through a registry.

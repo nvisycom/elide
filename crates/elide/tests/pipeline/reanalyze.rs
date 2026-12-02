@@ -44,7 +44,7 @@ fn image_entities(analyzed: &AnalyzedDocument) -> Vec<Entity<Image>> {
     analyzed
         .report
         .parts()
-        .get::<Image>(&PartId::leaf(DOC))
+        .get::<Image>(&PartId::root())
         .ok()
         .map(|part| part.entities())
         .map(<[_]>::to_vec)
@@ -73,10 +73,7 @@ async fn re_analyze_reuses_the_prior_ocr_artifact() -> Result<()> {
     let found = image_entities(&analyzed);
     assert_eq!(found.len(), 1, "the email is detected in the OCR text");
     assert!(
-        analyzed
-            .artifacts
-            .part::<Image>(&PartId::from(DOC))
-            .is_some(),
+        analyzed.artifacts.part::<Image>(&PartId::root()).is_some(),
         "analyze surfaces the OCR Layout as the document's part artifact",
     );
 

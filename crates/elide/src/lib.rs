@@ -23,8 +23,7 @@ pub use elide_core::{Component, Error, ErrorKind, Result};
 // reads them back, each in its own module.
 #[doc(inline)]
 pub use elide_engine::{
-    AsDocuments, NamedDocument, Orchestrator, PartId, RegistryDocumentExt, certificate, report,
-    review, schema,
+    NamedDocument, Orchestrator, PartId, RegistryDocumentExt, certificate, report, review, schema,
 };
 
 pub mod prelude;

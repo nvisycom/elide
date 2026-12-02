@@ -66,5 +66,6 @@ redact properties field by field instead.
 
 ## Many documents
 
-`analyze` and `anonymize` take one document or a slice of them, so a batch
-runs in one call.
+A report covers one document, and its certificate travels with that document
+alone. To redact several files, run each through `anonymize` (or `analyze` and
+`anonymize_with`) and keep one report per file.

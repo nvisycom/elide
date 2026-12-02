@@ -48,7 +48,7 @@ async fn anonymize_records_reviewable_body_picks() -> Result<()> {
 
     let body: Vec<_> = report
         .parts()
-        .get::<Text>(&doc.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.unsuppressed().collect())
         .expect("the docx body is text and its pipeline is registered");
@@ -111,7 +111,7 @@ async fn pick_previews_the_plan_anonymize_with_follows() -> Result<()> {
 
     let planned: Vec<(uuid::Uuid, String)> = report
         .parts()
-        .get::<Text>(&doc.id())?
+        .get::<Text>(&PartId::root())?
         .unsuppressed()
         .map(|entity| {
             let selection = entity.audit().selection().expect("every entity is planned");
@@ -128,7 +128,7 @@ async fn pick_previews_the_plan_anonymize_with_follows() -> Result<()> {
     let events = |report: &Report| -> usize {
         report
             .parts()
-            .get::<Text>(&doc.id())
+            .get::<Text>(&PartId::root())
             .map(|part| {
                 part.entities()
                     .iter()
@@ -142,7 +142,7 @@ async fn pick_previews_the_plan_anonymize_with_follows() -> Result<()> {
     assert_eq!(events(&report), before, "a repeated pick adds nothing");
 
     let applied = orchestrator.anonymize_with(&mut doc, report).await?;
-    let body = applied.parts().get::<Text>(&doc.id())?;
+    let body = applied.parts().get::<Text>(&PartId::root())?;
     for (id, operator) in planned {
         let entity = body.entity(id).expect("the planned entity is still there");
         let selections = entity
@@ -175,14 +175,14 @@ async fn anonymize_over_an_empty_part_records_nothing() -> Result<()> {
         .await?;
     // A report carrying one image part with no detected entities, apply routes
     // through the image pipeline (Anonymizer::new(), no rules) and does nothing.
-    // The part is keyed under the document's name (a nested path) so apply
-    // re-decodes it from that document.
-    let image = PartId::from(DOC).child("word/media/image1.png");
-    let report = Report::new().insert_part::<Image>(image.clone(), Vec::new());
+    // The part is keyed by its path in the document, so apply re-decodes it
+    // from there.
+    let image = PartId::leaf("word/media/image1.png");
+    let report = Report::new(DOC).insert_part::<Image>(image.clone(), Vec::new());
 
     let report = orchestrator.anonymize_with(&mut doc, report).await?;
     assert!(
-        report.parts().ids().all(|(id, _)| id.depth() > 1),
+        report.parts().ids().all(|(id, _)| !id.is_root()),
         "the report carries no document own-content, only the nested image part",
     );
     let part = report

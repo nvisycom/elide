@@ -36,7 +36,7 @@ async fn a_mark_on_raw_part_bytes_is_redacted() -> Result<()> {
     let report = orchestrator.analyze(&mut document).await?.report;
     let refs = report
         .parts()
-        .get::<Text>(&document.id())?
+        .get::<Text>(&PartId::root())?
         .entities()
         .iter()
         .filter(|entity| *entity.label() == builtins::EMAIL_ADDRESS.to_ref())
@@ -50,7 +50,7 @@ async fn a_mark_on_raw_part_bytes_is_redacted() -> Result<()> {
     let mark = TextLocation::marked_sources(refs).expect("refs are non-empty");
 
     // Apply only the mark, on a fresh document.
-    let report = included(&PartId::from(DOC), builtins::EMAIL_ADDRESS.to_ref(), mark);
+    let report = included(DOC, builtins::EMAIL_ADDRESS.to_ref(), mark);
     let mut document = registry
         .document(DOC, FIXTURE.source, HiddenContentPolicy::default())
         .await?;
@@ -58,7 +58,7 @@ async fn a_mark_on_raw_part_bytes_is_redacted() -> Result<()> {
 
     let body = body_xml(document.document.encode()?.as_bytes());
     assert!(!body.contains(EMAIL), "the marked email survived");
-    let entities = applied.parts().get::<Text>(&document.id())?.entities();
+    let entities = applied.parts().get::<Text>(&PartId::root())?.entities();
     assert!(entities[0].is_redacted());
     Ok(())
 }

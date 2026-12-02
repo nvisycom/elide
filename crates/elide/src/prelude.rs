@@ -66,7 +66,7 @@ pub use elide_detection::{
 #[doc(no_inline)]
 pub use elide_engine::report::Report;
 #[doc(no_inline)]
-pub use elide_engine::{AsDocuments, NamedDocument, Orchestrator, PartId, RegistryDocumentExt};
+pub use elide_engine::{NamedDocument, Orchestrator, PartId, RegistryDocumentExt};
 #[doc(no_inline)]
 pub use elide_format::FormatRegistry;
 #[cfg(feature = "image")]

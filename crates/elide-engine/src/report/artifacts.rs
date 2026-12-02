@@ -1,4 +1,4 @@
-//! [`Artifacts`]: the enrichment content a document set's analysis produced,
+//! [`Artifacts`]: the enrichment content a document's analysis produced,
 //! keyed the same way as its [`Report`] but carrying *content* rather than
 //! *references*.
 //!
@@ -7,8 +7,8 @@
 //! `Layout`, an audio clip's STT `Transcription`) is the opposite: it is content
 //! *extracted from* a part, the very thing an entity's location points into.
 //! Keeping it out of the report preserves that separation; it lives here, in a
-//! parallel structure with the same parts-by-[`PartId`] shape, a named
-//! document's own artifact is its depth-1 part.
+//! parallel structure with the same parts-by-[`PartId`] shape, the
+//! document's own artifact at the [root](PartId::root).
 //!
 //! Its purpose is re-recognition after a time gap: persist the [`Artifacts`]
 //! alongside the report, and [`re_analyze`](crate::Orchestrator::re_analyze)
@@ -68,8 +68,8 @@ impl ModalityTag {
 
 /// Every enriched part's artifact from an analysis, by [`PartId`].
 ///
-/// It is keyed exactly as the [`Report`] keys its parts: a named document's own
-/// artifact is under its [`NamedDocument::id`](crate::NamedDocument::id).
+/// It is keyed exactly as the [`Report`] keys its parts: the document's own
+/// artifact is under the [root](PartId::root).
 ///
 /// Produced beside a [`Report`] by [`analyze`](crate::Orchestrator::analyze)
 /// (see [`AnalyzedDocument`](crate::report::AnalyzedDocument)) and consumed by

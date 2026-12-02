@@ -51,15 +51,15 @@ async fn xlsx_core_property_timestamps_are_stripped_through_the_facade() {
         .decode(original.clone(), "xlsx", policy)
         .await
         .expect("decode xlsx");
-    let mut documents = [NamedDocument::new("shared_string_cells.xlsx", handle)];
+    let mut document = NamedDocument::new("shared_string_cells.xlsx", handle);
 
-    let analyzed = orchestrator.analyze(&mut documents).await.expect("analyze");
+    let analyzed = orchestrator.analyze(&mut document).await.expect("analyze");
     let _applied = orchestrator
-        .anonymize_with(&mut documents, analyzed.report)
+        .anonymize_with(&mut document, analyzed.report)
         .await
         .expect("anonymize");
 
-    let out = documents[0].document.encode().expect("encode").to_bytes();
+    let out = document.document.encode().expect("encode").to_bytes();
     assert!(
         !has_timestamp(&out),
         "timestamps survived the docProps strip"

@@ -110,10 +110,10 @@ async fn nested_container_keeps_its_own_redaction_with_an_extensionless_id() -> 
             HiddenContentPolicy::default(),
         )
         .await?;
-    let mut documents = [NamedDocument::new("outer.mock", handle)];
+    let mut document = NamedDocument::new("outer.mock", handle);
 
-    let analyzed = orchestrator.analyze(&mut documents).await?;
-    // Every level's body is reached (outer depth 1, inner depth 2, leaf depth 3).
+    let analyzed = orchestrator.analyze(&mut document).await?;
+    // Every level's body is reached (outer depth 0, inner depth 1, leaf depth 2).
     let depths: Vec<usize> = analyzed
         .report
         .parts()
@@ -121,18 +121,18 @@ async fn nested_container_keeps_its_own_redaction_with_an_extensionless_id() -> 
         .map(|(id, _)| id.depth())
         .collect();
     assert!(
-        depths.contains(&1) && depths.contains(&2) && depths.contains(&3),
+        depths.contains(&0) && depths.contains(&1) && depths.contains(&2),
         "every nesting level's body is analyzed; got depths {depths:?}",
     );
 
     let _applied = orchestrator
-        .anonymize_with(&mut documents, analyzed.report)
+        .anonymize_with(&mut document, analyzed.report)
         .await?;
 
     // Re-encode and walk the tree: no level's body PII may survive. The inner
     // assertion is the regression: under the old id-extension hint, `inner`'s
     // empty extension made the re-decode fail and dropped its own redaction.
-    let out = documents[0].document.encode()?.to_bytes();
+    let out = document.document.encode()?.to_bytes();
     let (outer_body, outer_parts) = decode_mock(&out);
     assert!(!outer_body.contains(PII), "outer body leaked: {outer_body}");
 
@@ -176,10 +176,10 @@ async fn an_embedded_document_nothing_was_redacted_in_keeps_its_bytes() -> Resul
     let handle = registry
         .decode(outer_bytes, MOCK_EXT, HiddenContentPolicy::default())
         .await?;
-    let mut documents = [NamedDocument::new("outer.mock", handle)];
-    let _applied = orchestrator.anonymize(&mut documents).await?;
+    let mut document = NamedDocument::new("outer.mock", handle);
+    let _applied = orchestrator.anonymize(&mut document).await?;
 
-    let (outer_body, outer_parts) = decode_mock(&documents[0].document.encode()?.to_bytes());
+    let (outer_body, outer_parts) = decode_mock(&document.document.encode()?.to_bytes());
     assert!(!outer_body.contains(PII), "outer body leaked: {outer_body}");
     let embedded = outer_parts
         .iter()

@@ -2,7 +2,7 @@
 //! [`Orchestrator`], routed as the image's `#exif` metadata stream.
 //!
 //! Under a hidden-content policy that treats metadata as content, the image is
-//! a depth-1 document and its `#exif` stream a depth-2 part. Every orchestrator
+//! the root part and its `#exif` stream a depth-1 part. Every orchestrator
 //! detects the labelled fields the scope's catalog declares (or every labelled
 //! field, under `FlagEverything`) with no configuration, erases them by
 //! default, and encodes the image once.
@@ -51,12 +51,12 @@ async fn redact_under(orchestrator: &Orchestrator, bytes: Bytes, metadata: Dispo
         .decode(bytes, "jpg", policy)
         .await
         .expect("decode jpeg");
-    let mut documents = [NamedDocument::new("photo.jpg", handle)];
+    let mut document = NamedDocument::new("photo.jpg", handle);
     let _applied = orchestrator
-        .anonymize(&mut documents)
+        .anonymize(&mut document)
         .await
         .expect("anonymize");
-    documents[0].document.encode().expect("encode").to_bytes()
+    document.document.encode().expect("encode").to_bytes()
 }
 
 /// An orchestrator over the builtin catalog with nothing configured.
@@ -78,21 +78,21 @@ async fn labelled_fields_are_detected_and_erased_with_nothing_configured() {
         .decode(original, "jpg", policy)
         .await
         .expect("decode jpeg");
-    let mut documents = [NamedDocument::new("photo.jpg", handle)];
-    let analyzed = orchestrator.analyze(&mut documents).await.expect("analyze");
+    let mut document = NamedDocument::new("photo.jpg", handle);
+    let analyzed = orchestrator.analyze(&mut document).await.expect("analyze");
 
-    // The `#exif` stream was reached: a depth-2 part exists.
+    // The `#exif` stream was reached: a depth-1 part exists.
     assert!(
-        analyzed.report.parts().ids().any(|(id, _)| id.depth() == 2),
+        analyzed.report.parts().ids().any(|(id, _)| id.depth() == 1),
         "the #exif stream should be analyzed; parts: {:?}",
         analyzed.report.parts().ids().collect::<Vec<_>>()
     );
 
     let _applied = orchestrator
-        .anonymize_with(&mut documents, analyzed.report)
+        .anonymize_with(&mut document, analyzed.report)
         .await
         .expect("anonymize");
-    let out = documents[0].document.encode().expect("encode").to_bytes();
+    let out = document.document.encode().expect("encode").to_bytes();
     assert!(!has_gps(&out), "GPS survived");
     assert_eq!(artist(&out), None, "artist survived");
     assert!(is_valid_image(&out), "output not a valid image");
@@ -178,12 +178,12 @@ async fn a_kept_field_goes_with_its_group() {
         .decode(bytes, "jpg", policy)
         .await
         .expect("decode jpeg");
-    let mut documents = [NamedDocument::new("photo.jpg", handle)];
+    let mut document = NamedDocument::new("photo.jpg", handle);
     let _applied = orchestrator
-        .anonymize(&mut documents)
+        .anonymize(&mut document)
         .await
         .expect("anonymize");
-    let out = documents[0].document.encode().expect("encode").to_bytes();
+    let out = document.document.encode().expect("encode").to_bytes();
 
     assert_eq!(text_tag(&out, "Make"), None);
     assert_eq!(text_tag(&out, "Model"), None);

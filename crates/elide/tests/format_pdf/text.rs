@@ -152,16 +152,15 @@ async fn kept_text_stays_in_the_pdf_and_its_certificate_shows_it() -> Result<()>
     // The certificate shows the kept email as left visible, and every finding
     // on the page it sits on.
     let certificate = applied.certificate();
-    let document = &certificate.documents[0];
     let page = NonZeroU32::new(1);
-    assert!(document.disclosed.iter().any(|disclosed| {
+    assert!(certificate.disclosed.iter().any(|disclosed| {
         disclosed.finding.label == builtins::EMAIL_ADDRESS.to_ref()
             && matches!(disclosed.why, Disclosure::Kept { .. })
     }));
-    assert!(!document.withheld.is_empty());
-    assert_eq!(document.pages(), Vec::from_iter(page));
+    assert!(!certificate.withheld.is_empty());
+    assert_eq!(certificate.pages(), Vec::from_iter(page));
     assert!(
-        document
+        certificate
             .disclosed
             .iter()
             .all(|disclosed| disclosed.finding.page == page)

@@ -20,15 +20,13 @@ println!("applied report digest: {}", applied.digest());
 
 // The certificate to hand over with the redacted file.
 let certificate = applied.certificate();
-for document in &certificate.documents {
-    println!(
-        "{}: {} withheld on pages {:?}, {} left visible",
-        document.name,
-        document.withheld.len(),
-        document.pages(),
-        document.disclosed.len(),
-    );
-}
+println!(
+    "{}: {} withheld on pages {:?}, {} left visible",
+    certificate.document,
+    certificate.withheld.len(),
+    certificate.pages(),
+    certificate.disclosed.len(),
+);
 std::fs::write("contract.certificate.json", serde_json::to_vec(&certificate)?)?;
 # Ok(())
 # }
@@ -41,8 +39,8 @@ Applying a report, with `anonymize` or after a
 record of what was redacted. It is read the same way as a report, through
 `parts()`, and each entity carries its whole trail, from recognition through
 redaction. It is final: neither `review` nor `anonymize_with` takes one, since
-a decision recorded after the documents were written would make the trail
-say what the documents do not.
+a decision recorded after the document was written would make the trail say
+what the document does not.
 
 It serializes as a report does and reads back only as an applied report,
 against its own digest, so a stored record is never restored as a report to
@@ -52,7 +50,7 @@ review again.
 
 `applied.certificate()` reads a `Certificate` from the record: the report's id
 and the applied report's digest, so it can be checked against the record it
-came from, and one entry per document. Each document lists:
+came from, and the name of the document. It lists:
 
 - **Withheld:** each finding the output hides, with its part, page, and
   label, how much what replaced it leaks, and the operator, rule, and policy
@@ -72,10 +70,10 @@ number the clamp bucketed is withheld, and a value it declined, kept.
 - **Redacted at:** when its last finding was redacted.
 
 Some facts are read from these rather than stored beside them, so a
-certificate read back never contradicts itself: `document.pages()` lists the
-pages with a finding withheld, for a paged document, and
-`document.reviewers()` each reviewer's count of decisions and their time
-span. The number withheld is `document.withheld.len()`.
+certificate read back never contradicts itself: `certificate.pages()` lists
+the pages with a finding withheld, for a paged document, and
+`certificate.reviewers()` each reviewer's count of decisions and their time
+span. The number withheld is `certificate.withheld.len()`.
 
 A finding detection dropped was never a finding, so it is left out. Every
 value withheld is left out too: a certificate carries labels, places, and

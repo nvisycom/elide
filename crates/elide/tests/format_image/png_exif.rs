@@ -36,15 +36,15 @@ async fn png_gps_is_stripped_through_the_facade() {
         .decode(original.clone(), "png", policy)
         .await
         .expect("decode png");
-    let mut documents = [NamedDocument::new("photo.png", handle)];
+    let mut document = NamedDocument::new("photo.png", handle);
 
-    let analyzed = orchestrator.analyze(&mut documents).await.expect("analyze");
+    let analyzed = orchestrator.analyze(&mut document).await.expect("analyze");
     let _applied = orchestrator
-        .anonymize_with(&mut documents, analyzed.report)
+        .anonymize_with(&mut document, analyzed.report)
         .await
         .expect("anonymize");
 
-    let out = documents[0].document.encode().expect("encode").to_bytes();
+    let out = document.document.encode().expect("encode").to_bytes();
     assert!(
         !has_gps_png(&out),
         "GPS survived the facade end-to-end strip"

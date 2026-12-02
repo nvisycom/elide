@@ -33,7 +33,7 @@ fn entity<M: Modality<Location = TextLocation>>() -> Entity<M> {
 }
 
 /// An orchestrator over the mock format and one mock document named `doc.mock`.
-async fn setup() -> Result<(Orchestrator, [NamedDocument; 1])> {
+async fn setup() -> Result<(Orchestrator, NamedDocument)> {
     let registry = FormatRegistry::new().with_format(mock_format());
     let handle = registry
         .decode(
@@ -43,15 +43,15 @@ async fn setup() -> Result<(Orchestrator, [NamedDocument; 1])> {
         )
         .await?;
     let orchestrator = Orchestrator::new().with_registry(registry);
-    Ok((orchestrator, [NamedDocument::new("doc.mock", handle)]))
+    Ok((orchestrator, NamedDocument::new("doc.mock", handle)))
 }
 
 #[tokio::test]
 async fn a_part_with_no_pipeline_for_its_modality_is_an_error() -> Result<()> {
-    let (orchestrator, mut documents) = setup().await?;
+    let (orchestrator, mut document) = setup().await?;
     let report =
-        Report::new().insert_part::<Unregistered>(PartId::leaf("doc.mock"), vec![entity()]);
-    let Err(error) = orchestrator.anonymize_with(&mut documents, report).await else {
+        Report::new("doc.mock").insert_part::<Unregistered>(PartId::root(), vec![entity()]);
+    let Err(error) = orchestrator.anonymize_with(&mut document, report).await else {
         panic!("a part no pipeline can apply must fail");
     };
     assert_eq!(error.kind(), ErrorKind::MalformedInput);
@@ -60,10 +60,10 @@ async fn a_part_with_no_pipeline_for_its_modality_is_an_error() -> Result<()> {
 
 #[tokio::test]
 async fn a_part_the_documents_do_not_have_is_an_error() -> Result<()> {
-    let (orchestrator, mut documents) = setup().await?;
-    let missing = PartId::leaf("doc.mock").child("missing.txt");
-    let report = Report::new().insert_part::<Text>(missing, vec![entity()]);
-    let Err(error) = orchestrator.anonymize_with(&mut documents, report).await else {
+    let (orchestrator, mut document) = setup().await?;
+    let missing = PartId::leaf("missing.txt");
+    let report = Report::new("doc.mock").insert_part::<Text>(missing, vec![entity()]);
+    let Err(error) = orchestrator.anonymize_with(&mut document, report).await else {
         panic!("a part the walk never reaches must fail");
     };
     assert_eq!(error.kind(), ErrorKind::MalformedInput);
@@ -72,14 +72,14 @@ async fn a_part_the_documents_do_not_have_is_an_error() -> Result<()> {
 
 #[tokio::test]
 async fn an_empty_part_that_cannot_be_applied_loses_nothing() -> Result<()> {
-    let (orchestrator, mut documents) = setup().await?;
+    let (orchestrator, mut document) = setup().await?;
     // No pipeline, no such part, and a registered modality the stream is not:
     // none has an entity to apply, so none is an error.
-    let report = Report::new()
-        .insert_part::<Unregistered>(PartId::leaf("doc.mock"), Vec::new())
-        .insert_part::<Text>(PartId::leaf("doc.mock").child("missing.txt"), Vec::new());
-    let _applied = orchestrator.anonymize_with(&mut documents, report).await?;
-    let report = Report::new().insert_part::<Metadata>(PartId::leaf("doc.mock"), Vec::new());
-    let _applied = orchestrator.anonymize_with(&mut documents, report).await?;
+    let report = Report::new("doc.mock")
+        .insert_part::<Unregistered>(PartId::root(), Vec::new())
+        .insert_part::<Text>(PartId::leaf("missing.txt"), Vec::new());
+    let _applied = orchestrator.anonymize_with(&mut document, report).await?;
+    let report = Report::new("doc.mock").insert_part::<Metadata>(PartId::root(), Vec::new());
+    let _applied = orchestrator.anonymize_with(&mut document, report).await?;
     Ok(())
 }
