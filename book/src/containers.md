@@ -19,7 +19,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .document("contract.docx", bytes, HiddenContentPolicy::default())
+        .decode(bytes, "docx", HiddenContentPolicy::default())
         .await?;
 
     let orchestrator = Orchestrator::new()
@@ -40,7 +40,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 
     let applied = orchestrator.anonymize(&mut document).await?;
 
-    std::fs::write("contract.redacted.docx", document.document.encode()?.as_bytes())?;
+    std::fs::write("contract.redacted.docx", document.encode()?.as_bytes())?;
     // The applied report records every finding and what was done with it,
     // and what hidden content was stripped: keep it beside the output, and
     // anchor its digest (which covers the entities) where it cannot be
@@ -51,13 +51,18 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`registry.document` decodes a named file into an orchestrator `NamedDocument`.
-`anonymize` analyzes every part, redacts it, and writes the parts back into
-the container; `encode` then produces a complete replacement file. It returns
-the applied report: every entity found, each with its trail of decisions, and
-the redaction applied to those that were hidden (a suppressed entity, or one a
-`Keep` rule selects, is recorded but left as it was). Keep it as the audit of
-the run; dropping it is a compiler warning.
+`registry.decode` decodes the file's bytes, in the format its extension names,
+into a `Document`, recording its source: the digest of the bytes and the
+hidden-content policy they were decoded under. A report on the document
+carries its source, so it applies to that document alone: `anonymize_with`
+refuses a report made from another, such as another file, this one edited
+since, or this one decoded under another policy. `anonymize` analyzes every
+part, redacts it, and writes the parts back into the container; `encode` then
+produces a complete replacement file. It returns the applied report: every
+entity found, each with its trail of decisions, and the redaction applied to
+those that were hidden (a suppressed entity, or one a `Keep` rule selects, is
+recorded but left as it was). Keep it as the audit of the run; dropping it is
+a compiler warning.
 
 Parts in a modality with no pipeline are left untouched. The document
 properties and comments are removed at decode by default (see
@@ -66,5 +71,6 @@ redact properties field by field instead.
 
 ## Many documents
 
-`analyze` and `anonymize` take one document or a slice of them, so a batch
-runs in one call.
+A report covers one document, and its certificate travels with that document
+alone. To redact several files, run each through `anonymize` (or `analyze` and
+`anonymize_with`) and keep one report per file.

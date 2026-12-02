@@ -15,7 +15,7 @@ use elide::review::{Protect, RequireReason, Review, ReviewPolicy};
 
 # async fn review(
 #     orchestrator: Orchestrator,
-#     mut document: NamedDocument,
+#     mut document: Document,
 # ) -> std::result::Result<(), Box<dyn std::error::Error>> {
 let orchestrator = orchestrator.with_review_policy(
     // Nobody may spare a government ID, and whoever spares anything else
@@ -45,7 +45,7 @@ for (part, _) in parts.ids() {
 // Clear a whole region of the document's own text, such as a public
 // letterhead, in one edit.
 review
-    .part::<Text>(&document.id())?
+    .part::<Text>(&PartId::root())?
     .because(Attribution::freeform("letterhead"))
     .suppress_within(TextLocation::inline(0..120));
 
@@ -62,9 +62,10 @@ println!("{:?}", applied.certificate());
 ```
 
 A report keeps each part's entities apart, keyed by `PartId`. `parts().get`
-reads one as a modality; a document's own content is keyed by `document.id()`, and
-its container parts beneath it. A review edits parts the same way: `part` on
-a review takes the edits for one part, which can:
+reads one as a modality; the document's own content is keyed by
+`PartId::root()`, and its container parts by their paths beneath it. A review
+edits parts the same way: `part` on a review takes the edits for one part,
+which can:
 
 - **Include** an entity the analysis missed: `include` adds one of a label at
   a location. The location can be a span, or a mark naming text by where it
@@ -155,10 +156,10 @@ nothing again.
 ## Showing the reviewer
 
 A report keeps no matched values, so to show the reviewer what each entity
-covers, read it from the documents before they are redacted:
-`orchestrator.read::<Text>(&mut documents, &locations)` takes `(PartId,
+covers, read it from the document before it is redacted:
+`orchestrator.read::<Text>(&mut document, &locations)` takes `(PartId,
 location)` pairs, in any part including those inside embedded files, and
-returns the data at each. A location fails on its own, so one the documents
+returns the data at each. A location fails on its own, so one the document
 cannot read costs only its own result, but an embedded file that fails to
 decode on the way fails the whole read.
 
@@ -223,6 +224,8 @@ serialize, and under `schema` they and its marker derive `JsonSchema`.
 The analysis also returns `artifacts`: the OCR layouts and transcripts it
 produced. Pass them to `re_analyze` to detect again, under a new scope or
 with another recognizer, without running OCR or speech-to-text a second
-time. An altered layout would change what detection reads, so an artifact set
-is read back against its digest the same way, the digest covering every
-artifact as it was serialized.
+time. An artifact set carries its document's source, and `re_analyze`
+refuses one made from another document, whose layout would be read as this
+one's. An altered layout would change what
+detection reads, so an artifact set is read back against its digest the same
+way, the digest covering its source and every artifact as it was serialized.

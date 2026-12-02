@@ -42,7 +42,7 @@ pub struct Entity {
     /// assembled.
     pub id: String,
     /// The path of the part the entity was found in, outermost segment first:
-    /// the document's own content, or a part embedded in it.
+    /// empty for the document's own content, else a part embedded in it.
     pub part: Vec<String>,
     /// The entity's label id (e.g. `email_address`).
     pub label: String,
@@ -386,7 +386,8 @@ mirror! {
 #[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct Stripped {
-    /// The path of the part it was stripped from, outermost segment first.
+    /// The path of the part it was stripped from, outermost segment first:
+    /// empty for the document's own content.
     pub part: Vec<String>,
     /// The kind of hidden content.
     pub kind: HiddenContentKind,

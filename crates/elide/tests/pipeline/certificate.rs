@@ -9,7 +9,7 @@ use elide::redaction::operators::{Clamp, Keep, Remove, WithFallback};
 use elide::redaction::{Anonymizer, Attribution, HiddenContentPolicy, LeakProfile, Rule};
 use elide::report::{AppliedReport, Report};
 use elide::review::Review;
-use elide::{ErrorKind, Orchestrator, RegistryDocumentExt, Result};
+use elide::{ErrorKind, Orchestrator, PartId, Result};
 
 use crate::support::orchestrator::{TestOrchestrator, build_analyzer};
 
@@ -32,10 +32,10 @@ async fn applied() -> Result<(Report, AppliedReport)> {
     let registry = FormatRegistry::with_builtin();
     let orchestrator = orchestrator()?;
     let mut document = registry
-        .document(DOC, TEXT, HiddenContentPolicy::default())
+        .decode(TEXT, "txt", HiddenContentPolicy::default())
         .await?;
     let mut report = orchestrator.analyze(&mut document).await?.report;
-    let part = document.id();
+    let part = PartId::root();
     let mut emails: Vec<_> = report
         .parts()
         .get::<Text>(&part)?
@@ -87,21 +87,18 @@ async fn a_certificate_shows_what_was_withheld_and_what_was_left_visible() -> Re
 
     assert_eq!(certificate.report, applied.id());
     assert_eq!(certificate.digest, applied.digest());
-    let [document] = certificate.documents.as_slice() else {
-        panic!("one document");
-    };
-    assert_eq!(document.name, DOC);
+    assert_eq!(certificate.source, applied.source());
 
-    let [withheld] = document.withheld.as_slice() else {
+    let [withheld] = certificate.withheld.as_slice() else {
         panic!("only the first email is withheld");
     };
     assert_eq!(withheld.finding.label, builtins::EMAIL_ADDRESS.to_ref());
     assert_eq!(withheld.finding.page, None);
-    assert!(document.pages().is_empty(), "text has no pages");
+    assert!(certificate.pages().is_empty(), "text has no pages");
     assert_eq!(withheld.selection.operator.name, "remove");
     assert_eq!(withheld.leak_profile, LeakProfile::Irrecoverable);
 
-    let why: Vec<_> = document
+    let why: Vec<_> = certificate
         .disclosed
         .iter()
         .map(|disclosed| (disclosed.finding.label.clone(), &disclosed.why))
@@ -141,30 +138,27 @@ async fn a_certificate_judges_a_fallback_by_the_side_that_ran() -> Result<()> {
         .build();
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .document(DOC, TEXT, HiddenContentPolicy::default())
+        .decode(TEXT, "txt", HiddenContentPolicy::default())
         .await?;
     let mut report = orchestrator.analyze(&mut document).await?.report;
     let mut review = Review::new(&report);
-    review.part::<Text>(&document.id())?.include(
+    review.part::<Text>(&PartId::root())?.include(
         builtins::BANK_ACCOUNT.to_ref(),
         TextLocation::inline(46..50),
     );
     orchestrator.review(&mut report, &review, "reviewer")?;
     let applied = orchestrator.anonymize_with(&mut document, report).await?;
     let certificate = applied.certificate();
-    let [document] = certificate.documents.as_slice() else {
-        panic!("one document");
-    };
 
-    let [withheld] = document.withheld.as_slice() else {
+    let [withheld] = certificate.withheld.as_slice() else {
         panic!("only the clamped number is withheld");
     };
     assert_eq!(withheld.finding.label, builtins::BANK_ACCOUNT.to_ref());
     assert_eq!(withheld.selection.leak_profile, LeakProfile::Exposed);
     assert_eq!(withheld.leak_profile, LeakProfile::Partial);
-    assert_eq!(document.disclosed.len(), 3);
+    assert_eq!(certificate.disclosed.len(), 3);
     assert!(
-        document
+        certificate
             .disclosed
             .iter()
             .all(|disclosed| matches!(disclosed.why, Disclosure::Kept { .. })),
@@ -177,9 +171,8 @@ async fn a_certificate_judges_a_fallback_by_the_side_that_ran() -> Result<()> {
 async fn a_certificate_records_each_review_decision_and_its_reviewer() -> Result<()> {
     let (_, applied) = applied().await?;
     let certificate = applied.certificate();
-    let document = &certificate.documents[0];
 
-    let decisions: Vec<_> = document
+    let decisions: Vec<_> = certificate
         .decisions
         .iter()
         .map(|d| (&d.action, d.reason.clone()))
@@ -199,13 +192,13 @@ async fn a_certificate_records_each_review_decision_and_its_reviewer() -> Result
             (&Action::Include, reason("an account number")),
         ]
     );
-    assert!(document.decisions.iter().all(|d| d.by == "reviewer"));
+    assert!(certificate.decisions.iter().all(|d| d.by == "reviewer"));
     // Each decision names the finding it was about, which is listed as left
     // visible (the suppression, the relabel to a kept fax number, and the
     // unmatched inclusion).
-    for decision in &document.decisions {
+    for decision in &certificate.decisions {
         assert!(
-            document
+            certificate
                 .disclosed
                 .iter()
                 .any(|disclosed| disclosed.finding.id == decision.id),
@@ -213,12 +206,12 @@ async fn a_certificate_records_each_review_decision_and_its_reviewer() -> Result
         );
     }
 
-    let reviewers = document.reviewers();
+    let reviewers = certificate.reviewers();
     let [reviewer] = reviewers.as_slice() else {
         panic!("one reviewer");
     };
     assert!(
-        document.redacted_at >= Some(reviewer.last),
+        certificate.redacted_at >= Some(reviewer.last),
         "the output is written after the review"
     );
     assert_eq!(reviewer.by, "reviewer");

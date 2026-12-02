@@ -6,13 +6,13 @@
 //! `FlagEverything` every comment, author, and deleted passage, erased with no
 //! anonymizer rule needed, and under `ScanAsContent` nothing.
 
+use elide::Orchestrator;
 use elide::codec::FormatRegistry;
 use elide::detection::Analyzer;
 use elide::entity::builtins;
 use elide::modality::text::Text;
 use elide::redaction::operators::Keep;
 use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
-use elide::{NamedDocument, Orchestrator};
 use elide_office::fixtures::{pack_parts, read_part};
 
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -53,17 +53,12 @@ async fn encoded(collaboration: Disposition, anonymizer: Anonymizer<Text>) -> Ve
         .decode(docx(), "docx", policy)
         .await
         .expect("decode docx");
-    let mut documents = [NamedDocument::new("review.docx", handle)];
+    let mut document = handle;
     let _applied = orchestrator
-        .anonymize(&mut documents)
+        .anonymize(&mut document)
         .await
         .expect("anonymize");
-    documents[0]
-        .document
-        .encode()
-        .expect("encode")
-        .to_bytes()
-        .to_vec()
+    document.encode().expect("encode").to_bytes().to_vec()
 }
 
 /// The part `name` of the package `out`, as text.
@@ -142,12 +137,12 @@ async fn a_plain_orchestrator_still_erases_what_is_flagged() {
         .decode(docx(), "docx", policy)
         .await
         .expect("decode docx");
-    let mut documents = [NamedDocument::new("review.docx", handle)];
+    let mut document = handle;
     let _applied = orchestrator
-        .anonymize(&mut documents)
+        .anonymize(&mut document)
         .await
         .expect("anonymize");
-    let out = documents[0].document.encode().expect("encode").to_bytes();
+    let out = document.encode().expect("encode").to_bytes();
     let body = part(&out, "word/document.xml");
     assert!(
         !body.contains("thirty") && !body.contains("Jane Roe"),

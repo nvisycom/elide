@@ -15,8 +15,8 @@ use crate::pipeline::BoxFuture;
 ///
 /// Bundles the two things constant across the recursion — the `orchestrator`
 /// (for decoding blobs) and the `visitor` (the per-phase leaf behavior)
-/// — so [`parts`](Self::parts) recurses on `self` with only the document, prefix,
-/// and depth as its moving cursor.
+/// — so [`parts`](Self::parts) recurses on `self` with only the document and
+/// its prefix as its moving cursor.
 pub(crate) struct Walk<'a, V: PartVisitor> {
     orchestrator: &'a Orchestrator,
     visitor: &'a mut V,
@@ -42,14 +42,14 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
     /// subtree changed the document, threaded up so a parent folds a child back
     /// only when its recursion changed it.
     ///
-    /// A blob deeper than [`MAX_CONTAINER_DEPTH`] is a hard error. A blob no codec
+    /// A blob whose path is deeper than [`MAX_CONTAINER_DEPTH`] is a hard
+    /// error. A blob no codec
     /// can read is offered to the visitor as [`Child::Unredactable`]; any other
     /// decode failure is a hard error.
     pub(crate) fn parts<'s>(
         &'s mut self,
         document: &'s mut Document,
         prefix: &'s PartId,
-        depth: usize,
     ) -> BoxFuture<'s, Result<bool>> {
         Box::pin(async move {
             // What decode stripped from this document, each item at the part it
@@ -109,7 +109,7 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
                 if !self.visitor.enters(&part_id) {
                     continue;
                 }
-                if depth + 1 > MAX_CONTAINER_DEPTH {
+                if part_id.depth() > MAX_CONTAINER_DEPTH {
                     return Err(Error::malformed(format!(
                         "container nesting exceeds the depth limit of {MAX_CONTAINER_DEPTH} \
                          at part `{part_id}`"
@@ -122,7 +122,7 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
                     .await
                 {
                     Ok(mut child) => {
-                        let subtree_changed = self.parts(&mut child, &part_id, depth + 1).await?;
+                        let subtree_changed = self.parts(&mut child, &part_id).await?;
                         self.visitor.fold_child(Child::Decoded {
                             changed: subtree_changed || child.changed_at_decode(),
                             document: &child,

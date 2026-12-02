@@ -1,4 +1,4 @@
-//! [`AppliedReport`]: a report once it has been applied to its documents, the
+//! [`AppliedReport`]: a report once it has been applied to its document, the
 //! record of what was redacted.
 
 use elide_core::audit::AuditHash;
@@ -6,14 +6,14 @@ use uuid::Uuid;
 
 use super::detected::Report;
 use super::parts::Parts;
-use crate::certificate::{Certificate, Ledger};
+use crate::certificate::Certificate;
 use crate::schema::digest;
 
-/// A [`Report`] applied to its documents: the record of what was redacted.
+/// A [`Report`] applied to its document: the record of what was redacted.
 ///
 /// Returned by [`anonymize_with`] and [`anonymize`]. Its entities carry their
 /// full trails, recognition through redaction, and it is read-only: a review
-/// or a second apply would make the trails say what the documents do not, so
+/// or a second apply would make the trails say what the document does not, so
 /// neither takes one.
 ///
 /// It serializes as a report does, and a [`Schema`] reads it back against its
@@ -43,21 +43,29 @@ impl AppliedReport {
         digest(self)
     }
 
+    /// The [source](elide_codec::Document::source) of the document it was
+    /// applied to.
+    #[must_use]
+    pub fn source(&self) -> AuditHash {
+        self.0.source()
+    }
+
     /// Every part of the record, to read.
     pub fn parts(&self) -> Parts<'_> {
         self.0.parts()
     }
 
-    /// The record's [`Certificate`]: what it withheld from each document, and
+    /// The record's [`Certificate`]: what it withheld from its document, and
     /// why.
     pub fn certificate(&self) -> Certificate {
-        let mut ledger = Ledger::default();
+        let mut certificate = Certificate::new(self.id(), self.digest(), self.source());
         for (id, entities) in &self.0.parts {
-            entities.certify(id, &mut ledger);
+            entities.certify(id, &mut certificate);
         }
         for item in self.parts().stripped() {
-            ledger.strip(item);
+            certificate.strip(item);
         }
-        ledger.finish(self.id(), self.digest())
+        certificate.decisions.sort_by_key(|decision| decision.at);
+        certificate
     }
 }

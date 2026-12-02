@@ -1,7 +1,7 @@
 //! End-to-end pipeline benchmark: `analyze` (detect) and `anonymize` (detect +
 //! redact) over a PII-dense text document, through the public facade.
 //!
-//! The Orchestrator is built once; the timed closure decodes a fresh `NamedDocument`
+//! The Orchestrator is built once; the timed closure decodes a fresh `Document`
 //! each iteration (`anonymize` redacts it in place, so it cannot be reused) and
 //! runs the phase. This is the whole-pipeline number, the first place a
 //! regression anywhere in detect/reconcile/redact would show up. Throughput is
@@ -10,7 +10,8 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use elide::codec::FormatRegistry;
+use elide::Orchestrator;
+use elide::codec::{Document, FormatRegistry};
 use elide::detection::Analyzer;
 use elide::entity::{LabelCatalog, builtins};
 use elide::modality::text::Text;
@@ -18,7 +19,6 @@ use elide::recognition::Scope;
 use elide::recognition::pattern::PatternRecognizer;
 use elide::redaction::operators::{Mask, Replace};
 use elide::redaction::{Anonymizer, HiddenContentPolicy, Rule};
-use elide::{NamedDocument, Orchestrator, RegistryDocumentExt};
 use tokio::runtime::{Builder, Runtime};
 
 const PARAGRAPH: &str = "Contact alice.johnson@example.com or call +1 (628) 555-0175. \
@@ -63,17 +63,17 @@ const LARGE_DOCX: &[u8] = include_bytes!("../tests/testdata/docx/large.docx");
 const DECODED_TEXT_LEN: u64 = 102_000;
 
 /// Decode a fresh text document from the corpus (async: the codec runs on the rt).
-async fn fresh_text(registry: &FormatRegistry, text: &str) -> NamedDocument {
+async fn fresh_text(registry: &FormatRegistry, text: &str) -> Document {
     registry
-        .document("sample.txt", text, HiddenContentPolicy::default())
+        .decode(text, "txt", HiddenContentPolicy::default())
         .await
         .expect("decode text document")
 }
 
 /// Decode a fresh document from the big `.docx` bytes.
-async fn fresh_docx(registry: &FormatRegistry) -> NamedDocument {
+async fn fresh_docx(registry: &FormatRegistry) -> Document {
     registry
-        .document("large.docx", LARGE_DOCX, HiddenContentPolicy::default())
+        .decode(LARGE_DOCX, "docx", HiddenContentPolicy::default())
         .await
         .expect("decode docx document")
 }

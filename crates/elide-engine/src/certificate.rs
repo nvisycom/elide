@@ -1,4 +1,4 @@
-//! What an applied report withheld from each document, and why.
+//! What an applied report withheld from its document, and why.
 //!
 //! A [`Certificate`] is read from an [`AppliedReport`].
 //!
@@ -12,7 +12,6 @@
 //!
 //! [`AppliedReport`]: crate::report::AppliedReport
 
-use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use elide_core::audit::recognition::{Flagged, Model, Pattern};
@@ -29,12 +28,14 @@ use uuid::Uuid;
 use crate::PartId;
 use crate::report::StrippedItem;
 
-/// What an applied report withheld from each document, and why.
+/// What an applied report withheld from its document, what it left visible,
+/// and the review behind both.
 ///
 /// It holds none of the values withheld. Built by
 /// [`AppliedReport::certificate`], it names the report it was read from by
 /// [id](Self::report) and [digest](Self::digest), so it can be checked against
-/// that report.
+/// that report. Its entries are ordered by part, then by where they sit in
+/// the part.
 ///
 /// [`AppliedReport::certificate`]: crate::report::AppliedReport::certificate
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -44,19 +45,10 @@ pub struct Certificate {
     pub report: Uuid,
     /// The [digest](crate::report::AppliedReport::digest) of that applied report.
     pub digest: AuditHash,
-    /// Each document the report covers, by name.
-    pub documents: Vec<Document>,
-}
-
-/// What one document withheld, what it left visible, and the review behind
-/// both.
-///
-/// Its entries are ordered by part, then by where they sit in the part.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct Document {
-    /// The document's name, the first segment of each of its parts' paths.
-    pub name: String,
+    /// The [source](elide_codec::Document::source) of the document, the digest
+    /// of its bytes and decode policy, which names the exact input the
+    /// certificate is about.
+    pub source: AuditHash,
     /// When its last finding was redacted, or `None` when none was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
@@ -71,7 +63,7 @@ pub struct Document {
     pub stripped: Vec<StrippedItem>,
 }
 
-impl Document {
+impl Certificate {
     /// Each page with a withheld finding, in order, for a paged document.
     #[must_use]
     pub fn pages(&self) -> Vec<NonZeroU32> {
@@ -85,7 +77,7 @@ impl Document {
         pages
     }
 
-    /// Each reviewer behind the document's [decisions](Self::decisions), with
+    /// Each reviewer behind the [decisions](Self::decisions), with
     /// how many they made and when, ordered by their first.
     #[must_use]
     pub fn reviewers(&self) -> Vec<Reviewer> {
@@ -163,8 +155,8 @@ pub struct Disclosed {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Disclosure {
     /// A reviewer marked it a false positive: its latest
-    /// [suppression](Action::Suppress) among the document's
-    /// [decisions](Document::decisions) says who, why, and when.
+    /// [suppression](Action::Suppress) among the certificate's
+    /// [decisions](Certificate::decisions) says who, why, and when.
     Suppressed,
     /// The policy chose an operator that leaves it as it was, such as `Keep`.
     Kept {
@@ -180,7 +172,7 @@ pub enum Disclosure {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Decision {
     /// The [id](Finding::id) of the finding, withheld or disclosed in the same
-    /// document.
+    /// certificate.
     pub id: Uuid,
     /// The reviewer.
     pub by: String,
@@ -218,7 +210,7 @@ pub enum Action {
 
 /// One reviewer of a document: how many decisions they made, and when.
 ///
-/// Read from a document's decisions by [`Document::reviewers`].
+/// Read from a certificate's decisions by [`Certificate::reviewers`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reviewer {
     /// The reviewer, as the deployment named them.
@@ -231,22 +223,21 @@ pub struct Reviewer {
     pub last: Timestamp,
 }
 
-/// The certificate's documents as they are filled in, by name.
-#[derive(Default)]
-pub(crate) struct Ledger(BTreeMap<String, Document>);
-
-impl Ledger {
-    /// The document `part` belongs to, created on first use.
-    fn document(&mut self, part: &PartId) -> &mut Document {
-        let name = part.segments().next().unwrap_or_default();
-        self.0.entry(name.to_owned()).or_insert_with(|| Document {
-            name: name.to_owned(),
+impl Certificate {
+    /// An empty certificate of the report `report`, with digest `digest`, on
+    /// the document whose source is `source`, to [record](Self::record) its
+    /// parts on.
+    pub(crate) fn new(report: Uuid, digest: AuditHash, source: AuditHash) -> Self {
+        Self {
+            report,
+            digest,
+            source,
             redacted_at: None,
             withheld: Vec::new(),
             disclosed: Vec::new(),
             decisions: Vec::new(),
             stripped: Vec::new(),
-        })
+        }
     }
 
     /// Record the entities of `part`, in the order they sit in it.
@@ -257,7 +248,6 @@ impl Ledger {
                 .position_cmp(b.location())
                 .then_with(|| a.id().cmp(&b.id()))
         });
-        let document = self.document(part);
         for entity in entities {
             let finding = Finding {
                 id: entity.id(),
@@ -267,47 +257,30 @@ impl Ledger {
             };
             match visibility(entity) {
                 Some(Visibility::Withheld(selection, leak_profile)) => {
-                    document.withheld.push(Withheld {
+                    self.withheld.push(Withheld {
                         finding,
                         selection,
                         leak_profile,
                     });
                 }
                 Some(Visibility::Disclosed(why)) => {
-                    document.disclosed.push(Disclosed { finding, why });
+                    self.disclosed.push(Disclosed { finding, why });
                 }
                 None => continue,
             }
-            decisions(entity, &mut document.decisions);
+            decisions(entity, &mut self.decisions);
             let redacted = entity
                 .audit()
                 .line()
                 .find(|event| matches!(event.kind, AuditKind::Redacted(_)))
                 .map(|event| event.timestamp);
-            document.redacted_at = document.redacted_at.max(redacted);
+            self.redacted_at = self.redacted_at.max(redacted);
         }
     }
 
-    /// Record a stripped item under its document.
+    /// Record a stripped item.
     pub(crate) fn strip(&mut self, item: StrippedItem) {
-        self.document(&item.part).stripped.push(item);
-    }
-
-    /// The certificate of the report `report` with digest `digest`.
-    pub(crate) fn finish(self, report: Uuid, digest: AuditHash) -> Certificate {
-        let documents = self
-            .0
-            .into_values()
-            .map(|mut document| {
-                document.decisions.sort_by_key(|decision| decision.at);
-                document
-            })
-            .collect();
-        Certificate {
-            report,
-            digest,
-            documents,
-        }
+        self.stripped.push(item);
     }
 }
 

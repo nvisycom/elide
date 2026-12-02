@@ -1,5 +1,5 @@
 //! The type-erased, downcastable groups the [`Report`], the [`Review`], and the
-//! [`Artifacts`] store, so a document set's parts can span several
+//! [`Artifacts`] store, so a document's parts can span several
 //! modalities behind one type: an [`ErasedGroup`] of one modality's items
 //! (an [`EntityGroup`] of entities, a review's edit group of edits), and an
 //! [`ArtifactGroup`] (an [`M::Artifact`]). All are crate-internal: the public
@@ -23,7 +23,7 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use crate::PartId;
-use crate::certificate::Ledger;
+use crate::certificate::Certificate;
 
 /// One item of a group: something that belongs to a single modality, such as
 /// an entity or a review edit.
@@ -39,7 +39,7 @@ impl<M: Modality> GroupItem for Entity<M> {
 /// A type-erased, downcastable group of one modality's items, a `Vec<T>`
 /// behind one type.
 ///
-/// A document set's parts span several modalities, so each part's group is
+/// A document's parts span several modalities, so each part's group is
 /// held erased and recovered by downcast. Implemented for every `Vec` of a
 /// [`GroupItem`] that serializes, so a group serializes through erasure.
 pub(crate) trait ErasedGroup: Send + Sync + erased_serde::Serialize {
@@ -89,8 +89,8 @@ pub(crate) trait EntityGroup: ErasedGroup {
     fn ids(&self) -> Vec<Uuid>;
     /// Each entity read without naming its modality, in the group's order.
     fn views(&self) -> Box<dyn Iterator<Item = EntityView<'_>> + '_>;
-    /// Record the group, the entities of `part`, on a certificate's `ledger`.
-    fn certify(&self, part: &PartId, ledger: &mut Ledger);
+    /// Record the group, the entities of `part`, on `certificate`.
+    fn certify(&self, part: &PartId, certificate: &mut Certificate);
 }
 
 impl<M: Modality> EntityGroup for Vec<Entity<M>>
@@ -111,8 +111,8 @@ where
         Box::new(self.iter().map(Entity::view))
     }
 
-    fn certify(&self, part: &PartId, ledger: &mut Ledger) {
-        ledger.record(part, self);
+    fn certify(&self, part: &PartId, certificate: &mut Certificate) {
+        certificate.record(part, self);
     }
 }
 

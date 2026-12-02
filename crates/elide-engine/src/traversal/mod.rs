@@ -30,7 +30,8 @@ use crate::report::StrippedRecord;
 ///
 /// A container part that is itself a container is recursed into so its own parts
 /// are handled; a document is at most a handful of levels deep in practice (a
-/// bundle → a DOCX → an embedded spreadsheet → its media is depth 4). The bound
+/// mailbox → a message → an attached DOCX → its embedded spreadsheet → its
+/// media is a path of depth 4). The bound
 /// exists only to stop an adversarial or self-referential archive — a zip that
 /// contains itself — from recursing without end; exceeding it is a hard error,
 /// not a silent stop, so nothing nested is left un-analyzed or un-redacted.
@@ -65,7 +66,7 @@ pub(crate) trait PartVisitor: Send {
     /// A re-encode failure of the changed child.
     fn fold_child(&mut self, child: Child<'_>) -> Result<Fold>;
 
-    /// The record the walk adds each document's stripped hidden content to.
+    /// The record the walk adds each level's stripped hidden content to.
     fn stripped(&mut self) -> &mut StrippedRecord;
 
     /// Whether the walk decodes and descends into the blob `part`. Analysis and

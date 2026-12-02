@@ -18,7 +18,7 @@ use elide::redaction::operators::Replace;
 use elide::redaction::{Anonymizer, HiddenContentPolicy, Rule};
 use elide::report::Report;
 use elide::schema::Schema;
-use elide::{Orchestrator, RegistryDocumentExt, Result};
+use elide::{Orchestrator, PartId, Result};
 
 use crate::support::orchestrator::TestOrchestrator;
 
@@ -42,12 +42,12 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
 
     // Analyze, then serialize the report, the artifact a review layer ships.
     let mut doc = registry
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "docx", HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut doc).await?.report;
     let detected = report
         .parts()
-        .get::<Text>(&doc.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.entities())
         .expect("text content")
@@ -62,7 +62,7 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
     // Same entities, same modality, audit trail intact.
     let body = rebuilt
         .parts()
-        .get::<Text>(&doc.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.entities())
         .expect("content reconstructed as Text");
@@ -76,12 +76,12 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
     // the same document, stamping pick + redaction on every entity it
     // considers, and leaving the dropped ones as they were.
     let mut doc2 = registry
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "docx", HiddenContentPolicy::default())
         .await?;
     let applied = orchestrator.anonymize_with(&mut doc2, rebuilt).await?;
     for entity in applied
         .parts()
-        .get::<Text>(&doc2.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.entities())
         .expect("applied content")
@@ -95,7 +95,7 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
         assert_eq!(entity.is_redacted(), considered, "records the redaction");
     }
     // The document re-encodes after redaction.
-    assert!(!doc2.document.encode()?.as_bytes().is_empty());
+    assert!(!doc2.encode()?.as_bytes().is_empty());
     Ok(())
 }
 
@@ -130,12 +130,12 @@ async fn report_deserializer_rebuilds_a_report_standalone() -> Result<()> {
     let orchestrator = orchestrator(registry.clone())?;
 
     let mut doc = registry
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "docx", HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut doc).await?.report;
     let detected = report
         .parts()
-        .get::<Text>(&doc.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.entities())
         .expect("text content")
@@ -152,7 +152,7 @@ async fn report_deserializer_rebuilds_a_report_standalone() -> Result<()> {
     assert_eq!(
         rebuilt
             .parts()
-            .get::<Text>(&doc.id())
+            .get::<Text>(&PartId::root())
             .ok()
             .map(|part| part.entities())
             .expect("content reconstructed")
@@ -183,13 +183,13 @@ async fn split_pipeline_halves_detect_and_redact() -> Result<()> {
         .with_anonymizer::<Text>(text_redact);
 
     let mut doc = registry
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "docx", HiddenContentPolicy::default())
         .await?;
     let applied = orchestrator.anonymize(&mut doc).await?;
 
     let body = applied
         .parts()
-        .get::<Text>(&doc.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.entities())
         .expect("text content");

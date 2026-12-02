@@ -9,7 +9,7 @@
 //!
 //! [`TestOrchestrator`]: super::orchestrator::TestOrchestrator
 
-use elide::codec::{FormatRegistry, TypedStream};
+use elide::codec::{Document, FormatRegistry, TypedStream};
 use elide::detection::Analyzer;
 use elide::entity::{Entity, Label, LabelCatalog, builtins};
 #[cfg(feature = "stt")]
@@ -26,7 +26,7 @@ use elide::redaction::operators::{Mask, Remove, Replace};
 use elide::redaction::{Anonymizer, HiddenContentPolicy, Operator, Rule};
 use elide::report::Report;
 use elide::schema::SerdeModality;
-use elide::{Error, ErrorKind, NamedDocument, Orchestrator, RegistryDocumentExt, Result};
+use elide::{Error, ErrorKind, Orchestrator, PartId, Result};
 
 #[cfg(all(feature = "image", feature = "llm"))]
 use super::orchestrator::image_analyzer;
@@ -250,18 +250,18 @@ impl Fixture {
         let report = orchestrator.analyze(&mut document).await?.report;
         let entities: Vec<Entity<Audio>> = report
             .parts()
-            .get::<Audio>(&document.id())
+            .get::<Audio>(&PartId::root())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
         self.write_entities(&report);
         let applied = orchestrator.anonymize_with(&mut document, report).await?;
         let audited: Vec<Entity<Audio>> = applied
             .parts()
-            .get::<Audio>(&document.id())
+            .get::<Audio>(&PartId::root())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
 
-        let redacted = document.document.encode()?.as_bytes().to_vec();
+        let redacted = document.encode()?.as_bytes().to_vec();
         self.write_redacted(&redacted);
         Ok(PipelineOutcome {
             entities,
@@ -308,18 +308,18 @@ impl Fixture {
         let report = orchestrator.analyze(&mut document).await?.report;
         let entities: Vec<Entity<Image>> = report
             .parts()
-            .get::<Image>(&document.id())
+            .get::<Image>(&PartId::root())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
         self.write_entities(&report);
         let applied = orchestrator.anonymize_with(&mut document, report).await?;
         let audited: Vec<Entity<Image>> = applied
             .parts()
-            .get::<Image>(&document.id())
+            .get::<Image>(&PartId::root())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
 
-        let redacted = document.document.encode()?.as_bytes().to_vec();
+        let redacted = document.encode()?.as_bytes().to_vec();
         self.write_redacted(&redacted);
         Ok(PipelineOutcome {
             entities,
@@ -397,7 +397,7 @@ impl Fixture {
         let report = orchestrator.analyze(&mut document).await?.report;
         let entities: Vec<Entity<M>> = report
             .parts()
-            .get::<M>(&document.id())
+            .get::<M>(&PartId::root())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
         // Write the detected entities as JSON for inspection before the
@@ -408,11 +408,11 @@ impl Fixture {
         // the post-redaction audit trail.
         let audited: Vec<Entity<M>> = applied
             .parts()
-            .get::<M>(&document.id())
+            .get::<M>(&PartId::root())
             .map(|part| part.entities().to_vec())
             .unwrap_or_default();
 
-        let redacted = document.document.encode()?.as_bytes().to_vec();
+        let redacted = document.encode()?.as_bytes().to_vec();
 
         self.write_redacted(&redacted);
         Ok(PipelineOutcome {
@@ -422,7 +422,7 @@ impl Fixture {
         })
     }
 
-    /// Decode this fixture's bytes into a named [`NamedDocument`] whose body stream is
+    /// Decode this fixture's bytes into a named [`Document`] whose body stream is
     /// the `M` modality, its hidden content handled under `policy`, resolving
     /// the format from the fixture's extension.
     ///
@@ -434,12 +434,9 @@ impl Fixture {
         &self,
         registry: &FormatRegistry,
         policy: HiddenContentPolicy,
-    ) -> Result<NamedDocument> {
-        let mut document = registry
-            .document_with(DOC, self.extension, self.source, policy)
-            .await?;
+    ) -> Result<Document> {
+        let mut document = registry.decode(self.source, self.extension, policy).await?;
         let body_is_m = document
-            .document
             .streams_mut()
             .first()
             .is_some_and(|(_, stream)| stream.is::<M>());

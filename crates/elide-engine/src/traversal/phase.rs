@@ -22,9 +22,9 @@ use crate::report::{Artifacts, ModalityTag, Report, StrippedRecord};
 /// report, keyed by part id. Blob children never fold back (analysis mutates the
 /// report, not the document).
 pub(crate) struct Analyze<'p> {
-    /// Prior enrichment to seed each part with (a re-run's restored artifacts, an
-    /// empty set on a first pass).
-    pub(crate) prior: &'p Artifacts,
+    /// Prior enrichment to seed each part with: a re-run's restored artifacts,
+    /// or none on a first pass.
+    pub(crate) prior: Option<&'p Artifacts>,
     /// The orchestrator's analysis scope.
     pub(crate) scope: &'p Scope,
     /// The report this run writes its findings into.
@@ -60,7 +60,10 @@ impl PartVisitor for Analyze<'_> {
                     .zip(handles)
                     .map(|(id, stream)| Seeded {
                         stream,
-                        seed: self.prior.parts.get(id).map(|e| e.artifact.as_ref()),
+                        seed: self
+                            .prior
+                            .and_then(|prior| prior.parts.get(id))
+                            .map(|e| e.artifact.as_ref()),
                     })
                     .collect();
                 let analyses = pipeline
@@ -155,7 +158,7 @@ impl PartVisitor for Redact<'_> {
 }
 
 /// The read visitor: the data at each of a set of locations, each in the part
-/// its [`PartId`] names, leaving the documents as they are.
+/// its [`PartId`] names, leaving the document as it is.
 pub(crate) struct Read<'r, M: Modality> {
     /// The locations to read, each with the part it is in.
     locations: &'r [(PartId, M::Location)],
@@ -183,8 +186,8 @@ impl<'r, M: Modality> Read<'r, M> {
     }
 
     /// The read at each location, in the order they were given: its data, or
-    /// [`NotFound`](elide_core::ErrorKind::NotFound) when its part is in none
-    /// of the documents walked.
+    /// [`NotFound`](elide_core::ErrorKind::NotFound) when its part is not in
+    /// the document walked.
     pub(crate) fn finish(self) -> Vec<Result<M::Data>> {
         self.data
             .into_iter()
@@ -192,7 +195,7 @@ impl<'r, M: Modality> Read<'r, M> {
             .map(|(read, (part_id, _))| {
                 read.unwrap_or_else(|| {
                     Err(Error::not_found(format!(
-                        "no {} part `{part_id}` in the documents",
+                        "no {} part `{part_id}` in the document",
                         M::NAME
                     )))
                 })

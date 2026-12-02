@@ -67,7 +67,7 @@ use elide_core::modality::text::Text;
 use elide_core::recognition::Scope;
 use elide_core::redaction::HiddenContentPolicy;
 use elide_detection::Analyzer;
-use elide_engine::{Orchestrator, RegistryDocumentExt};
+use elide_engine::{Orchestrator, PartId};
 use elide_format::FormatRegistry;
 use elide_redaction::operators::Remove;
 use elide_redaction::{Anonymizer, Rule};
@@ -83,18 +83,18 @@ let orchestrator = Orchestrator::new()
 
 let text = "Write to jane@example.com";
 let mut document = registry
-    .document("notes.txt", text, HiddenContentPolicy::default())
+    .decode(text, "txt", HiddenContentPolicy::default())
     .await?;
 
 // Detect, review the findings, then apply them.
 let analyzed = orchestrator.analyze(&mut document).await?;
-let part = analyzed.report.parts().get::<Text>(&document.id())?;
+let part = analyzed.report.parts().get::<Text>(&PartId::root())?;
 assert_eq!(part.entities().len(), 1);
 let applied = orchestrator.anonymize_with(&mut document, analyzed.report).await?;
 // The applied report records how each entity was hidden.
-assert!(applied.parts().get::<Text>(&document.id())?.entities()[0].is_redacted());
+assert!(applied.parts().get::<Text>(&PartId::root())?.entities()[0].is_redacted());
 
-let redacted = document.document.encode()?;
+let redacted = document.encode()?;
 assert!(!String::from_utf8_lossy(redacted.as_bytes()).contains("jane@"));
 # Ok(())
 # }
@@ -102,15 +102,15 @@ assert!(!String::from_utf8_lossy(redacted.as_bytes()).contains("jane@"));
 
 ## The two views
 
-Analysis produces two parallel structures, both keyed by each part's path (the
-document's name, then each container part's local id), but carrying opposite
-things:
+Analysis produces two parallel structures, both keyed by each part's path in
+the document (empty for the document's own content, then each container part's
+local id), but carrying opposite things:
 
 - The **report** is *references*: each entity is a location into its part plus
   its audit trail, and nothing more. It carries no live document state, so it
   serializes on its own: a review tool can ship it elsewhere, edit it, and
   rebuild it to apply later. Applying it re-decodes each part from the
-  documents, so a rebuilt report redacts exactly as a freshly analyzed one does.
+  document, so a rebuilt report redacts exactly as a freshly analyzed one does.
 - The **artifacts** are *content*: the enrichment each entity was found in (an
   image's OCR layout, an audio clip's transcript), kept out of the report so it
   stays references only. Persisted across a review gap, the artifacts let a

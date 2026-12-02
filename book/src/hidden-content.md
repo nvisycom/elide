@@ -73,7 +73,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .with_metadata(Disposition::ScanAsContent)
         .with_collaboration(Disposition::ScanAsContent);
     let document = FormatRegistry::with_builtin()
-        .document("report.docx", bytes, policy)
+        .decode(bytes, "docx", policy)
         .await?;
     Ok(())
 }
@@ -147,7 +147,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let bytes = std::fs::read("report.docx")?;
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .document("report.docx", bytes, HiddenContentPolicy::default())
+        .decode(bytes, "docx", HiddenContentPolicy::default())
         .await?;
 
     let orchestrator = Orchestrator::new().with_registry(registry);

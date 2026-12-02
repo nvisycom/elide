@@ -10,6 +10,7 @@
 //! package, so the output no longer names the editor. Under the default policy
 //! the property parts are removed whole at decode.
 
+use elide::Orchestrator;
 use elide::codec::FormatRegistry;
 use elide::detection::Analyzer;
 use elide::entity::{LabelCatalog, builtins};
@@ -18,7 +19,6 @@ use elide::modality::text::Text;
 use elide::recognition::Scope;
 use elide::redaction::operators::Remove;
 use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
-use elide::{NamedDocument, Orchestrator};
 use elide_office::fixtures::{pack_parts, part_names, property_fields, read_part};
 
 use super::FIXTURE;
@@ -57,9 +57,9 @@ async fn docx_core_properties_are_stripped_through_the_facade() {
         .decode(original.clone(), "docx", policy)
         .await
         .expect("decode docx");
-    let mut documents = [NamedDocument::new("body_header_hyperlink.docx", handle)];
+    let mut document = handle;
 
-    let analyzed = orchestrator.analyze(&mut documents).await.expect("analyze");
+    let analyzed = orchestrator.analyze(&mut document).await.expect("analyze");
     // The property parts are analyzed, but nothing enriches metadata, so they
     // leave no artifact behind.
     assert!(
@@ -67,11 +67,11 @@ async fn docx_core_properties_are_stripped_through_the_facade() {
         "metadata parts carry no artifact"
     );
     let _applied = orchestrator
-        .anonymize_with(&mut documents, analyzed.report)
+        .anonymize_with(&mut document, analyzed.report)
         .await
         .expect("anonymize");
 
-    let out = documents[0].document.encode().expect("encode").to_bytes();
+    let out = document.encode().expect("encode").to_bytes();
     assert!(!has_editor(&out), "editor survived the docProps strip");
 
     // The output must still be a valid DOCX package whose other parts survive:
@@ -180,12 +180,12 @@ async fn findings_inside_property_values_are_redacted_alone() {
         .decode(with_free_text_properties(), "docx", policy)
         .await
         .expect("decode docx");
-    let mut documents = [NamedDocument::new("report.docx", handle)];
+    let mut document = handle;
     let _applied = orchestrator
-        .anonymize(&mut documents)
+        .anonymize(&mut document)
         .await
         .expect("anonymize");
-    let out = documents[0].document.encode().expect("encode").to_bytes();
+    let out = document.encode().expect("encode").to_bytes();
 
     let core = fields(&out, "docProps/core.xml");
     assert!(

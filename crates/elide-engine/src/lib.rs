@@ -3,7 +3,6 @@
 #![doc = include_str!("../README.md")]
 
 pub mod certificate;
-mod document;
 mod part_id;
 mod pipeline;
 pub mod report;
@@ -15,6 +14,8 @@ use std::any::TypeId;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use elide_codec::Document;
+use elide_core::audit::AuditHash;
 use elide_core::modality::Modality;
 use elide_core::modality::text::Text;
 use elide_core::recognition::Scope;
@@ -23,23 +24,22 @@ use elide_detection::Analyzer;
 use elide_format::FormatRegistry;
 use elide_redaction::Anonymizer;
 
-pub use self::document::{AsDocuments, NamedDocument, RegistryDocumentExt};
 pub use self::part_id::PartId;
 use self::pipeline::{ErasedPipeline, ModalityPipeline, metadata};
 use self::report::{AnalyzedDocument, AppliedReport, Artifacts, Report, StrippedRecord};
 use self::review::{ProposedEdit, Review, ReviewPolicy, Reviewer};
 use self::schema::{Schema, SerdeModality};
-use self::traversal::{Analyze, PartVisitor, Read, Redact, Walk};
+use self::traversal::{Analyze, Read, Redact, Walk};
 
-/// Drives detection and redaction across a set of documents, part by part.
+/// Drives detection and redaction across a document, part by part.
 ///
-/// Covers each [`NamedDocument`]'s own content and its cross-modality container
+/// Covers a [`Document`]'s own content and its cross-modality container
 /// parts. Built with one [`with_modality`] call per modality the caller wants
 /// redacted, plus a [`with_registry`] for the codec that decodes container
-/// parts. Then run over a slice of [`NamedDocument`]s with [`analyze`] +
-/// [`anonymize_with`] (or the [`anonymize`] shorthand); a single document is a
-/// one-element slice. The document's modality is never named at the call site:
-/// each document and every container part are offered to each registered
+/// parts. Then run over a document the registry decoded with [`analyze`] +
+/// [`anonymize_with`] (or the [`anonymize`] shorthand), one report per
+/// document. The document's modality is never named at the call site: the
+/// document and every container part are offered to each registered
 /// pipeline until one matches, so the orchestrator works the same whatever a
 /// document turns out to be.
 ///
@@ -270,46 +270,45 @@ impl Orchestrator {
         &self.registry
     }
 
-    /// Detect the entities of a set of documents, without redacting them.
+    /// Detect the entities of `document`, without redacting them.
     ///
-    /// Covers each [`NamedDocument`]'s own content *and* every container part whose
-    /// modality has a registered pipeline. A single document is a one-element
-    /// slice; a scan stack or a batch shipped together is redacted as one
-    /// logical unit, so entities are found (and later removed) consistently
-    /// across all of them. Returns an [`AnalyzedDocument`]: its
-    /// [`report`] to hand to [`anonymize_with`], and the [`artifacts`] (the
-    /// OCR/transcript enrichment) to persist across a review gap and pass to
-    /// [`re_analyze`], which reuses them instead of re-enriching.
+    /// Covers the document's own content *and* every container part
+    /// whose modality has a registered pipeline. Returns an
+    /// [`AnalyzedDocument`]: its [`report`] to hand to [`anonymize_with`], and
+    /// the [`artifacts`] (the OCR/transcript enrichment) to persist across a
+    /// review gap and pass to [`re_analyze`], which reuses them instead of
+    /// re-enriching.
     ///
-    /// The orchestrator's [`with_scope`] applies to the whole set.
-    ///
-    /// Every document is a top-level file: its own content is analyzed and keyed
-    /// under its [`name`](NamedDocument::name) as a depth-1 part, and its container
-    /// parts are flattened beneath that name, so two files sharing a local part
-    /// id (two scans, each `page-1.png`) never collide. Each document, and each
-    /// part, is offered to every pipeline until one matches its modality; that
-    /// pipeline analyzes it. A document or part with no matching pipeline (or
-    /// that no codec can decode) passes through untouched.
+    /// The report carries the document's [source](Document::source), so it
+    /// applies to that document alone. The document's own content is the
+    /// [root](PartId::root) part, and each container
+    /// part is keyed by its path beneath it. The document, and each part, is
+    /// offered to every pipeline until one matches its modality; that pipeline
+    /// analyzes it. A document or part with no matching pipeline (or that no
+    /// codec can decode) passes through untouched.
     ///
     /// Read a part with [`Report::parts`] keyed by its [`PartId`], and change
     /// what it says with a [`Review`] applied by [`review`](Self::review)
-    /// before applying. A document's own content is keyed by
-    /// [`NamedDocument::id`].
+    /// before applying.
+    ///
+    /// # Errors
+    ///
+    /// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) for a
+    /// document not decoded through a format, which no report can be tied to.
     ///
     /// [`with_scope`]: Self::with_scope
     /// [`anonymize_with`]: Self::anonymize_with
     /// [`re_analyze`]: Self::re_analyze
     /// [`report`]: AnalyzedDocument::report
     /// [`artifacts`]: AnalyzedDocument::artifacts
-    pub async fn analyze(&self, mut documents: impl AsDocuments) -> Result<AnalyzedDocument> {
-        // A first pass is a re-run seeded with nothing: every document and part
-        // starts from the empty (default) artifact, so it enriches from scratch.
-        // Sharing the driver keeps the two entry points from drifting.
-        self.drive(documents.as_documents_mut(), &Artifacts::new())
-            .await
+    pub async fn analyze(&self, document: &mut Document) -> Result<AnalyzedDocument> {
+        // A first pass is a re-run seeded with nothing, so every part enriches
+        // from scratch. Sharing the driver keeps the two entry points from
+        // drifting.
+        self.drive(document, None).await
     }
 
-    /// Re-detect over `documents`, reusing the enrichment from a `prior`
+    /// Re-detect over `document`, reusing the enrichment from a `prior`
     /// analysis.
     ///
     /// Each group's recognition is seeded with the artifact from `prior`, so
@@ -318,53 +317,45 @@ impl Orchestrator {
     /// time from a first pass: after the review gap, re-run recognition (with
     /// another recognizer, say) without paying for OCR/STT again.
     ///
-    /// A group `prior` has no artifact for, a document or part it never
-    /// analyzed, re-runs from an empty (default) artifact, i.e. it re-enriches.
-    /// `documents` must be the same set the `prior` artifacts were produced from.
+    /// A group `prior` has no artifact for, a part it never analyzed, re-runs
+    /// from an empty (default) artifact, i.e. it re-enriches.
+    ///
+    /// # Errors
+    ///
+    /// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) when `prior`
+    /// was produced from another document (another
+    /// [source](Document::source)): its content would be read as this one's.
     pub async fn re_analyze(
         &self,
-        mut documents: impl AsDocuments,
+        document: &mut Document,
         prior: &Artifacts,
     ) -> Result<AnalyzedDocument> {
-        self.drive(documents.as_documents_mut(), prior).await
+        if !prior.covers(document) {
+            return Err(Error::malformed(
+                "the artifact set was made from another document",
+            ));
+        }
+        self.drive(document, Some(prior)).await
     }
 
     /// The shared analyze driver behind [`analyze`](Self::analyze) and
-    /// [`re_analyze`](Self::re_analyze): drive each document's own content and
+    /// [`re_analyze`](Self::re_analyze): drive the document's own content and
     /// every container part through the matching pipeline, each seeded with its
-    /// prior enrichment from `prior` (an empty set on a first pass, so every
-    /// group enriches from scratch). The seeded artifact is downcast against the
+    /// prior enrichment from `prior` (none on a first pass, so every group
+    /// enriches from scratch). The seeded artifact is downcast against the
     /// group's modality by the erased pipeline, so a `prior` entry for a
-    /// different modality is no seed and that group re-enriches, a document's
-    /// own content and its parts resolve their seed the same way.
+    /// different modality is no seed and that group re-enriches.
     async fn drive(
         &self,
-        documents: &mut [NamedDocument],
-        prior: &Artifacts,
+        document: &mut Document,
+        prior: Option<&Artifacts>,
     ) -> Result<AnalyzedDocument> {
-        let mut report = Report::new();
-        let mut artifacts = Artifacts::new();
-
-        // A document's name is its depth-1 `PartId`, the key its own content and
-        // every nested part hang under. Two documents sharing a name would key to
-        // the same path, so the second would overwrite the first in the report and
-        // never be reached at apply. Reject the collision up front rather than
-        // silently drop a document's redaction.
-        let mut names = HashSet::new();
-        for document in documents.iter() {
-            if !names.insert(document.name.as_str()) {
-                return Err(Error::malformed(format!(
-                    "duplicate document name `{}` in the set",
-                    document.name
-                )));
-            }
-        }
-
-        // Each document is a tree of parts keyed under its own name, so two
-        // documents sharing a local part id stay distinct paths. The analysis
-        // phase batches each level's same-modality streams and scatters the
-        // findings; blobs decode into their own child documents and
-        // recurse.
+        let source = decoded(document)?;
+        let mut report = Report::new(source);
+        let mut artifacts = Artifacts::new(source);
+        // The analysis phase batches each level's same-modality streams and
+        // scatters the findings; blobs decode into their own child documents
+        // and recurse.
         let mut visitor = Analyze {
             prior,
             scope: &self.scope,
@@ -372,24 +363,21 @@ impl Orchestrator {
             artifacts: &mut artifacts,
             stripped: StrippedRecord::default(),
         };
-        for document in documents.iter_mut() {
-            let prefix = document.id();
-            Walk::new(self, &mut visitor)
-                .parts(&mut document.document, &prefix, 0)
-                .await?;
-        }
+        Walk::new(self, &mut visitor)
+            .parts(document, &PartId::root())
+            .await?;
         let stripped = visitor.stripped;
         report.set_stripped(stripped);
 
         Ok(AnalyzedDocument { report, artifacts })
     }
 
-    /// Apply a (possibly reviewed) [`Report`] back onto the same `documents`.
+    /// Apply a (possibly reviewed) [`Report`] back onto the `document` it
+    /// covers.
     ///
     /// It redacts each stream in place and folds each blob's redacted bytes
-    /// back up its document's part tree; re-encode each document
-    /// (`document.encode()`) to serialize the result. `documents` must be the
-    /// same set the report describes.
+    /// back up the document's part tree; re-encode the document
+    /// (`document.encode()`) to serialize the result.
     ///
     /// A stream is redacted in place through the pipeline for its modality;
     /// a blob is decoded into its own child document, redacted the same
@@ -405,22 +393,27 @@ impl Orchestrator {
     ///
     /// # Errors
     ///
-    /// [`MalformedInput`] when a report part with entities cannot be applied:
-    /// no pipeline is registered for its modality, its stream is of another
-    /// modality, or it names no part of `documents`. The documents may already
-    /// be partly redacted then; do not encode them.
+    /// [`MalformedInput`] when the report was made from another document
+    /// (another [source](Document::source)), or a report part with entities
+    /// cannot be applied: no pipeline is registered for its modality, its
+    /// stream is of another modality, or it names no part of `document`. The
+    /// document may already be partly redacted then; do not encode it.
     ///
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub async fn anonymize_with(
         &self,
-        mut documents: impl AsDocuments,
+        document: &mut Document,
         mut report: Report,
     ) -> Result<AppliedReport> {
-        let documents = documents.as_documents_mut();
+        if !report.covers(document) {
+            return Err(Error::malformed(
+                "the report was made from another document",
+            ));
+        }
         // Applying mutates the entities (each gains a redaction event), so it
         // happens on `report`'s own groups, which are returned as the audit
-        // trail. Each document redacts its streams in place and folds its
-        // blobs bottom-up through the recursion.
+        // trail. The document redacts its streams in place and folds its blobs
+        // bottom-up through the recursion.
         // The applied report's stripped section is what this walk saw, whatever
         // the report passed in carried.
         let mut visitor = Redact {
@@ -428,22 +421,19 @@ impl Orchestrator {
             stripped: StrippedRecord::default(),
             applied: HashSet::new(),
         };
-        for document in documents.iter_mut() {
-            let prefix = document.id();
-            Walk::new(self, &mut visitor)
-                .parts(&mut document.document, &prefix, 0)
-                .await?;
-        }
+        Walk::new(self, &mut visitor)
+            .parts(document, &PartId::root())
+            .await?;
         let Redact {
             stripped, applied, ..
         } = visitor;
         // A part the walk never reached (a hand-built or edited report naming a
-        // part these documents do not have) would leave its entities unredacted.
+        // part the document does not have) would leave its entities unredacted.
         if let Some(id) = report.parts.iter().find_map(|(id, entities)| {
             (!entities.is_empty() && !applied.contains(id)).then_some(id)
         }) {
             return Err(Error::malformed(format!(
-                "report part `{id}` names no part of the documents"
+                "report part `{id}` names no part of the document"
             )));
         }
         report.set_stripped(stripped);
@@ -513,19 +503,19 @@ impl Orchestrator {
         Ok(())
     }
 
-    /// Read the data at each of `locations` in `documents`, each a location in
+    /// Read the data at each of `locations` in `document`, each a location in
     /// the part its [`PartId`] names: one result per location, in the order
     /// given.
     ///
     /// The random-access counterpart to the redaction walk: a review layer
     /// reads what an entity covers (its matched text, its cell) from the
-    /// documents it was detected in, before [`anonymize_with`] changes them.
+    /// document it was detected in, before [`anonymize_with`] changes it.
     /// Parts inside embedded files are reached the way [`analyze`] reached
     /// them; an embedding holding no part to read is not decoded.
     ///
     /// A location fails on its own, so one unreadable location costs only its
     /// own read: [`NotFound`](elide_core::ErrorKind::NotFound) when its part is
-    /// in none of `documents`, and [`MalformedInput`](elide_core::ErrorKind::MalformedInput)
+    /// not in `document`, and [`MalformedInput`](elide_core::ErrorKind::MalformedInput)
     /// when the part is not of modality `M` or the location addresses nothing
     /// in it.
     ///
@@ -538,23 +528,17 @@ impl Orchestrator {
     /// [`anonymize_with`]: Self::anonymize_with
     pub async fn read<M: Modality>(
         &self,
-        mut documents: impl AsDocuments,
+        document: &mut Document,
         locations: &[(PartId, M::Location)],
     ) -> Result<Vec<Result<M::Data>>> {
         let mut visitor = Read::<M>::new(locations);
-        for document in documents.as_documents_mut().iter_mut() {
-            let prefix = document.id();
-            if !visitor.enters(&prefix) {
-                continue;
-            }
-            Walk::new(self, &mut visitor)
-                .parts(&mut document.document, &prefix, 0)
-                .await?;
-        }
+        Walk::new(self, &mut visitor)
+            .parts(document, &PartId::root())
+            .await?;
         Ok(visitor.finish())
     }
 
-    /// Detect and redact a whole set of documents in one call, with no review.
+    /// Detect and redact `document` in one call, with no review.
     ///
     /// Convenience: [`analyze`] then [`anonymize_with`] with no editing step.
     /// Returns the [`AppliedReport`], whose entities carry the full audit
@@ -566,12 +550,9 @@ impl Orchestrator {
     ///
     /// [`analyze`]: Self::analyze
     /// [`anonymize_with`]: Self::anonymize_with
-    pub async fn anonymize(&self, mut documents: impl AsDocuments) -> Result<AppliedReport> {
-        // Resolve the slice once, then reuse it across both phases (a
-        // `&mut [NamedDocument]` is itself `AsDocuments`).
-        let documents = documents.as_documents_mut();
-        let analyzed = self.analyze(&mut *documents).await?;
-        self.anonymize_with(&mut *documents, analyzed.report).await
+    pub async fn anonymize(&self, document: &mut Document) -> Result<AppliedReport> {
+        let analyzed = self.analyze(document).await?;
+        self.anonymize_with(document, analyzed.report).await
     }
 
     /// The [`Schema`] for this orchestrator's modalities, to
@@ -592,4 +573,20 @@ impl Orchestrator {
     pub fn schema(&self) -> &Schema {
         &self.schema
     }
+}
+
+/// The [source](Document::source) of `document`, which the report and artifact
+/// set it yields carry.
+///
+/// # Errors
+///
+/// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) for a document
+/// not decoded through a format, which no report can be tied to.
+fn decoded(document: &Document) -> Result<AuditHash> {
+    document.source().ok_or_else(|| {
+        Error::malformed(
+            "the document was not decoded through a format, so no report can be tied to its \
+             content",
+        )
+    })
 }

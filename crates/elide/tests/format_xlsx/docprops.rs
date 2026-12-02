@@ -8,6 +8,7 @@
 //! metadata as content the built-in metadata pipeline detects and erases them;
 //! the workbook re-encode writes the edited property part back.
 
+use elide::Orchestrator;
 use elide::codec::FormatRegistry;
 use elide::detection::Analyzer;
 use elide::entity::LabelCatalog;
@@ -15,7 +16,6 @@ use elide::modality::tabular::Tabular;
 use elide::recognition::Scope;
 use elide::redaction::operators::Remove;
 use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
-use elide::{NamedDocument, Orchestrator};
 use elide_office::fixtures::read_part;
 
 use super::FIXTURE;
@@ -51,15 +51,15 @@ async fn xlsx_core_property_timestamps_are_stripped_through_the_facade() {
         .decode(original.clone(), "xlsx", policy)
         .await
         .expect("decode xlsx");
-    let mut documents = [NamedDocument::new("shared_string_cells.xlsx", handle)];
+    let mut document = handle;
 
-    let analyzed = orchestrator.analyze(&mut documents).await.expect("analyze");
+    let analyzed = orchestrator.analyze(&mut document).await.expect("analyze");
     let _applied = orchestrator
-        .anonymize_with(&mut documents, analyzed.report)
+        .anonymize_with(&mut document, analyzed.report)
         .await
         .expect("anonymize");
 
-    let out = documents[0].document.encode().expect("encode").to_bytes();
+    let out = document.encode().expect("encode").to_bytes();
     assert!(
         !has_timestamp(&out),
         "timestamps survived the docProps strip"

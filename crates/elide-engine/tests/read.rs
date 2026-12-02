@@ -15,7 +15,7 @@ use elide_core::recognition::{Context, Recognizer, Scope, Subject};
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Component, ErrorKind, Result};
 use elide_detection::Analyzer;
-use elide_engine::{NamedDocument, Orchestrator, PartId};
+use elide_engine::{Orchestrator, PartId};
 use elide_format::FormatRegistry;
 use elide_redaction::{Anonymizer, Rule};
 
@@ -83,12 +83,11 @@ async fn entities_read_back_as_what_they_cover_at_every_level() -> Result<()> {
     );
     let registry = FormatRegistry::new().with_format(mock_format());
     let orchestrator = orchestrator(registry.clone());
-    let handle = registry
+    let mut document = registry
         .decode(outer, MOCK_EXT, HiddenContentPolicy::default())
         .await?;
-    let mut documents = [NamedDocument::new("outer.mock", handle)];
 
-    let analyzed = orchestrator.analyze(&mut documents).await?;
+    let analyzed = orchestrator.analyze(&mut document).await?;
     let mut locations: Vec<(PartId, TextLocation)> = Vec::new();
     let ids: Vec<PartId> = analyzed
         .report
@@ -102,11 +101,9 @@ async fn entities_read_back_as_what_they_cover_at_every_level() -> Result<()> {
         }
     }
     let depths: Vec<usize> = locations.iter().map(|(id, _)| id.depth()).collect();
-    assert!(depths.contains(&1) && depths.contains(&2), "{depths:?}");
+    assert!(depths.contains(&0) && depths.contains(&1), "{depths:?}");
 
-    let data = orchestrator
-        .read::<Text>(&mut documents, &locations)
-        .await?;
+    let data = orchestrator.read::<Text>(&mut document, &locations).await?;
     assert!(
         data.iter()
             .all(|data| data.as_ref().is_ok_and(|data| data.as_str() == PII)),
@@ -115,7 +112,7 @@ async fn entities_read_back_as_what_they_cover_at_every_level() -> Result<()> {
 
     // The read changed nothing: redaction still finds and replaces every one.
     let report = orchestrator
-        .anonymize_with(&mut documents, analyzed.report)
+        .anonymize_with(&mut document, analyzed.report)
         .await?;
     assert_eq!(report.parts().ids().count(), depths.len());
     Ok(())
@@ -128,23 +125,20 @@ async fn entities_read_back_as_what_they_cover_at_every_level() -> Result<()> {
 async fn an_unreadable_location_fails_on_its_own() -> Result<()> {
     let registry = FormatRegistry::new().with_format(mock_format());
     let orchestrator = orchestrator(registry.clone());
-    let handle = registry
+    let mut document = registry
         .decode(
             container("outer", Vec::new()),
             MOCK_EXT,
             HiddenContentPolicy::default(),
         )
         .await?;
-    let mut documents = [NamedDocument::new("outer.mock", handle)];
-    let outer = PartId::leaf("outer.mock");
+    let outer = PartId::root();
     let locations = [
         (outer.child("absent"), TextLocation::inline(0..1)),
         (outer.clone(), TextLocation::inline(0..9_999)),
         (outer, TextLocation::inline(0..5)),
     ];
-    let reads = orchestrator
-        .read::<Text>(&mut documents, &locations)
-        .await?;
+    let reads = orchestrator.read::<Text>(&mut document, &locations).await?;
     assert_eq!(reads[0].as_ref().unwrap_err().kind(), ErrorKind::NotFound);
     assert_eq!(
         reads[1].as_ref().unwrap_err().kind(),

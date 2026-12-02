@@ -21,7 +21,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 
     let registry = FormatRegistry::with_builtin();
     let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
-    let mut document = registry.document("photo.jpg", bytes, policy).await?;
+    let mut document = registry.decode(bytes, "jpg", policy).await?;
 
     let orchestrator = Orchestrator::new()
         .with_scope(Scope::new().with_catalog(LabelCatalog::with_builtins()))

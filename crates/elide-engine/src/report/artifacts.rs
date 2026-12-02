@@ -1,4 +1,4 @@
-//! [`Artifacts`]: the enrichment content a document set's analysis produced,
+//! [`Artifacts`]: the enrichment content a document's analysis produced,
 //! keyed the same way as its [`Report`] but carrying *content* rather than
 //! *references*.
 //!
@@ -7,8 +7,8 @@
 //! `Layout`, an audio clip's STT `Transcription`) is the opposite: it is content
 //! *extracted from* a part, the very thing an entity's location points into.
 //! Keeping it out of the report preserves that separation; it lives here, in a
-//! parallel structure with the same parts-by-[`PartId`] shape, a named
-//! document's own artifact is its depth-1 part.
+//! parallel structure with the same parts-by-[`PartId`] shape, the
+//! document's own artifact at the [root](PartId::root).
 //!
 //! Its purpose is re-recognition after a time gap: persist the [`Artifacts`]
 //! alongside the report, and [`re_analyze`](crate::Orchestrator::re_analyze)
@@ -20,6 +20,7 @@
 use std::any::TypeId;
 use std::collections::BTreeMap;
 
+use elide_codec::Document;
 use elide_core::audit::AuditHash;
 use elide_core::modality::Modality;
 use serde_value::Value;
@@ -66,10 +67,14 @@ impl ModalityTag {
     }
 }
 
-/// Every enriched part's artifact from an analysis, by [`PartId`].
+/// Every enriched part's artifact from an analysis of one document, by
+/// [`PartId`].
 ///
-/// It is keyed exactly as the [`Report`] keys its parts: a named document's own
-/// artifact is under its [`NamedDocument::id`](crate::NamedDocument::id).
+/// It carries its document's [source](Self::source), and is keyed exactly as
+/// the [`Report`] keys its parts: the document's own artifact is under the
+/// [root](PartId::root).
+/// [`re_analyze`](crate::Orchestrator::re_analyze) refuses a set made from
+/// another document, so one document's content never seeds another's.
 ///
 /// Produced beside a [`Report`] by [`analyze`](crate::Orchestrator::analyze)
 /// (see [`AnalyzedDocument`](crate::report::AnalyzedDocument)) and consumed by
@@ -82,16 +87,36 @@ impl ModalityTag {
 /// out to match.
 ///
 /// [`Report`]: crate::report::Report
-#[derive(Default)]
 pub struct Artifacts {
+    /// Its document's source.
+    pub(crate) source: AuditHash,
     pub(crate) parts: BTreeMap<PartId, ArtifactEntry>,
 }
 
 impl Artifacts {
-    /// An empty set, no parts.
+    /// An empty set of the document whose [source](Document::source) is
+    /// `source`, no parts.
     #[must_use]
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(source: AuditHash) -> Self {
+        Self {
+            source,
+            parts: BTreeMap::new(),
+        }
+    }
+
+    /// The [source](Document::source) of the set's document: the digest of
+    /// its bytes and decode policy.
+    #[must_use]
+    pub fn source(&self) -> AuditHash {
+        self.source
+    }
+
+    /// Whether the set was made from `document` (its source is the
+    /// document's), so it can seed a re-analysis of it. Never for a document
+    /// not decoded through a format.
+    #[must_use]
+    pub fn covers(&self, document: &Document) -> bool {
+        document.source() == Some(self.source)
     }
 
     /// Whether the set holds no part, as when it serializes to `parts: []`.
@@ -143,15 +168,16 @@ impl Artifacts {
         digest(self)
     }
 
-    /// The fields the set's digest covers: each part by path, with its
-    /// modality and its artifact.
+    /// The fields the set's digest covers: its source, then each part
+    /// by path, with its modality and its artifact.
     ///
     /// An artifact is covered by its serialized form, so the digest holds every
     /// field the set carries across a review gap, whatever its type. One that
     /// serializes to nothing (`null`) is left out, as reading the set back
     /// drops it: the set reads back with the digest it was written with.
     pub(crate) fn digest_fields(&self) -> Vec<Vec<u8>> {
-        part_fields(self.parts.iter().filter_map(|(id, entry)| {
+        let mut fields = vec![self.source.as_bytes().to_vec()];
+        fields.extend(part_fields(self.parts.iter().filter_map(|(id, entry)| {
             // An artifact that cannot serialize cannot be written either; it is
             // still covered, by its error, so the digest never skips it.
             let bytes = match serde_value::to_value(Erased(entry.artifact.as_ref())) {
@@ -164,7 +190,8 @@ impl Artifacts {
                 Err(error) => [&[u8::MAX], error.to_string().as_bytes()].concat(),
             };
             Some((id, entry.modality.name, vec![bytes]))
-        }))
+        })));
+        fields
     }
 }
 
@@ -256,11 +283,13 @@ mod tests {
     use elide_core::modality::text::{Text, Tokens};
 
     use super::*;
+    use crate::report::test_support::SOURCE;
 
     #[test]
     fn a_set_with_an_empty_artifact_is_not_empty() {
-        assert!(Artifacts::new().is_empty());
-        let set = Artifacts::new().insert_part::<Text>(PartId::leaf("a.txt"), Tokens::default());
+        assert!(Artifacts::new(SOURCE).is_empty());
+        let set =
+            Artifacts::new(SOURCE).insert_part::<Text>(PartId::leaf("a.txt"), Tokens::default());
         assert!(!set.is_empty());
     }
 }

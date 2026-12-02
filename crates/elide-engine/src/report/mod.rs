@@ -23,9 +23,34 @@ mod group;
 mod part;
 mod parts;
 
+pub use self::applied::AppliedReport;
+pub use self::artifacts::Artifacts;
+pub(crate) use self::artifacts::ModalityTag;
+pub(crate) use self::detected::StrippedRecord;
+pub use self::detected::{Report, StrippedItem};
+pub(crate) use self::group::{ArtifactGroup, EntityGroup, ErasedGroup, GroupItem};
+pub use self::part::Part;
+pub use self::parts::{PartEntity, Parts};
+
+/// The result of an analysis: its findings and the enrichment behind them.
+///
+/// [`report`](Self::report) holds the detected entities (references into the
+/// document). [`artifacts`](Self::artifacts) holds the enrichment content (OCR
+/// `Layout`, STT `Transcription`) they were found in, kept apart because a
+/// report is references only. Persist both across a review gap and hand them to
+/// [`re_analyze`](crate::Orchestrator::re_analyze) to re-recognize without
+/// re-enriching.
+pub struct AnalyzedDocument {
+    /// The detected entities, grouped by part.
+    pub report: Report,
+    /// The enrichment artifact each group was detected in.
+    pub artifacts: Artifacts,
+}
+
 /// Shared helpers for the analysis and review unit tests.
 #[cfg(test)]
 pub(crate) mod test_support {
+    use elide_core::audit::AuditHash;
     #[cfg(feature = "schema")]
     use elide_core::audit::review::Included;
     #[cfg(feature = "schema")]
@@ -47,33 +72,12 @@ pub(crate) mod test_support {
         Entity::new(Confidence::MAX, included)
     }
 
-    /// A one-segment [`PartId`] naming the sole document under test.
+    /// The [`PartId`] of the document's own content.
     pub(crate) fn doc() -> PartId {
-        PartId::leaf("document")
+        PartId::root()
     }
-}
 
-pub use self::applied::AppliedReport;
-pub use self::artifacts::Artifacts;
-pub(crate) use self::artifacts::ModalityTag;
-pub(crate) use self::detected::StrippedRecord;
-pub use self::detected::{Report, StrippedItem};
-pub(crate) use self::group::{ArtifactGroup, EntityGroup, ErasedGroup, GroupItem};
-pub use self::part::Part;
-pub use self::parts::{PartEntity, Parts};
-
-/// The result of an analysis: its findings and the enrichment behind them.
-///
-/// [`report`](Self::report) holds the detected entities (references into the
-/// document). [`artifacts`](Self::artifacts) holds the enrichment content (OCR
-/// `Layout`, STT `Transcription`) they were found in, kept apart because a
-/// report is references only. Persist both across a review gap and hand them to
-/// [`re_analyze`](crate::Orchestrator::re_analyze) to re-recognize without
-/// re-enriching.
-#[derive(Default)]
-pub struct AnalyzedDocument {
-    /// The detected entities, grouped by part.
-    pub report: Report,
-    /// The enrichment artifact each group was detected in.
-    pub artifacts: Artifacts,
+    /// A stand-in source for the document under test, which a report built
+    /// by hand and never applied carries.
+    pub(crate) const SOURCE: AuditHash = AuditHash::from_bytes([7; 32]);
 }

@@ -326,7 +326,7 @@ mod tests {
     use elide_core::primitive::{ComponentId, Confidence};
 
     use super::*;
-    use crate::report::test_support::doc;
+    use crate::report::test_support::{SOURCE, doc};
     use crate::schema::Schema;
 
     /// The `Manual` decisions on `entity`'s trail, with who made them.
@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn an_included_entity_is_a_reviewers_assertion() {
-        let mut report = Report::new();
+        let mut report = Report::new(SOURCE);
         let mut review = Review::new(&report);
         let id = review
             .part::<Text>(&doc())
@@ -399,7 +399,7 @@ mod tests {
     fn a_review_can_amend_what_it_included() {
         let detected = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let taken = detected.id();
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![detected]);
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![detected]);
         let mut review = Review::new(&report);
         let mut part = review.part::<Text>(&doc()).unwrap();
         let id = part.include("PERSON_NAME", TextLocation::inline(4..12));
@@ -432,7 +432,7 @@ mod tests {
     fn a_relabel_and_a_relocation_record_what_they_set() {
         let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![entity]);
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity]);
         let mut review = Review::new(&report);
         review
             .part::<Text>(&doc())
@@ -471,7 +471,8 @@ mod tests {
         let crossing = Entity::fixture("PERSON_NAME", 15..25);
         let outside = Entity::fixture("PHONE_NUMBER", 30..40);
         let ids = [inside.id(), crossing.id(), outside.id()];
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![inside, crossing, outside]);
+        let mut report =
+            Report::new(SOURCE).insert_part::<Text>(doc(), vec![inside, crossing, outside]);
         let region = TextLocation::inline(0..20);
         let mut review = Review::new(&report);
         review
@@ -494,7 +495,7 @@ mod tests {
     fn a_review_applies_once_to_the_version_it_was_made_against() {
         let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![entity]);
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity]);
         let mut first = Review::new(&report);
         first.part::<Text>(&doc()).unwrap().suppress(id);
         let mut stale = Review::new(&report);
@@ -513,7 +514,7 @@ mod tests {
     fn a_failing_edit_leaves_the_report_as_it_was() {
         let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![entity]);
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity]);
         let before = report.digest();
         let mut review = Review::new(&report);
         review
@@ -533,7 +534,7 @@ mod tests {
         let first = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let protected = Entity::fixture("SSN", 0..4);
         let (first_id, protected_id) = (first.id(), protected.id());
-        let mut report = Report::new()
+        let mut report = Report::new(SOURCE)
             .insert_part::<Text>(doc(), vec![first])
             .insert_part::<Text>(nested.clone(), vec![protected]);
         let before = report.digest();
@@ -565,8 +566,8 @@ mod tests {
     fn a_review_cannot_be_applied_to_a_different_report_with_identical_findings() {
         let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
-        let original = Report::new().insert_part::<Text>(doc(), vec![entity.clone()]);
-        let mut other = Report::new().insert_part::<Text>(doc(), vec![entity]);
+        let original = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity.clone()]);
+        let mut other = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity]);
         let mut review = Review::new(&original);
         review.part::<Text>(&doc()).unwrap().suppress(id);
 
@@ -580,7 +581,7 @@ mod tests {
         let existing = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let existing_id = existing.id();
         let nested = doc().child("nested.txt");
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![existing]);
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![existing]);
         let before = report.digest();
         let mut review = Review::new(&report);
         let new_id = review
@@ -620,7 +621,7 @@ mod tests {
         let id = ssn.id();
         let policy = Protect::labels(["SSN"]);
         let outcome = |edit: &dyn Fn(&mut ReviewPart<'_, Text>)| {
-            let mut report = Report::new().insert_part::<Text>(doc(), vec![ssn.clone()]);
+            let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![ssn.clone()]);
             let mut review = Review::new(&report);
             edit(&mut review.part::<Text>(&doc()).unwrap());
             review
@@ -689,7 +690,7 @@ mod tests {
         let outcome = |at_: Range<usize>| {
             let email = Entity::fixture("EMAIL_ADDRESS", at_);
             let id = email.id();
-            let mut report = Report::new()
+            let mut report = Report::new(SOURCE)
                 .insert_part::<Text>(doc(), vec![email, Entity::fixture("SSN", 10..16)]);
             let mut review = Review::new(&report);
             review.part::<Text>(&doc()).unwrap().suppress(id);
@@ -716,7 +717,8 @@ mod tests {
         let id = first.id();
         let between = Entity::fixture("PERSON_NAME", 4..9);
         let protected = Entity::fixture("SSN", 8..13);
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![first, between, protected]);
+        let mut report =
+            Report::new(SOURCE).insert_part::<Text>(doc(), vec![first, between, protected]);
         let mut review = Review::new(&report);
         review.part::<Text>(&doc()).unwrap().suppress(id);
 
@@ -735,7 +737,8 @@ mod tests {
         let bridge = Entity::fixture("PERSON_NAME", 12..18);
         let bridge_id = bridge.id();
         let protected = Entity::fixture("SSN", 17..22);
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![moving, bridge, protected]);
+        let mut report =
+            Report::new(SOURCE).insert_part::<Text>(doc(), vec![moving, bridge, protected]);
         let destination = TextLocation::inline(8..14);
         let reviewer = Reviewer {
             policy: &Protect::labels(["SSN"]),
@@ -780,8 +783,8 @@ mod tests {
         let id = spared.id();
         let location = spared.location().clone();
         spared.record_manual(Manual::new("reviewer-7", ManualIntent::Suppress, location));
-        let mut report =
-            Report::new().insert_part::<Text>(doc(), vec![spared, Entity::fixture("SSN", 20..26)]);
+        let mut report = Report::new(SOURCE)
+            .insert_part::<Text>(doc(), vec![spared, Entity::fixture("SSN", 20..26)]);
         let mut review = Review::new(&report);
         review
             .part::<Text>(&doc())
@@ -801,7 +804,7 @@ mod tests {
     fn an_edit_is_checked_after_the_edits_before_it() {
         let ssn = Entity::fixture("SSN", 30..36);
         let id = ssn.id();
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![ssn]);
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![ssn]);
         let mut review = Review::new(&report);
         review
             .part::<Text>(&doc())
@@ -851,7 +854,7 @@ mod tests {
     fn an_empty_group_is_skipped() {
         let a = PartId::leaf("a.txt");
         let b = PartId::leaf("b.txt");
-        let mut report = Report::new()
+        let mut report = Report::new(SOURCE)
             .insert_part::<Text>(a.clone(), vec![Entity::fixture("EMAIL_ADDRESS", 0..10)])
             .insert_part::<Text>(b.clone(), vec![Entity::fixture("EMAIL_ADDRESS", 0..10)]);
         let mut review = Review::new(&report);
@@ -870,7 +873,7 @@ mod tests {
     fn a_review_is_applied_by_a_named_actor() {
         let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![entity]);
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity]);
         let mut review = Review::new(&report);
         review.part::<Text>(&doc()).unwrap().suppress(id);
         let accept = |_: &ProposedEdit<'_>| Ok(());
@@ -903,7 +906,7 @@ mod tests {
         let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
         let outcome = |because: Option<&str>| {
-            let mut report = Report::new().insert_part::<Text>(doc(), vec![entity.clone()]);
+            let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity.clone()]);
             let mut review = Review::new(&report);
             let mut part = review.part::<Text>(&doc()).unwrap();
             if let Some(because) = because {
@@ -932,7 +935,7 @@ mod tests {
         let entity = Entity::fixture("EMAIL_ADDRESS", 4..10);
         let id = entity.id();
         let location = entity.location().clone();
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![entity]);
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity]);
         let verdict = |report: &mut Report, edit: &dyn Fn(&mut ReviewPart<'_, Text>)| {
             let mut review = Review::new(report);
             edit(&mut review.part::<Text>(&doc()).unwrap());
@@ -973,7 +976,7 @@ mod tests {
     fn confirming_an_unsuppressed_entity_records_it_once() {
         let entity = Entity::fixture("EMAIL_ADDRESS", 4..10);
         let id = entity.id();
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![entity]);
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity]);
         let mut review = Review::new(&report);
         review.part::<Text>(&doc()).unwrap().confirm(id).confirm(id);
         apply(&mut report, &review).unwrap();
@@ -993,7 +996,7 @@ mod tests {
         let dropped = Dropped::rejected(ComponentId::new("threshold", "1"));
         entity.record(AuditEvent::new(confidence, dropped.clone()));
         let id = entity.id();
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![entity]);
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity]);
         assert!(report.parts().entity::<Text>(id).unwrap().is_suppressed());
 
         let mut review = Review::new(&report);
@@ -1009,7 +1012,7 @@ mod tests {
     #[test]
     fn confirming_a_missing_entity_is_refused() {
         let mut report =
-            Report::new().insert_part::<Text>(doc(), vec![Entity::fixture("SSN", 4..10)]);
+            Report::new(SOURCE).insert_part::<Text>(doc(), vec![Entity::fixture("SSN", 4..10)]);
         let mut review = Review::new(&report);
         review.part::<Text>(&doc()).unwrap().confirm(Uuid::now_v7());
         let err = apply(&mut report, &review).unwrap_err();
@@ -1021,7 +1024,7 @@ mod tests {
     #[test]
     fn a_review_that_changes_nothing_is_harmless() {
         let entity = Entity::fixture("EMAIL_ADDRESS", 30..40);
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![entity]);
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity]);
         let mut review = Review::new(&report);
         review
             .part::<Text>(&doc())
@@ -1042,7 +1045,7 @@ mod tests {
         let id = ssn.id();
         let location = ssn.location().clone();
         ssn.record_manual(Manual::new("reviewer", ManualIntent::Suppress, location));
-        let mut report = Report::new().insert_part::<Text>(doc(), vec![ssn]);
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![ssn]);
         let mut review = Review::new(&report);
         review
             .part::<Text>(&doc())
@@ -1068,7 +1071,7 @@ mod tests {
     /// as the one asked for; one holding edits is not.
     #[test]
     fn an_empty_part_is_reopened_as_another_modality() {
-        let report = Report::new();
+        let report = Report::new(SOURCE);
         let mut review = Review::new(&report);
         review.part::<Metadata>(&doc()).unwrap();
         review
@@ -1083,7 +1086,7 @@ mod tests {
     /// was held as, as the digest leaves it out.
     #[test]
     fn an_empty_part_is_edited_as_absent() {
-        let mut report = Report::new().insert_part::<Metadata>(doc(), Vec::new());
+        let mut report = Report::new(SOURCE).insert_part::<Metadata>(doc(), Vec::new());
         let mut review = Review::new(&report);
         let id = review
             .part::<Text>(&doc())
@@ -1108,7 +1111,7 @@ mod tests {
             Ok(())
         };
         let outcome = |by: &str| {
-            let mut report = Report::new().insert_part::<Text>(doc(), vec![entity.clone()]);
+            let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity.clone()]);
             let mut review = Review::new(&report);
             let mut part = review.part::<Text>(&doc()).unwrap();
             part.include("PERSON_NAME", TextLocation::inline(8..12));
@@ -1134,7 +1137,7 @@ mod tests {
     fn a_review_reads_back_only_against_its_digest() {
         let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
-        let report = Report::new().insert_part::<Text>(doc(), vec![entity]);
+        let report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity]);
         let mut review = Review::new(&report);
         let mut part = review.part::<Text>(&doc()).unwrap();
         part.suppress(id);
@@ -1162,7 +1165,7 @@ mod tests {
     /// A report and a review never digest alike, whatever their fields.
     #[test]
     fn a_digest_names_the_kind_of_value() {
-        let report = Report::new();
+        let report = Report::new(SOURCE);
         let review = Review::new(&report);
         assert_ne!(report.digest(), review.digest());
     }

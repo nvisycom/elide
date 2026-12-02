@@ -2,7 +2,7 @@
 //!
 //! A `use elide::prelude::*;` brings the engines ([`Analyzer`],
 //! [`Anonymizer`], [`Deanonymizer`], [`Orchestrator`], and the
-//! [`FormatRegistry`] that decodes documents under a [`HiddenContentPolicy`]
+//! [`FormatRegistry`] that decodes a [`Document`] under a [`HiddenContentPolicy`]
 //! and its [`Disposition`]s),
 //! the error types, the [`Recognizer`]/[`Operator`]/[`Modality`] contracts
 //! and the [`Scope`] they run against, the reconciliation [`Layer`]s with
@@ -35,6 +35,8 @@
 #[doc(no_inline)]
 pub use elide_audio::modality::Audio;
 #[doc(no_inline)]
+pub use elide_codec::Document;
+#[doc(no_inline)]
 pub use elide_core::entity::{Entity, LabelCatalog, LabelRef, builtins};
 #[doc(no_inline)]
 pub use elide_core::modality::Modality;
@@ -66,7 +68,7 @@ pub use elide_detection::{
 #[doc(no_inline)]
 pub use elide_engine::report::Report;
 #[doc(no_inline)]
-pub use elide_engine::{AsDocuments, NamedDocument, Orchestrator, PartId, RegistryDocumentExt};
+pub use elide_engine::{Orchestrator, PartId};
 #[doc(no_inline)]
 pub use elide_format::FormatRegistry;
 #[cfg(feature = "image")]

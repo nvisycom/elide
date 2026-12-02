@@ -9,11 +9,11 @@ use elide::audit::AuditKind;
 use elide::codec::FormatRegistry;
 use elide::modality::text::Text;
 use elide::redaction::HiddenContentPolicy;
-use elide::report::Report;
-use elide::{PartId, RegistryDocumentExt, Result};
+use elide::{PartId, Result};
 
 use super::{BODY_PART, FIXTURE};
 use crate::support::orchestrator::{TestOrchestrator, build_anonymizer, default_text_analyzer};
+use crate::support::review::report_on;
 
 /// The fixture document's name, its depth-1 part key in the report.
 const DOC: &str = "report.docx";
@@ -29,12 +29,12 @@ async fn rebuilt_report_redacts_via_redecode() -> Result<()> {
     // Phase 1: analyze, then copy the document's own entities out, exactly what
     // a caller can serialize and ship to another process.
     let mut doc = registry
-        .document(DOC, FIXTURE.source, HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "docx", HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut doc).await?.report;
     let body = report
         .parts()
-        .get::<Text>(&doc.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.entities())
         .map(|v| v.to_vec())
@@ -44,15 +44,17 @@ async fn rebuilt_report_redacts_via_redecode() -> Result<()> {
     // Phase 2: rebuild a FRESH report from the copied entities (no cached
     // handles), on a FRESH document handle, and apply. This forces the
     // re-decode path, the proof a deserialized report still redacts.
-    let rebuilt = Report::new().insert_part::<Text>(PartId::from(DOC), body);
+    // The same bytes decode to the same source, so the rebuilt report covers the
+    // fresh document.
+    let rebuilt = report_on(&doc).insert_part::<Text>(PartId::root(), body);
     let mut doc2 = registry
-        .document(DOC, FIXTURE.source, HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "docx", HiddenContentPolicy::default())
         .await?;
     let applied = orchestrator.anonymize_with(&mut doc2, rebuilt).await?;
 
     // Scan the *decompressed* body part, not the deflated archive bytes: a
     // substring check on the container could pass while the email survives.
-    let encoded = doc2.document.encode()?;
+    let encoded = doc2.encode()?;
     let body_part = elide_office::fixtures::read_part(encoded.as_bytes(), BODY_PART)
         .expect("body part present");
     let body_part = String::from_utf8(body_part).expect("body XML is UTF-8");
@@ -66,7 +68,7 @@ async fn rebuilt_report_redacts_via_redecode() -> Result<()> {
     // considers each end with a redaction event.
     let audited: Vec<_> = applied
         .parts()
-        .get::<Text>(&doc2.id())
+        .get::<Text>(&PartId::root())
         .ok()
         .map(|part| part.unsuppressed().cloned().collect())
         .unwrap_or_default();

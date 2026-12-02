@@ -1,8 +1,7 @@
-//! A set of loose files redacted as one logical document: each file is a
-//! top-level part keyed by its name, analyzed and applied on its own handle. A
-//! set has no single body, every file, container or leaf, is a part. This
-//! exercises the multi-document entry point and the `PartId` path model that
-//! keeps two files' parts distinct.
+//! A document's parts, keyed by their path in it: its own content at the
+//! root, each container part beneath it, nested parts below those. This
+//! exercises the `PartId` path model that keeps every part distinct, and the
+//! report's tie to the one document it covers.
 
 #![cfg(all(
     feature = "codec-png",
@@ -18,7 +17,7 @@ use elide::modality::image::{Image, ImageLocation, LayoutRegion};
 use elide::modality::text::Text;
 use elide::primitive::{BoundingBox, Dimensions, Point};
 use elide::redaction::HiddenContentPolicy;
-use elide::{PartId, RegistryDocumentExt, Result};
+use elide::{ErrorKind, PartId, Result};
 
 use crate::support::orchestrator::{
     TestOrchestrator, build_anonymizer, cover_anonymizer, default_text_analyzer, ocr_analyzer,
@@ -46,66 +45,37 @@ fn orchestrator(registry: FormatRegistry) -> Result<elide::Orchestrator> {
         .build())
 }
 
-/// A set of files with no wrapping archive is redacted as one logical document:
-/// each file is a top-level part keyed by its name, analyzed and applied on its
-/// own handle. Two plain image files (no container in sight) prove the
-/// files-are-parts entry point, a set has *no* single body.
+/// An image's own content is the report's root part, and its OCR layout the
+/// root's artifact; the report and its applied record cover the image.
 #[tokio::test]
-async fn a_set_treats_each_file_as_a_named_part() -> Result<()> {
+async fn a_documents_own_content_is_the_root_part() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let orchestrator = orchestrator(registry.clone())?;
-
-    // Two standalone images, supplied side by side.
-    let mut documents = [
-        registry
-            .document("scan-A.png", SAMPLE_PNG, HiddenContentPolicy::default())
-            .await?,
-        registry
-            .document("scan-B.png", SAMPLE_PNG, HiddenContentPolicy::default())
-            .await?,
-    ];
-
-    let analyzed = orchestrator.analyze(&mut documents).await?;
-
-    // No single body: every file is a depth-1 part keyed by name, so a set of
-    // two has two depth-1 parts (not one privileged body).
-    let names: Vec<_> = analyzed
-        .report
-        .parts()
-        .documents()
-        .map(PartId::last_segment)
-        .collect();
-    assert_eq!(names, ["scan-A.png", "scan-B.png"]);
-    for name in ["scan-A.png", "scan-B.png"] {
-        let id = PartId::leaf(name);
-        assert!(
-            analyzed.artifacts.part::<Image>(&id).is_some(),
-            "the OCR layout for {name} was surfaced",
-        );
-    }
-
-    // Applying redacts each file in place; each re-encodes on its own.
-    let report = orchestrator
-        .anonymize_with(&mut documents, analyzed.report)
+    let mut document = registry
+        .decode(SAMPLE_PNG, "png", HiddenContentPolicy::default())
         .await?;
-    assert!(!report.parts().ids().collect::<Vec<_>>().is_empty());
-    for file in &documents {
-        assert!(
-            !file.document.encode()?.as_bytes().is_empty(),
-            "each file re-encodes to non-empty bytes",
-        );
-    }
+
+    let analyzed = orchestrator.analyze(&mut document).await?;
+    assert!(analyzed.report.covers(&document));
+    assert!(
+        analyzed.artifacts.part::<Image>(&PartId::root()).is_some(),
+        "the OCR layout was surfaced at the root",
+    );
+
+    let source = analyzed.report.source();
+    let applied = orchestrator
+        .anonymize_with(&mut document, analyzed.report)
+        .await?;
+    assert_eq!(Some(applied.source()), document.source());
+    assert_eq!(applied.source(), source);
+    assert!(!document.encode()?.as_bytes().is_empty());
     Ok(())
 }
 
-/// A file in the set whose own BODY carries PII (a DOCX's `word/document.xml`)
-/// is redacted, keyed by the file's name, proving each file's own content (not
-/// only its embedded media) is analyzed, and that two files in one set are each
-/// reached and redacted.
+/// A DOCX's own body (its `word/document.xml`) is the root part, so its PII is
+/// detected there and redacted, not only its embedded media.
 #[tokio::test]
-async fn a_set_redacts_each_files_own_content() -> Result<()> {
-    use elide::modality::text::Text;
-
+async fn a_documents_own_body_is_redacted() -> Result<()> {
     const SAMPLE_DOCX: &[u8] = include_bytes!("../testdata/docx/body_header_hyperlink.docx");
 
     let registry = FormatRegistry::with_builtin();
@@ -113,56 +83,30 @@ async fn a_set_redacts_each_files_own_content() -> Result<()> {
         .with_registry(registry.clone())
         .with_text(default_text_analyzer()?, build_anonymizer::<Text>())
         .build();
+    let mut document = registry
+        .decode(SAMPLE_DOCX, "docx", HiddenContentPolicy::default())
+        .await?;
 
-    // Two DOCX files supplied together; each carries an email in its body.
-    let mut documents = [
-        registry
-            .document("first.docx", SAMPLE_DOCX, HiddenContentPolicy::default())
-            .await?,
-        registry
-            .document("second.docx", SAMPLE_DOCX, HiddenContentPolicy::default())
-            .await?,
-    ];
-
-    let analyzed = orchestrator.analyze(&mut documents).await?;
-
-    for name in ["first.docx", "second.docx"] {
-        let id = PartId::leaf(name);
-        let entities = analyzed
-            .report
-            .parts()
-            .get::<Text>(&id)
-            .ok()
-            .map(|part| part.entities())
-            .unwrap_or_else(|| panic!("{name}'s body reconstructs as Text"));
-        assert!(
-            !entities.is_empty(),
-            "{name}'s body PII (an email) was detected — not leaked",
-        );
-    }
+    let analyzed = orchestrator.analyze(&mut document).await?;
+    let entities = analyzed
+        .report
+        .parts()
+        .get::<Text>(&PartId::root())?
+        .entities();
+    assert!(!entities.is_empty(), "the body's email was detected");
 
     let _applied = orchestrator
-        .anonymize_with(&mut documents, analyzed.report)
+        .anonymize_with(&mut document, analyzed.report)
         .await?;
-    // Each output re-encodes AND its body no longer carries the email: decode
-    // `word/document.xml` from each package and assert the PII is gone (it was
-    // `[email_address]`-replaced), so both named documents are independently
-    // redacted, not merely re-encoded unchanged.
-    for file in &documents {
-        let out = file.document.encode()?;
-        let body = elide_office::fixtures::read_part(out.as_bytes(), "word/document.xml")
-            .expect("output has a word/document.xml part");
-        let body = String::from_utf8(body).expect("body is UTF-8");
-        assert!(
-            !body.contains("bob.smith@example.com"),
-            "{}'s body email must be redacted, got: {body}",
-            file.name,
-        );
-        assert!(
-            body.contains("[email_address]"),
-            "the replacement landed in the body"
-        );
-    }
+    let out = document.encode()?;
+    let body = elide_office::fixtures::read_part(out.as_bytes(), "word/document.xml")
+        .expect("output has a word/document.xml part");
+    let body = String::from_utf8(body).expect("body is UTF-8");
+    assert!(!body.contains("bob.smith@example.com"), "{body}");
+    assert!(
+        body.contains("[email_address]"),
+        "the replacement landed in the body"
+    );
     Ok(())
 }
 
@@ -186,12 +130,12 @@ async fn a_nested_container_keeps_its_own_redaction_when_a_descendant_folds() ->
         .with_text(default_text_analyzer()?, build_anonymizer::<Text>())
         .build();
     let mut document = registry
-        .document("outer.docx", NESTED_DOCX, HiddenContentPolicy::default())
+        .decode(NESTED_DOCX, "docx", HiddenContentPolicy::default())
         .await?;
 
     let analyzed = orchestrator.analyze(&mut document).await?;
-    // All three bodies are reached: outer (depth 1), middle (depth 2, a
-    // container with its own body), and leaf (depth 3).
+    // All three bodies are reached: outer (the root), middle (depth 1, a
+    // container with its own body), and leaf (depth 2).
     let depths: Vec<usize> = analyzed
         .report
         .parts()
@@ -199,7 +143,7 @@ async fn a_nested_container_keeps_its_own_redaction_when_a_descendant_folds() ->
         .map(|(id, _)| id.depth())
         .collect();
     assert!(
-        depths.contains(&1) && depths.contains(&2) && depths.contains(&3),
+        depths.contains(&0) && depths.contains(&1) && depths.contains(&2),
         "every nesting level's body is analyzed; got depths {depths:?}",
     );
 
@@ -209,7 +153,7 @@ async fn a_nested_container_keeps_its_own_redaction_when_a_descendant_folds() ->
 
     // Decode the output tree and assert NO body email survives at any level ,
     // in particular middle.docx's own `bob@example.com`, which the fold bug drops.
-    let out = document.document.encode()?;
+    let out = document.encode()?;
     let out_bytes = out.as_bytes().to_vec();
     let read = |pkg: &[u8], part: &str| {
         elide_office::fixtures::read_part(pkg, part).map(String::from_utf8_lossy_owned)
@@ -238,32 +182,28 @@ async fn a_nested_container_keeps_its_own_redaction_when_a_descendant_folds() ->
     Ok(())
 }
 
-/// Two documents sharing a name would collide on their depth-1 `PartId`, the
-/// second silently overwriting the first, so `analyze` rejects the set up front
-/// rather than dropping a document's redaction.
+/// A report applies only to the content it was made from: one made from
+/// another document is refused before anything is redacted.
 #[tokio::test]
-async fn duplicate_document_names_are_rejected() -> Result<()> {
+async fn a_report_on_another_document_is_refused() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
-    let orchestrator = TestOrchestrator::bare()
-        .with_registry(registry.clone())
-        .with_text(default_text_analyzer()?, build_anonymizer::<Text>())
-        .build();
+    let orchestrator = orchestrator(registry.clone())?;
+    let mut analyzed = registry
+        .decode("Call Jane.", "txt", HiddenContentPolicy::default())
+        .await?;
+    let report = orchestrator.analyze(&mut analyzed).await?.report;
 
-    let mut documents = [
-        registry
-            .document("scan.png", SAMPLE_PNG, HiddenContentPolicy::default())
-            .await?,
-        registry
-            .document("scan.png", SAMPLE_PNG, HiddenContentPolicy::default())
-            .await?,
-    ];
-    let err = match orchestrator.analyze(&mut documents).await {
-        Ok(_) => panic!("duplicate document names must be rejected"),
-        Err(e) => e,
+    let mut other = registry
+        .decode("Call John.", "txt", HiddenContentPolicy::default())
+        .await?;
+    let Err(error) = orchestrator.anonymize_with(&mut other, report).await else {
+        panic!("a report on another document must be refused");
     };
-    assert!(
-        err.to_string().contains("duplicate document name"),
-        "got: {err}",
+    assert_eq!(error.kind(), ErrorKind::MalformedInput);
+    assert_eq!(
+        other.encode()?.as_bytes(),
+        b"Call John.",
+        "nothing was redacted"
     );
     Ok(())
 }

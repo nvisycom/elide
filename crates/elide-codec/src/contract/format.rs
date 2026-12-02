@@ -13,7 +13,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use elide_core::Result;
-use elide_core::redaction::HiddenContentPolicy;
+use elide_core::audit::AuditHash;
+use elide_core::redaction::{Disposition, HiddenContentPolicy};
 use hipstr::HipStr;
 
 use super::{Document, DocumentLoader, DynDocumentLoader, LeafLoader, Loader};
@@ -162,7 +163,8 @@ impl Format {
     ///
     /// The format's loader decodes the bytes, and `policy` is recorded on the
     /// document so every document embedded in it is decoded under the same one
-    /// ([`Document::hidden_content_policy`]). Equivalent to resolving the
+    /// ([`Document::hidden_content_policy`]), as is the digest of the bytes
+    /// and that policy ([`Document::source`]). Equivalent to resolving the
     /// format yourself and calling `FormatRegistry::decode`.
     ///
     /// # Errors
@@ -173,9 +175,32 @@ impl Format {
         content: ContentData,
         policy: HiddenContentPolicy,
     ) -> Result<Document> {
+        let source = source(&content, policy);
         let document = self.loader.decode(content, policy).await?;
-        Ok(document.decoded_under(policy))
+        Ok(document.decoded_from(source, policy))
     }
+}
+
+/// The digest of what a document is decoded from: `content`'s bytes, and the
+/// `policy` its hidden content is handled under, as the same bytes decode to
+/// another document under another policy.
+fn source(content: &ContentData, policy: HiddenContentPolicy) -> AuditHash {
+    let disposition = |disposition: Disposition| -> &'static [u8] {
+        match disposition {
+            Disposition::KeepOnlyEssential => b"keep_only_essential",
+            Disposition::ScanAsContent => b"scan_as_content",
+            Disposition::FlagEverything => b"flag_everything",
+        }
+    };
+    let HiddenContentPolicy {
+        metadata,
+        collaboration,
+    } = policy;
+    AuditHash::of_fields([
+        content.as_bytes(),
+        disposition(metadata),
+        disposition(collaboration),
+    ])
 }
 
 impl fmt::Debug for Format {
