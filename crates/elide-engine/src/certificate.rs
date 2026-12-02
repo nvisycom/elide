@@ -45,8 +45,10 @@ pub struct Certificate {
     pub report: Uuid,
     /// The [digest](crate::report::AppliedReport::digest) of that applied report.
     pub digest: AuditHash,
-    /// The name of the document the report covers.
-    pub document: String,
+    /// The [source](elide_codec::Document::source) of the document, the digest
+    /// of its bytes and decode policy, which names the exact input the
+    /// certificate is about.
+    pub source: AuditHash,
     /// When its last finding was redacted, or `None` when none was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
@@ -223,12 +225,13 @@ pub struct Reviewer {
 
 impl Certificate {
     /// An empty certificate of the report `report`, with digest `digest`, on
-    /// the document named `document`, to [record](Self::record) its parts on.
-    pub(crate) fn new(report: Uuid, digest: AuditHash, document: String) -> Self {
+    /// the document whose source is `source`, to [record](Self::record) its
+    /// parts on.
+    pub(crate) fn new(report: Uuid, digest: AuditHash, source: AuditHash) -> Self {
         Self {
             report,
             digest,
-            document,
+            source,
             redacted_at: None,
             withheld: Vec::new(),
             disclosed: Vec::new(),

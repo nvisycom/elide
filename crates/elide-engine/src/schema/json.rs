@@ -191,18 +191,19 @@ pub(super) fn report(registry: &Schema, generator: &mut SchemaGenerator) -> Json
         Some((describe.report)(generator))
     });
 
-    // `id` is the report's identity, a UUID the digest covers, and
-    // `document` the name of the document it covers. `stripped` lists the
+    // `id` is the report's identity, a UUID the digest covers, and `source`
+    // its document's source, the digest of its bytes and decode policy.
+    // `stripped` lists the
     // hidden content stripped from each part, which the digest covers too.
     json_schema!({
         "type": "object",
         "properties": {
             "id": { "type": "string", "format": "uuid" },
-            "document": { "type": "string" },
+            "source": generator.subschema_for::<AuditHash>(),
             "parts": { "type": "array", "items": part },
             "stripped": { "type": "array", "items": generator.subschema_for::<StrippedItem>() },
         },
-        "required": ["id", "document", "parts"],
+        "required": ["id", "source", "parts"],
     })
 }
 
@@ -232,9 +233,10 @@ pub(super) fn artifact_set(registry: &Schema, generator: &mut SchemaGenerator) -
     json_schema!({
         "type": "object",
         "properties": {
+            "source": generator.subschema_for::<AuditHash>(),
             "parts": { "type": "array", "items": part },
         },
-        "required": ["parts"],
+        "required": ["source", "parts"],
     })
 }
 
@@ -342,7 +344,7 @@ mod tests {
     use schemars::generate::SchemaSettings;
 
     use super::*;
-    use crate::report::test_support::doc;
+    use crate::report::test_support::{SOURCE, doc};
     use crate::schema::StoredSchema;
 
     /// The `parts` union of `T`'s schema as `registry` describes it, with the
@@ -452,7 +454,7 @@ mod tests {
             const NAME: &'static str = "notes";
         }
 
-        let set = Artifacts::new().insert_part::<Notes>(doc(), Tokens::default());
+        let set = Artifacts::new(SOURCE).insert_part::<Notes>(doc(), Tokens::default());
         let json = serde_json::to_value(&set).unwrap();
 
         let notes = root_schema::<Artifacts>(&Schema::new().with_modality::<Notes>());

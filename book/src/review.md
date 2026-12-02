@@ -15,7 +15,7 @@ use elide::review::{Protect, RequireReason, Review, ReviewPolicy};
 
 # async fn review(
 #     orchestrator: Orchestrator,
-#     mut document: NamedDocument,
+#     mut document: Document,
 # ) -> std::result::Result<(), Box<dyn std::error::Error>> {
 let orchestrator = orchestrator.with_review_policy(
     // Nobody may spare a government ID, and whoever spares anything else
@@ -224,6 +224,8 @@ serialize, and under `schema` they and its marker derive `JsonSchema`.
 The analysis also returns `artifacts`: the OCR layouts and transcripts it
 produced. Pass them to `re_analyze` to detect again, under a new scope or
 with another recognizer, without running OCR or speech-to-text a second
-time. An altered layout would change what detection reads, so an artifact set
-is read back against its digest the same way, the digest covering every
-artifact as it was serialized.
+time. An artifact set carries its document's source, and `re_analyze`
+refuses one made from another document, whose layout would be read as this
+one's. An altered layout would change what
+detection reads, so an artifact set is read back against its digest the same
+way, the digest covering its source and every artifact as it was serialized.

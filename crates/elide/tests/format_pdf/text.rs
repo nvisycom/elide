@@ -8,6 +8,7 @@
 use std::assert_matches;
 use std::num::NonZeroU32;
 
+use elide::Result;
 use elide::audit::AuditKind;
 use elide::certificate::Disclosure;
 use elide::codec::FormatRegistry;
@@ -17,7 +18,6 @@ use elide::modality::text::Text;
 use elide::recognition::Scope;
 use elide::redaction::operators::{Keep, Remove};
 use elide::redaction::{Anonymizer, HiddenContentPolicy, Rule};
-use elide::{RegistryDocumentExt, Result};
 use elide_core::assert_label_present;
 
 use crate::support::asserts::assert_pii_removed;
@@ -138,11 +138,11 @@ async fn kept_text_stays_in_the_pdf_and_its_certificate_shows_it() -> Result<()>
         )
         .build();
     let mut document = registry
-        .document("doc.pdf", FIXTURE.source, HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "pdf", HiddenContentPolicy::default())
         .await?;
     let applied = orchestrator.anonymize(&mut document).await?;
 
-    let redacted = extracted_text(document.document.encode()?.as_bytes()).await?;
+    let redacted = extracted_text(document.encode()?.as_bytes()).await?;
     assert!(
         redacted.contains("alice.johnson@example.com"),
         "the kept email was removed: {redacted}"

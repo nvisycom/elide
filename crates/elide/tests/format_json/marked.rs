@@ -4,13 +4,13 @@
 
 use std::ops::Range;
 
-use elide::codec::FormatRegistry;
+use elide::codec::{Document, FormatRegistry};
 use elide::entity::builtins;
 use elide::modality::text::{SourceRef, Text, TextLocation};
 use elide::redaction::HiddenContentPolicy;
 use elide::report::Report;
 use elide::review::Review;
-use elide::{ErrorKind, Orchestrator, PartId, RegistryDocumentExt, Result};
+use elide::{ErrorKind, Orchestrator, PartId, Result};
 
 use crate::support::orchestrator::{TestOrchestrator, build_anonymizer, default_text_analyzer};
 use crate::support::review::included;
@@ -25,24 +25,26 @@ fn orchestrator(registry: &FormatRegistry) -> Result<Orchestrator> {
         .build())
 }
 
-/// A report holding one reviewer mark over raw source bytes `range`.
-fn marked(range: Range<usize>) -> Report {
+/// A report on `document` holding one reviewer mark over raw source bytes
+/// `range`.
+fn marked(document: &Document, range: Range<usize>) -> Report {
     let mark = TextLocation::marked_source(SourceRef::new(range));
-    included(NAME, builtins::PHONE_NUMBER.to_ref(), mark)
+    included(document, builtins::PHONE_NUMBER.to_ref(), mark)
 }
 
 #[tokio::test]
 async fn a_mark_is_redacted() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .document(NAME, SOURCE.as_bytes(), HiddenContentPolicy::default())
+        .decode(SOURCE.as_bytes(), "json", HiddenContentPolicy::default())
         .await?;
     let at = SOURCE.find("555-0100").expect("in the source");
+    let report = marked(&document, at..at + "555-0100".len());
     let applied = orchestrator(&registry)?
-        .anonymize_with(&mut document, marked(at..at + "555-0100".len()))
+        .anonymize_with(&mut document, report)
         .await?;
 
-    let out = document.document.encode()?.decode()?;
+    let out = document.encode()?.decode()?;
     assert!(
         !out.contains("555-0100"),
         "the marked number survived: {out}"
@@ -61,11 +63,12 @@ async fn a_mark_is_redacted() -> Result<()> {
 async fn a_mark_the_document_cannot_place_fails() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .document(NAME, SOURCE.as_bytes(), HiddenContentPolicy::default())
+        .decode(SOURCE.as_bytes(), "json", HiddenContentPolicy::default())
         .await?;
     // `{` is structure, not a value.
+    let report = marked(&document, 0..1);
     let Err(error) = orchestrator(&registry)?
-        .anonymize_with(&mut document, marked(0..1))
+        .anonymize_with(&mut document, report)
         .await
     else {
         panic!("a mark on structure must fail");
@@ -80,17 +83,17 @@ async fn a_mark_the_document_cannot_place_fails() -> Result<()> {
 async fn a_suppressed_mark_is_not_resolved() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .document(NAME, SOURCE.as_bytes(), HiddenContentPolicy::default())
+        .decode(SOURCE.as_bytes(), "json", HiddenContentPolicy::default())
         .await?;
     let mark = TextLocation::marked_source(SourceRef::new(0..1));
     let part = PartId::root();
-    let mut report = included(NAME, builtins::PHONE_NUMBER.to_ref(), mark);
+    let mut report = included(&document, builtins::PHONE_NUMBER.to_ref(), mark);
     let id = report.parts().get::<Text>(&part)?.entities()[0].id();
     let mut review = Review::new(&report);
     review.part::<Text>(&part)?.suppress(id);
     let orchestrator = orchestrator(&registry)?;
     orchestrator.review(&mut report, &review, "reviewer")?;
     let _applied = orchestrator.anonymize_with(&mut document, report).await?;
-    assert_eq!(document.document.encode()?.decode()?, SOURCE);
+    assert_eq!(document.encode()?.decode()?, SOURCE);
     Ok(())
 }

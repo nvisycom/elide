@@ -7,6 +7,7 @@
 //! fixture and its assertions come from `elide_image::fixtures`, so this test
 //! needs no image/EXIF crate of its own.
 
+use elide::Orchestrator;
 use elide::codec::FormatRegistry;
 use elide::detection::Analyzer;
 use elide::entity::LabelCatalog;
@@ -14,7 +15,6 @@ use elide::modality::image::Image;
 use elide::recognition::Scope;
 use elide::redaction::operators::Cover;
 use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
-use elide::{NamedDocument, Orchestrator};
 use elide_image::fixtures::{has_gps_png, is_valid_image, png_with_gps};
 
 #[tokio::test]
@@ -36,7 +36,7 @@ async fn png_gps_is_stripped_through_the_facade() {
         .decode(original.clone(), "png", policy)
         .await
         .expect("decode png");
-    let mut document = NamedDocument::new("photo.png", handle);
+    let mut document = handle;
 
     let analyzed = orchestrator.analyze(&mut document).await.expect("analyze");
     let _applied = orchestrator
@@ -44,7 +44,7 @@ async fn png_gps_is_stripped_through_the_facade() {
         .await
         .expect("anonymize");
 
-    let out = document.document.encode().expect("encode").to_bytes();
+    let out = document.encode().expect("encode").to_bytes();
     assert!(
         !has_gps_png(&out),
         "GPS survived the facade end-to-end strip"

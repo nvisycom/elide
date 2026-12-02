@@ -9,7 +9,7 @@ use elide::redaction::operators::{Clamp, Keep, Remove, WithFallback};
 use elide::redaction::{Anonymizer, Attribution, HiddenContentPolicy, LeakProfile, Rule};
 use elide::report::{AppliedReport, Report};
 use elide::review::Review;
-use elide::{ErrorKind, Orchestrator, PartId, RegistryDocumentExt, Result};
+use elide::{ErrorKind, Orchestrator, PartId, Result};
 
 use crate::support::orchestrator::{TestOrchestrator, build_analyzer};
 
@@ -32,7 +32,7 @@ async fn applied() -> Result<(Report, AppliedReport)> {
     let registry = FormatRegistry::with_builtin();
     let orchestrator = orchestrator()?;
     let mut document = registry
-        .document(DOC, TEXT, HiddenContentPolicy::default())
+        .decode(TEXT, "txt", HiddenContentPolicy::default())
         .await?;
     let mut report = orchestrator.analyze(&mut document).await?.report;
     let part = PartId::root();
@@ -87,7 +87,7 @@ async fn a_certificate_shows_what_was_withheld_and_what_was_left_visible() -> Re
 
     assert_eq!(certificate.report, applied.id());
     assert_eq!(certificate.digest, applied.digest());
-    assert_eq!(certificate.document, DOC);
+    assert_eq!(certificate.source, applied.source());
 
     let [withheld] = certificate.withheld.as_slice() else {
         panic!("only the first email is withheld");
@@ -138,7 +138,7 @@ async fn a_certificate_judges_a_fallback_by_the_side_that_ran() -> Result<()> {
         .build();
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .document(DOC, TEXT, HiddenContentPolicy::default())
+        .decode(TEXT, "txt", HiddenContentPolicy::default())
         .await?;
     let mut report = orchestrator.analyze(&mut document).await?.report;
     let mut review = Review::new(&report);

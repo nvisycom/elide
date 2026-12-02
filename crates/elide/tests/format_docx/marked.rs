@@ -5,7 +5,7 @@ use elide::codec::FormatRegistry;
 use elide::entity::builtins;
 use elide::modality::text::{Text, TextLocation};
 use elide::redaction::HiddenContentPolicy;
-use elide::{PartId, RegistryDocumentExt, Result};
+use elide::{PartId, Result};
 
 use super::{BODY_PART, FIXTURE};
 use crate::support::orchestrator::{TestOrchestrator, build_anonymizer, default_text_analyzer};
@@ -31,7 +31,7 @@ async fn a_mark_on_raw_part_bytes_is_redacted() -> Result<()> {
     // Source refs address a part as decoded (hidden content sanitized away),
     // so take the email's from a detection of it.
     let mut document = registry
-        .document(DOC, FIXTURE.source, HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "docx", HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut document).await?.report;
     let refs = report
@@ -50,13 +50,13 @@ async fn a_mark_on_raw_part_bytes_is_redacted() -> Result<()> {
     let mark = TextLocation::marked_sources(refs).expect("refs are non-empty");
 
     // Apply only the mark, on a fresh document.
-    let report = included(DOC, builtins::EMAIL_ADDRESS.to_ref(), mark);
     let mut document = registry
-        .document(DOC, FIXTURE.source, HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "docx", HiddenContentPolicy::default())
         .await?;
+    let report = included(&document, builtins::EMAIL_ADDRESS.to_ref(), mark);
     let applied = orchestrator.anonymize_with(&mut document, report).await?;
 
-    let body = body_xml(document.document.encode()?.as_bytes());
+    let body = body_xml(document.encode()?.as_bytes());
     assert!(!body.contains(EMAIL), "the marked email survived");
     let entities = applied.parts().get::<Text>(&PartId::root())?.entities();
     assert!(entities[0].is_redacted());

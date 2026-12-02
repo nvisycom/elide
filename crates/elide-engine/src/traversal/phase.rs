@@ -22,9 +22,9 @@ use crate::report::{Artifacts, ModalityTag, Report, StrippedRecord};
 /// report, keyed by part id. Blob children never fold back (analysis mutates the
 /// report, not the document).
 pub(crate) struct Analyze<'p> {
-    /// Prior enrichment to seed each part with (a re-run's restored artifacts, an
-    /// empty set on a first pass).
-    pub(crate) prior: &'p Artifacts,
+    /// Prior enrichment to seed each part with: a re-run's restored artifacts,
+    /// or none on a first pass.
+    pub(crate) prior: Option<&'p Artifacts>,
     /// The orchestrator's analysis scope.
     pub(crate) scope: &'p Scope,
     /// The report this run writes its findings into.
@@ -60,7 +60,10 @@ impl PartVisitor for Analyze<'_> {
                     .zip(handles)
                     .map(|(id, stream)| Seeded {
                         stream,
-                        seed: self.prior.parts.get(id).map(|e| e.artifact.as_ref()),
+                        seed: self
+                            .prior
+                            .and_then(|prior| prior.parts.get(id))
+                            .map(|e| e.artifact.as_ref()),
                     })
                     .collect();
                 let analyses = pipeline

@@ -75,6 +75,7 @@ pub(super) struct ModalityEntry {
 /// feature, [`json_schema`](Self::json_schema) describes what it reads.
 ///
 /// ```
+/// use elide_core::audit::AuditHash;
 /// use elide_core::modality::metadata::Metadata;
 /// use elide_core::modality::text::Text;
 /// use elide_engine::report::Report;
@@ -84,7 +85,7 @@ pub(super) struct ModalityEntry {
 ///     .with_modality::<Text>()
 ///     .with_modality::<Metadata>();
 ///
-/// let written = Report::new("document");
+/// let written = Report::new(AuditHash::of_fields([b"the document's bytes"]));
 /// let digest = written.digest();
 /// let json = serde_json::to_string(&written)?;
 ///

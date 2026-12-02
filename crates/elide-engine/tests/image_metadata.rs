@@ -18,7 +18,7 @@ use elide_core::recognition::{Context, Recognizer, Scope, Subject};
 use elide_core::redaction::{Disposition, HiddenContentPolicy};
 use elide_core::{Component, Result};
 use elide_detection::Analyzer;
-use elide_engine::{NamedDocument, Orchestrator};
+use elide_engine::Orchestrator;
 use elide_format::FormatRegistry;
 use elide_image::fixtures::{has_gps, is_valid_image, jpeg_with_tags, pixel, text_tag};
 use elide_image::modality::{Image, ImageLocation};
@@ -47,16 +47,15 @@ async fn redact(orchestrator: &Orchestrator, bytes: Bytes) -> Bytes {
 async fn redact_under(orchestrator: &Orchestrator, bytes: Bytes, metadata: Disposition) -> Bytes {
     let registry = FormatRegistry::with_builtin();
     let policy = HiddenContentPolicy::default().with_metadata(metadata);
-    let handle = registry
+    let mut document = registry
         .decode(bytes, "jpg", policy)
         .await
         .expect("decode jpeg");
-    let mut document = NamedDocument::new("photo.jpg", handle);
     let _applied = orchestrator
         .anonymize(&mut document)
         .await
         .expect("anonymize");
-    document.document.encode().expect("encode").to_bytes()
+    document.encode().expect("encode").to_bytes()
 }
 
 /// An orchestrator over the builtin catalog with nothing configured.
@@ -74,11 +73,10 @@ async fn labelled_fields_are_detected_and_erased_with_nothing_configured() {
     let orchestrator = orchestrator();
     let registry = FormatRegistry::with_builtin();
     let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
-    let handle = registry
+    let mut document = registry
         .decode(original, "jpg", policy)
         .await
         .expect("decode jpeg");
-    let mut document = NamedDocument::new("photo.jpg", handle);
     let analyzed = orchestrator.analyze(&mut document).await.expect("analyze");
 
     // The `#exif` stream was reached: a depth-1 part exists.
@@ -92,7 +90,7 @@ async fn labelled_fields_are_detected_and_erased_with_nothing_configured() {
         .anonymize_with(&mut document, analyzed.report)
         .await
         .expect("anonymize");
-    let out = document.document.encode().expect("encode").to_bytes();
+    let out = document.encode().expect("encode").to_bytes();
     assert!(!has_gps(&out), "GPS survived");
     assert_eq!(artist(&out), None, "artist survived");
     assert!(is_valid_image(&out), "output not a valid image");
@@ -174,16 +172,15 @@ async fn a_kept_field_goes_with_its_group() {
         )
         .with_registry(registry.clone());
     let policy = HiddenContentPolicy::default().with_metadata(Disposition::FlagEverything);
-    let handle = registry
+    let mut document = registry
         .decode(bytes, "jpg", policy)
         .await
         .expect("decode jpeg");
-    let mut document = NamedDocument::new("photo.jpg", handle);
     let _applied = orchestrator
         .anonymize(&mut document)
         .await
         .expect("anonymize");
-    let out = document.document.encode().expect("encode").to_bytes();
+    let out = document.encode().expect("encode").to_bytes();
 
     assert_eq!(text_tag(&out, "Make"), None);
     assert_eq!(text_tag(&out, "Model"), None);

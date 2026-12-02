@@ -17,6 +17,7 @@ mod stripped;
 use std::fmt;
 
 use bytes::Bytes;
+use elide_core::audit::AuditHash;
 use elide_core::modality::Modality;
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
@@ -39,6 +40,8 @@ pub struct Document {
     stripped: StrippedContent,
     /// The policy the document's hidden content was handled under.
     policy: HiddenContentPolicy,
+    /// The digest of the bytes and policy it was decoded from.
+    source: Option<AuditHash>,
 }
 
 /// A file embedded in a document, decoded and redacted as one of its own.
@@ -69,6 +72,7 @@ impl Document {
             removed: Vec::new(),
             stripped: StrippedContent::new(),
             policy: HiddenContentPolicy::default(),
+            source: None,
         }
     }
 
@@ -111,10 +115,23 @@ impl Document {
         self.policy
     }
 
-    /// Record `policy` as the one this document was decoded under.
-    pub(crate) fn decoded_under(mut self, policy: HiddenContentPolicy) -> Self {
+    /// Record `policy` as the one this document was decoded under, and
+    /// `source` as the digest of the bytes and policy it was decoded from.
+    pub(crate) fn decoded_from(mut self, source: AuditHash, policy: HiddenContentPolicy) -> Self {
+        self.source = Some(source);
         self.policy = policy;
         self
+    }
+
+    /// The digest of what the document was decoded from: its bytes and the
+    /// [policy](Self::hidden_content_policy) its hidden content was handled
+    /// under, which together fix what it holds. A report on it carries the
+    /// digest, so a report is applied only to the document it was made from.
+    /// [`Format::decode`](crate::Format::decode) records it; `None` for a
+    /// document built some other way.
+    #[must_use]
+    pub fn source(&self) -> Option<AuditHash> {
+        self.source
     }
 
     /// The [`FormatId`] of the producing loader.

@@ -10,7 +10,7 @@ use elide::prelude::*;
 
 # async fn certify(
 #     orchestrator: Orchestrator,
-#     mut document: NamedDocument,
+#     mut document: Document,
 # ) -> std::result::Result<(), Box<dyn std::error::Error>> {
 let applied = orchestrator.anonymize(&mut document).await?;
 
@@ -22,7 +22,7 @@ println!("applied report digest: {}", applied.digest());
 let certificate = applied.certificate();
 println!(
     "{}: {} withheld on pages {:?}, {} left visible",
-    certificate.document,
+    certificate.source,
     certificate.withheld.len(),
     certificate.pages(),
     certificate.disclosed.len(),
@@ -50,7 +50,8 @@ review again.
 
 `applied.certificate()` reads a `Certificate` from the record: the report's id
 and the applied report's digest, so it can be checked against the record it
-came from, and the name of the document. It lists:
+came from, and the document's source (the digest of its bytes and the policy
+it was decoded under), which names the exact input it is about. It lists:
 
 - **Withheld:** each finding the output hides, with its part, page, and
   label, how much what replaced it leaks, and the operator, rule, and policy

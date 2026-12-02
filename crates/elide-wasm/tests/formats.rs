@@ -135,8 +135,9 @@ async fn a_docx_image_reaches_the_image_stage() {
         .iter()
         .filter_map(Value::as_str)
         .collect();
-    assert_eq!(part.len(), 2, "{part:?}");
-    assert!(part[1].ends_with("image1.png"), "{part:?}");
+    // The image is a part of the document, one segment below its root.
+    assert_eq!(part.len(), 1, "{part:?}");
+    assert!(part[0].ends_with("image1.png"), "{part:?}");
     assert!(
         emails(&entities)
             .iter()

@@ -22,7 +22,7 @@ use elide::codec::{ContentData, Document, FormatRegistry, LocalId};
 use elide::modality::text::Text;
 use elide::modality::{ChunkReader, DataWriter};
 use elide::redaction::{HiddenContentPolicy, Redactions};
-use elide::{ErrorKind, Orchestrator, RegistryDocumentExt, Result};
+use elide::{ErrorKind, Orchestrator, Result};
 use elide_image::modality::{Image, ImageReplacement};
 use elide_image::primitive::Color;
 use elide_pdf::fixtures;
@@ -77,13 +77,11 @@ async fn redacted_always(orchestrator: &Orchestrator) -> Result<Bytes> {
     let registry =
         FormatRegistry::with_builtin().with_replaced_format(pdf_format_with(RasterMode::always()));
     let mut document = registry
-        .document("doc.pdf", FIXTURE.source, HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "pdf", HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut document).await?.report;
     let _applied = orchestrator.anonymize_with(&mut document, report).await?;
-    Ok(Bytes::copy_from_slice(
-        document.document.encode()?.as_bytes(),
-    ))
+    Ok(Bytes::copy_from_slice(document.encode()?.as_bytes()))
 }
 
 /// The total stream size of every image in `pdf`.

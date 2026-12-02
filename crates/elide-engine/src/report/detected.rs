@@ -11,8 +11,8 @@
 //! read through a typed accessor. There is no distinct "body", the document's
 //! own content is simply the [root](PartId::root) part.
 //!
-//! The report serializes to a part-list view, `{ "document": "report.docx",
-//! parts: [ { "id": ["word/media/image1.png"], .. } ] }`,
+//! The report serializes to a part-list view, `{ "source": "<hex>", parts: [
+//! { "id": ["word/media/image1.png"], .. } ] }`,
 //! so an external consumer (a review UI) can identify which part each entity
 //! belongs to. The path is a segment array (never string-joined); each entity
 //! carries its own id, label, location, and confidence.
@@ -27,6 +27,7 @@
 
 use std::collections::BTreeMap;
 
+use elide_codec::Document;
 use elide_core::audit::AuditHash;
 use elide_core::entity::Entity;
 use elide_core::modality::Modality;
@@ -42,8 +43,9 @@ use crate::schema::{digest, part_fields, stripped_fields};
 
 /// The detected entities of one document, reviewed before apply.
 ///
-/// Returned by [`analyze`] and consumed by [`anonymize_with`]. It names its
-/// [document](Self::document); every part, the document's own content (the
+/// Returned by [`analyze`] and consumed by [`anonymize_with`]. It carries its
+/// document's [source](Self::source), so it is applied to that document
+/// alone; every part, the document's own content (the
 /// [root](PartId::root)) and every container part within it, is keyed by its
 /// [`PartId`] path, and read through [`parts`](Self::parts).
 ///
@@ -72,8 +74,8 @@ pub struct Report {
     /// none) never share a digest, and a review of one never applies to the
     /// other.
     pub(crate) id: Uuid,
-    /// The name of the document it covers.
-    pub(crate) document: String,
+    /// Its document's source.
+    pub(crate) source: AuditHash,
     /// Every part's entities (a `Vec<Entity<M>>` of the part's modality), keyed
     /// by its [`PartId`] path. The document's own content is the root;
     /// container parts nest below.
@@ -195,26 +197,36 @@ impl<'de> Deserialize<'de> for StrippedItem {
 }
 
 impl Report {
-    /// An empty report on the document named `document`, with no parts and a
-    /// fresh identity, to fill in by hand or by analysis.
+    /// An empty report on the document whose [source](Document::source) is
+    /// `source`, with no parts and a fresh identity, to fill in by hand or by
+    /// analysis.
     ///
     /// Fill it with [`insert_part`], or let [`analyze`] produce one.
     ///
     /// [`insert_part`]: Self::insert_part
     /// [`analyze`]: crate::Orchestrator::analyze
-    pub fn new(document: impl Into<String>) -> Self {
+    pub fn new(source: AuditHash) -> Self {
         Self {
             id: Uuid::now_v7(),
-            document: document.into(),
+            source,
             parts: BTreeMap::new(),
             stripped: StrippedRecord::default(),
         }
     }
 
-    /// The name of the document the report covers.
+    /// The [source](Document::source) of the report's document: the digest of
+    /// its bytes and decode policy.
     #[must_use]
-    pub fn document(&self) -> &str {
-        &self.document
+    pub fn source(&self) -> AuditHash {
+        self.source
+    }
+
+    /// Whether the report was made from `document` (its source is the
+    /// document's), so it can be applied to it. Never for a document not
+    /// decoded through a format.
+    #[must_use]
+    pub fn covers(&self, document: &Document) -> bool {
+        document.source() == Some(self.source)
     }
 
     /// Every part of the report, to read.
@@ -237,7 +249,7 @@ impl Report {
     /// are unkeyed, so whoever rewrites an entity can recompute its trail; a
     /// trail cut back to an earlier event is intact in its own right; and a
     /// dropped entity, which would then go unredacted, leaves every remaining
-    /// trail intact. The digest covers the report's id, its document's name,
+    /// trail intact. The digest covers the report's id, its source,
     /// and every part and every [entity](Entity::digest), so a report read
     /// back against it catches any of these, as long as the digest is kept
     /// where the carrier cannot change it. A [review](crate::review::Review)
@@ -263,14 +275,11 @@ impl Report {
         self.id
     }
 
-    /// The fields the report's digest covers: its id and its document's name,
+    /// The fields the report's digest covers: its id and its source,
     /// then each part with entities, by path, with its modality and its
     /// entities' digests by id, then the stripped section.
     pub(crate) fn digest_fields(&self) -> Vec<Vec<u8>> {
-        let mut fields = vec![
-            self.id.as_bytes().to_vec(),
-            self.document.as_bytes().to_vec(),
-        ];
+        let mut fields = vec![self.id.as_bytes().to_vec(), self.source.as_bytes().to_vec()];
         fields.extend(part_fields(
             self.parts
                 .iter()
@@ -310,7 +319,7 @@ mod tests {
     use elide_core::modality::NoArtifact;
     use elide_core::modality::text::{Text, TextLocation};
 
-    use super::super::test_support::doc;
+    use super::super::test_support::{SOURCE, doc};
     use super::*;
     use crate::schema::Schema;
 
@@ -341,7 +350,7 @@ mod tests {
         let other = Entity::fixture("PERSON_NAME", 6..9);
         let id = Uuid::now_v7();
         let report = |entities: Vec<Entity<Text>>| {
-            let mut report = Report::new("document")
+            let mut report = Report::new(SOURCE)
                 .insert_part::<Text>(doc(), entities)
                 .insert_part::<Text>(doc().child("empty"), Vec::new());
             report.id = id;
@@ -375,17 +384,16 @@ mod tests {
 
         assert_ne!(report(vec![kept.clone()]).digest(), digest);
 
-        let mut without_empty =
-            Report::new("document").insert_part::<Text>(doc(), vec![kept, other]);
+        let mut without_empty = Report::new(SOURCE).insert_part::<Text>(doc(), vec![kept, other]);
         without_empty.id = id;
         assert_eq!(without_empty.digest(), digest);
 
         // Another report with the same findings has another identity.
         assert_ne!(
-            Report::new("document")
+            Report::new(SOURCE)
                 .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..5)])
                 .digest(),
-            Report::new("document")
+            Report::new(SOURCE)
                 .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..5)])
                 .digest(),
         );
@@ -396,7 +404,7 @@ mod tests {
         let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
         let part = doc().child("word/media/image1.png");
-        let report = Report::new("document").insert_part::<Text>(part.clone(), vec![entity]);
+        let report = Report::new(SOURCE).insert_part::<Text>(part.clone(), vec![entity]);
 
         let read = report.parts().get::<Text>(&part).unwrap();
         assert_eq!(read.entities().len(), 1);
@@ -409,7 +417,7 @@ mod tests {
     #[test]
     fn an_unknown_part_or_another_modality_is_not_found() {
         let report =
-            Report::new("document").insert_part::<Text>(doc(), vec![Entity::fixture("X", 0..4)]);
+            Report::new(SOURCE).insert_part::<Text>(doc(), vec![Entity::fixture("X", 0..4)]);
         let missing = report
             .parts()
             .get::<Text>(&PartId::leaf("missing"))
@@ -436,7 +444,7 @@ mod tests {
     fn parts_walk_in_path_order_from_the_document() {
         let b = PartId::leaf("word/embeddings/b.xlsx");
         let a = PartId::leaf("word/embeddings/a.eml");
-        let report = Report::new("report.docx")
+        let report = Report::new(SOURCE)
             .insert_part::<Text>(b.child("xl/media/image1.png"), Vec::new())
             .insert_part::<Text>(b.clone(), Vec::new())
             .insert_part::<Text>(a.child("part-2.txt"), Vec::new())
@@ -454,7 +462,7 @@ mod tests {
             b.child("xl/media/image1.png"),
         ];
         assert_eq!(ids, expected.iter().collect::<Vec<_>>());
-        assert_eq!(report.document(), "report.docx");
+        assert_eq!(report.source(), SOURCE);
     }
 
     #[test]
@@ -462,7 +470,7 @@ mod tests {
         let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
         let nested = PartId::leaf("report.docx").child("word/media/image1.png");
-        let report = Report::new("document").insert_part::<Text>(nested, vec![entity]);
+        let report = Report::new(SOURCE).insert_part::<Text>(nested, vec![entity]);
 
         assert_eq!(
             report
@@ -491,7 +499,7 @@ mod tests {
         let location = reviewed.location().clone();
         reviewed.record_manual(Manual::new("alice", ManualIntent::Suppress, location));
         let other = Entity::<Other>::fixture_at("PHONE_NUMBER", TextLocation::inline(0..3));
-        let report = Report::new("document")
+        let report = Report::new(SOURCE)
             .insert_part::<Other>(PartId::leaf("b.txt"), vec![other])
             .insert_part::<Text>(PartId::leaf("a.txt"), vec![reviewed]);
 

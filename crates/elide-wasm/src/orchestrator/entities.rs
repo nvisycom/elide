@@ -11,6 +11,7 @@ use std::num::NonZeroU32;
 use std::ops::Range;
 
 use elide::audit::AuditKind;
+use elide::codec::Document;
 use elide::entity::Entity as RustEntity;
 use elide::modality::audio::{Audio, Transcription};
 use elide::modality::image::{Image, Layout};
@@ -20,7 +21,7 @@ use elide::modality::text::{Text, TextLocation};
 use elide::modality::{Modality, ModalityLocation};
 use elide::primitive::Confidence;
 use elide::report::{AnalyzedDocument, AppliedReport, Parts, Report};
-use elide::{NamedDocument, Orchestrator, PartId};
+use elide::{Orchestrator, PartId};
 
 use super::report::{Dropped, Entity, Location, Rect, Redaction, Rendered, Source, Span};
 
@@ -53,7 +54,7 @@ fn entities_of<M: Modality>(parts: Parts<'_>) -> Vec<(PartId, &RustEntity<M>)> {
 /// no value.
 pub(super) async fn read_matched(
     orchestrator: &Orchestrator,
-    document: &mut NamedDocument,
+    document: &mut Document,
     analyzed: &AnalyzedDocument,
 ) -> Values {
     let mut reader = Reader {
@@ -75,7 +76,7 @@ pub(super) async fn read_matched(
 /// found in, collecting each value by entity id.
 struct Reader<'a> {
     orchestrator: &'a Orchestrator,
-    document: &'a mut NamedDocument,
+    document: &'a mut Document,
     report: &'a Report,
     values: Values,
 }

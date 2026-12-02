@@ -18,7 +18,7 @@ use elide::redaction::operators::Replace;
 use elide::redaction::{Anonymizer, HiddenContentPolicy, Rule};
 use elide::report::Report;
 use elide::schema::Schema;
-use elide::{Orchestrator, PartId, RegistryDocumentExt, Result};
+use elide::{Orchestrator, PartId, Result};
 
 use crate::support::orchestrator::TestOrchestrator;
 
@@ -42,7 +42,7 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
 
     // Analyze, then serialize the report, the artifact a review layer ships.
     let mut doc = registry
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "docx", HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut doc).await?.report;
     let detected = report
@@ -76,7 +76,7 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
     // the same document, stamping pick + redaction on every entity it
     // considers, and leaving the dropped ones as they were.
     let mut doc2 = registry
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "docx", HiddenContentPolicy::default())
         .await?;
     let applied = orchestrator.anonymize_with(&mut doc2, rebuilt).await?;
     for entity in applied
@@ -95,7 +95,7 @@ async fn report_round_trips_through_serialize_and_deserialize() -> Result<()> {
         assert_eq!(entity.is_redacted(), considered, "records the redaction");
     }
     // The document re-encodes after redaction.
-    assert!(!doc2.document.encode()?.as_bytes().is_empty());
+    assert!(!doc2.encode()?.as_bytes().is_empty());
     Ok(())
 }
 
@@ -130,7 +130,7 @@ async fn report_deserializer_rebuilds_a_report_standalone() -> Result<()> {
     let orchestrator = orchestrator(registry.clone())?;
 
     let mut doc = registry
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "docx", HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut doc).await?.report;
     let detected = report
@@ -183,7 +183,7 @@ async fn split_pipeline_halves_detect_and_redact() -> Result<()> {
         .with_anonymizer::<Text>(text_redact);
 
     let mut doc = registry
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "docx", HiddenContentPolicy::default())
         .await?;
     let applied = orchestrator.anonymize(&mut doc).await?;
 

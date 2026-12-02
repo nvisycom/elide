@@ -2,7 +2,7 @@
 //! [`Report`] and [`Artifacts`], and the seed visitors that reconstruct them,
 //! and a [`Review`], from their `{ parts: [..] }` wire shape.
 //!
-//! The serialized report is the part-list `{ id, document, parts: [ { id,
+//! The serialized report is the part-list `{ id, source, parts: [ { id,
 //! modality, X } ] }` view a review layer consumes: every part, the document's
 //! own content and every container part within it, is one array entry, keyed
 //! by its [`PartId`] path (a segment array, never string-joined, so a nested
@@ -86,7 +86,7 @@ struct ArtifactEntry<'a> {
 #[serde(rename = "Report")]
 struct ReportWire<'a> {
     id: Uuid,
-    document: &'a str,
+    source: AuditHash,
     parts: Vec<PartEntry<'a>>,
     /// Output only, so never read back.
     stripped: Vec<StrippedItem>,
@@ -96,6 +96,7 @@ struct ReportWire<'a> {
 #[derive(serde::Serialize)]
 #[serde(rename = "Artifacts")]
 struct ArtifactSetWire<'a> {
+    source: AuditHash,
     parts: Vec<ArtifactEntry<'a>>,
 }
 
@@ -125,7 +126,7 @@ impl Serialize for Report {
         let stripped = self.parts().stripped().collect();
         ReportWire {
             id: self.id,
-            document: &self.document,
+            source: self.source,
             parts,
             stripped,
         }
@@ -186,7 +187,11 @@ impl Serialize for Artifacts {
                 artifact: Erased(entry.artifact.as_ref()),
             })
             .collect();
-        ArtifactSetWire { parts }.serialize(serializer)
+        ArtifactSetWire {
+            source: self.source,
+            parts,
+        }
+        .serialize(serializer)
     }
 }
 
@@ -255,8 +260,8 @@ impl Leaf for EntityLeaf {
     const FIELD: &'static str = "entities";
     const GROUP_EXPECTING: &'static str = "a { id, modality, entities } part entry";
     const GROUP_NAME: &'static str = "PartEntry";
-    const SET_EXPECTING: &'static str = "a { id, document, parts: [..] } report";
-    const SET_FIELDS: &'static [&'static str] = &["id", "document", "parts", "stripped"];
+    const SET_EXPECTING: &'static str = "a { id, source, parts: [..] } report";
+    const SET_FIELDS: &'static [&'static str] = &["id", "source", "parts", "stripped"];
     const SET_NAME: &'static str = "Report";
 
     fn parse<E: DeError>(
@@ -317,6 +322,10 @@ impl<T> Required<T> {
 /// (a re-run re-enriches).
 pub(super) struct ArtifactLeaf;
 
+/// An artifact set's parts, as the generic seeds assemble them.
+#[derive(Default)]
+pub(super) struct ArtifactParts(Vec<(PartId, ModalityTag, Box<dyn ArtifactGroup>)>);
+
 /// One reconstructed artifact group: the erased artifact plus its modality.
 pub(super) struct ParsedArtifact {
     entry: ModalityEntry,
@@ -326,13 +335,13 @@ pub(super) struct ParsedArtifact {
 
 impl Leaf for ArtifactLeaf {
     type Parsed = ParsedArtifact;
-    type Set = Artifacts;
+    type Set = ArtifactParts;
 
     const FIELD: &'static str = "artifact";
     const GROUP_EXPECTING: &'static str = "a { id, modality, artifact } part entry";
     const GROUP_NAME: &'static str = "ArtifactEntry";
-    const SET_EXPECTING: &'static str = "a { parts: [..] } artifact set";
-    const SET_FIELDS: &'static [&'static str] = &["parts"];
+    const SET_EXPECTING: &'static str = "a { source, parts: [..] } artifact set";
+    const SET_FIELDS: &'static [&'static str] = &["source", "parts"];
     const SET_NAME: &'static str = "Artifacts";
 
     fn parse<E: DeError>(
@@ -359,12 +368,12 @@ impl Leaf for ArtifactLeaf {
         }))
     }
 
-    fn set_part(set: &mut Artifacts, id: PartId, parsed: ParsedArtifact) {
+    fn set_part(parts: &mut ArtifactParts, id: PartId, parsed: ParsedArtifact) {
         let modality = ModalityTag {
             id: parsed.entry.type_id,
             name: parsed.name,
         };
-        set.set_part(id, modality, parsed.artifact);
+        parts.0.push((id, modality, parsed.artifact));
     }
 }
 
@@ -448,23 +457,14 @@ impl<'de, L: Leaf> Visitor<'de> for PartEntrySeed<'_, L> {
         let mut payload: Option<Value> = None;
         while let Some(key) = map.next_key::<String>()? {
             if key == "id" {
-                if id.is_some() {
-                    return Err(DeError::duplicate_field("id"));
-                }
-                id = Some(map.next_value()?);
+                once(&mut map, &mut id, "id", PhantomData)?;
             } else if key == "modality" {
-                if modality.is_some() {
-                    return Err(DeError::duplicate_field("modality"));
-                }
-                modality = Some(map.next_value()?);
+                once(&mut map, &mut modality, "modality", PhantomData)?;
             } else if key == L::FIELD {
-                if payload.is_some() {
-                    return Err(DeError::duplicate_field(L::FIELD));
-                }
                 // Buffered, not parsed yet: the modality (hence the parser) may
                 // not have been seen. A `Value` round-trips into a deserializer
                 // in `Leaf::parse`.
-                payload = Some(map.next_value()?);
+                once(&mut map, &mut payload, L::FIELD, PhantomData)?;
             } else {
                 map.next_value::<IgnoredAny>()?;
             }
@@ -532,9 +532,28 @@ impl<'de, L: Leaf> Visitor<'de> for PartsSeed<'_, L> {
     }
 }
 
-/// Reconstructs an [`Artifacts`] from its `{ parts: [..] }` wire form, each
-/// entry parsed through the registry. Drives [`Schema::read`] for an artifact
-/// set.
+/// Read the value of `field` into `slot` through `seed`, refusing a second
+/// one. A plain value's seed is `PhantomData`.
+fn once<'de, A, S>(
+    map: &mut A,
+    slot: &mut Option<S::Value>,
+    field: &'static str,
+    seed: S,
+) -> Result<(), A::Error>
+where
+    A: MapAccess<'de>,
+    S: DeserializeSeed<'de>,
+{
+    if slot.is_some() {
+        return Err(DeError::duplicate_field(field));
+    }
+    *slot = Some(map.next_value_seed(seed)?);
+    Ok(())
+}
+
+/// Reconstructs an [`Artifacts`] from its `{ source, parts: [..] }` wire
+/// form, each entry parsed through the registry. Drives [`Schema::read`] for an
+/// artifact set.
 pub(super) struct ArtifactSetSeed<'a> {
     registry: &'a Schema,
 }
@@ -561,15 +580,16 @@ impl<'de> Visitor<'de> for ArtifactSetSeed<'_> {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Artifacts, A::Error> {
-        let mut parts: Option<Artifacts> = None;
+        let mut source: Option<AuditHash> = None;
+        let mut parts: Option<ArtifactParts> = None;
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
+                "source" => {
+                    once(&mut map, &mut source, "source", PhantomData)?;
+                }
                 "parts" => {
-                    if parts.is_some() {
-                        return Err(DeError::duplicate_field("parts"));
-                    }
                     let seed = PartsSeed::<ArtifactLeaf>::new(self.registry);
-                    parts = Some(map.next_value_seed(seed)?);
+                    once(&mut map, &mut parts, "parts", seed)?;
                 }
                 // Any other field is ignored. `parts` is optional: a set with
                 // no parts is valid.
@@ -578,12 +598,17 @@ impl<'de> Visitor<'de> for ArtifactSetSeed<'_> {
                 }
             }
         }
-        Ok(parts.unwrap_or_default())
+        let source = source.ok_or_else(|| DeError::missing_field("source"))?;
+        let mut set = Artifacts::new(source);
+        for (id, modality, artifact) in parts.unwrap_or_default().0 {
+            set.set_part(id, modality, artifact);
+        }
+        Ok(set)
     }
 }
 
-/// Reconstructs a [`Report`] from its `{ id, document, parts: [..], stripped }`
-/// wire form: its identity, the document it covers, its parts through the
+/// Reconstructs a [`Report`] from its `{ id, source, parts: [..], stripped }`
+/// wire form: its identity, the digest of its document's bytes, its parts through the
 /// [`EntityLeaf`], and the hidden content stripped. Drives [`Schema::read`]
 /// for a report.
 pub(super) struct ReportSeed<'a> {
@@ -613,35 +638,23 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Report, A::Error> {
         let mut id: Option<Uuid> = None;
-        let mut document: Option<String> = None;
+        let mut source: Option<AuditHash> = None;
         let mut parts: Option<ReportParts> = None;
         let mut stripped: Option<Vec<StrippedItem>> = None;
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
                 "id" => {
-                    if id.is_some() {
-                        return Err(DeError::duplicate_field("id"));
-                    }
-                    id = Some(map.next_value()?);
+                    once(&mut map, &mut id, "id", PhantomData)?;
                 }
-                "document" => {
-                    if document.is_some() {
-                        return Err(DeError::duplicate_field("document"));
-                    }
-                    document = Some(map.next_value()?);
+                "source" => {
+                    once(&mut map, &mut source, "source", PhantomData)?;
                 }
                 "parts" => {
-                    if parts.is_some() {
-                        return Err(DeError::duplicate_field("parts"));
-                    }
                     let seed = PartsSeed::<EntityLeaf>::new(self.registry);
-                    parts = Some(map.next_value_seed(seed)?);
+                    once(&mut map, &mut parts, "parts", seed)?;
                 }
                 "stripped" => {
-                    if stripped.is_some() {
-                        return Err(DeError::duplicate_field("stripped"));
-                    }
-                    stripped = Some(map.next_value()?);
+                    once(&mut map, &mut stripped, "stripped", PhantomData)?;
                 }
                 // Any other field is ignored. `parts` and `stripped` are
                 // optional: a report with neither is valid.
@@ -654,7 +667,7 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
             StrippedRecord::from_items(stripped.unwrap_or_default()).map_err(DeError::custom)?;
         Ok(Report {
             id: id.ok_or_else(|| DeError::missing_field("id"))?,
-            document: document.ok_or_else(|| DeError::missing_field("document"))?,
+            source: source.ok_or_else(|| DeError::missing_field("source"))?,
             parts: parts.unwrap_or_default().0,
             stripped,
         })
@@ -694,16 +707,11 @@ impl<'de> Visitor<'de> for ReviewSeed<'_> {
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
                 "against" => {
-                    if against.is_some() {
-                        return Err(DeError::duplicate_field("against"));
-                    }
-                    against = Some(map.next_value()?);
+                    once(&mut map, &mut against, "against", PhantomData)?;
                 }
                 "parts" => {
-                    if parts.is_some() {
-                        return Err(DeError::duplicate_field("parts"));
-                    }
-                    parts = Some(map.next_value_seed(PartsSeed::<EditLeaf>::new(self.registry))?);
+                    let seed = PartsSeed::<EditLeaf>::new(self.registry);
+                    once(&mut map, &mut parts, "parts", seed)?;
                 }
                 _ => {
                     map.next_value::<IgnoredAny>()?;
@@ -736,9 +744,9 @@ mod tests {
     use super::*;
     use crate::PartId;
     use crate::report::StrippedRecord;
-    use crate::report::test_support::doc;
     #[cfg(feature = "schema")]
     use crate::report::test_support::source_only_entity;
+    use crate::report::test_support::{SOURCE, doc};
 
     /// A registry with `Text` registered, the unit under test needs only the
     /// group parsers, not a full orchestrator.
@@ -759,7 +767,7 @@ mod tests {
     /// trail was altered in transit does not read back at all.
     #[test]
     fn a_report_reads_back_only_with_intact_trails() {
-        let report = Report::new("document")
+        let report = Report::new(SOURCE)
             .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
         assert_eq!(
             round_trip(&report, &text_registry()).digest(),
@@ -786,7 +794,7 @@ mod tests {
             ManualIntent::Suppress,
             original.location().clone(),
         ));
-        let report = Report::new("document").insert_part::<Text>(doc(), vec![reviewed]);
+        let report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![reviewed]);
         let registry = text_registry();
         let expected = report.digest();
         let mut wire = serde_json::to_value(&report).unwrap();
@@ -810,7 +818,7 @@ mod tests {
 
     #[test]
     fn a_review_requires_a_registered_modality_only_for_nonempty_edits() {
-        let report = Report::new("document");
+        let report = Report::new(SOURCE);
         let mut review = Review::new(&report);
         let registry = Schema::new();
         let mut empty = serde_json::json!({
@@ -849,20 +857,20 @@ mod tests {
         // The `{ parts: [..] }` shape is exercised end to end (with a real
         // container) in the docx integration test; here we check the entry shape
         // and the empty-parts case directly.
-        let report = Report::new("document")
+        let report = Report::new(SOURCE)
             .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
 
         let value = serde_json::to_value(&report).unwrap();
         // parts is an array of `{ id, modality, entities }` entries.
         let parts = value["parts"].as_array().expect("parts is an array");
         assert_eq!(parts.len(), 1);
-        assert_eq!(value["document"], "document");
+        assert_eq!(value["source"], SOURCE.to_string());
         assert_eq!(parts[0]["id"], serde_json::json!([]));
         assert_eq!(parts[0]["modality"], "text");
         assert_eq!(parts[0]["entities"][0]["label"], "EMAIL_ADDRESS");
 
         // No parts → an empty array.
-        let empty = serde_json::to_value(Report::new("document")).unwrap();
+        let empty = serde_json::to_value(Report::new(SOURCE)).unwrap();
         assert!(empty["parts"].as_array().unwrap().is_empty());
     }
 
@@ -874,7 +882,7 @@ mod tests {
             HiddenContent::Comment,
             3,
         );
-        let mut report = Report::new("document");
+        let mut report = Report::new(SOURCE);
         report.set_stripped(record);
 
         let value = serde_json::to_value(&report).unwrap();
@@ -904,7 +912,7 @@ mod tests {
             HiddenContent::Comment,
             3,
         );
-        let mut report = Report::new("document")
+        let mut report = Report::new(SOURCE)
             .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
         report.set_stripped(record);
         let applied = AppliedReport(report);
@@ -956,7 +964,7 @@ mod tests {
     #[test]
     fn serializes_a_nested_path_as_a_segment_array() {
         let nested = PartId::leaf("scan-A.docx").child("word/media/image1.png");
-        let report = Report::new("document")
+        let report = Report::new(SOURCE)
             .insert_part::<Text>(nested, vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
 
         let value = serde_json::to_value(&report).unwrap();
@@ -977,7 +985,7 @@ mod tests {
     fn serialized_reports_validate_against_the_schema() {
         let schema = serde_json::to_value(schemars::schema_for!(Report)).unwrap();
 
-        let with_part = Report::new("document")
+        let with_part = Report::new(SOURCE)
             .insert_part::<Text>(
                 doc(),
                 // A decoded finding and a source-only reviewer add: both coordinate
@@ -994,8 +1002,8 @@ mod tests {
 
         for report in [
             with_part,
-            Report::new("document").insert_part::<Text>(doc(), Vec::new()),
-            Report::new("document"),
+            Report::new(SOURCE).insert_part::<Text>(doc(), Vec::new()),
+            Report::new(SOURCE),
         ] {
             let json = serde_json::to_value(&report).unwrap();
             if let Err(e) = jsonschema::validate(&schema, &json) {
@@ -1013,7 +1021,7 @@ mod tests {
         let schema = serde_json::to_value(schemars::schema_for!(Review)).unwrap();
         let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
-        let report = Report::new("document").insert_part::<Text>(doc(), vec![entity]);
+        let report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity]);
 
         let mut review = Review::new(&report);
         let mut part = review
@@ -1051,14 +1059,14 @@ mod tests {
             ImageLocation::new(bbox),
             "hi Alice",
         )]);
-        let with_part = Artifacts::new()
+        let with_part = Artifacts::new(SOURCE)
             .insert_part::<Image>(doc(), layout)
             .insert_part::<Image>(doc().child("blank"), Layout::default());
 
         for set in [
             with_part,
-            Artifacts::new().insert_part::<Image>(doc(), Layout::default()),
-            Artifacts::new(),
+            Artifacts::new(SOURCE).insert_part::<Image>(doc(), Layout::default()),
+            Artifacts::new(SOURCE),
         ] {
             let json = serde_json::to_value(&set).unwrap();
             if let Err(e) = jsonschema::validate(&schema, &json) {
@@ -1069,7 +1077,7 @@ mod tests {
 
     #[test]
     fn round_trips_a_sole_document_report() {
-        let report = Report::new("document")
+        let report = Report::new(SOURCE)
             .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
         let back = round_trip(&report, &text_registry());
 
@@ -1090,7 +1098,7 @@ mod tests {
     /// no analyzers, anonymizers, or codec registry.
     #[test]
     fn report_deserializer_rebuilds_without_an_orchestrator() {
-        let report = Report::new("document")
+        let report = Report::new(SOURCE)
             .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
         let json = serde_json::to_string(&report).unwrap();
 
@@ -1109,7 +1117,7 @@ mod tests {
     fn round_trips_a_nested_part_by_full_path() {
         // A document with a nested container part, its full path must survive.
         let nested = doc().child("word/media/image1.png");
-        let report = Report::new("document")
+        let report = Report::new(SOURCE)
             .insert_part::<Text>(doc(), vec![Entity::fixture("A", 0..4)])
             .insert_part::<Text>(nested.clone(), vec![Entity::fixture("B", 0..4)]);
         let back = round_trip(&report, &text_registry());
@@ -1134,7 +1142,7 @@ mod tests {
     fn round_trips_same_named_nested_parts_in_two_embedded_documents() {
         let a = PartId::leaf("message-1.eml").child("part-2.png");
         let b = PartId::leaf("message-2.eml").child("part-2.png");
-        let report = Report::new("inbox.mbox")
+        let report = Report::new(SOURCE)
             .insert_part::<Text>(a.clone(), vec![Entity::fixture("A", 0..4)])
             .insert_part::<Text>(b.clone(), vec![Entity::fixture("B", 0..4)]);
         let back = round_trip(&report, &text_registry());
@@ -1157,7 +1165,7 @@ mod tests {
 
     #[test]
     fn empty_report_round_trips() {
-        let back = round_trip(&Report::new("document"), &text_registry());
+        let back = round_trip(&Report::new(SOURCE), &text_registry());
         assert!(back.parts.is_empty());
     }
 
@@ -1188,7 +1196,7 @@ mod tests {
     fn unregistered_empty_group_is_skipped() {
         // Two empty audio parts against a text-only registry: the report
         // reconstructs with no parts.
-        let json = r#"{"id":"01960000-0000-7000-8000-000000000000","document":"a","parts":[{"id":[],"modality":"audio","entities":[]},{"id":["b.wav"],"modality":"audio","entities":[]}]}"#;
+        let json = r#"{"id":"01960000-0000-7000-8000-000000000000","source":"0000000000000000000000000000000000000000000000000000000000000000","parts":[{"id":[],"modality":"audio","entities":[]},{"id":["b.wav"],"modality":"audio","entities":[]}]}"#;
         let mut de = serde_json::Deserializer::from_str(json);
         let back = match ReportSeed::new(&text_registry()).deserialize(&mut de) {
             Ok(report) => report,
@@ -1207,7 +1215,7 @@ mod tests {
         let entities =
             serde_json::to_string(&vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]).unwrap();
         let json = format!(
-            r#"{{"parts":[{{"entities":{entities},"modality":"text","id":[]}}],"document":"a","id":"01960000-0000-7000-8000-000000000000"}}"#
+            r#"{{"parts":[{{"entities":{entities},"modality":"text","id":[]}}],"source":"0000000000000000000000000000000000000000000000000000000000000000","id":"01960000-0000-7000-8000-000000000000"}}"#
         );
         let mut de = serde_json::Deserializer::from_str(&json);
         let report = match ReportSeed::new(&text_registry()).deserialize(&mut de) {
@@ -1241,7 +1249,7 @@ mod tests {
     /// set-level policy, the wire format can grow additively.
     #[test]
     fn unknown_entry_fields_are_ignored() {
-        let json = r#"{"id":"01960000-0000-7000-8000-000000000000","document":"a","parts":[{"id":[],"modality":"text","entities":[],"future":42}]}"#;
+        let json = r#"{"id":"01960000-0000-7000-8000-000000000000","source":"0000000000000000000000000000000000000000000000000000000000000000","parts":[{"id":[],"modality":"text","entities":[],"future":42}]}"#;
         let mut de = serde_json::Deserializer::from_str(json);
         assert!(
             ReportSeed::new(&text_registry())
@@ -1286,18 +1294,18 @@ mod tests {
         );
     }
 
-    /// A report's document is required: without it, nothing says which
-    /// document the report may be applied to.
+    /// A report's source is required: without it, nothing says which content
+    /// the report may be applied to.
     #[test]
-    fn a_report_without_a_document_is_rejected() {
+    fn a_report_without_a_source_is_rejected() {
         let json = r#"{"id":"01960000-0000-7000-8000-000000000000","parts":[]}"#;
         let mut de = serde_json::Deserializer::from_str(json);
         let err = match ReportSeed::new(&text_registry()).deserialize(&mut de) {
-            Ok(_) => panic!("a report without a document must be rejected"),
+            Ok(_) => panic!("a report without a source must be rejected"),
             Err(e) => e,
         };
         assert!(
-            err.to_string().contains("missing field `document`"),
+            err.to_string().contains("missing field `source`"),
             "got: {err}"
         );
     }
@@ -1318,7 +1326,7 @@ mod tests {
         // The sole document carries a real Layout; a nested part was enriched to
         // an *empty* Layout (an image with no text), both stored, both survive.
         let blank = doc().child("blank");
-        let set = Artifacts::new()
+        let set = Artifacts::new(SOURCE)
             .insert_part::<Image>(doc(), layout.clone())
             .insert_part::<Image>(blank.clone(), Layout::default());
 
@@ -1372,9 +1380,9 @@ mod tests {
         let registry = Schema::new().with_modality::<Image>();
 
         for json in [
-            r#"{ "parts": [{ "id": ["document"], "modality": "image", "artifact": null }] }"#,
-            r#"{ "parts": [{ "id": ["document"], "modality": "image" }] }"#,
-            r#"{ "parts": [{ "id": ["p"], "modality": "image", "artifact": null }] }"#,
+            r#"{ "source": "0000000000000000000000000000000000000000000000000000000000000000", "parts": [{ "id": [], "modality": "image", "artifact": null }] }"#,
+            r#"{ "source": "0000000000000000000000000000000000000000000000000000000000000000", "parts": [{ "id": [], "modality": "image" }] }"#,
+            r#"{ "source": "0000000000000000000000000000000000000000000000000000000000000000", "parts": [{ "id": ["p"], "modality": "image", "artifact": null }] }"#,
         ] {
             let mut de = serde_json::Deserializer::from_str(json);
             let set = registry
@@ -1396,7 +1404,7 @@ mod tests {
     #[test]
     fn a_metadata_entry_reads_back_as_no_entry() {
         let registry = Schema::new().with_modality::<Metadata>();
-        let json = r#"{ "parts": [{ "id": ["doc", "core.xml"], "modality": "metadata", "artifact": null }] }"#;
+        let json = r#"{ "source": "0000000000000000000000000000000000000000000000000000000000000000", "parts": [{ "id": ["core.xml"], "modality": "metadata", "artifact": null }] }"#;
         let mut de = serde_json::Deserializer::from_str(json);
         let set = registry
             .read_unchecked::<Artifacts, _>(&mut de)
@@ -1426,7 +1434,7 @@ mod tests {
             const NAME: &'static str = "bare";
         }
 
-        let set = Artifacts::new().insert_part::<Bare>(doc(), Nothing);
+        let set = Artifacts::new(SOURCE).insert_part::<Bare>(doc(), Nothing);
         let registry = Schema::new().with_modality::<Bare>();
         let json = serde_json::to_string(&set).unwrap();
         let mut de = serde_json::Deserializer::from_str(&json);

@@ -192,11 +192,8 @@ async fn run(pipeline: &Orchestrator, bytes: Vec<u8>, hint: Option<String>) -> R
     let registry = FormatRegistry::with_builtin();
     let policy = HiddenContentPolicy::default();
     let mut document = match hint.as_deref().filter(|hint| !hint.is_empty()) {
-        Some(hint) => registry.document_with("input", hint, bytes, policy).await?,
-        None => {
-            let decoded = registry.decode_content(bytes.into(), policy).await?;
-            NamedDocument::new("input", decoded)
-        }
+        Some(hint) => registry.decode(bytes, hint, policy).await?,
+        None => registry.decode_content(bytes.into(), policy).await?,
     };
     // Detect, read what each entity matched while the document still holds
     // it, then redact.
@@ -217,7 +214,7 @@ async fn run(pipeline: &Orchestrator, bytes: Vec<u8>, hint: Option<String>) -> R
         })
         .collect();
 
-    let encoded = document.document.encode()?;
+    let encoded = document.encode()?;
     Ok(Report {
         redacted: encoded.as_bytes().to_vec(),
         entities,

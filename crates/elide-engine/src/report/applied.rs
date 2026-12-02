@@ -43,10 +43,11 @@ impl AppliedReport {
         digest(self)
     }
 
-    /// The name of the document it was applied to.
+    /// The [source](elide_codec::Document::source) of the document it was
+    /// applied to.
     #[must_use]
-    pub fn document(&self) -> &str {
-        self.0.document()
+    pub fn source(&self) -> AuditHash {
+        self.0.source()
     }
 
     /// Every part of the record, to read.
@@ -57,8 +58,7 @@ impl AppliedReport {
     /// The record's [`Certificate`]: what it withheld from its document, and
     /// why.
     pub fn certificate(&self) -> Certificate {
-        let mut certificate =
-            Certificate::new(self.id(), self.digest(), self.document().to_owned());
+        let mut certificate = Certificate::new(self.id(), self.digest(), self.source());
         for (id, entities) in &self.0.parts {
             entities.certify(id, &mut certificate);
         }

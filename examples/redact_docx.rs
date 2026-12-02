@@ -6,8 +6,8 @@
 //! example wires the [`Orchestrator`], which drives each document and every
 //! container part through the right per-modality pipeline:
 //!
-//! 1. [`FormatRegistry`] decodes the `.docx` into a codec `Document`, wrapped
-//!    as a [`NamedDocument`].
+//! 1. [`FormatRegistry`] decodes the `.docx` into a codec `Document`, which
+//!    records the source (bytes and policy) a report on it is tied to.
 //! 2. An [`Orchestrator`] is assembled with a text pipeline for the body
 //!    text and an image pipeline for the embedded media (mock LLM backend,
 //!    so the example runs offline; swap in a real backend to detect in
@@ -45,7 +45,7 @@ async fn main() -> Result<()> {
     //    discovers each part's modality by trial, so no modality is named here.
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .document("contact.docx", SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "docx", HiddenContentPolicy::default())
         .await?;
 
     // 2. Assemble the orchestrator: one shared scope, plus a text pipeline
@@ -79,7 +79,7 @@ async fn main() -> Result<()> {
         .anonymize_with(&mut document, analyzed.report)
         .await?;
     println!("\napplied report digest: {}", applied.digest());
-    let encoded = document.document.encode()?;
+    let encoded = document.encode()?;
 
     // 5. Write the redacted `.docx` out. That is the whole deliverable: a
     //    drop-in replacement package the caller saves or forwards.

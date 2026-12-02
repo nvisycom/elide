@@ -67,7 +67,7 @@ use elide_core::modality::text::Text;
 use elide_core::recognition::Scope;
 use elide_core::redaction::HiddenContentPolicy;
 use elide_detection::Analyzer;
-use elide_engine::{Orchestrator, PartId, RegistryDocumentExt};
+use elide_engine::{Orchestrator, PartId};
 use elide_format::FormatRegistry;
 use elide_redaction::operators::Remove;
 use elide_redaction::{Anonymizer, Rule};
@@ -83,7 +83,7 @@ let orchestrator = Orchestrator::new()
 
 let text = "Write to jane@example.com";
 let mut document = registry
-    .document("notes.txt", text, HiddenContentPolicy::default())
+    .decode(text, "txt", HiddenContentPolicy::default())
     .await?;
 
 // Detect, review the findings, then apply them.
@@ -94,7 +94,7 @@ let applied = orchestrator.anonymize_with(&mut document, analyzed.report).await?
 // The applied report records how each entity was hidden.
 assert!(applied.parts().get::<Text>(&PartId::root())?.entities()[0].is_redacted());
 
-let redacted = document.document.encode()?;
+let redacted = document.encode()?;
 assert!(!String::from_utf8_lossy(redacted.as_bytes()).contains("jane@"));
 # Ok(())
 # }

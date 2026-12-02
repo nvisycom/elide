@@ -17,7 +17,7 @@ use elide::modality::image::{Image, ImageLocation, LayoutRegion};
 use elide::modality::text::Text;
 use elide::primitive::{BoundingBox, Dimensions, Point};
 use elide::redaction::HiddenContentPolicy;
-use elide::{ErrorKind, PartId, RegistryDocumentExt, Result};
+use elide::{ErrorKind, PartId, Result};
 
 use crate::support::orchestrator::{
     TestOrchestrator, build_anonymizer, cover_anonymizer, default_text_analyzer, ocr_analyzer,
@@ -46,27 +46,29 @@ fn orchestrator(registry: FormatRegistry) -> Result<elide::Orchestrator> {
 }
 
 /// An image's own content is the report's root part, and its OCR layout the
-/// root's artifact; the report names the image.
+/// root's artifact; the report and its applied record cover the image.
 #[tokio::test]
 async fn a_documents_own_content_is_the_root_part() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let orchestrator = orchestrator(registry.clone())?;
     let mut document = registry
-        .document("scan.png", SAMPLE_PNG, HiddenContentPolicy::default())
+        .decode(SAMPLE_PNG, "png", HiddenContentPolicy::default())
         .await?;
 
     let analyzed = orchestrator.analyze(&mut document).await?;
-    assert_eq!(analyzed.report.document(), "scan.png");
+    assert!(analyzed.report.covers(&document));
     assert!(
         analyzed.artifacts.part::<Image>(&PartId::root()).is_some(),
         "the OCR layout was surfaced at the root",
     );
 
+    let source = analyzed.report.source();
     let applied = orchestrator
         .anonymize_with(&mut document, analyzed.report)
         .await?;
-    assert_eq!(applied.document(), "scan.png");
-    assert!(!document.document.encode()?.as_bytes().is_empty());
+    assert_eq!(Some(applied.source()), document.source());
+    assert_eq!(applied.source(), source);
+    assert!(!document.encode()?.as_bytes().is_empty());
     Ok(())
 }
 
@@ -82,7 +84,7 @@ async fn a_documents_own_body_is_redacted() -> Result<()> {
         .with_text(default_text_analyzer()?, build_anonymizer::<Text>())
         .build();
     let mut document = registry
-        .document("first.docx", SAMPLE_DOCX, HiddenContentPolicy::default())
+        .decode(SAMPLE_DOCX, "docx", HiddenContentPolicy::default())
         .await?;
 
     let analyzed = orchestrator.analyze(&mut document).await?;
@@ -96,7 +98,7 @@ async fn a_documents_own_body_is_redacted() -> Result<()> {
     let _applied = orchestrator
         .anonymize_with(&mut document, analyzed.report)
         .await?;
-    let out = document.document.encode()?;
+    let out = document.encode()?;
     let body = elide_office::fixtures::read_part(out.as_bytes(), "word/document.xml")
         .expect("output has a word/document.xml part");
     let body = String::from_utf8(body).expect("body is UTF-8");
@@ -128,7 +130,7 @@ async fn a_nested_container_keeps_its_own_redaction_when_a_descendant_folds() ->
         .with_text(default_text_analyzer()?, build_anonymizer::<Text>())
         .build();
     let mut document = registry
-        .document("outer.docx", NESTED_DOCX, HiddenContentPolicy::default())
+        .decode(NESTED_DOCX, "docx", HiddenContentPolicy::default())
         .await?;
 
     let analyzed = orchestrator.analyze(&mut document).await?;
@@ -151,7 +153,7 @@ async fn a_nested_container_keeps_its_own_redaction_when_a_descendant_folds() ->
 
     // Decode the output tree and assert NO body email survives at any level ,
     // in particular middle.docx's own `bob@example.com`, which the fold bug drops.
-    let out = document.document.encode()?;
+    let out = document.encode()?;
     let out_bytes = out.as_bytes().to_vec();
     let read = |pkg: &[u8], part: &str| {
         elide_office::fixtures::read_part(pkg, part).map(String::from_utf8_lossy_owned)
@@ -180,24 +182,28 @@ async fn a_nested_container_keeps_its_own_redaction_when_a_descendant_folds() ->
     Ok(())
 }
 
-/// A report applies only to the document it covers: one named otherwise is
-/// refused before anything is redacted.
+/// A report applies only to the content it was made from: one made from
+/// another document is refused before anything is redacted.
 #[tokio::test]
 async fn a_report_on_another_document_is_refused() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let orchestrator = orchestrator(registry.clone())?;
-    let mut scanned = registry
-        .document("scan-A.png", SAMPLE_PNG, HiddenContentPolicy::default())
+    let mut analyzed = registry
+        .decode("Call Jane.", "txt", HiddenContentPolicy::default())
         .await?;
-    let report = orchestrator.analyze(&mut scanned).await?.report;
+    let report = orchestrator.analyze(&mut analyzed).await?.report;
 
     let mut other = registry
-        .document("scan-B.png", SAMPLE_PNG, HiddenContentPolicy::default())
+        .decode("Call John.", "txt", HiddenContentPolicy::default())
         .await?;
     let Err(error) = orchestrator.anonymize_with(&mut other, report).await else {
         panic!("a report on another document must be refused");
     };
     assert_eq!(error.kind(), ErrorKind::MalformedInput);
-    assert!(error.to_string().contains("scan-A.png"), "got: {error}");
+    assert_eq!(
+        other.encode()?.as_bytes(),
+        b"Call John.",
+        "nothing was redacted"
+    );
     Ok(())
 }

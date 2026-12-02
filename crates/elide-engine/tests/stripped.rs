@@ -7,7 +7,7 @@ use elide_codec::mocks::{MOCK_EXT, MockPart, encode_mock, mock_format};
 use elide_core::Result;
 use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
 use elide_engine::report::Report;
-use elide_engine::{NamedDocument, Orchestrator, PartId};
+use elide_engine::{Orchestrator, PartId};
 use elide_format::FormatRegistry;
 
 /// A mock container whose one blob carries a hint no codec is registered for.
@@ -28,10 +28,9 @@ async fn an_unreadable_embedding_is_reported_before_it_is_removed() -> Result<()
     let orchestrator = Orchestrator::new().with_registry(registry.clone());
     let unreadable = PartId::leaf("notes.bin");
 
-    let handle = registry
+    let mut document = registry
         .decode(container(), MOCK_EXT, HiddenContentPolicy::default())
         .await?;
-    let mut document = NamedDocument::new("outer.mock", handle);
 
     let analyzed = orchestrator.analyze(&mut document).await?;
     let reported: Vec<HiddenContent> = analyzed
@@ -43,11 +42,10 @@ async fn an_unreadable_embedding_is_reported_before_it_is_removed() -> Result<()
     assert_eq!(reported, [HiddenContent::Unreadable]);
 
     // A report built by hand carries no stripped section; applying records it.
-    let applied = orchestrator
-        .anonymize_with(&mut document, Report::new("outer.mock"))
-        .await?;
+    let report = Report::new(document.source().expect("decoded through a format"));
+    let applied = orchestrator.anonymize_with(&mut document, report).await?;
     assert_eq!(applied.parts().stripped_from(&unreadable).count(), 1);
-    let out = document.document.encode()?;
+    let out = document.encode()?;
     assert!(
         !out.as_bytes()
             .windows(b"unreadable notes".len())

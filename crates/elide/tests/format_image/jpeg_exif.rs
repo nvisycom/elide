@@ -7,6 +7,7 @@
 //! detected with nothing configured and erased in the one re-encode. The fixture and its assertions come from
 //! `elide_image::fixtures`, so this test needs no image/EXIF crate of its own.
 
+use elide::Orchestrator;
 use elide::codec::FormatRegistry;
 use elide::detection::Analyzer;
 use elide::entity::{LabelCatalog, builtins};
@@ -15,7 +16,6 @@ use elide::modality::metadata::Metadata;
 use elide::recognition::Scope;
 use elide::redaction::operators::Cover;
 use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
-use elide::{NamedDocument, Orchestrator};
 use elide_image::fixtures::{
     description, has_gps, is_valid_image, jpeg_with_description, jpeg_with_gps,
 };
@@ -41,7 +41,7 @@ async fn jpeg_gps_is_stripped_through_the_facade() {
         .decode(original.clone(), "jpg", policy)
         .await
         .expect("decode jpeg");
-    let mut document = NamedDocument::new("photo.jpg", handle);
+    let mut document = handle;
 
     let analyzed = orchestrator.analyze(&mut document).await.expect("analyze");
     let _applied = orchestrator
@@ -49,7 +49,7 @@ async fn jpeg_gps_is_stripped_through_the_facade() {
         .await
         .expect("anonymize");
 
-    let out = document.document.encode().expect("encode").to_bytes();
+    let out = document.encode().expect("encode").to_bytes();
     assert!(!has_gps(&out), "GPS survived the facade end-to-end strip");
     assert!(is_valid_image(&out), "output not a valid image");
 }
@@ -73,13 +73,13 @@ async fn a_finding_inside_an_image_description_is_redacted_alone() {
         .decode(original, "jpg", policy)
         .await
         .expect("decode jpeg");
-    let mut document = NamedDocument::new("photo.jpg", handle);
+    let mut document = handle;
     let _applied = orchestrator
         .anonymize(&mut document)
         .await
         .expect("anonymize");
 
-    let out = document.document.encode().expect("encode").to_bytes();
+    let out = document.encode().expect("encode").to_bytes();
     assert_eq!(
         description(&out).as_deref(),
         Some("Taken by [email_address] at the lake")

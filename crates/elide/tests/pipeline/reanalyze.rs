@@ -13,7 +13,7 @@ use elide::modality::image::{Image, ImageLocation, LayoutRegion};
 use elide::primitive::{BoundingBox, Dimensions, Point};
 use elide::redaction::HiddenContentPolicy;
 use elide::report::{AnalyzedDocument, Artifacts};
-use elide::{Orchestrator, PartId, RegistryDocumentExt, Result};
+use elide::{ErrorKind, Orchestrator, PartId, Result};
 
 use crate::support::orchestrator::{TestOrchestrator, cover_anonymizer, ocr_analyzer};
 
@@ -66,7 +66,7 @@ async fn re_analyze_reuses_the_prior_ocr_artifact() -> Result<()> {
         MockBackend::with(vec![region]),
     )?;
     let mut document = FormatRegistry::with_builtin()
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "png", HiddenContentPolicy::default())
         .await?;
     let analyzed = first.analyze(&mut document).await?;
 
@@ -82,7 +82,7 @@ async fn re_analyze_reuses_the_prior_ocr_artifact() -> Result<()> {
     // instead seeds the recognition with the persisted Layout.
     let second = orchestrator(FormatRegistry::with_builtin(), MockBackend::new())?;
     let mut document = FormatRegistry::with_builtin()
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "png", HiddenContentPolicy::default())
         .await?;
     let reanalyzed = second
         .re_analyze(&mut document, &analyzed.artifacts)
@@ -108,7 +108,7 @@ async fn re_analyze_reuses_the_prior_ocr_artifact() -> Result<()> {
 async fn an_empty_backend_without_a_seed_finds_nothing() -> Result<()> {
     let orchestrator = orchestrator(FormatRegistry::with_builtin(), MockBackend::new())?;
     let mut document = FormatRegistry::with_builtin()
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "png", HiddenContentPolicy::default())
         .await?;
     let analyzed = orchestrator.analyze(&mut document).await?;
     assert!(
@@ -132,7 +132,7 @@ async fn artifacts_round_trip_through_deserialize_for_a_re_run() -> Result<()> {
         MockBackend::with(vec![region]),
     )?;
     let mut document = FormatRegistry::with_builtin()
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "png", HiddenContentPolicy::default())
         .await?;
     let analyzed = first.analyze(&mut document).await?;
     assert_eq!(image_entities(&analyzed).len(), 1);
@@ -146,7 +146,7 @@ async fn artifacts_round_trip_through_deserialize_for_a_re_run() -> Result<()> {
     let mut de = serde_json::Deserializer::from_str(&json);
     let restored: Artifacts = second.schema().read(&digest, &mut de)?;
     let mut document = FormatRegistry::with_builtin()
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "png", HiddenContentPolicy::default())
         .await?;
     let reanalyzed = second.re_analyze(&mut document, &restored).await?;
 
@@ -155,5 +155,31 @@ async fn artifacts_round_trip_through_deserialize_for_a_re_run() -> Result<()> {
         1,
         "the deserialized Layout was reused — the email survived the wire round trip",
     );
+    Ok(())
+}
+
+/// A document's artifacts never seed another: the root part of every document
+/// shares one path, so a set made from other content is refused rather than
+/// read as this one's.
+#[tokio::test]
+async fn artifacts_from_another_document_are_refused() -> Result<()> {
+    let orchestrator = orchestrator(FormatRegistry::with_builtin(), MockBackend::new())?;
+    let registry = FormatRegistry::with_builtin();
+    let mut first = registry
+        .decode("Call Jane.", "txt", HiddenContentPolicy::default())
+        .await?;
+    let analyzed = orchestrator.analyze(&mut first).await?;
+    assert!(analyzed.artifacts.covers(&first));
+
+    let mut other = registry
+        .decode("Call John.", "txt", HiddenContentPolicy::default())
+        .await?;
+    let Err(error) = orchestrator
+        .re_analyze(&mut other, &analyzed.artifacts)
+        .await
+    else {
+        panic!("artifacts from another document must be refused");
+    };
+    assert_eq!(error.kind(), ErrorKind::MalformedInput);
     Ok(())
 }

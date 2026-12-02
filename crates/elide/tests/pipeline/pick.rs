@@ -17,9 +17,10 @@ use elide::modality::image::Image;
 use elide::modality::text::Text;
 use elide::redaction::HiddenContentPolicy;
 use elide::report::Report;
-use elide::{Orchestrator, PartId, RegistryDocumentExt, Result};
+use elide::{Orchestrator, PartId, Result};
 
 use crate::support::orchestrator::TestOrchestrator;
+use crate::support::review::report_on;
 
 const SAMPLE: &[u8] = include_bytes!("../testdata/docx/body_header_hyperlink.docx");
 
@@ -41,7 +42,7 @@ async fn anonymize_records_reviewable_body_picks() -> Result<()> {
     let orchestrator = orchestrator(registry.clone())?;
 
     let mut doc = registry
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "docx", HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut doc).await?.report;
     let report = orchestrator.anonymize_with(&mut doc, report).await?;
@@ -104,7 +105,7 @@ async fn pick_previews_the_plan_anonymize_with_follows() -> Result<()> {
     let orchestrator = orchestrator(registry.clone())?;
 
     let mut doc = registry
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "docx", HiddenContentPolicy::default())
         .await?;
     let mut report = orchestrator.analyze(&mut doc).await?.report;
     orchestrator.pick(&mut report)?;
@@ -171,14 +172,14 @@ async fn anonymize_over_an_empty_part_records_nothing() -> Result<()> {
     let orchestrator = orchestrator(registry.clone())?;
 
     let mut doc = registry
-        .document(DOC, SAMPLE, HiddenContentPolicy::default())
+        .decode(SAMPLE, "docx", HiddenContentPolicy::default())
         .await?;
     // A report carrying one image part with no detected entities, apply routes
     // through the image pipeline (Anonymizer::new(), no rules) and does nothing.
     // The part is keyed by its path in the document, so apply re-decodes it
     // from there.
     let image = PartId::leaf("word/media/image1.png");
-    let report = Report::new(DOC).insert_part::<Image>(image.clone(), Vec::new());
+    let report = report_on(&doc).insert_part::<Image>(image.clone(), Vec::new());
 
     let report = orchestrator.anonymize_with(&mut doc, report).await?;
     assert!(

@@ -18,13 +18,11 @@ pub use elide_core::audit;
 pub use elide_core::entity;
 #[doc(inline)]
 pub use elide_core::{Component, Error, ErrorKind, Result};
-// The orchestration engine: the `Orchestrator` and the documents it runs over
-// at the root, and its reports, reviews, certificates, and the schema that
-// reads them back, each in its own module.
+// The orchestration engine: the `Orchestrator` at the root, and its reports,
+// reviews, certificates, and the schema that reads them back, each in its own
+// module.
 #[doc(inline)]
-pub use elide_engine::{
-    NamedDocument, Orchestrator, PartId, RegistryDocumentExt, certificate, report, review, schema,
-};
+pub use elide_engine::{Orchestrator, PartId, certificate, report, review, schema};
 
 pub mod prelude;
 

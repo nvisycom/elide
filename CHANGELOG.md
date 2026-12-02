@@ -18,13 +18,17 @@ and this project adheres to
   reports and review, the format registry, serde, and the text and metadata
   modalities. Features add recognizers, modalities, formats, operators, and
   backend decorators
-- The `Orchestrator` and the `NamedDocument` it runs over sit at the crate
-  root; what it produces lives in `report`, `review`, and `certificate`, and
-  the `Schema` that reads any of it back from its serialized form in `schema`.
-  A report covers one document: `analyze`, `re_analyze`, `anonymize_with`,
-  `anonymize`, and `read` each take one `&mut NamedDocument`, the report
-  names it (`Report::document`), and applying a report to a document of
-  another name is refused
+- The `Orchestrator` sits at the crate root; what it produces lives in
+  `report`, `review`, and `certificate`, and the `Schema` that reads any of it
+  back from its serialized form in `schema`. A report covers one document:
+  `analyze`, `re_analyze`, `anonymize_with`, `anonymize`, and `read` each take
+  one `&mut Document`. `Format::decode` records a document's source, the
+  digest of its bytes and the hidden-content policy it was decoded under
+  (`Document::source`), and the report, its artifact set, and its certificate
+  carry it (`source`). Applying a report, or re-analyzing with an artifact
+  set, made from another document (other bytes, or the same bytes under
+  another policy) is refused (`Report::covers`, `Artifacts::covers`), as is a
+  document not decoded through a format
 - Every detected entity carries a tamper-evident audit trail: the recognizers
   that found it, how overlapping findings were reconciled, confidence
   adjustments, reviewer decisions, the operator picked to hide it, and the
@@ -167,16 +171,16 @@ and this project adheres to
   record, of its one document and with none of the values withheld: each
   finding withheld, with its part, page, label, how much what replaced it
   leaks, and the operator, rule, and policy reason that hid it; each left
-  visible, with why (a reviewer suppressed it, the policy kept it, or no
-  rule matched it); every reviewer decision with the finding's id, its
-  reviewer, reason, and time (a relabel with both labels); and the hidden
-  content stripped. `Certificate::reviewers` reads each reviewer's count and
-  time span from the decisions, and `Certificate::pages` the pages with a
-  finding withheld. The certificate names the document, when its last
-  finding was redacted, the report's id, and the applied report's digest. A
-  finding detection dropped is left out.
-  What only a deployment knows (the policy's name, file hashes, who uploaded
-  or released a document) is the deployment's to add around it
+  visible, with why (a reviewer suppressed it, the policy kept it, or no rule
+  matched it); every reviewer decision with the finding's id, its reviewer,
+  reason, and time (a relabel with both labels); and the hidden content
+  stripped. `Certificate::reviewers` reads each reviewer's count and time span
+  from the decisions, and `Certificate::pages` the pages with a finding
+  withheld. The certificate names its document's source, when its last finding
+  was redacted, the report's id, and the applied report's digest. A finding
+  detection dropped is left out. What only a deployment knows (the policy's
+  name, file hashes, who uploaded or released a document) is the deployment's
+  to add around it
 - Audit events record what each decision set: a recognition its label and
   location, a fusion the merged location, a redaction the location it wrote.
   The crate-level `audit` module holds the trail (`AuditLog`, `AuditEvent`,
@@ -201,21 +205,22 @@ and this project adheres to
   full text, its language, or its coreference cluster. `Entity::from_trail`
   rebuilds an entity from its trail, and one read back whose fields disagree
   with its trail is refused. `Entity::digest` is its id and trail tip
-- A report, applied report, review, or artifact set reads back only against the
-  `digest` it had when it was written, kept where its carrier cannot change it.
-  A digest names the kind of value it covers; a report's covers its id, its
-  document's name, every entity's fields and audit trail, by part and entity id, and the hidden
-  content stripped, which is read back with it; a review's the report
-  version it was made against and every edit; an artifact set's every artifact
-  as serialized. `Schema::read` checks it, and `read_unchecked` skips
-  the check by name. A downstream value is read the same way by implementing
-  `Stored` (its name, the fields its digest covers, and how it parses through
-  a registry), and described by implementing `StoredSchema`; `digest` is the
-  digest `read` checks. A value nested in it reads under the same registry,
-  in place through `Schema::seed`, or held as a `SchemaPending` read once
-  the schema is at hand (a self-describing format). A localized label writes
-  its locales sorted by tag, so a digest over it holds. An `AuditHash` reads
-  back from its hex (`parse`) or its 32 bytes (`from_bytes`)
+- A report, applied report, review, or artifact set reads back only against
+  the `digest` it had when it was written, kept where its carrier cannot
+  change it. A digest names the kind of value it covers; a report's covers its
+  id, its source, every entity's fields and audit trail, by part and entity
+  id, and the hidden content stripped, which is read back with it; a review's
+  the report version it was made against and every edit; an artifact set's its
+  source and every artifact as serialized. `Schema::read` checks it, and
+  `read_unchecked` skips the check by name. A downstream value is read the
+  same way by implementing `Stored` (its name, the fields its digest covers,
+  and how it parses through a registry), and described by implementing
+  `StoredSchema`; `digest` is the digest `read` checks. A value nested in it
+  reads under the same registry, in place through `Schema::seed`, or held as a
+  `SchemaPending` read once the schema is at hand (a self-describing format).
+  A localized label writes its locales sorted by tag, so a digest over it
+  holds. An `AuditHash` reads back from its hex (`parse`) or its 32 bytes
+  (`from_bytes`)
 - A `Schema` registers any `SerdeModality`, and with the `schema` feature
   describes what it reads: `Schema::json_schema` is the JSON Schema of a report,
   applied report, review, artifact set, or downstream `StoredSchema` value
