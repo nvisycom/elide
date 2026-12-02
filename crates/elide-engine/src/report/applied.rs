@@ -2,8 +2,11 @@
 //! record of what was redacted.
 
 use elide_core::audit::AuditHash;
+use elide_core::entity::LabelRef;
+use elide_core::redaction::HiddenContentPolicy;
 use uuid::Uuid;
 
+use super::coverage::Analyzed;
 use super::detected::Report;
 use super::parts::Parts;
 use crate::certificate::Certificate;
@@ -55,10 +58,43 @@ impl AppliedReport {
         self.0.parts()
     }
 
+    /// The policy the document's hidden content was handled under.
+    #[must_use]
+    pub fn policy(&self) -> HiddenContentPolicy {
+        self.0.policy()
+    }
+
+    /// The document's format, as its [`FormatId`](elide_codec::FormatId)
+    /// names it.
+    #[must_use]
+    pub fn format(&self) -> &str {
+        self.0.format()
+    }
+
+    /// The version of the engine that applied the report.
+    #[must_use]
+    pub fn engine(&self) -> &str {
+        self.0.engine()
+    }
+
+    /// The labels the request put in scope, sorted: its vocabulary, not what
+    /// anything could find.
+    #[must_use]
+    pub fn in_scope(&self) -> &[LabelRef] {
+        self.0.in_scope()
+    }
+
+    /// Each modality the analysis ran a pipeline over, with the recognizers
+    /// and enrichers it ran.
+    #[must_use]
+    pub fn analyzed(&self) -> &[Analyzed] {
+        self.0.analyzed()
+    }
+
     /// The record's [`Certificate`]: what it withheld from its document, and
     /// why.
     pub fn certificate(&self) -> Certificate {
-        let mut certificate = Certificate::new(self.id(), self.digest(), self.source());
+        let mut certificate = Certificate::new(self);
         for (id, entities) in &self.0.parts {
             entities.certify(id, &mut certificate);
         }
@@ -66,6 +102,7 @@ impl AppliedReport {
             certificate.strip(item);
         }
         certificate.decisions.sort_by_key(|decision| decision.at);
+        certificate.stripped.sort_by_key(|counted| counted.content);
         certificate
     }
 }

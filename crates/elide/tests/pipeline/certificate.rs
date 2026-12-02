@@ -3,7 +3,8 @@
 
 use elide::certificate::{Action, Certificate, Disclosure};
 use elide::codec::FormatRegistry;
-use elide::entity::builtins;
+use elide::entity::{LabelCatalog, builtins};
+use elide::modality::image::Image;
 use elide::modality::text::{Text, TextLocation};
 use elide::redaction::operators::{Clamp, Keep, Remove, WithFallback};
 use elide::redaction::{Anonymizer, Attribution, HiddenContentPolicy, LeakProfile, Rule};
@@ -11,9 +12,10 @@ use elide::report::{AppliedReport, Report};
 use elide::review::Review;
 use elide::{ErrorKind, Orchestrator, PartId, Result};
 
-use crate::support::orchestrator::{TestOrchestrator, build_analyzer};
+use crate::support::orchestrator::{TestOrchestrator, build_analyzer, cover_anonymizer};
 
 const DOC: &str = "notes.txt";
+const DOCX_IMAGE: &[u8] = include_bytes!("../testdata/docx/embedded_image.docx");
 const TEXT: &str = "ana@example.com bo@example.com cy@example.com 4417";
 
 /// Emails are removed and fax numbers kept; no rule covers anything else.
@@ -87,7 +89,6 @@ async fn a_certificate_shows_what_was_withheld_and_what_was_left_visible() -> Re
 
     assert_eq!(certificate.report, applied.id());
     assert_eq!(certificate.digest, applied.digest());
-    assert_eq!(certificate.source, applied.source());
 
     let [withheld] = certificate.withheld.as_slice() else {
         panic!("only the first email is withheld");
@@ -241,6 +242,20 @@ async fn a_certificate_carries_no_withheld_value() -> Result<()> {
     Ok(())
 }
 
+/// A certificate names no digest of the original: its recipient, holding the
+/// redacted output, could confirm a guessed withheld value against one.
+#[tokio::test]
+async fn a_certificate_carries_no_digest_of_the_original() -> Result<()> {
+    let (_, applied) = applied().await?;
+    let json = serde_json::to_string(&applied.certificate()).expect("a certificate serializes");
+    let source = applied.source().to_string();
+    assert!(
+        !json.contains(&source),
+        "the original's digest leaked into {json}"
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_certificate_reads_back_as_it_was_written() -> Result<()> {
     let (_, applied) = applied().await?;
@@ -292,4 +307,115 @@ fn strip_generated(value: &mut serde_json::Value) {
         serde_json::Value::Array(items) => items.iter_mut().for_each(strip_generated),
         _ => {}
     }
+}
+
+/// The applied report says how far the analysis reached; the certificate,
+/// handed out, does not. A DOCX's image under an orchestrator with no image
+/// pipeline is left unanalyzed.
+#[tokio::test]
+async fn the_applied_report_says_how_far_the_analysis_reached() -> Result<()> {
+    let registry = FormatRegistry::with_builtin();
+    let orchestrator = TestOrchestrator::bare()
+        .with_registry(registry.clone())
+        .with_text(build_analyzer::<Text>()?, Anonymizer::<Text>::new())
+        .build();
+    let mut document = registry
+        .decode(DOCX_IMAGE, "docx", HiddenContentPolicy::default())
+        .await?;
+    let applied = orchestrator.anonymize(&mut document).await?;
+
+    assert_eq!(applied.format(), "elide.document.docx");
+    assert!(!applied.engine().is_empty());
+    assert_eq!(applied.policy(), HiddenContentPolicy::default());
+    let mut catalog: Vec<_> = LabelCatalog::with_builtins().refs().collect();
+    catalog.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
+    assert_eq!(applied.in_scope(), catalog);
+    let text = applied
+        .analyzed()
+        .iter()
+        .find(|analyzed| analyzed.modality == "text")
+        .expect("text was analyzed");
+    assert!(!text.recognizers.is_empty());
+    let unanalyzed: Vec<_> = applied.parts().unanalyzed().collect();
+    let [(part, "image")] = unanalyzed.as_slice() else {
+        panic!("the image is left unanalyzed: {unanalyzed:?}");
+    };
+    assert!(part.last_segment().ends_with(".png"), "{part:?}");
+
+    let certificate = serde_json::to_value(applied.certificate()).expect("serializes");
+    for field in [
+        "in_scope",
+        "analyzed",
+        "unanalyzed",
+        "policy",
+        "format",
+        "engine",
+    ] {
+        assert!(
+            certificate.get(field).is_none(),
+            "{field} on the certificate"
+        );
+    }
+    Ok(())
+}
+
+/// A pipeline that runs no recognizer (one registered for its anonymizer
+/// alone) is recorded with none, so nothing reads as having searched its parts.
+#[tokio::test]
+async fn a_pipeline_with_no_recognizer_is_recorded_as_running_none() -> Result<()> {
+    let registry = FormatRegistry::with_builtin();
+    let orchestrator = TestOrchestrator::bare()
+        .with_registry(registry.clone())
+        .with_text(build_analyzer::<Text>()?, Anonymizer::<Text>::new())
+        .build()
+        .with_anonymizer::<Image>(cover_anonymizer());
+    let mut document = registry
+        .decode(DOCX_IMAGE, "docx", HiddenContentPolicy::default())
+        .await?;
+    let analyzed = orchestrator.analyze(&mut document).await?.report;
+
+    let image = analyzed
+        .analyzed()
+        .iter()
+        .find(|analyzed| analyzed.modality == "image")
+        .expect("the image pipeline ran");
+    assert!(image.recognizers.is_empty() && image.enrichers.is_empty());
+    assert_eq!(analyzed.parts().unanalyzed().count(), 0);
+    Ok(())
+}
+
+/// How far the analysis reached is carried through apply as it was: an
+/// orchestrator that applies with an image pipeline does not make an image
+/// the analysis left unanalyzed read as covered.
+#[tokio::test]
+async fn coverage_is_carried_through_apply() -> Result<()> {
+    let registry = FormatRegistry::with_builtin();
+    let analyzing = TestOrchestrator::bare()
+        .with_registry(registry.clone())
+        .with_text(build_analyzer::<Text>()?, Anonymizer::<Text>::new())
+        .build();
+    let applying = TestOrchestrator::bare()
+        .with_registry(registry.clone())
+        .with_text(build_analyzer::<Text>()?, Anonymizer::<Text>::new())
+        .build()
+        .with_anonymizer::<Image>(cover_anonymizer());
+    let mut document = registry
+        .decode(DOCX_IMAGE, "docx", HiddenContentPolicy::default())
+        .await?;
+    let report = analyzing.analyze(&mut document).await?.report;
+    let unanalyzed: Vec<String> = report
+        .parts()
+        .unanalyzed()
+        .map(|(part, _)| part.to_string())
+        .collect();
+    assert_eq!(unanalyzed.len(), 1);
+
+    let applied = applying.anonymize_with(&mut document, report).await?;
+    let carried: Vec<String> = applied
+        .parts()
+        .unanalyzed()
+        .map(|(part, _)| part.to_string())
+        .collect();
+    assert_eq!(carried, unanalyzed);
+    Ok(())
 }

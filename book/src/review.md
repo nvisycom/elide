@@ -95,7 +95,13 @@ that starts its entity, with the label and location it gave, and every other
 edit as a manual audit event with what it set, the label a relabel gave, the
 location a relocation moved the entity to, the region a verdict covered.
 A human decision is never mistaken for an automatic one, and the trail says
-what the entity became. Afterwards, `suppressed` and `unsuppressed` on a part
+what the entity became.
+
+A reason is disclosed as written: the [certificate](certificates.md) handed out
+with the redacted document carries it beside each decision. Name the rule or
+the justification ("public company address", "consent on file"), never the
+value it is about, which would undo the redaction for whoever receives the
+certificate. Afterwards, `suppressed` and `unsuppressed` on a part
 list which entities redaction leaves alone and which it considers.
 
 When the report is applied, each mark resolves to the span of text it covers,

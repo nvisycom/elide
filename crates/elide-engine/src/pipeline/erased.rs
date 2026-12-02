@@ -16,7 +16,7 @@ use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
 
 use super::{ModalityPipeline, flagged};
-use crate::report::{ArtifactGroup, EntityGroup};
+use crate::report::{Analyzed, ArtifactGroup, EntityGroup};
 
 /// A boxed, pinned, `Send` future, the erased async return shape.
 pub(crate) type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -79,6 +79,10 @@ pub(crate) trait ErasedPipeline: Send + Sync {
         scope: &'a Scope,
     ) -> BoxFuture<'a, Result<bool>>;
 
+    /// What this pipeline's analyzer runs over a part: its recognizers and
+    /// its enrichers, by identity.
+    fn analyzed(&self) -> Analyzed;
+
     /// Record on each of `entities` the operator this pipeline's anonymizer
     /// will apply, as a `Selected` event, without touching the document.
     fn pick(&self, entities: &mut dyn EntityGroup, scope: &Scope) -> Result<()>;
@@ -100,6 +104,14 @@ where
 {
     fn matches(&self, handle: &StreamMut<'_>) -> bool {
         handle.is::<M>()
+    }
+
+    fn analyzed(&self) -> Analyzed {
+        Analyzed {
+            modality: M::NAME.to_owned(),
+            recognizers: self.analyzer.recognizers().collect(),
+            enrichers: self.analyzer.enrichers().collect(),
+        }
     }
 
     fn analyze_streams<'a>(

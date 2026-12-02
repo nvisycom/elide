@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use elide_core::Result;
 use elide_core::audit::AuditHash;
-use elide_core::redaction::{Disposition, HiddenContentPolicy};
+use elide_core::redaction::HiddenContentPolicy;
 use hipstr::HipStr;
 
 use super::{Document, DocumentLoader, DynDocumentLoader, LeafLoader, Loader};
@@ -185,21 +185,10 @@ impl Format {
 /// `policy` its hidden content is handled under, as the same bytes decode to
 /// another document under another policy.
 fn source(content: &ContentData, policy: HiddenContentPolicy) -> AuditHash {
-    let disposition = |disposition: Disposition| -> &'static [u8] {
-        match disposition {
-            Disposition::KeepOnlyEssential => b"keep_only_essential",
-            Disposition::ScanAsContent => b"scan_as_content",
-            Disposition::FlagEverything => b"flag_everything",
-        }
-    };
-    let HiddenContentPolicy {
-        metadata,
-        collaboration,
-    } = policy;
     AuditHash::of_fields([
         content.as_bytes(),
-        disposition(metadata),
-        disposition(collaboration),
+        policy.metadata.name().as_bytes(),
+        policy.collaboration.name().as_bytes(),
     ])
 }
 

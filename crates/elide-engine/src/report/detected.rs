@@ -29,19 +29,20 @@ use std::collections::BTreeMap;
 
 use elide_codec::Document;
 use elide_core::audit::AuditHash;
-use elide_core::entity::Entity;
+use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::Modality;
-use elide_core::redaction::{HiddenContent, HiddenContentKind};
+use elide_core::redaction::{HiddenContent, HiddenContentKind, HiddenContentPolicy};
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uuid::Uuid;
 
+use super::coverage::{Analyzed, Coverage};
 use super::group::EntityGroup;
 use super::parts::Parts;
 use crate::PartId;
-use crate::schema::{digest, part_fields, stripped_fields};
+use crate::schema::{coverage_fields, digest, part_fields, stripped_fields, walk_fields};
 
-/// The detected entities of one document, reviewed before apply.
+/// The detected entities of one document, reviewed before it is applied.
 ///
 /// Returned by [`analyze`] and consumed by [`anonymize_with`]. It carries its
 /// document's [source](Self::source), so it is applied to that document
@@ -80,8 +81,31 @@ pub struct Report {
     /// by its [`PartId`] path. The document's own content is the root;
     /// container parts nest below.
     pub(crate) parts: BTreeMap<PartId, Box<dyn EntityGroup>>,
-    /// The hidden content the last walk over the document saw stripped.
+    /// What the last walk over the document saw: the hidden content
+    /// stripped, the policy, the format, and the engine.
+    pub(crate) walk: WalkRecord,
+    /// How far the analysis reached: the labels in scope, what each modality
+    /// was analyzed by, and the parts nothing analyzed. Applying the report
+    /// carries it as it was.
+    pub(crate) coverage: Coverage,
+}
+
+/// The version of the engine that walked the document.
+pub(crate) const ENGINE: &str = env!("CARGO_PKG_VERSION");
+
+/// What one walk over the document saw, which the report keeps whole until
+/// the next walk replaces it.
+#[derive(Debug, Default)]
+pub(crate) struct WalkRecord {
+    /// The hidden content stripped.
     pub(crate) stripped: StrippedRecord,
+    /// The policy the document's hidden content was handled under.
+    pub(crate) policy: HiddenContentPolicy,
+    /// The document's format, as its [`FormatId`](elide_codec::FormatId)
+    /// names it; empty until a walk.
+    pub(crate) format: String,
+    /// The version of the engine that walked it; empty until a walk.
+    pub(crate) engine: String,
 }
 
 /// The hidden content a walk saw stripped, keyed by part and item, with how
@@ -210,7 +234,8 @@ impl Report {
             id: Uuid::now_v7(),
             source,
             parts: BTreeMap::new(),
-            stripped: StrippedRecord::default(),
+            walk: WalkRecord::default(),
+            coverage: Coverage::default(),
         }
     }
 
@@ -231,12 +256,56 @@ impl Report {
 
     /// Every part of the report, to read.
     pub fn parts(&self) -> Parts<'_> {
-        Parts::new(&self.parts, &self.stripped)
+        Parts::new(self)
     }
 
-    /// Replace the stripped section with the `record` a walk built.
-    pub(crate) fn set_stripped(&mut self, record: StrippedRecord) {
-        self.stripped = record;
+    /// The policy the document's hidden content was handled under.
+    #[must_use]
+    pub fn policy(&self) -> HiddenContentPolicy {
+        self.walk.policy
+    }
+
+    /// The document's format, as its [`FormatId`](elide_codec::FormatId)
+    /// names it (`elide.document.docx`); empty for a report built by hand and
+    /// not yet applied.
+    #[must_use]
+    pub fn format(&self) -> &str {
+        &self.walk.format
+    }
+
+    /// The version of the engine that last walked the document; empty for a
+    /// report built by hand and not yet applied.
+    #[must_use]
+    pub fn engine(&self) -> &str {
+        &self.walk.engine
+    }
+
+    /// The labels the request put in scope, sorted: its whole vocabulary.
+    /// Being listed does not mean anything could find a label; what searched
+    /// each modality is [`analyzed`](Self::analyzed). Empty for a report built
+    /// by hand.
+    #[must_use]
+    pub fn in_scope(&self) -> &[LabelRef] {
+        &self.coverage.in_scope
+    }
+
+    /// Each modality the analysis ran a pipeline over, with the recognizers
+    /// and enrichers it ran, sorted by modality. A modality listed with no
+    /// recognizer had nothing search it; the parts no pipeline reached are
+    /// [`unanalyzed`](Parts::unanalyzed).
+    #[must_use]
+    pub fn analyzed(&self) -> &[Analyzed] {
+        &self.coverage.analyzed
+    }
+
+    /// Replace what the last walk saw with `record`.
+    pub(crate) fn set_walk(&mut self, record: WalkRecord) {
+        self.walk = record;
+    }
+
+    /// Replace how far the analysis reached with `coverage`.
+    pub(crate) fn set_coverage(&mut self, coverage: Coverage) {
+        self.coverage = coverage;
     }
 
     /// A digest of the report: the version a [`Review`](crate::review::Review) is made
@@ -259,7 +328,12 @@ impl Report {
     /// depend on the order the report was built or serialized in. A part with
     /// no entities is left out: dropping one hides nothing, and a schema
     /// skips one whose modality it does not know. The
-    /// [stripped](Parts::stripped) section is covered after the parts.
+    /// [stripped](Parts::stripped) section is covered after the parts, then
+    /// the rest of what the walk saw (the [policy](Self::policy), the
+    /// [format](Self::format), the [engine](Self::engine)) and how far the
+    /// analysis reached (the labels [in scope](Self::in_scope), what
+    /// [analyzed](Self::analyzed) each modality, the parts left
+    /// [unanalyzed](Parts::unanalyzed)).
     ///
     /// [`analyze`]: crate::Orchestrator::analyze
     /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
@@ -277,7 +351,8 @@ impl Report {
 
     /// The fields the report's digest covers: its id and its source,
     /// then each part with entities, by path, with its modality and its
-    /// entities' digests by id, then the stripped section.
+    /// entities' digests by id, then the stripped section, then what else the
+    /// walk saw and the labels searched for.
     pub(crate) fn digest_fields(&self) -> Vec<Vec<u8>> {
         let mut fields = vec![self.id.as_bytes().to_vec(), self.source.as_bytes().to_vec()];
         fields.extend(part_fields(
@@ -291,6 +366,8 @@ impl Report {
                 }),
         ));
         fields.extend(stripped_fields(self.parts().stripped()));
+        fields.extend(walk_fields(&self.walk));
+        fields.extend(coverage_fields(&self.coverage));
         fields
     }
 

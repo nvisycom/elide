@@ -248,6 +248,13 @@ pub struct ReviewPart<'r, M: Modality> {
 impl<M: Modality> ReviewPart<'_, M> {
     /// Record `attribution` as the reason for the edits added through this
     /// view.
+    ///
+    /// The reason is disclosed as written: the [`Certificate`] handed out with
+    /// the redacted document carries it beside each decision. Name the rule
+    /// or the justification, never the value it is about, which would undo
+    /// the redaction for whoever receives the certificate.
+    ///
+    /// [`Certificate`]: crate::certificate::Certificate
     #[must_use]
     pub fn because(mut self, attribution: impl Into<Attribution>) -> Self {
         self.because = Some(attribution.into());

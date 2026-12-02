@@ -12,7 +12,7 @@ use elide::detection::Analyzer;
 use elide::entity::builtins;
 use elide::modality::text::Text;
 use elide::redaction::operators::Keep;
-use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
+use elide::redaction::{Anonymizer, Disposition, HiddenContent, HiddenContentPolicy, Rule};
 use elide_office::fixtures::{pack_parts, read_part};
 
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -49,11 +49,10 @@ async fn encoded(collaboration: Disposition, anonymizer: Anonymizer<Text>) -> Ve
     let orchestrator = Orchestrator::new()
         .with_registry(registry.clone())
         .with_modality::<Text>(Analyzer::new(), anonymizer);
-    let handle = registry
+    let mut document = registry
         .decode(docx(), "docx", policy)
         .await
         .expect("decode docx");
-    let mut document = handle;
     let _applied = orchestrator
         .anonymize(&mut document)
         .await
@@ -133,11 +132,10 @@ async fn a_plain_orchestrator_still_erases_what_is_flagged() {
     let registry = FormatRegistry::with_builtin();
     let policy = HiddenContentPolicy::default().with_collaboration(Disposition::FlagEverything);
     let orchestrator = Orchestrator::new().with_registry(registry.clone());
-    let handle = registry
+    let mut document = registry
         .decode(docx(), "docx", policy)
         .await
         .expect("decode docx");
-    let mut document = handle;
     let _applied = orchestrator
         .anonymize(&mut document)
         .await
@@ -151,4 +149,55 @@ async fn a_plain_orchestrator_still_erases_what_is_flagged() {
     assert!(body.contains("sixty"), "{body}");
     let comments = part(&out, "word/comments.xml");
     assert!(!comments.contains("Check with legal"), "{comments}");
+}
+
+/// The certificate counts what was stripped by item and names no part: the
+/// comments part is gone from the output, so its name stays with the issuer's
+/// report.
+#[tokio::test]
+async fn a_certificate_counts_what_was_stripped_by_item_alone() {
+    let registry = FormatRegistry::with_builtin();
+    let orchestrator = Orchestrator::new()
+        .with_registry(registry.clone())
+        .with_modality::<Text>(Analyzer::new(), Anonymizer::new());
+    let mut document = registry
+        .decode(docx(), "docx", HiddenContentPolicy::default())
+        .await
+        .expect("decode docx");
+    let applied = orchestrator
+        .anonymize(&mut document)
+        .await
+        .expect("anonymize");
+
+    let parts: Vec<String> = applied
+        .parts()
+        .stripped()
+        .map(|item| item.part.to_string())
+        .collect();
+    assert!(
+        parts.iter().any(|part| part == "word/comments.xml"),
+        "{parts:?}"
+    );
+    let reported: usize = applied
+        .parts()
+        .stripped()
+        .filter(|item| item.content == HiddenContent::Comment)
+        .map(|item| item.count)
+        .sum();
+
+    let certificate = applied.certificate();
+    let comments: Vec<_> = certificate
+        .stripped
+        .iter()
+        .filter(|counted| counted.content == HiddenContent::Comment)
+        .collect();
+    let [comments] = comments.as_slice() else {
+        panic!("one count of comments: {:?}", certificate.stripped);
+    };
+    assert_eq!(comments.count, reported);
+
+    let json = serde_json::to_string(&certificate).expect("a certificate serializes");
+    for part in &parts {
+        assert!(!json.contains(part.as_str()), "{part} named in {json}");
+    }
 }

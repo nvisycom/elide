@@ -24,11 +24,11 @@ and this project adheres to
   `analyze`, `re_analyze`, `anonymize_with`, `anonymize`, and `read` each take
   one `&mut Document`. `Format::decode` records a document's source, the
   digest of its bytes and the hidden-content policy it was decoded under
-  (`Document::source`), and the report, its artifact set, and its certificate
-  carry it (`source`). Applying a report, or re-analyzing with an artifact
-  set, made from another document (other bytes, or the same bytes under
-  another policy) is refused (`Report::covers`, `Artifacts::covers`), as is a
-  document not decoded through a format
+  (`Document::source`), and the report and its artifact set carry it
+  (`source`). Applying a report, or re-analyzing with an artifact set, made
+  from another document (other bytes, or the same bytes under another policy)
+  is refused (`Report::covers`, `Artifacts::covers`), as is a document not
+  decoded through a format
 - Every detected entity carries a tamper-evident audit trail: the recognizers
   that found it, how overlapping findings were reconciled, confidence
   adjustments, reviewer decisions, the operator picked to hide it, and the
@@ -123,15 +123,22 @@ and this project adheres to
   document's own content at `PartId::root`, the empty path): `get` returns a
   typed `Part` (`entities`, `entity`, `suppressed`, `unsuppressed`), `entity`
   finds an entity by id in any part, `ids` lists each part with its modality
-  in path order (a part before the parts nested in it), `entities` walks
-  every part's entities without
-  naming their modality (`EntityView`: id, label, confidence, coreference,
-  whether it is suppressed, and each audit event's `AuditKindTag`, actor,
-  the label it names, the pattern or model that matched, a reviewer's
-  decision, confidence, timestamp, and attribution, read as walked, over the
-  whole trail or along the entity's line),
-  `reviewers` names every reviewer who included an entity or decided about
-  one, and `stripped` and `stripped_from` read the hidden content stripped
+  in path order (a part before the parts nested in it), `entities` walks every
+  part's entities without naming their modality (`EntityView`: id, label,
+  confidence, coreference, whether it is suppressed, and each audit event's
+  `AuditKindTag`, actor, the label it names, the pattern or model that
+  matched, a reviewer's decision, confidence, timestamp, and attribution, read
+  as walked, over the whole trail or along the entity's line), `reviewers`
+  names every reviewer who included an entity or decided about one, `stripped`
+  and `stripped_from` read the hidden content stripped, and `unanalyzed` each
+  part no pipeline analyzed, with its modality, passed through as it was. A
+  report records what its last walk saw (`policy`, `format`, and the engine's
+  version, `engine`) and how far its analysis reached: the labels the request
+  put in scope (`in_scope`, its vocabulary, not what anything could find),
+  each modality analyzed with the recognizers and enrichers that ran
+  (`analyzed`; a modality with none had nothing search it), and the parts left
+  unanalyzed. Only an analysis records coverage, and applying the report
+  carries it as it was. Its digest covers all of them
 - A reviewer's decisions are a `Review`, made against one version of a
   report and applied by `Orchestrator::review`: `include`, `relabel`,
   `relocate`, `suppress`, `suppress_within`, and `confirm`, each with its
@@ -173,14 +180,18 @@ and this project adheres to
   leaks, and the operator, rule, and policy reason that hid it; each left
   visible, with why (a reviewer suppressed it, the policy kept it, or no rule
   matched it); every reviewer decision with the finding's id, its reviewer,
-  reason, and time (a relabel with both labels); and the hidden content
-  stripped. `Certificate::reviewers` reads each reviewer's count and time span
-  from the decisions, and `Certificate::pages` the pages with a finding
-  withheld. The certificate names its document's source, when its last finding
-  was redacted, the report's id, and the applied report's digest. A finding
-  detection dropped is left out. What only a deployment knows (the policy's
-  name, file hashes, who uploaded or released a document) is the deployment's
-  to add around it
+  reason, disclosed as written, and time (a relabel with both labels); and the
+  hidden content stripped, counted by item (`certificate::Stripped`) with no
+  part, as a part stripped whole is gone from the output and its name could
+  tell the recipient what it held. `Certificate::reviewers` reads each
+  reviewer's count and time span from the decisions, and `Certificate::pages`
+  the pages with a finding withheld. It says nothing of how far the redaction
+  reached, which stays on the applied report for the issuer. It names when its
+  last finding was redacted, the report's id, and the applied report's digest,
+  and no digest of the original, which its recipient could confirm a guessed
+  withheld value against. A finding detection dropped is left out. What only a
+  deployment knows (the policy's name, the output's hash, who uploaded or
+  released a document) is the deployment's to add around it
 - Audit events record what each decision set: a recognition its label and
   location, a fusion the merged location, a redaction the location it wrote.
   The crate-level `audit` module holds the trail (`AuditLog`, `AuditEvent`,

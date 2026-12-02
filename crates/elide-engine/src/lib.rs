@@ -26,7 +26,10 @@ use elide_redaction::Anonymizer;
 
 pub use self::part_id::PartId;
 use self::pipeline::{ErasedPipeline, ModalityPipeline, metadata};
-use self::report::{AnalyzedDocument, AppliedReport, Artifacts, Report, StrippedRecord};
+use self::report::{
+    AnalyzedDocument, AppliedReport, Artifacts, Coverage, ENGINE, Report, StrippedRecord,
+    WalkRecord,
+};
 use self::review::{ProposedEdit, Review, ReviewPolicy, Reviewer};
 use self::schema::{Schema, SerdeModality};
 use self::traversal::{Analyze, Read, Redact, Walk};
@@ -362,12 +365,16 @@ impl Orchestrator {
             report: &mut report,
             artifacts: &mut artifacts,
             stripped: StrippedRecord::default(),
+            coverage: Coverage::default(),
         };
         Walk::new(self, &mut visitor)
             .parts(document, &PartId::root())
             .await?;
-        let stripped = visitor.stripped;
-        report.set_stripped(stripped);
+        let walk = walked(document, visitor.stripped);
+        let mut coverage = visitor.coverage;
+        coverage.set_in_scope(self.scope.catalog.refs());
+        report.set_walk(walk);
+        report.set_coverage(coverage);
 
         Ok(AnalyzedDocument { report, artifacts })
     }
@@ -414,8 +421,9 @@ impl Orchestrator {
         // happens on `report`'s own groups, which are returned as the audit
         // trail. The document redacts its streams in place and folds its blobs
         // bottom-up through the recursion.
-        // The applied report's stripped section is what this walk saw, whatever
-        // the report passed in carried.
+        // What the applied report says the walk saw (what was stripped, the
+        // policy, the format) is this walk's, whatever the report passed in
+        // carried; how far the analysis reached is carried as it was.
         let mut visitor = Redact {
             report: &mut report,
             stripped: StrippedRecord::default(),
@@ -424,9 +432,8 @@ impl Orchestrator {
         Walk::new(self, &mut visitor)
             .parts(document, &PartId::root())
             .await?;
-        let Redact {
-            stripped, applied, ..
-        } = visitor;
+        let walk = walked(document, visitor.stripped);
+        let applied = visitor.applied;
         // A part the walk never reached (a hand-built or edited report naming a
         // part the document does not have) would leave its entities unredacted.
         if let Some(id) = report.parts.iter().find_map(|(id, entities)| {
@@ -436,7 +443,7 @@ impl Orchestrator {
                 "report part `{id}` names no part of the document"
             )));
         }
-        report.set_stripped(stripped);
+        report.set_walk(walk);
         Ok(AppliedReport(report))
     }
 
@@ -589,4 +596,15 @@ fn decoded(document: &Document) -> Result<AuditHash> {
              content",
         )
     })
+}
+
+/// What a walk over `document` saw: what was `stripped`, and the document's
+/// policy and format, under this engine.
+fn walked(document: &Document, stripped: StrippedRecord) -> WalkRecord {
+    WalkRecord {
+        stripped,
+        policy: document.hidden_content_policy(),
+        format: document.format_id().as_str().to_owned(),
+        engine: ENGINE.to_owned(),
+    }
 }

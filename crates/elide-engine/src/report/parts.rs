@@ -10,14 +10,15 @@ use elide_core::modality::Modality;
 use elide_core::{Error, Result};
 use uuid::Uuid;
 
-use super::detected::{StrippedItem, StrippedRecord};
+use super::detected::{Report, StrippedItem, StrippedRecord};
 use super::group::EntityGroup;
 use super::part::Part;
 use crate::PartId;
 
-/// Every part of a report, keyed by its [`PartId`], to read.
+/// Every part of a report, keyed by its [`PartId`], with its entities to read.
 ///
-/// It also reads the hidden content stripped from them. Returned by
+/// It also reads the hidden content stripped from them, and the parts no
+/// pipeline analyzed. Returned by
 /// [`Report::parts`] and [`AppliedReport::parts`], so a report is read the
 /// same way before it is applied and after. Read a part as modality
 /// `M` with [`get`](Self::get); the view resolves the part and checks its
@@ -31,14 +32,16 @@ use crate::PartId;
 pub struct Parts<'r> {
     parts: &'r BTreeMap<PartId, Box<dyn EntityGroup>>,
     stripped: &'r StrippedRecord,
+    unanalyzed: &'r BTreeMap<PartId, String>,
 }
 
 impl<'r> Parts<'r> {
-    pub(crate) fn new(
-        parts: &'r BTreeMap<PartId, Box<dyn EntityGroup>>,
-        stripped: &'r StrippedRecord,
-    ) -> Self {
-        Self { parts, stripped }
+    pub(crate) fn new(report: &'r Report) -> Self {
+        Self {
+            parts: &report.parts,
+            stripped: &report.walk.stripped,
+            unanalyzed: &report.coverage.unanalyzed,
+        }
     }
 
     /// The part `id`, as modality `M`.
@@ -134,6 +137,20 @@ impl<'r> Parts<'r> {
     /// The items of hidden content stripped from the part `id` itself.
     pub fn stripped_from(self, id: &PartId) -> impl Iterator<Item = StrippedItem> + use<'r, '_> {
         self.stripped().filter(move |item| &item.part == id)
+    }
+
+    /// Each part no registered pipeline analyzed, in path order, with its
+    /// modality's [name](Modality::NAME): it was passed through as it was, so
+    /// nothing in it was detected or redacted.
+    ///
+    /// Recorded by the analysis, and carried as it was when the report is
+    /// applied: an orchestrator analyzing with no pipeline for a modality (no
+    /// image pipeline, say) leaves every part of it here, whatever pipelines
+    /// apply the report.
+    pub fn unanalyzed(self) -> impl Iterator<Item = (&'r PartId, &'r str)> {
+        self.unanalyzed
+            .iter()
+            .map(|(part, modality)| (part, modality.as_str()))
     }
 }
 

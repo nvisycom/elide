@@ -32,6 +32,7 @@ use elide_core::audit::detection::Dropped;
 use elide_core::enrichment::{DynEnricher, Enricher};
 use elide_core::entity::Entity;
 use elide_core::modality::{Chunk, ChunkReader, Modality};
+use elide_core::primitive::ComponentId;
 use elide_core::recognition::{Context, DynRecognizer, Recognizer, Scope, Subject};
 use elide_core::{Component, Error, Result};
 use futures::future;
@@ -111,6 +112,16 @@ impl<M: Modality> Analyzer<M> {
     pub fn with_layer<L: Layer<M> + 'static>(mut self, layer: L) -> Self {
         self.layers.push(Arc::new(layer));
         self
+    }
+
+    /// The identity of each recognizer, in the order added.
+    pub fn recognizers(&self) -> impl Iterator<Item = ComponentId> + '_ {
+        self.recognizers.iter().map(|recognizer| recognizer.id())
+    }
+
+    /// The identity of each enricher, in the order they run.
+    pub fn enrichers(&self) -> impl Iterator<Item = ComponentId> + '_ {
+        self.enrichers.iter().map(|enricher| enricher.id())
     }
 
     /// Discard what the reduction drops instead of keeping it.

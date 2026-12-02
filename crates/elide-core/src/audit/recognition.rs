@@ -1,4 +1,4 @@
-//! What starts an entity's trail.
+//! What starts an entity's trail: a pattern, a model, or a format's flag.
 //!
 //! A [`Pattern`] or [`Model`] recognizer matched it, or a format's stream
 //! [`Flagged`] an item of hidden content.

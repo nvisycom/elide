@@ -104,6 +104,17 @@ pub enum Disposition {
 }
 
 impl Disposition {
+    /// The disposition's name, as it serializes (`keep_only_essential`), for
+    /// a digest that covers it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::KeepOnlyEssential => "keep_only_essential",
+            Self::ScanAsContent => "scan_as_content",
+            Self::FlagEverything => "flag_everything",
+        }
+    }
+
     /// Whether the content is kept and handled as content, as
     /// [`ScanAsContent`](Self::ScanAsContent) and
     /// [`FlagEverything`](Self::FlagEverything) do.
@@ -261,6 +272,23 @@ pub enum HiddenContentKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A disposition's name is the one it serializes under, so a digest over
+    /// the name and the serialized policy agree.
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_disposition_is_named_as_it_serializes() {
+        for disposition in [
+            Disposition::KeepOnlyEssential,
+            Disposition::ScanAsContent,
+            Disposition::FlagEverything,
+        ] {
+            assert_eq!(
+                serde_json::to_value(disposition).unwrap(),
+                disposition.name()
+            );
+        }
+    }
 
     #[test]
     fn the_default_strips_all_hidden_content() {

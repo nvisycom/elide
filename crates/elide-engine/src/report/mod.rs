@@ -18,6 +18,7 @@
 
 mod applied;
 mod artifacts;
+mod coverage;
 mod detected;
 mod group;
 mod part;
@@ -26,7 +27,9 @@ mod parts;
 pub use self::applied::AppliedReport;
 pub use self::artifacts::Artifacts;
 pub(crate) use self::artifacts::ModalityTag;
-pub(crate) use self::detected::StrippedRecord;
+pub use self::coverage::Analyzed;
+pub(crate) use self::coverage::Coverage;
+pub(crate) use self::detected::{ENGINE, StrippedRecord, WalkRecord};
 pub use self::detected::{Report, StrippedItem};
 pub(crate) use self::group::{ArtifactGroup, EntityGroup, ErasedGroup, GroupItem};
 pub use self::part::Part;
