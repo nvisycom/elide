@@ -19,10 +19,13 @@ use serde::{Deserialize, Serialize};
 
 /// Provider that requires an API key (OpenAI, Anthropic, Gemini).
 ///
-/// Connection parameters used by the [`RigBackend`].
+/// Connection parameters used by the [`RigBackend`]. A field it does not
+/// have is refused, so a misspelled key is an error rather than a setting
+/// silently left out.
 ///
 /// [`RigBackend`]: crate::backend::RigBackend
 #[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AuthenticatedProvider {
     /// API key for the provider.
     pub api_key: String,
@@ -74,5 +77,20 @@ impl AuthenticatedProvider {
             config = config.with_base_url(url);
         }
         config.connect(http)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unknown_field_is_refused() {
+        let provider: AuthenticatedProvider =
+            serde_json::from_str(r#"{"api_key":"k","model":"gpt-4o"}"#).unwrap();
+        assert_eq!(provider.base_url, None);
+        let typo = r#"{"api_key":"k","model":"gpt-4o","modalitiez":["text"]}"#;
+        let error = serde_json::from_str::<AuthenticatedProvider>(typo).unwrap_err();
+        assert!(error.to_string().contains("modalitiez"), "{error}");
     }
 }

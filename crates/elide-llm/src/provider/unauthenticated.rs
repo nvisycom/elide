@@ -6,7 +6,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// A provider that needs no API key, such as a local Ollama server.
+///
+/// A field it does not have is refused, so a misspelled key is an error
+/// rather than a setting silently left out.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UnauthenticatedProvider {
     /// Model name (e.g. `llama3.1:8b`).
     pub model: String,
@@ -23,5 +27,20 @@ impl UnauthenticatedProvider {
             config = config.with_base_url(url);
         }
         config.connect(http)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unknown_field_is_refused() {
+        let provider: UnauthenticatedProvider =
+            serde_json::from_str(r#"{"model":"llama3.1:8b"}"#).unwrap();
+        assert_eq!(provider.base_url, None);
+        let typo = r#"{"model":"llama3.1:8b","base_uri":"http://localhost:11434"}"#;
+        let error = serde_json::from_str::<UnauthenticatedProvider>(typo).unwrap_err();
+        assert!(error.to_string().contains("base_uri"), "{error}");
     }
 }

@@ -92,7 +92,7 @@ and this project adheres to
 - Language detection, and keyword-boost context enhancement over the in-text
   window and out-of-band hints (a column header, a JSON key)
 - LLM/VLM-mediated recognizers (text NER and image VLM) over a pluggable rig
-  backend
+  backend; a provider's configuration refuses fields it does not have
 - Speech-to-text and OCR enrichers that make audio and images text-recognizable
 - An `Analyzer` per modality that runs enrichers, then recognizers, then the
   layers that fuse, arbitrate, and threshold their findings, then restricts
