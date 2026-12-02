@@ -33,7 +33,7 @@ use super::digest::StoredSchema;
 use super::digest::{Stored, digest};
 #[cfg(feature = "schema")]
 use super::json::{self, Describe};
-use super::seed::{Deferred, StoredSeed};
+use super::nested::StoredSeed;
 use super::serde::{ArtifactSetSeed, ReportSeed, ReviewSeed};
 use crate::report::{AppliedReport, ArtifactGroup, Artifacts, EntityGroup, Report};
 use crate::review::{Edit, EditGroup, Review};
@@ -255,17 +255,6 @@ impl Schema {
     #[must_use]
     pub fn seed<T: Stored>(&self) -> StoredSeed<'_, T> {
         StoredSeed::new(self)
-    }
-
-    /// Read a [`Deferred`] value under this schema, without checking its
-    /// digest: how a type that derives its `Deserialize` reads a nested value
-    /// once it is handed the schema.
-    ///
-    /// # Errors
-    ///
-    /// As [`read_unchecked`](Self::read_unchecked).
-    pub fn finish<T: Stored>(&self, deferred: Deferred<T>) -> Result<T> {
-        self.read_unchecked(deferred.into_value())
     }
 
     /// The JSON schema of a [`StoredSchema`] value this schema reads: an arm

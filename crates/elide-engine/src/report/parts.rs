@@ -5,7 +5,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use elide_core::audit::AuditEventView;
 use elide_core::entity::{Entity, EntityView};
 use elide_core::modality::Modality;
 use elide_core::{Error, Result};
@@ -97,7 +96,7 @@ impl<'r> Parts<'r> {
     pub fn entities(self) -> impl Iterator<Item = PartEntity<'r>> {
         self.parts.iter().flat_map(|(part, group)| {
             let modality = group.modality_name();
-            group.views().into_iter().map(move |entity| PartEntity {
+            group.views().map(move |entity| PartEntity {
                 part,
                 modality,
                 entity,
@@ -110,12 +109,7 @@ impl<'r> Parts<'r> {
     pub fn reviewers(self) -> BTreeSet<&'r str> {
         let mut reviewers = BTreeSet::new();
         for part in self.entities() {
-            reviewers.extend(
-                part.entity
-                    .events()
-                    .iter()
-                    .filter_map(AuditEventView::reviewer),
-            );
+            reviewers.extend(part.entity.events().filter_map(|event| event.reviewer()));
         }
         reviewers
     }

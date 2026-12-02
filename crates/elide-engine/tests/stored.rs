@@ -10,7 +10,7 @@ use elide_engine::PartId;
 use elide_engine::report::Report;
 #[cfg(feature = "schema")]
 use elide_engine::schema::StoredSchema;
-use elide_engine::schema::{Deferred, Schema, Stored, digest};
+use elide_engine::schema::{Schema, SchemaPending, Stored, digest};
 #[cfg(feature = "schema")]
 use schemars::{Schema as Json, SchemaGenerator, json_schema};
 use serde::de::DeserializeSeed;
@@ -27,7 +27,7 @@ struct Audit {
 #[derive(Deserialize)]
 struct AuditWire {
     source: String,
-    report: Deferred<Report>,
+    report: SchemaPending<Report>,
 }
 
 impl Stored for Audit {
@@ -44,7 +44,7 @@ impl Stored for Audit {
         let wire = AuditWire::deserialize(de).map_err(|e| Error::malformed(e.to_string()))?;
         Ok(Self {
             source: wire.source,
-            report: registry.finish(wire.report)?,
+            report: wire.report.read(registry)?,
         })
     }
 }

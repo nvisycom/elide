@@ -1,23 +1,47 @@
 //! [`EntityView`]: an [`Entity`] read without naming its modality.
 
+use std::fmt;
+
 use uuid::Uuid;
 
-use super::{Entity, LabelRef};
-use crate::audit::AuditEventView;
+use super::{Entity, EntityCoRef, LabelRef};
+use crate::audit::{AuditEventView, AuditLog};
 use crate::modality::Modality;
 use crate::primitive::Confidence;
 
 /// An [`Entity`] read without naming its modality: its id, label,
-/// confidence, whether redaction leaves it alone, and its audit trail's
-/// events. Its location, which depends on the modality, is left out; read it
-/// from the typed entity.
-#[derive(Debug, Clone)]
+/// confidence, coreference, whether redaction leaves it alone, and its audit
+/// trail's events. Its location, which depends on the modality, is left out;
+/// read it from the typed entity.
+///
+/// It borrows the entity, so reading one allocates nothing: its events are
+/// read as they are walked.
+#[derive(Clone, Copy)]
 pub struct EntityView<'a> {
     id: Uuid,
     label: &'a LabelRef,
     confidence: Confidence,
+    coref: Option<&'a EntityCoRef>,
     suppressed: bool,
-    events: Vec<AuditEventView<'a>>,
+    trail: &'a dyn Trail,
+}
+
+/// An audit trail of any modality, its events read without it.
+trait Trail: Send + Sync {
+    /// How many events it holds.
+    fn len(&self) -> usize;
+    /// The event at `index`, read without its modality.
+    fn event(&self, index: usize) -> AuditEventView<'_>;
+}
+
+impl<M: Modality> Trail for AuditLog<M> {
+    fn len(&self) -> usize {
+        self.events().len()
+    }
+
+    fn event(&self, index: usize) -> AuditEventView<'_> {
+        self.events()[index].view()
+    }
 }
 
 impl<M: Modality> Entity<M> {
@@ -28,13 +52,9 @@ impl<M: Modality> Entity<M> {
             id: self.id(),
             label: self.label(),
             confidence: self.confidence(),
+            coref: self.coref(),
             suppressed: self.is_suppressed(),
-            events: self
-                .audit()
-                .events()
-                .iter()
-                .map(|event| event.view())
-                .collect(),
+            trail: self.audit(),
         }
     }
 }
@@ -58,6 +78,12 @@ impl<'a> EntityView<'a> {
         self.confidence
     }
 
+    /// The coreference cluster the entity is one mention of, if resolved.
+    #[must_use]
+    pub fn coref(&self) -> Option<&'a EntityCoRef> {
+        self.coref
+    }
+
     /// Whether redaction leaves the entity alone, as
     /// [`Entity::is_suppressed`] reads it.
     #[must_use]
@@ -67,8 +93,21 @@ impl<'a> EntityView<'a> {
 
     /// The events of the entity's audit trail, in the order they were
     /// recorded.
-    #[must_use]
-    pub fn events(&self) -> &[AuditEventView<'a>] {
-        &self.events
+    pub fn events(&self) -> impl ExactSizeIterator<Item = AuditEventView<'a>> + 'a {
+        let trail = self.trail;
+        (0..trail.len()).map(move |index| trail.event(index))
+    }
+}
+
+impl fmt::Debug for EntityView<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EntityView")
+            .field("id", &self.id)
+            .field("label", &self.label)
+            .field("confidence", &self.confidence)
+            .field("coref", &self.coref)
+            .field("suppressed", &self.suppressed)
+            .field("events", &self.trail.len())
+            .finish()
     }
 }

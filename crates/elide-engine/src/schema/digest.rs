@@ -91,13 +91,15 @@ pub fn digest<T: Stored>(value: &T) -> AuditHash {
 /// # Reading a nested value
 ///
 /// A type that derives its `Deserialize` holds a nested value as a
-/// [`Deferred`](super::Deferred) and reads it with [`Schema::finish`]; a
-/// hand-written visitor reads it in place with [`Schema::seed`].
+/// [`SchemaPending`](super::SchemaPending) and reads it with its
+/// [`read`](super::SchemaPending::read), in a self-describing format; a
+/// hand-written visitor reads it in place with [`Schema::seed`], in any
+/// format.
 ///
 /// ```
 /// use elide_core::{Error, Result};
 /// use elide_engine::report::Report;
-/// use elide_engine::schema::{Deferred, Schema, Stored, digest};
+/// use elide_engine::schema::{Schema, SchemaPending, Stored, digest};
 /// use serde::{Deserialize, Deserializer};
 ///
 /// /// A report, and the digest of the source it was made from.
@@ -109,7 +111,7 @@ pub fn digest<T: Stored>(value: &T) -> AuditHash {
 /// #[derive(Deserialize)]
 /// struct AuditWire {
 ///     source: String,
-///     report: Deferred<Report>,
+///     report: SchemaPending<Report>,
 /// }
 ///
 /// impl Stored for Audit {
@@ -126,7 +128,7 @@ pub fn digest<T: Stored>(value: &T) -> AuditHash {
 ///         let wire = AuditWire::deserialize(de).map_err(|e| Error::malformed(e.to_string()))?;
 ///         Ok(Self {
 ///             source: wire.source,
-///             report: registry.finish(wire.report)?,
+///             report: wire.report.read(registry)?,
 ///         })
 ///     }
 /// }

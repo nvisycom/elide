@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{Actor, AuditEvent, AuditKind};
 use crate::audit::AuditHash;
+use crate::audit::review::{Manual, ManualIntent};
+use crate::entity::LabelRef;
 use crate::modality::Modality;
 use crate::primitive::Confidence;
 use crate::redaction::Attribution;
@@ -89,13 +91,17 @@ impl<M: Modality> AuditKind<M> {
 }
 
 /// An [`AuditEvent`] read without naming its modality: what kind it is, who
-/// acted, the confidence after it, when it happened, and the attribution it
-/// carries. Its locations, which depend on the modality, are left out; read
-/// them from the typed event.
+/// acted, what it named and matched by, a reviewer's decision, the confidence
+/// after it, when it happened, and the attribution it carries. Its locations,
+/// which depend on the modality, are left out; read them from the typed
+/// event.
 #[derive(Debug, Clone, Copy)]
 pub struct AuditEventView<'a> {
     tag: AuditKindTag,
     actor: Option<Actor<'a>>,
+    label: Option<&'a LabelRef>,
+    matched_by: Option<&'a str>,
+    intent: Option<&'a ManualIntent>,
     confidence: Confidence,
     timestamp: Timestamp,
     attribution: Option<&'a Attribution>,
@@ -106,9 +112,27 @@ impl<M: Modality> AuditEvent<M> {
     /// This event read without naming its modality.
     #[must_use]
     pub fn view(&self) -> AuditEventView<'_> {
+        let (label, matched_by) = match &self.kind {
+            AuditKind::Pattern(pattern) => (Some(&pattern.label), Some(&*pattern.rule.name)),
+            AuditKind::Model(model) => (Some(&model.label), Some(&*model.model.name)),
+            AuditKind::Flagged(flagged) => (Some(&flagged.label), None),
+            AuditKind::Included(included) => (Some(&included.label), None),
+            AuditKind::Manual(Manual {
+                intent: ManualIntent::Relabel { label },
+                ..
+            }) => (Some(label), None),
+            _ => (None, None),
+        };
+        let intent = match &self.kind {
+            AuditKind::Manual(manual) => Some(&manual.intent),
+            _ => None,
+        };
         AuditEventView {
             tag: self.kind.tag(),
             actor: self.actor(),
+            label,
+            matched_by,
+            intent,
             confidence: self.confidence,
             timestamp: self.timestamp,
             attribution: self.kind.attribution(),
@@ -138,6 +162,27 @@ impl<'a> AuditEventView<'a> {
             Some(Actor::Reviewer(by)) => Some(by),
             _ => None,
         }
+    }
+
+    /// The label the event names: the one a recognition found, an item was
+    /// flagged as, a reviewer included, or a reviewer relabeled to.
+    #[must_use]
+    pub fn label(&self) -> Option<&'a LabelRef> {
+        self.label
+    }
+
+    /// What matched, for a pattern or model recognition: the pattern's name
+    /// (`ssn`), or the model's.
+    #[must_use]
+    pub fn matched_by(&self) -> Option<&'a str> {
+        self.matched_by
+    }
+
+    /// A reviewer's decision, for a [`Manual`] event: suppress, confirm,
+    /// relabel, or relocate.
+    #[must_use]
+    pub fn intent(&self) -> Option<&'a ManualIntent> {
+        self.intent
     }
 
     /// The entity's confidence after the event.

@@ -88,7 +88,7 @@ pub(crate) trait EntityGroup: ErasedGroup {
     /// Each entity's id.
     fn ids(&self) -> Vec<Uuid>;
     /// Each entity read without naming its modality, in the group's order.
-    fn views(&self) -> Vec<EntityView<'_>>;
+    fn views(&self) -> Box<dyn Iterator<Item = EntityView<'_>> + '_>;
     /// Record the group, the entities of `part`, on a certificate's `ledger`.
     fn certify(&self, part: &PartId, ledger: &mut Ledger);
 }
@@ -107,8 +107,8 @@ where
         self.iter().map(Entity::id).collect()
     }
 
-    fn views(&self) -> Vec<EntityView<'_>> {
-        self.iter().map(Entity::view).collect()
+    fn views(&self) -> Box<dyn Iterator<Item = EntityView<'_>> + '_> {
+        Box::new(self.iter().map(Entity::view))
     }
 
     fn certify(&self, part: &PartId, ledger: &mut Ledger) {

@@ -117,11 +117,12 @@ and this project adheres to
   `ids` lists each part with its modality in path order (a document before
   the parts nested in it), `documents` names the documents the report holds
   (its top-level parts), `entities` walks every part's entities without
-  naming their modality (`EntityView`: id, label, confidence, whether it is
-  suppressed, and each audit event's `AuditKindTag`, actor, confidence,
-  timestamp, and attribution), `reviewers` names every reviewer who included
-  an entity or decided about one, and `stripped` and `stripped_from` read the
-  hidden content stripped
+  naming their modality (`EntityView`: id, label, confidence, coreference,
+  whether it is suppressed, and each audit event's `AuditKindTag`, actor,
+  the label it names, the pattern or model that matched, a reviewer's
+  decision, confidence, timestamp, and attribution, read as walked),
+  `reviewers` names every reviewer who included an entity or decided about
+  one, and `stripped` and `stripped_from` read the hidden content stripped
 - A reviewer's decisions are a `Review`, made against one version of a
   report and applied by `Orchestrator::review`: `include`, `relabel`,
   `relocate`, `suppress`, `suppress_within`, and `confirm`, each with its
@@ -205,8 +206,11 @@ and this project adheres to
   the check by name. A downstream value is read the same way by implementing
   `Stored` (its name, the fields its digest covers, and how it parses through
   a registry), and described by implementing `StoredSchema`; `digest` is the
-  digest `read` checks. An `AuditHash` reads back from its hex (`parse`) or its
-  32 bytes (`from_bytes`)
+  digest `read` checks. A value nested in it reads under the same registry,
+  in place through `Schema::seed`, or held as a `SchemaPending` read once
+  the schema is at hand (a self-describing format). A localized label writes
+  its locales sorted by tag, so a digest over it holds. An `AuditHash` reads
+  back from its hex (`parse`) or its 32 bytes (`from_bytes`)
 - A `Schema` registers any `SerdeModality`, and with the `schema` feature
   describes what it reads: `Schema::json_schema` is the JSON Schema of a report,
   applied report, review, artifact set, or downstream `StoredSchema` value

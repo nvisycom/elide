@@ -494,12 +494,8 @@ mod tests {
             .parts()
             .entities()
             .map(|found| {
-                let kinds: Vec<AuditKindTag> = found
-                    .entity
-                    .events()
-                    .iter()
-                    .map(|event| event.tag())
-                    .collect();
+                let kinds: Vec<AuditKindTag> =
+                    found.entity.events().map(|event| event.tag()).collect();
                 (
                     found.part.to_string(),
                     found.modality,
@@ -532,5 +528,15 @@ mod tests {
             report.parts().reviewers().into_iter().collect::<Vec<_>>(),
             ["alice"]
         );
+
+        let first = report.parts().entities().next().unwrap();
+        let events: Vec<_> = first.entity.events().collect();
+        assert_eq!(
+            events[0].label().map(LabelRef::as_str),
+            Some("EMAIL_ADDRESS")
+        );
+        assert!(events[0].matched_by().is_some());
+        assert_eq!(events[1].intent(), Some(&ManualIntent::Suppress));
+        assert_eq!(events[1].reviewer(), Some("alice"));
     }
 }
