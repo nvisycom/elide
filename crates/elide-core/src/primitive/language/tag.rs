@@ -14,9 +14,9 @@ use crate::{Error, Result};
 ///
 /// Wraps [`oxilangtag::LanguageTag`] over a [`HipStr`] backing store, so
 /// short tags (the overwhelming common case) stay inline without a heap
-/// allocation. Parsing validates the tag's structure up front; the
-/// newtype therefore guarantees that any `LanguageTag` value in the
-/// model is syntactically valid.
+/// allocation. Parsing validates the tag's structure up front, and
+/// deserializing parses the same way; the newtype therefore guarantees that
+/// any `LanguageTag` value in the model is syntactically valid.
 ///
 /// Used to record the language a recognizer is scoped to, or the
 /// detected language of a span of content.
@@ -101,5 +101,23 @@ impl FromStr for LanguageTag {
 impl fmt::Display for LanguageTag {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.0.as_str())
+    }
+}
+
+#[cfg(all(test, feature = "serde"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_malformed_tag_does_not_deserialize() {
+        for malformed in ["\"not a language\"", "\"\"", "\"en--US\""] {
+            assert!(
+                serde_json::from_str::<LanguageTag>(malformed).is_err(),
+                "{malformed}"
+            );
+        }
+        let tag: LanguageTag = serde_json::from_str("\"zh-Hant-HK\"").unwrap();
+        assert_eq!(tag, LanguageTag::parse("zh-Hant-HK").unwrap());
+        assert_eq!(serde_json::to_string(&tag).unwrap(), "\"zh-Hant-HK\"");
     }
 }
