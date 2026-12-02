@@ -22,7 +22,8 @@ use smallvec::{SmallVec, smallvec};
 /// nesting appends more.
 ///
 /// Keyed on by [`Report`](crate::report::Report) / [`Artifacts`](crate::report::Artifacts),
-/// so it is `Hash + Eq`. Each segment is opaque to the orchestrator, joined
+/// so it is `Ord`, in path order: segment by segment, a path before the
+/// paths it contains. Each segment is opaque to the orchestrator, joined
 /// only structurally (never string-concatenated, a segment can itself contain
 /// any delimiter). Backed by a `SmallVec` sized for two inline segments: a
 /// document's own content and its direct parts allocate nothing, and only

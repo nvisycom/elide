@@ -106,10 +106,10 @@ impl Serialize for AppliedReport {
 impl Serialize for Report {
     /// Serialize to `{ parts: [ { id: [seg..], modality, entities } ], stripped }`.
     /// Every part, a document's own content and every nested container part,
-    /// is one entry, keyed by its full path so no two collide, and sorted by
-    /// path so identical reports serialize identically.
+    /// is one entry, keyed by its full path so no two collide, and in path
+    /// order so identical reports serialize identically.
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut parts: Vec<PartEntry<'_>> = self
+        let parts: Vec<PartEntry<'_>> = self
             .parts
             .iter()
             .map(|(id, entities)| PartEntry {
@@ -118,7 +118,6 @@ impl Serialize for Report {
                 entities: Erased(entities.as_ref()),
             })
             .collect();
-        parts.sort_unstable_by(|a, b| a.id.cmp(b.id));
         let stripped = self.parts().stripped().collect();
         ReportWire {
             id: self.id,
@@ -173,7 +172,7 @@ impl Serialize for Artifacts {
     /// parts, so even an empty artifact (an image OCR'd to no text) is
     /// persisted, and a restored re-run reuses it rather than re-enriching.
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut parts: Vec<ArtifactEntry<'_>> = self
+        let parts: Vec<ArtifactEntry<'_>> = self
             .parts
             .iter()
             .map(|(id, entry)| ArtifactEntry {
@@ -182,7 +181,6 @@ impl Serialize for Artifacts {
                 artifact: Erased(entry.artifact.as_ref()),
             })
             .collect();
-        parts.sort_unstable_by(|a, b| a.id.cmp(b.id));
         ArtifactSetWire { parts }.serialize(serializer)
     }
 }

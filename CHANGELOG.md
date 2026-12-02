@@ -114,8 +114,10 @@ and this project adheres to
   a `Parts` view keyed by `PartId` (a document's own content by
   `NamedDocument::id`): `get` returns a typed `Part` (`entities`, `entity`,
   `suppressed`, `unsuppressed`), `entity` finds an entity by id in any part,
-  `ids` lists each part with its modality, and `stripped` and `stripped_from`
-  read the hidden content stripped
+  `ids` lists each part with its modality in path order (a document before
+  the parts nested in it), `documents` names the documents the report holds
+  (its top-level parts), and `stripped` and `stripped_from` read the hidden
+  content stripped
 - A reviewer's decisions are a `Review`, made against one version of a
   report and applied by `Orchestrator::review`: `include`, `relabel`,
   `relocate`, `suppress`, `suppress_within`, and `confirm`, each with its

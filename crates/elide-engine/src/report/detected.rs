@@ -26,7 +26,7 @@
 //! [`AuditLog`]: elide_core::audit::AuditLog
 //! [`anonymize_with`]: crate::Orchestrator::anonymize_with
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use elide_core::audit::AuditHash;
 use elide_core::entity::Entity;
@@ -77,7 +77,7 @@ pub struct Report {
     /// Every part's entities (a `Vec<Entity<M>>` of the part's modality), keyed
     /// by its [`PartId`] path. A named document's own content is its depth-1
     /// part; container parts nest below.
-    pub(crate) parts: HashMap<PartId, Box<dyn EntityGroup>>,
+    pub(crate) parts: BTreeMap<PartId, Box<dyn EntityGroup>>,
     /// The hidden content the last walk over the documents saw stripped.
     pub(crate) stripped: StrippedRecord,
 }
@@ -198,7 +198,7 @@ impl Default for Report {
     fn default() -> Self {
         Self {
             id: Uuid::now_v7(),
-            parts: HashMap::new(),
+            parts: BTreeMap::new(),
             stripped: StrippedRecord::default(),
         }
     }
@@ -422,6 +422,32 @@ mod tests {
             report.parts().get::<Other>(&doc()).unwrap_err().kind(),
             ErrorKind::NotFound,
         );
+    }
+
+    #[test]
+    fn parts_walk_in_path_order_and_name_their_documents() {
+        let b = PartId::leaf("b.docx");
+        let a = PartId::leaf("a.eml");
+        let report = Report::new()
+            .insert_part::<Text>(b.child("word/media/image1.png"), Vec::new())
+            .insert_part::<Text>(b.clone(), Vec::new())
+            .insert_part::<Text>(a.child("part-2.txt"), Vec::new())
+            .insert_part::<Text>(a.clone(), Vec::new())
+            .insert_part::<Text>(a.child("part-1.html"), Vec::new());
+
+        let ids: Vec<String> = report.parts().ids().map(|(id, _)| id.to_string()).collect();
+        let expected: Vec<String> = [
+            a.clone(),
+            a.child("part-1.html"),
+            a.child("part-2.txt"),
+            b.clone(),
+            b.child("word/media/image1.png"),
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(ids, expected);
+        assert_eq!(report.parts().documents().collect::<Vec<_>>(), [&a, &b]);
     }
 
     #[test]

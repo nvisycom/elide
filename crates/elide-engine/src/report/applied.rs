@@ -52,9 +52,7 @@ impl AppliedReport {
     /// why.
     pub fn certificate(&self) -> Certificate {
         let mut ledger = Ledger::default();
-        let mut parts: Vec<_> = self.0.parts.iter().collect();
-        parts.sort_unstable_by_key(|(id, _)| *id);
-        for (id, entities) in parts {
+        for (id, entities) in &self.0.parts {
             entities.certify(id, &mut ledger);
         }
         for item in self.parts().stripped() {
