@@ -230,11 +230,12 @@ async fn a_certificate_records_each_review_decision_and_its_reviewer() -> Result
 #[tokio::test]
 async fn a_certificate_carries_no_withheld_value() -> Result<()> {
     let (_, applied) = applied().await?;
-    // Ids and digests are hex, which a withheld value such as `4417` can
-    // occur in by chance, so they are taken out before the search.
+    // Ids, digests and timestamps are generated, and a withheld value such as
+    // `4417` can occur in them by chance, so they are taken out before the
+    // search.
     let mut certificate =
         serde_json::to_value(applied.certificate()).expect("a certificate serializes");
-    strip_identifiers(&mut certificate);
+    strip_generated(&mut certificate);
     let json = certificate.to_string();
     for value in [
         "ana@example.com",
@@ -281,17 +282,21 @@ async fn an_applied_report_is_restored_only_as_one() -> Result<()> {
     Ok(())
 }
 
-/// Remove every UUID and digest from `value`, at any depth: the string-valued
-/// `id`, `report`, and `digest` fields. A part path, an array, is kept.
-fn strip_identifiers(value: &mut serde_json::Value) {
+/// Remove every value the run generates from `value`, at any depth: the
+/// string-valued `id`, `report` and `digest` fields (UUIDs and digests) and
+/// `at` and `redacted_at` fields (timestamps). A part path, an array, is kept.
+fn strip_generated(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(map) => {
             map.retain(|key, field| {
-                !(matches!(key.as_str(), "id" | "report" | "digest") && field.is_string())
+                !(matches!(
+                    key.as_str(),
+                    "id" | "report" | "digest" | "at" | "redacted_at"
+                ) && field.is_string())
             });
-            map.values_mut().for_each(strip_identifiers);
+            map.values_mut().for_each(strip_generated);
         }
-        serde_json::Value::Array(items) => items.iter_mut().for_each(strip_identifiers),
+        serde_json::Value::Array(items) => items.iter_mut().for_each(strip_generated),
         _ => {}
     }
 }
