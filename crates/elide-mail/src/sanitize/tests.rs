@@ -120,6 +120,28 @@ fn an_html_attachment_is_no_rendition() {
 }
 
 #[test]
+fn a_related_rendition_is_its_root() {
+    let alternative = |related: &str| {
+        format!(
+            "Content-Type: multipart/alternative; boundary=a\r\n\r\n\
+--a\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>\r\n\
+--a\r\nContent-Type: multipart/related; boundary=r{related}\r\n\r\n\
+--r\r\nContent-Type: text/plain\r\nContent-ID: <plain@x>\r\n\r\nHi\r\n\
+--r\r\nContent-Type: text/html\r\nContent-ID: <page@x>\r\n\r\n<p>Resource</p>\r\n--r--\r\n\
+--a--\r\n"
+        )
+    };
+    // Rooted at its plain text, the related part is no HTML rendition.
+    let (out, _) = sanitize(&alternative(""));
+    assert!(out.contains("<p>Hi</p>"), "{out}");
+    assert!(!out.contains("Resource"), "{out}");
+    // Rooted, by `start`, at its HTML, it is the one kept.
+    let (out, _) = sanitize(&alternative("; start=\"<page@x>\""));
+    assert!(!out.contains("<p>Hi</p>"), "{out}");
+    assert!(out.contains("Resource"), "{out}");
+}
+
+#[test]
 fn a_signed_part_is_unwrapped_in_place() {
     let raw = include_str!("../../testdata/eml/signed_part.eml");
     let (out, _) = sanitize(raw);
@@ -269,6 +291,16 @@ fn a_nested_signed_attachment_keeps_only_its_own_disposition() {
         assert_eq!(out, expected, "payload {payload:?}");
         assert_eq!(stripped, [(HiddenContent::Signature, 2)]);
     }
+}
+
+/// A field the outer signature has and only what it signs twice over
+/// supplies is written once, the innermost's.
+#[test]
+fn a_doubly_signed_part_keeps_one_content_id() {
+    let raw = "Content-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: multipart/signed; boundary=s\r\nContent-ID: <outer@x>\r\n\r\n--s\r\nContent-Type: multipart/signed; boundary=t\r\n\r\n--t\r\nContent-Type: text/plain\r\nContent-ID: <inner@x>\r\n\r\nReport\r\n--t\r\nContent-Type: application/pgp-signature\r\n\r\nc2ln\r\n--t--\r\n--s\r\nContent-Type: application/pgp-signature\r\n\r\nc2ln\r\n--s--\r\n--m--\r\n";
+    let (out, _) = sanitize(raw);
+    assert_eq!(out.matches("Content-ID").count(), 1, "{out}");
+    assert!(out.contains("<inner@x>"), "{out}");
 }
 
 #[test]

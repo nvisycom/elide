@@ -84,7 +84,7 @@ impl Doc {
         let context = EncodeContext {
             blobs: &self.blobs,
             removed: &self.removed,
-            charset: &utf8,
+            charset: utf8,
         };
         let out = self.doc.encode(context).unwrap();
         self.doc.validate(&out).unwrap();
@@ -477,4 +477,51 @@ fn an_empty_body_is_written_before_a_removed_sibling() {
         out.contains("Content-Type: text/plain\r\n\r\nHi\r\n--b--"),
         "{out}"
     );
+}
+
+#[tokio::test]
+async fn a_related_start_follows_its_roots_redacted_id() {
+    let mut doc = Doc::load(
+        "MIME-Version: 1.0\r\n\
+Content-Type: multipart/related; boundary=r; start=\"<jane@example.com>\"\r\n\r\n\
+--r\r\nContent-Type: image/png\r\nContent-ID: <logo@x.org>\r\n\r\nPNG\r\n\
+--r\r\nContent-Type: text/html\r\nContent-ID: <jane@example.com>\r\n\r\n<p>Hi</p>\r\n\
+--r--\r\n",
+    );
+    doc.redact(&[("jane@example.com", "[EMAIL_ADDRESS]")]).await;
+    let out = doc.encoded();
+    assert!(!out.contains("jane@example.com"), "{out}");
+    assert!(
+        out.contains("start=\"<EMAIL_ADDRESS@redacted.invalid>\""),
+        "{out}"
+    );
+    assert!(
+        out.contains("Content-ID: <EMAIL_ADDRESS@redacted.invalid>"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_forwarded_message_may_not_write_a_delimiter_around_it() {
+    let mut doc = Doc::load(
+        "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\nContent-Type: message/rfc822\r\n\r\nSubject: inner\r\n\r\nbefore\r\n\
+--b--\r\n",
+    );
+    assert_eq!(doc.ids(), ["part-1.eml"]);
+    doc.replace(
+        "part-1.eml",
+        "Subject: inner\r\n\r\nbefore\r\n--b\r\nafter\r\n",
+    );
+    let utf8 = Charset::utf8();
+    let context = EncodeContext {
+        blobs: &doc.blobs,
+        removed: &doc.removed,
+        charset: utf8,
+    };
+    let error = doc.doc.encode(context).expect_err("a delimiter is refused");
+    assert_eq!(error.kind(), elide_core::ErrorKind::Redaction);
+    // Its own multipart's delimiters are not those around it.
+    doc.replace("part-1.eml", "Subject: inner\r\n\r\nbefore\r\n--inner\r\n");
+    assert!(doc.encoded().contains("--inner\r\n"));
 }

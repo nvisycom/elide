@@ -14,7 +14,7 @@ fn encoded(doc: &MboxDocument, blobs: &[Blob], removed: &[LocalId]) -> String {
     let context = EncodeContext {
         blobs,
         removed,
-        charset: &utf8,
+        charset: utf8,
     };
     String::from_utf8(doc.encode(context).unwrap().as_bytes().to_vec()).unwrap()
 }

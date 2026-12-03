@@ -13,22 +13,22 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
-use std::str;
+use std::{iter, str};
 
 use bytes::Bytes;
 use elide_codec::content::{ContentData, charset_param};
 use elide_codec::extract::ExtractStream;
 use elide_codec::{Blob, Document, DocumentLoader, EncodeContext, LocalId, Native, StreamMut};
-use elide_core::Result;
 use elide_core::modality::text::Text;
 use elide_core::redaction::HiddenContentPolicy;
+use elide_core::{Error, Result};
 use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
 
 use super::FORMAT_ID;
 use super::headers::{self, HeaderAddresser, HeaderSpan, Headers};
 use crate::edit::{self, Edit, Traced};
 use crate::encoding::{self, LineEnding};
-use crate::message::{Content, LeafKind, Node, Outline, Transfer};
+use crate::message::{Content, LeafKind, Node, Outline, Transfer, message_id};
 use crate::sanitize::MailSanitizer;
 
 /// The id of a message's header stream.
@@ -77,8 +77,10 @@ pub(crate) struct EmlDocument {
     stream: ExtractStream<HeaderSpan>,
     /// Every leaf body, in message order.
     bodies: Vec<Body>,
-    /// The children of each multipart, by the index a body's place names.
-    containers: Vec<Vec<Child>>,
+    /// Each multipart, by the index a body's place names.
+    containers: Vec<Container>,
+    /// Each `multipart/related`'s `start`, and the root it names.
+    starts: Vec<Start>,
     /// The sanitizer the decode applied, which the output must pass.
     sanitizer: MailSanitizer,
 }
@@ -123,6 +125,47 @@ enum Place {
     Child { container: usize, index: usize },
 }
 
+/// A `multipart/related`'s `start`, which names its root part by the root's
+/// `Content-ID`: a redaction of that identifier is written into it too, so it
+/// names the same part and no longer holds what was redacted.
+#[derive(Debug, Clone)]
+struct Start {
+    /// The `start` parameter's value.
+    value: Range<usize>,
+    /// The root's `Content-ID` value.
+    id: Range<usize>,
+}
+
+impl Start {
+    /// The edit writing into `start` the identifier `edits` write its root's
+    /// `Content-ID` as; `None` when they leave it as read.
+    fn rewritten(&self, raw: &[u8], edits: &[Edit]) -> Result<Option<Edit>> {
+        let within: Vec<Edit> = edits
+            .iter()
+            .filter(|edit| self.id.start <= edit.range.start && edit.range.end <= self.id.end)
+            .cloned()
+            .collect();
+        if within.is_empty() {
+            return Ok(None);
+        }
+        let id = edit::apply_within(raw, self.id.clone(), within)?.bytes;
+        let id = message_id(&String::from_utf8_lossy(&id));
+        let id = encoding::backslashed(&id, encoding::QUOTED_SPECIALS);
+        Ok(Some(Edit::new(self.value.clone(), format!("\"<{id}>\""))))
+    }
+}
+
+/// A multipart: its children, its boundary, and where it sits.
+#[derive(Debug, Clone)]
+struct Container {
+    /// Its children.
+    children: Vec<Child>,
+    /// The boundary its delimiter lines are written with.
+    boundary: Option<String>,
+    /// Where it sits: in the multipart around it, or the message's root.
+    place: Place,
+}
+
 /// A multipart's child, by the bytes its removal reaches.
 #[derive(Debug, Clone)]
 struct Child {
@@ -143,7 +186,10 @@ impl EmlDocument {
         let mut layout = Layout::new(&raw, &headers);
         layout.collect(&outline.root, Place::Root);
         let Layout {
-            bodies, containers, ..
+            bodies,
+            containers,
+            starts,
+            ..
         } = layout;
         let blobs = bodies
             .iter()
@@ -156,9 +202,31 @@ impl EmlDocument {
             stream: ExtractStream::new(FORMAT_ID, items, addresser),
             bodies,
             containers,
+            starts,
             sanitizer,
         };
         Ok((doc, blobs))
+    }
+
+    /// Whether `blob`, the new content of the forwarded message `body` written
+    /// as it is, holds a line that delimits a multipart around it, so would
+    /// end the part early. RFC 2046 lets a message take no transfer encoding
+    /// that would hide it.
+    fn ends_its_part(&self, body: &Body, blob: &Blob) -> bool {
+        if body.kind != LeafKind::Message || body.transfer == Transfer::Base64 {
+            return false;
+        }
+        let mut place = body.place;
+        let around = iter::from_fn(|| {
+            let Place::Child { container, .. } = place else {
+                return None;
+            };
+            let container = &self.containers[container];
+            place = container.place;
+            Some(container.boundary.as_deref())
+        })
+        .flatten();
+        encoding::opens_delimiter(blob.content.as_bytes(), around)
     }
 
     /// The edits that remove the bodies `removed` with the parts that hold
@@ -176,7 +244,7 @@ impl EmlDocument {
         }
         for (container, mut gone) in by_container {
             gone.sort_unstable();
-            edits.extend(remove_children(&self.containers[container], &gone));
+            edits.extend(remove_children(&self.containers[container].children, &gone));
         }
         edits
     }
@@ -189,7 +257,8 @@ struct Layout<'m> {
     /// Its fields read for detection, a body's `Content-Type` among them.
     headers: &'m Headers,
     bodies: Vec<Body>,
-    containers: Vec<Vec<Child>>,
+    containers: Vec<Container>,
+    starts: Vec<Start>,
 }
 
 impl<'m> Layout<'m> {
@@ -201,23 +270,47 @@ impl<'m> Layout<'m> {
             headers,
             bodies: Vec::new(),
             containers: Vec::new(),
+            starts: Vec::new(),
         }
+    }
+
+    /// The `start` of `node`, if it is a `multipart/related` naming its root
+    /// by one.
+    fn start(&self, node: &Node) -> Option<Start> {
+        node.params.start.as_ref()?;
+        let root = node.related_root()?;
+        let content_type = node.field("content-type")?;
+        let value = self
+            .headers
+            .fields
+            .iter()
+            .find(|field| field.range == content_type.range)?
+            .params
+            .start
+            .clone()?;
+        Some(Start {
+            value,
+            id: root.field("content-id")?.value.clone(),
+        })
     }
 
     /// Record the bodies under `node`, which sits at `place`.
     fn collect(&mut self, node: &Node, place: Place) {
         match &node.content {
             Content::Multipart(children) => {
+                self.starts.extend(self.start(node));
                 let container = self.containers.len();
-                self.containers.push(
-                    children
+                self.containers.push(Container {
+                    children: children
                         .iter()
                         .map(|child| Child {
                             start: child.header.start,
                             end: child.body.end,
                         })
                         .collect(),
-                );
+                    boundary: node.params.boundary.clone(),
+                    place,
+                });
                 for (index, child) in children.iter().enumerate() {
                     self.collect(child, Place::Child { container, index });
                 }
@@ -409,6 +502,12 @@ impl Native for EmlDocument {
         let le = self.le;
         let items = self.stream.items();
         let mut edits = headers::edits(items, le);
+        let starts = self
+            .starts
+            .iter()
+            .map(|start| start.rewritten(&self.raw, &edits))
+            .collect::<Result<Vec<_>>>()?;
+        edits.extend(starts.into_iter().flatten());
         let removed: HashSet<usize> = (0..self.bodies.len())
             .filter(|&i| removed.contains(&self.bodies[i].id))
             .collect();
@@ -427,6 +526,12 @@ impl Native for EmlDocument {
                 }
                 body.transfer
             } else {
+                if self.ends_its_part(body, blob) {
+                    return Err(Error::redaction(
+                        "a forwarded message's redaction would write a line that ends the part \
+                         it is in",
+                    ));
+                }
                 let (bytes, transfer) = body.rewritten(blob, le);
                 edits.push(Edit::new(body.range.clone(), bytes));
                 transfer

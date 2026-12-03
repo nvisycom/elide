@@ -19,15 +19,37 @@ const SPECIALS: &[u8] = b";=/";
 /// The parameters that name the part, which are read.
 const NAMING: [&str; 2] = ["name", "filename"];
 
-/// A MIME value read: its naming parameters, and where its `charset` is.
+/// A MIME value read: its naming parameters and comments, each an item, and
+/// where the parameters written over are.
 #[derive(Debug, Default)]
 pub(crate) struct Mime {
     /// An item for each naming parameter and comment, in source order.
     pub(crate) items: Vec<Item>,
+    /// Where its parameters are written.
+    pub(crate) params: Params,
+}
+
+/// Where a field value's parameters are written, which an encode writes
+/// over or after. A value that is no MIME value has none but its end.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Params {
     /// The raw bytes of the `charset` parameter's value, if it has one.
     pub(crate) charset: Option<Range<usize>>,
+    /// The raw bytes of the `start` parameter's value, if it has one: the
+    /// `Content-ID` of a `multipart/related`'s root.
+    pub(crate) start: Option<Range<usize>>,
     /// Where the value's last token ends, where a parameter is added.
     pub(crate) end: usize,
+}
+
+impl Params {
+    /// Those of a value with no parameters, ending at `end`.
+    pub(crate) fn none(end: usize) -> Self {
+        Self {
+            end,
+            ..Self::default()
+        }
+    }
 }
 
 /// How a parameter is written: `name=`, `name*=`, or in sections
@@ -86,7 +108,7 @@ pub(crate) fn mime(raw: &[u8], range: Range<usize>) -> Mime {
         .iter()
         .rfind(|token| !token.is_space())
         .map_or(range.start, |token| token.range().end);
-    let mut charset = None;
+    let mut params = Params::none(end);
     // Each naming parameter's sections by index, keyed by its name and form,
     // as `name`, `name*`, and `name*0` are three parameters. A section
     // repeating one already read is a parameter of its own, so it is read too.
@@ -116,8 +138,10 @@ pub(crate) fn mime(raw: &[u8], range: Range<usize>) -> Mime {
             Some((base, index)) => (base.to_owned(), index.parse::<u32>().ok()),
             None => (attribute, None),
         };
-        if base == "charset" && index.is_none() && !extended {
-            charset = Some(value.range());
+        match base.as_str() {
+            "charset" if index.is_none() && !extended => params.charset = Some(value.range()),
+            "start" if index.is_none() && !extended => params.start = Some(value.range()),
+            _ => {}
         }
         if NAMING.contains(&base.as_str()) {
             let form = match (index, extended) {
@@ -166,11 +190,7 @@ pub(crate) fn mime(raw: &[u8], range: Range<usize>) -> Mime {
         .collect();
     items.extend(notes);
     items.sort_by_key(|item| item.extent.start);
-    Mime {
-        items,
-        charset,
-        end,
-    }
+    Mime { items, params }
 }
 
 /// Each parameter of `tokens` (those after the first `;`), with where the
@@ -370,8 +390,8 @@ mod tests {
         let raw = "text/plain; charset=\"us-ascii\"; name=\"Jane Doe.txt\"; size=3 ";
         let (mime, items) = read(raw);
         assert_eq!(items, [("Jane Doe.txt".into(), "name=\"Jane Doe.txt\"")]);
-        assert_eq!(&raw[mime.charset.unwrap()], "\"us-ascii\"");
-        assert_eq!(mime.end, raw.len() - 1);
+        assert_eq!(&raw[mime.params.charset.unwrap()], "\"us-ascii\"");
+        assert_eq!(mime.params.end, raw.len() - 1);
     }
 
     #[test]
@@ -448,7 +468,7 @@ mod tests {
         assert_eq!(item.decoded.text, "Jane.txt");
         assert_eq!(&raw[item.extent.clone()], "name*0=\"Jane\"");
         assert_eq!(&raw[item.sections[0].clone()], "; name*1=\".txt\"");
-        assert_eq!(&raw[mime.charset.unwrap()], "iso-8859-1");
+        assert_eq!(&raw[mime.params.charset.unwrap()], "iso-8859-1");
         // Written again whole, the charset between its sections stays.
         let edits = item.rewritten("Jo\u{e9}.txt", LineEnding::Crlf);
         let out = edit::apply(raw.as_bytes(), edits).unwrap();

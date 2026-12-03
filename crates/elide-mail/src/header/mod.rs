@@ -14,7 +14,7 @@ use std::ops::Range;
 
 pub(crate) use self::address::addresses;
 use self::lex::{Delimiter, Token};
-pub(crate) use self::mime::mime;
+pub(crate) use self::mime::{Params, mime};
 pub(crate) use self::text::{Decoded, is_token, unstructured};
 use crate::edit::Edit;
 use crate::encoding::{self, LineEnding};

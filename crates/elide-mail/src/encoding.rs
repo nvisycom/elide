@@ -227,12 +227,49 @@ pub(crate) fn is_atext(c: char) -> bool {
     c.is_ascii_alphanumeric() || "!#$%&'*+-/=?^_`{|}~".contains(c)
 }
 
-/// Whether `address` is an address a reader accepts as written: a dot-atom
-/// local part of at most [`LOCAL_PART`] bytes, `@`, and a domain.
+/// Whether `address` is an address a reader accepts as written: a local part
+/// of at most [`LOCAL_PART`] bytes, a dot-atom or a quoted string (`"Jane
+/// Doe"`), then `@` and a domain or a domain literal (`[192.0.2.1]`).
 pub(crate) fn is_address(address: &str) -> bool {
-    address.split_once('@').is_some_and(|(local, domain)| {
-        local.len() <= LOCAL_PART && is_dotted(local, is_atext) && is_domain(domain)
+    address.rsplit_once('@').is_some_and(|(local, domain)| {
+        local.len() <= LOCAL_PART
+            && (is_dotted(local, is_atext) || is_quoted(local))
+            && (is_domain(domain) || is_literal(domain))
     })
+}
+
+/// Whether `text` is a quoted string of printable ASCII and space, its quote
+/// and backslash each escaped.
+fn is_quoted(text: &str) -> bool {
+    let Some(inner) = text.strip_prefix('"').and_then(|t| t.strip_suffix('"')) else {
+        return false;
+    };
+    let printable = |c: char| c == ' ' || c.is_ascii_graphic();
+    let mut chars = inner.chars();
+    while let Some(c) = chars.next() {
+        let readable = match c {
+            '\\' => chars.next().is_some_and(printable),
+            '"' => false,
+            c => printable(c),
+        };
+        if !readable {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether `text` is a domain literal: printable ASCII but brackets and
+/// backslash, in brackets.
+fn is_literal(text: &str) -> bool {
+    text.strip_prefix('[')
+        .and_then(|t| t.strip_suffix(']'))
+        .is_some_and(|inner| {
+            !inner.is_empty()
+                && inner
+                    .chars()
+                    .all(|c| c.is_ascii_graphic() && !matches!(c, '[' | ']' | '\\'))
+        })
 }
 
 /// Whether `domain` is labels of letters, digits, and hyphens, each of at
@@ -314,6 +351,21 @@ fn lines(body: &[u8]) -> impl Iterator<Item = &[u8]> {
 /// Whether a line of `body` opens with `--`, as a multipart delimiter does.
 pub(crate) fn opens_dashes(body: &[u8]) -> bool {
     lines(body).any(|line| line.starts_with(b"--"))
+}
+
+/// Whether a line of `body` opens with the delimiter of a multipart whose
+/// boundary is one of `boundaries` (RFC 2046 §5.1.1), so would end the part
+/// `body` is written in.
+pub(crate) fn opens_delimiter<'b>(
+    body: &[u8],
+    mut boundaries: impl Iterator<Item = &'b str>,
+) -> bool {
+    boundaries.any(|boundary| {
+        lines(body).any(|line| {
+            line.strip_prefix(b"--")
+                .is_some_and(|rest| rest.starts_with(boundary.as_bytes()))
+        })
+    })
 }
 
 /// `body` with its line breaks written as `le`.
@@ -455,6 +507,14 @@ mod tests {
         assert!(is_address("jane@ex-ample.org"));
         assert!(is_address(&format!("{}@example.org", "a".repeat(64))));
         assert!(!is_address(&format!("{}@example.org", "a".repeat(65))));
+        // A quoted local part and a domain literal are addresses too.
+        assert!(is_address("\"Jane Doe\"@example.org"));
+        assert!(is_address("\"a\\\"b\"@example.org"));
+        assert!(is_address("user@[192.0.2.1]"));
+        assert!(is_address("user@[IPv6:2001:db8::1]"));
+        assert!(!is_address("\"a\"b\"@example.org"));
+        assert!(!is_address("user@[]"));
+        assert!(!is_address("[EMAIL_ADDRESS]@[x]"));
         assert!(is_address(&format!("jane@{}.org", "a".repeat(63))));
         assert!(!is_address(&format!("jane@{}.org", "a".repeat(64))));
     }
