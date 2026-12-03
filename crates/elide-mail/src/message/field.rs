@@ -13,6 +13,9 @@ pub(crate) enum Shape {
     /// An address list: each mailbox's display name and address, and each
     /// group's name.
     Addresses,
+    /// A message identifier (a part's `Content-ID`): read as the address it
+    /// is written as, and written back as an identifier.
+    Identifier,
     /// Unstructured text (a subject), or a metadata field's whole value.
     Text,
     /// A MIME type or disposition, whose `name` and `filename` parameters are
@@ -52,7 +55,7 @@ impl FieldRole {
             // as the address it is written as (`<id-left@id-right>`), so a
             // redaction leaves it an identifier, a stand-in where it would not
             // be one.
-            "content-id" => Self::Content(Shape::Addresses),
+            "content-id" => Self::Content(Shape::Identifier),
             "subject" | "comments" | "keywords" | "content-description" => {
                 Self::Content(Shape::Text)
             }
@@ -135,7 +138,7 @@ mod tests {
     fn a_content_id_is_read() {
         assert!(matches!(
             FieldRole::of("Content-ID", false),
-            FieldRole::Content(Shape::Addresses)
+            FieldRole::Content(Shape::Identifier)
         ));
     }
 

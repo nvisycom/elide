@@ -141,6 +141,52 @@ fn a_related_rendition_is_its_root() {
     assert!(out.contains("Resource"), "{out}");
 }
 
+/// An encoded forward holding encrypted mail is refused, though the
+/// alternative it is in would be left out.
+#[test]
+fn an_encrypted_forward_left_out_is_refused_all_the_same() {
+    let raw = "Content-Type: multipart/alternative; boundary=a\r\n\r\n\
+--a\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: base64\r\n\r\n\
+Q29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9wa2NzNy1taW1lOyBzbWltZS10eXBlPWVudmVsb3BlZC1kYXRhDQoNCk1JSUINCg==\r\n\
+--a\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>\r\n--a--\r\n";
+    let error = MailSanitizer::new(HiddenContentPolicy::default())
+        .sanitize(raw.as_bytes())
+        .expect_err("refused");
+    assert_eq!(error.kind(), ErrorKind::CapabilityUnavailable);
+}
+
+#[test]
+fn a_start_naming_no_part_is_taken_out() {
+    let raw = "Content-Type: multipart/related; boundary=r; start=\"<jane@example.com>\"\r\n\r\n\
+--r\r\nContent-Type: text/html\r\nContent-ID: <page@x>\r\n\r\n<p>Hi</p>\r\n--r--\r\n";
+    let (out, stripped) = sanitize(raw);
+    assert!(!out.contains("jane@example.com"), "{out}");
+    assert!(
+        out.starts_with("Content-Type: multipart/related; boundary=r\r\n"),
+        "{out}"
+    );
+    assert_eq!(stripped, [(HiddenContent::DocumentId, 1)]);
+    // One that names a part stays.
+    let named = raw.replace("<jane@example.com>", "<page@x>");
+    let (out, stripped) = sanitize(&named);
+    assert_eq!(out, named);
+    assert!(stripped.is_empty());
+}
+
+#[test]
+fn a_signed_root_keeps_the_id_its_start_names() {
+    let raw = "Content-Type: multipart/related; boundary=r; start=\"<root@x>\"\r\n\r\n\
+--r\r\nContent-Type: image/png\r\nContent-ID: <logo@x>\r\n\r\nPNG\r\n\
+--r\r\nContent-Type: multipart/signed; boundary=s\r\nContent-ID: <root@x>\r\n\r\n\
+--s\r\nContent-Type: text/html\r\nContent-ID: <inner@x>\r\n\r\n<p>Hi</p>\r\n\
+--s\r\nContent-Type: application/pgp-signature\r\n\r\nc2ln\r\n--s--\r\n--r--\r\n";
+    let (out, _) = sanitize(raw);
+    assert!(out.contains("start=\"<root@x>\""), "{out}");
+    assert!(out.contains("Content-ID: <root@x>"), "{out}");
+    assert!(!out.contains("<inner@x>"), "{out}");
+    assert!(out.contains("<p>Hi</p>"), "{out}");
+}
+
 #[test]
 fn a_signed_part_is_unwrapped_in_place() {
     let raw = include_str!("../../testdata/eml/signed_part.eml");

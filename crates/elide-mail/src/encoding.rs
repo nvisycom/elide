@@ -182,23 +182,13 @@ pub(crate) fn comment(text: &str, le: LineEnding) -> String {
 /// characters, so no line nears the limit on a header line's length.
 pub(crate) fn parameter(name: &str, value: &str, le: LineEnding) -> String {
     let value = single_line(value);
-    let quoted = value.is_ascii() && !holds_encoded_word(&value);
-    let mut sections = vec![String::new()];
-    let mut buf = [0; 4];
-    for c in value.chars() {
-        let c = c.encode_utf8(&mut buf);
-        let piece = if quoted {
-            backslashed(c, QUOTED_SPECIALS)
-        } else {
-            percent_encoded(c)
-        };
-        if let Some(last) = sections.last_mut()
-            && (last.is_empty() || last.len() + piece.len() <= SECTION)
-        {
-            last.push_str(&piece);
-        } else {
-            sections.push(piece);
-        }
+    let mut quoted = value.is_ascii() && !holds_encoded_word(&value);
+    let mut sections = split(&value, quoted);
+    // Split, quoted text can open an encoded word at a section's start,
+    // which a reader would decode: then it is written extended instead.
+    if quoted && sections.iter().any(|section| holds_encoded_word(section)) {
+        quoted = false;
+        sections = split(&value, quoted);
     }
     let written = |section: &str| {
         if quoted {
@@ -222,6 +212,30 @@ pub(crate) fn parameter(name: &str, value: &str, le: LineEnding) -> String {
     }
 }
 
+/// `value` as written in a parameter, quoted or percent-encoded, in
+/// sections of at most [`SECTION`] characters, each holding whole
+/// characters.
+fn split(value: &str, quoted: bool) -> Vec<String> {
+    let mut sections = vec![String::new()];
+    let mut buf = [0; 4];
+    for c in value.chars() {
+        let c = c.encode_utf8(&mut buf);
+        let piece = if quoted {
+            backslashed(c, QUOTED_SPECIALS)
+        } else {
+            percent_encoded(c)
+        };
+        if let Some(last) = sections.last_mut()
+            && (last.is_empty() || last.len() + piece.len() <= SECTION)
+        {
+            last.push_str(&piece);
+        } else {
+            sections.push(piece);
+        }
+    }
+    sections
+}
+
 /// Whether `c` may stand in an atom (RFC 5322 `atext`).
 pub(crate) fn is_atext(c: char) -> bool {
     c.is_ascii_alphanumeric() || "!#$%&'*+-/=?^_`{|}~".contains(c)
@@ -235,6 +249,15 @@ pub(crate) fn is_address(address: &str) -> bool {
         local.len() <= LOCAL_PART
             && (is_dotted(local, is_atext) || is_quoted(local))
             && (is_domain(domain) || is_literal(domain))
+    })
+}
+
+/// Whether `id` is a message identifier a reader accepts as written (RFC 5322
+/// §3.6.4): a dot-atom, `@`, and a dot-atom or a domain literal. Unlike an
+/// address, its left side is never quoted.
+pub(crate) fn is_message_id(id: &str) -> bool {
+    id.rsplit_once('@').is_some_and(|(left, right)| {
+        is_dotted(left, is_atext) && (is_dotted(right, is_atext) || is_literal(right))
     })
 }
 
