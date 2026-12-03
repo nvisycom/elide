@@ -629,6 +629,12 @@ mod tests {
             with_charset_param(named, "UTF-8"),
             "text/plain; charset=UTF-8"
         );
+        let equals = "text/plain; charset (source=mail) = windows-1252";
+        assert_eq!(charset_param(equals).as_deref(), Some("windows-1252"));
+        assert_eq!(
+            with_charset_param(equals, "UTF-8"),
+            "text/plain; charset=UTF-8"
+        );
         let commented = "text/plain; charset=(source; verified) windows-1252";
         assert_eq!(charset_param(commented).as_deref(), Some("windows-1252"));
         assert_eq!(

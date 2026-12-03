@@ -22,11 +22,8 @@ pub fn from_utf16le(bytes: &[u8]) -> String {
     let body = bytes
         .strip_prefix(b"\xFF\xFE")
         .expect("a UTF-16LE byte-order mark");
-    let units: Vec<u16> = body
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&pair| u16::from_le_bytes(pair))
-        .collect();
+    let (pairs, odd) = body.as_chunks::<2>();
+    assert!(odd.is_empty(), "UTF-16 ending in half a code unit");
+    let units: Vec<u16> = pairs.iter().map(|&pair| u16::from_le_bytes(pair)).collect();
     String::from_utf16(&units).expect("UTF-16")
 }

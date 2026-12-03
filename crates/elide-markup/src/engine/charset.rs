@@ -52,13 +52,20 @@ impl Declaration {
     }
 }
 
-/// The charset label the document `bytes` of `dialect` declares, if any,
-/// within the first [`PRESCAN`] bytes, as the HTML prescan reads them.
+/// The charset label the document `bytes` of `dialect` declares, if any: in
+/// a `<meta>` within the first [`PRESCAN`] bytes, as the HTML prescan reads
+/// them, or in the XML declaration it opens with, read whole, however long.
 ///
 /// An HTML document declaring none in a `<meta>` may still open with an XML
 /// declaration, as XHTML does, whose `encoding` is then read.
 pub(crate) fn declared(bytes: &[u8], dialect: Dialect) -> Option<String> {
-    declaration(&bytes[..bytes.len().min(PRESCAN)], dialect).map(|declaration| declaration.label)
+    let declaration = match dialect {
+        Dialect::Html => {
+            html(&bytes[..bytes.len().min(PRESCAN)]).or_else(|| xml(bytes)?.for_html())
+        }
+        Dialect::Xml => xml(bytes),
+    };
+    declaration.map(|declaration| declaration.label)
 }
 
 /// The declaration `head`, the start of a document of `dialect`, makes.
@@ -512,6 +519,12 @@ mod tests {
             Some("ISO-8859-1")
         );
         assert_eq!(xml("<?xml version=\"1.0\"?><a encoding=\"x\"/>"), None);
+        // A declaration running past the prescan's window is read whole.
+        let long = format!(
+            "<?xml version='1.0'{}encoding='windows-1252'?><a/>",
+            " ".repeat(PRESCAN)
+        );
+        assert_eq!(xml(&long).as_deref(), Some("windows-1252"));
         assert_eq!(xml("<a/>"), None);
     }
 }
