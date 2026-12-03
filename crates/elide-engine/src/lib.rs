@@ -338,8 +338,8 @@ impl Orchestrator {
     /// A group `prior` has no artifact for, a part it never analyzed, re-runs
     /// from an empty (default) artifact, i.e. it re-enriches. The report
     /// [lists](crate::report::Analyzed::enrichers) this orchestrator's
-    /// enrichers for each modality either way: what `prior` restored is taken
-    /// as theirs.
+    /// enrichers for each modality either way, what `prior` restored taken as
+    /// theirs, unless the scope's catalog is empty and nothing ran.
     ///
     /// # Errors
     ///
