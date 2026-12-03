@@ -58,6 +58,12 @@ json = ["dep:elide-plain", "elide-plain/json"]
 xml = ["dep:elide-markup", "elide-markup/xml"]
 html = ["dep:elide-markup", "elide-markup/html"]
 
+## The email formats (handlers live in the `elide-mail` crate). A message's
+## bodies and attachments are read by the formats the registry also holds,
+## and an mbox message as an EML, which `mbox` turns on.
+eml = ["dep:elide-mail", "elide-mail/eml"]
+mbox = ["eml", "elide-mail/mbox"]
+
 ## The audio formats: the `elide-audio` engine reads and re-writes samples.
 wav = ["dep:elide-audio", "elide-audio/codec", "elide-audio/wav"]
 mp3 = ["dep:elide-audio", "elide-audio/codec", "elide-audio/mp3"]
@@ -85,6 +91,7 @@ elide-core = { workspace = true, features = [] }
 elide-codec = { workspace = true, features = [] }
 elide-plain = { workspace = true, features = [], optional = true }
 elide-markup = { workspace = true, features = [], optional = true }
+elide-mail = { workspace = true, features = [], optional = true }
 elide-audio = { workspace = true, features = [], optional = true }
 elide-image = { workspace = true, features = [], optional = true }
 elide-office = { workspace = true, features = [], optional = true }

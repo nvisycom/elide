@@ -141,6 +141,9 @@ pub enum HiddenContent {
     Properties,
     /// A custom data store bound into the document, such as custom XML.
     CustomData,
+    /// The path a message took to arrive: the relays it passed, their IP
+    /// addresses and hostnames, and the addresses it was delivered to.
+    Routing,
     /// A comment, a reply, or the record of who wrote one.
     Comment,
     /// A tracked insertion, deletion, move, or formatting change, or a shared
@@ -208,7 +211,7 @@ impl HiddenContent {
     /// The kind this item belongs to.
     pub const fn kind(self) -> HiddenContentKind {
         match self {
-            Self::Properties | Self::CustomData => HiddenContentKind::Metadata,
+            Self::Properties | Self::CustomData | Self::Routing => HiddenContentKind::Metadata,
             Self::Comment | Self::TrackedChange | Self::Annotation => {
                 HiddenContentKind::Collaboration
             }
