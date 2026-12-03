@@ -28,7 +28,7 @@ fn sections_number_the_tree() {
     assert_eq!(outline.le, LineEnding::Crlf);
     assert_eq!(outline.root.section, "");
     assert_eq!(outline.root.mime_type, "multipart/mixed");
-    let sections: Vec<_> = outline.nodes().iter().map(|n| n.section.clone()).collect();
+    let sections: Vec<_> = outline.nodes().map(|n| n.section.clone()).collect();
     assert_eq!(sections, ["", "1", "2"]);
 }
 
@@ -36,7 +36,7 @@ fn sections_number_the_tree() {
 fn a_single_part_message_is_section_one() {
     let outline = outline("Subject: hi\r\n\r\nbody\r\n");
     assert_eq!(outline.root.section, "1");
-    assert_eq!(leaf(&outline.root).decoded, b"body\r\n");
+    assert_eq!(&leaf(&outline.root).decoded[..], b"body\r\n");
 }
 
 #[test]
@@ -78,12 +78,12 @@ fn leaves_take_their_transfer_encoding_off() {
     let text = leaf(&parts[0]);
     assert_eq!(text.kind, LeafKind::Text);
     assert_eq!(text.transfer, Transfer::QuotedPrintable);
-    assert_eq!(text.decoded, b"Jos\xE9 said hi");
-    assert_eq!(text.charset.as_deref(), Some("iso-8859-1"));
+    assert_eq!(&text.decoded[..], b"Jos\xE9 said hi");
+    assert_eq!(parts[0].params.charset.as_deref(), Some("iso-8859-1"));
     let pdf = leaf(&parts[1]);
     assert_eq!(pdf.kind, LeafKind::Binary);
     assert_eq!(pdf.transfer, Transfer::Base64);
-    assert_eq!(pdf.decoded, b"%PDF-");
+    assert_eq!(&pdf.decoded[..], b"%PDF-");
     assert_eq!(pdf.filename.as_deref(), Some("Jane Doe CV.pdf"));
 }
 

@@ -10,13 +10,21 @@ fn read(raw: &str, keep: bool) -> (MboxDocument, Vec<Blob>) {
 }
 
 fn encoded(doc: &MboxDocument, blobs: &[Blob], removed: &[LocalId]) -> String {
-    let utf8 = Charset::utf8();
     let context = EncodeContext {
         blobs,
         removed,
-        charset: utf8,
+        charset: Charset::utf8(),
     };
     String::from_utf8(doc.encode(context).unwrap().as_bytes().to_vec()).unwrap()
+}
+
+/// `doc` with its envelope senders, in order, now reading as `senders`.
+fn with_senders(doc: &mut MboxDocument, senders: &[&str]) {
+    let mut items = doc.envelopes.items().to_vec();
+    for (item, sender) in items.iter_mut().zip(senders) {
+        item.value = (*sender).to_owned();
+    }
+    doc.envelopes = ExtractStream::new(FORMAT_ID, items, EnvelopeAddresser);
 }
 
 #[test]
@@ -50,10 +58,7 @@ fn envelopes_are_neutral_unless_metadata_is_kept() {
 #[test]
 fn a_redacted_sender_is_written_into_its_separator() {
     let (mut doc, blobs) = read(MBOX, true);
-    let mut items: Vec<_> = doc.envelopes.items().to_vec();
-    items[0].value = "[EMAIL ADDRESS]".to_owned();
-    items[1].value = "user2@example.org".to_owned();
-    doc.envelopes = ExtractStream::new(FORMAT_ID, items, EnvelopeAddresser);
+    with_senders(&mut doc, &["[EMAIL ADDRESS]", "user2@example.org"]);
     let out = encoded(&doc, &blobs, &[]);
     assert!(out.starts_with("From EMAIL.ADDRESS@redacted.invalid Sat Jan  3 01:05:34 1996\n"));
     assert!(out.contains("\nFrom user2@example.org Sun Jan  4 02:00:00 1996\n"));
@@ -114,12 +119,23 @@ async fn the_loader_records_stripped_envelopes() {
     assert!(document.stripped().is_empty());
 }
 
+/// A sender is one word of its line: an address holding space (a quoted
+/// local part) would spill into the date, so its stand-in is written.
+#[test]
+fn a_sender_holding_space_is_written_as_a_stand_in() {
+    let (mut doc, blobs) = read(MBOX, true);
+    with_senders(&mut doc, &["\"Jane Doe\"@example.com"]);
+    let out = encoded(&doc, &blobs, &[]);
+    assert!(
+        out.starts_with("From Jane.Doe@example.com Sat Jan  3 01:05:34 1996\n"),
+        "{out}"
+    );
+}
+
 #[test]
 fn a_redacted_sender_replaces_only_itself() {
     let (mut doc, blobs) = read(include_str!("../../testdata/mbox/short_sender.mbox"), true);
-    let mut items: Vec<_> = doc.envelopes.items().to_vec();
-    items[0].value = "user2@example.org".to_owned();
-    doc.envelopes = ExtractStream::new(FORMAT_ID, items, EnvelopeAddresser);
+    with_senders(&mut doc, &["user2@example.org"]);
     let out = encoded(&doc, &blobs, &[]);
     assert!(
         out.starts_with("From user2@example.org Sat Jan  3 01:05:34 1996\n"),

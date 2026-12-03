@@ -12,6 +12,7 @@ use encoding_rs::Encoding;
 use super::lex::{self, Delimiter, Token};
 use super::text::{Context, Decoded};
 use super::{Item, Slot, comments};
+use crate::encoding;
 
 /// The specials a MIME value is lexed with.
 const SPECIALS: &[u8] = b";=/";
@@ -302,13 +303,12 @@ impl Escaped {
     fn read(&mut self, raw: &[u8], range: Range<usize>) {
         let mut at = range.start;
         while at < range.end {
-            let escape = raw[at] == b'%'
-                && at + 3 <= range.end
-                && raw[at + 1..at + 3].iter().all(u8::is_ascii_hexdigit);
-            if escape {
-                let hex = str::from_utf8(&raw[at + 1..at + 3]).unwrap_or_default();
-                self.bytes
-                    .push(u8::from_str_radix(hex, 16).unwrap_or_default());
+            let escaped = (raw[at] == b'%')
+                .then(|| raw.get(at + 1..(at + 3).min(range.end)))
+                .flatten()
+                .and_then(encoding::unhex);
+            if let Some(byte) = escaped {
+                self.bytes.push(byte);
                 self.raws.push(at..at + 3);
                 at += 3;
             } else {
@@ -345,8 +345,12 @@ impl Escaped {
                 for chunk in bytes.utf8_chunks() {
                     for c in chunk.valid().chars() {
                         let len = c.len_utf8();
-                        let text = c.encode_utf8(&mut [0; 4]).to_owned();
-                        out.split(&text, &fragments(&raws[at..at + len]), context);
+                        let mut buf = [0; 4];
+                        out.split(
+                            c.encode_utf8(&mut buf),
+                            &fragments(&raws[at..at + len]),
+                            context,
+                        );
                         at += len;
                     }
                     for _ in chunk.invalid() {

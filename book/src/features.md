@@ -42,6 +42,7 @@ others come with their codecs, or on their own:
 | `codec-docx`, `codec-pptx` | Office documents; both as `codec-ooxml` |
 | `codec-pdf` | PDF text layers |
 | `codec-pdf-render` | PDF page rendering; needs the PDFium library at run time |
+| `codec-eml`, `codec-mbox` | Email messages and mailboxes; `codec-mbox` turns on `codec-eml` |
 | `codec-png`, `codec-jpeg`, `codec-tiff` | Images; all three, with `ocr`, as `codec-image` |
 | `codec-wav`, `codec-mp3` | Audio; both, with `stt`, as `codec-audio` |
 | `codec-sniff` | Recognizing binary formats by their first bytes |

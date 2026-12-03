@@ -133,17 +133,17 @@ sanitizing step, not only a parsing one.
 Each format rebuilds the document from an allowlist as it decodes it: an HTML
 element is copied only if it renders, an Office part only if the schema allows
 its elements where they sit, a PDF object only if it draws a page, links one, or
-is an attached file, an email header field only if a mail reader shows it,
-MIME needs it to assemble the message (a part's type and encoding, the
-`Content-ID` its `cid:` links resolve to, or in a `multipart/related` the
-`Content-Location` its HTML places it by), or it is metadata the policy keeps
-(the transport trace, `Received` and the delivery addresses, which no reader
-shows). Whatever is left out is recorded by what it is. Two categories,
-metadata and collaboration (comments, revisions, annotations), are the
-caller's choice through a hidden-content policy: drop them, keep them for
-detection to scan as content, or flag every field so redaction decides it. The
-rest, scripts and other active content above all, is always removed. Detection
-therefore sees exactly what the redacted file will carry.
+is an attached file, an email header field only if a mail reader shows it, MIME
+needs it to assemble the message (a part's type and encoding, the `Content-ID`
+its `cid:` links resolve to, or in a `multipart/related` the `Content-Location`
+its HTML places it by), or it is metadata the policy keeps (the transport trace,
+`Received` and the delivery addresses, and the mailer and organization, which no
+reader shows). Whatever is left out is recorded by what it is. Two categories,
+metadata and collaboration (comments, revisions, annotations), are the caller's
+choice through a hidden-content policy: drop them, keep them for detection to
+scan as content, or flag every field so redaction decides it. The rest, scripts
+and other active content above all, is always removed. Detection therefore sees
+exactly what the redacted file will carry.
 
 The boundary is checked again on the way out. Before encoded bytes are
 returned, the format validates them: they must hold no hidden content the

@@ -137,16 +137,15 @@ impl Decoded {
     }
 
     /// The encoded word at the raw bytes `range` of `raw`, if it is one in a
-    /// charset that can be read: joined to the run before it when that is in
-    /// its charset, and read with it as a whole. Returns whether it was one.
+    /// charset that can be read, as [`decode_word`] decoded it to `word`:
+    /// joined to the run before it when that is in its charset, and read
+    /// with it as a whole.
     ///
     /// A word in ISO-2022-JP is read alone: each opens and closes its own
     /// shift state, and two joined read as a repeated escape, which decodes
     /// to a replacement character between them.
-    pub(crate) fn encoded(&mut self, raw: &[u8], range: Range<usize>) -> bool {
-        let Some((encoding, bytes)) = word_bytes(&raw[range.clone()]) else {
-            return false;
-        };
+    pub(crate) fn encoded(&mut self, raw: &[u8], range: Range<usize>, word: WordBytes) {
+        let WordBytes { encoding, bytes } = word;
         match &mut self.words {
             Some(run) if run.encoding == encoding && encoding != encoding_rs::ISO_2022_JP => {
                 run.bytes.extend(bytes);
@@ -170,7 +169,6 @@ impl Decoded {
                 });
             }
         }
-        true
     }
 
     /// This text with its last run of encoded words read.
@@ -292,21 +290,25 @@ pub(crate) fn is_token(c: char) -> bool {
     c.is_ascii_graphic() && !"()<>@,;:\\\"/[]?=".contains(c)
 }
 
-/// The charset and bytes of the encoded word `word` (`=?charset?B?…?=`), if
-/// it is one, whole, in a charset that can be read.
-fn word_bytes(word: &[u8]) -> Option<(&'static Encoding, Vec<u8>)> {
+/// An encoded word's bytes, its transfer encoding taken off, and the charset
+/// they are in.
+pub(crate) struct WordBytes {
+    encoding: &'static Encoding,
+    bytes: Vec<u8>,
+}
+
+/// The bytes of `word` if it is an encoded word (`=?charset?B?…?=`), whole,
+/// in a charset that can be read, so it is read as the text it encodes.
+pub(crate) fn decode_word(word: &[u8]) -> Option<WordBytes> {
     let (read, len) = EncodedWord::parse(word)?;
     if len != word.len() {
         return None;
     }
     let encoding = Encoding::for_label(read.charset)?;
-    Some((encoding, read.decode().ok()?))
-}
-
-/// Whether `word` is an encoded word in a charset that can be read, so it is
-/// read as the text it encodes.
-pub(crate) fn is_decodable_word(word: &[u8]) -> bool {
-    word_bytes(word).is_some()
+    Some(WordBytes {
+        encoding,
+        bytes: read.decode().ok()?,
+    })
 }
 
 /// The unstructured value `range` of `raw` (a subject, a metadata field's
@@ -322,14 +324,16 @@ pub(crate) fn unstructured(raw: &[u8], range: Range<usize>) -> Option<Item> {
     let mut last: Option<(bool, Range<usize>)> = None;
     while at < end {
         let word_end = (at..end).find(|&i| space(raw[i])).unwrap_or(end);
-        let encoded = is_decodable_word(&raw[at..word_end]);
+        let word = decode_word(&raw[at..word_end]);
+        let encoded = word.is_some();
         if let Some((last, gap)) = last.take()
             && !(last && encoded)
         {
             decoded.unfolded(raw, gap, Context::Text);
         }
-        if !decoded.encoded(raw, at..word_end) {
-            decoded.verbatim(raw, at..word_end, Context::Text);
+        match word {
+            Some(word) => decoded.encoded(raw, at..word_end, word),
+            None => decoded.verbatim(raw, at..word_end, Context::Text),
         }
         let gap_end = (word_end..end).find(|&i| !space(raw[i])).unwrap_or(end);
         last = Some((encoded, word_end..gap_end));

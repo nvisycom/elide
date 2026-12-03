@@ -16,7 +16,7 @@ pub(crate) use self::address::{addresses, identifiers};
 use self::lex::{Delimiter, Token};
 pub(crate) use self::mime::{Params, mime};
 pub(crate) use self::text::{Decoded, is_token, unstructured};
-use crate::edit::Edit;
+use crate::edit::{self, Edit};
 use crate::encoding::{self, LineEnding};
 
 /// What a header item is within its field.
@@ -35,6 +35,14 @@ pub(crate) enum Slot {
     Text,
     /// A MIME parameter naming the part.
     Param,
+}
+
+impl Slot {
+    /// Whether the item is written as an address: an address, or an
+    /// identifier written as one, whose atoms take `@` and no space.
+    pub(crate) fn is_address(self) -> bool {
+        matches!(self, Self::Address | Self::Identifier)
+    }
 }
 
 /// One item of a header field: what it is, its text, and its raw bytes.
@@ -72,8 +80,13 @@ impl Item {
     /// Whether the raw bytes `raw` lie within one stretch the item is written
     /// in, so can be written over as one edit.
     pub(crate) fn holds(&self, raw: &Range<usize>) -> bool {
-        self.stretches()
-            .any(|stretch| stretch.start <= raw.start && raw.end <= stretch.end)
+        self.stretches().any(|stretch| edit::covers(stretch, raw))
+    }
+
+    /// `text` written over the raw bytes `raw` of this item, escaped for
+    /// where it lands, if it can be written there as it is.
+    pub(crate) fn fit(&self, raw: &Range<usize>, text: &str) -> Option<String> {
+        self.decoded.fit(raw, text, self.slot.is_address())
     }
 
     /// Whether the raw bytes `raw` start and end within the stretches the

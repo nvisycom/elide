@@ -22,7 +22,7 @@ pub(crate) struct Edit {
 /// A stretch copied from the message as it was: `len` bytes at `at` read
 /// from `from`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Origin {
+struct Origin {
     at: usize,
     from: usize,
     len: usize,
@@ -38,9 +38,10 @@ pub(crate) struct Traced {
 }
 
 impl Traced {
-    /// The map from these bytes onto the message they were rewritten from.
-    pub(crate) fn source_map(&self) -> SourceMap {
-        SourceMap(self.origins.clone())
+    /// The bytes, and the map from them onto the message they were
+    /// rewritten from.
+    pub(crate) fn into_parts(self) -> (Vec<u8>, SourceMap) {
+        (self.bytes, SourceMap(self.origins))
     }
 
     fn push(&mut self, bytes: &[u8], from: Option<usize>) {
@@ -147,7 +148,7 @@ impl Edit {
 /// [`Processing`](elide_core::ErrorKind::Processing) if a range runs past
 /// `raw` or overlaps another: the edits were not disjoint spans of it.
 pub(crate) fn apply(raw: &[u8], edits: Vec<Edit>) -> Result<Vec<u8>> {
-    Ok(traced(raw, 0, edits)?.bytes)
+    apply_traced(raw, edits).map(|traced| traced.bytes)
 }
 
 /// `raw` with each of `edits` written over its range, as [`apply`] writes
@@ -157,12 +158,12 @@ pub(crate) fn apply(raw: &[u8], edits: Vec<Edit>) -> Result<Vec<u8>> {
 ///
 /// As [`apply`].
 pub(crate) fn apply_traced(raw: &[u8], edits: Vec<Edit>) -> Result<Traced> {
-    traced(raw, 0, edits)
+    rewrite_from(raw, 0, edits)
 }
 
 /// `raw`, which starts at `base` of the message, with `edits` written over
 /// it, and where each stretch of it came from.
-fn traced(raw: &[u8], base: usize, mut edits: Vec<Edit>) -> Result<Traced> {
+fn rewrite_from(raw: &[u8], base: usize, mut edits: Vec<Edit>) -> Result<Traced> {
     // An insertion sorts before a rewrite starting where it does.
     edits.sort_by_key(|edit| (edit.range.start, edit.range.end));
     let mut out = Traced {
@@ -206,11 +207,15 @@ fn traced(raw: &[u8], base: usize, mut edits: Vec<Edit>) -> Result<Traced> {
 ///
 /// As [`apply`], and [`Processing`](elide_core::ErrorKind::Processing) if an
 /// edit lies outside `range`.
-pub(crate) fn apply_within(raw: &[u8], range: Range<usize>, edits: Vec<Edit>) -> Result<Traced> {
+pub(crate) fn apply_within(
+    raw: &[u8],
+    range: Range<usize>,
+    edits: impl IntoIterator<Item = Edit>,
+) -> Result<Traced> {
     let edits = edits
         .into_iter()
         .map(|edit| {
-            if edit.range.start < range.start || edit.range.end > range.end {
+            if !covers(&range, &edit.range) {
                 return Err(Error::processing(format!(
                     "edit {}..{} lies outside {}..{}",
                     edit.range.start, edit.range.end, range.start, range.end
@@ -224,7 +229,12 @@ pub(crate) fn apply_within(raw: &[u8], range: Range<usize>, edits: Vec<Edit>) ->
         })
         .collect::<Result<_>>()?;
     let base = range.start;
-    traced(&raw[range], base, edits)
+    rewrite_from(&raw[range], base, edits)
+}
+
+/// Whether `outer` holds all of `inner`.
+pub(crate) fn covers(outer: &Range<usize>, inner: &Range<usize>) -> bool {
+    outer.start <= inner.start && inner.end <= outer.end
 }
 
 #[cfg(test)]
@@ -259,8 +269,8 @@ mod tests {
             ],
         )
         .unwrap();
-        assert_eq!(out.bytes, b"aaccbb");
-        let map = out.source_map();
+        let (bytes, map) = out.into_parts();
+        assert_eq!(bytes, b"aaccbb");
         assert_eq!(map.source(&(0..2)), Some(0..2));
         assert_eq!(map.source(&(2..4)), Some(8..10));
         assert_eq!(map.source(&(4..6)), Some(4..6));

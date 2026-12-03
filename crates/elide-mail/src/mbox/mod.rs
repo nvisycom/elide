@@ -10,6 +10,7 @@
 //!
 //! [`KeepOnlyEssential`]: elide_core::redaction::Disposition::KeepOnlyEssential
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -47,11 +48,12 @@ const NEUTRAL: &str = "From MAILER-DAEMON Thu Jan  1 00:00:00 1970";
 const ENVELOPES_ID: &str = "envelopes";
 
 /// An envelope [`ExtractedItem`].
-type EnvelopeItem = ExtractedItem<EnvelopeSpan>;
+type EnvelopeItem = ExtractedItem<EnvelopeSender>;
 
-/// An envelope sender, by the message it opens.
+/// Where an envelope sender is: the message whose separator it is in, and
+/// what it read as there.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct EnvelopeSpan {
+struct EnvelopeSender {
     /// The message's index.
     message: usize,
     /// The sender as read.
@@ -63,7 +65,7 @@ struct EnvelopeSpan {
 #[derive(Debug, Default)]
 struct EnvelopeAddresser;
 
-impl SourceAddresser<EnvelopeSpan> for EnvelopeAddresser {}
+impl SourceAddresser<EnvelopeSender> for EnvelopeAddresser {}
 
 /// One message of a mailbox.
 #[derive(Debug)]
@@ -87,9 +89,9 @@ struct MboxDocument {
     /// Its messages, in order.
     messages: Vec<Message>,
     /// Their envelope senders, when the policy keeps them.
-    envelopes: ExtractStream<EnvelopeSpan>,
-    /// Whether the envelopes are written neutral.
-    neutral: bool,
+    envelopes: ExtractStream<EnvelopeSender>,
+    /// Whether the policy keeps the envelopes; else each is written neutral.
+    keep_envelopes: bool,
 }
 
 impl MboxDocument {
@@ -126,7 +128,7 @@ impl MboxDocument {
                 .filter_map(|(i, message)| {
                     let sender = sender(&message.separator)?.to_owned();
                     Some(ExtractedItem {
-                        address: EnvelopeSpan {
+                        address: EnvelopeSender {
                             message: i,
                             read: sender.clone(),
                         },
@@ -151,30 +153,34 @@ impl MboxDocument {
             prefix: prefix.to_vec(),
             messages,
             envelopes: ExtractStream::new(FORMAT_ID, items, EnvelopeAddresser),
-            neutral: !keep,
+            keep_envelopes: keep,
         };
         Ok((doc, blobs))
     }
 
     /// The separator `message` is written under, its envelope sender read
     /// as `envelope` if the policy kept it.
-    fn separator(&self, message: &Message, envelope: Option<&EnvelopeItem>) -> String {
-        if self.neutral {
-            return NEUTRAL.to_owned();
+    fn separator<'m>(&self, message: &'m Message, envelope: Option<&EnvelopeItem>) -> Cow<'m, str> {
+        if !self.keep_envelopes {
+            return Cow::Borrowed(NEUTRAL);
         }
         let Some(item) = envelope.filter(|item| item.value != item.address.read) else {
-            return message.separator.clone();
+            return Cow::Borrowed(&message.separator);
         };
-        let sender = if encoding::is_address(&item.value) {
-            item.value.clone()
-        } else {
-            encoding::stand_in(&item.value)
+        let Some(span) = sender_span(&message.separator) else {
+            return Cow::Borrowed(&message.separator);
+        };
+        // The sender is one word of the line: an address holding space (a
+        // quoted local part may) would spill into the date after it.
+        let sender = match encoding::as_address(&item.value) {
+            sender if sender.contains(char::is_whitespace) => {
+                Cow::Owned(encoding::stand_in(&item.value))
+            }
+            sender => sender,
         };
         let mut separator = message.separator.clone();
-        if let Some(span) = sender_span(&separator) {
-            separator.replace_range(span, &sender);
-        }
-        separator
+        separator.replace_range(span, &sender);
+        Cow::Owned(separator)
     }
 }
 
@@ -202,26 +208,20 @@ fn message(raw: &[u8], range: Range<usize>, index: usize) -> Result<Message> {
         .iter()
         .position(|&b| b == b'\n')
         .ok_or_else(|| Error::malformed("an mbox separator line does not end"))?;
-    let (separator, le) = if line_end > 0 && bytes[line_end - 1] == b'\r' {
-        (&bytes[..line_end - 1], LineEnding::Crlf)
-    } else {
-        (&bytes[..line_end], LineEnding::Lf)
-    };
+    let le = LineEnding::of(bytes);
+    let separator = &bytes[..line_end + 1 - le.as_bytes().len()];
     let separator = String::from_utf8(separator.to_vec())
         .map_err(|_| Error::malformed("an mbox separator line is not UTF-8"))?;
     let rest = &bytes[line_end + 1..];
-    let trailer = if rest.ends_with(b"\r\n\r\n") {
-        Some(LineEnding::Crlf)
-    } else if rest.ends_with(b"\n\n") {
-        Some(LineEnding::Lf)
-    } else {
-        None
-    };
-    let len = |trailer: Option<LineEnding>| trailer.map_or(0, |le| le.as_bytes().len());
-    // The blank line closing a message of headers alone is its own, not the
-    // one mbox puts between messages.
-    let trailer = trailer.filter(|&le| has_blank_line(&rest[..rest.len() - len(Some(le))]));
-    let content = &rest[..rest.len() - len(trailer)];
+    // The blank line mbox puts between messages; one closing a message of
+    // headers alone is the message's own.
+    let trailer = [LineEnding::Crlf, LineEnding::Lf]
+        .into_iter()
+        .find(|le| rest.ends_with(&le.as_bytes().repeat(2)))
+        .filter(|le| rest.strip_suffix(le.as_bytes()).is_some_and(has_blank_line));
+    let content = trailer
+        .and_then(|le| rest.strip_suffix(le.as_bytes()))
+        .unwrap_or(rest);
     Ok(Message {
         id: LocalId::new(format!("message-{}.eml", index + 1)),
         separator,
@@ -296,26 +296,26 @@ impl Native for MboxDocument {
     }
 
     fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
-        let EncodeContext { blobs, removed, .. } = context;
-        let blobs: HashMap<&LocalId, &[u8]> = blobs
+        let blobs: HashMap<&LocalId, &[u8]> = context
+            .blobs
             .iter()
             .map(|blob| (&blob.id, blob.content.as_bytes()))
             .collect();
-        let removed: HashSet<&LocalId> = removed.iter().collect();
+        let removed: HashSet<&LocalId> = context.removed.iter().collect();
         let envelopes: HashMap<usize, &EnvelopeItem> = self
             .envelopes
             .items()
             .iter()
             .map(|item| (item.address.message, item))
             .collect();
-        let kept: Vec<(usize, &Message)> = self
+        let mut kept = self
             .messages
             .iter()
             .enumerate()
             .filter(|(_, message)| !removed.contains(&message.id))
-            .collect();
+            .peekable();
         let mut out = self.prefix.clone();
-        for (n, &(i, message)) in kept.iter().enumerate() {
+        while let Some((i, message)) = kept.next() {
             let content = blobs.get(&message.id).copied().unwrap_or(&message.content);
             let separator = self.separator(message, envelopes.get(&i).copied());
             out.extend_from_slice(separator.as_bytes());
@@ -323,7 +323,7 @@ impl Native for MboxDocument {
             out.extend_from_slice(&quote(content));
             // A separator must open a line of its own; a last message ends as
             // it was read.
-            let follows = n + 1 < kept.len();
+            let follows = kept.peek().is_some();
             if !content.is_empty()
                 && !content.ends_with(b"\n")
                 && (follows || message.content.ends_with(b"\n"))
