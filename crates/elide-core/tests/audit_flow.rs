@@ -281,7 +281,7 @@ fn operator_trait_shape() {
             // Pure: computes the replacement, mutates nothing.
             Ok(Some(Treatment::declared(
                 self,
-                TextReplacement::Replaced(format!("[{}]", entity.label().as_str())),
+                TextReplacement::Replaced(format!("[{}]", entity.label())),
             )))
         }
     }

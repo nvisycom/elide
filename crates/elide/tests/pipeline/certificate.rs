@@ -328,7 +328,7 @@ async fn the_applied_report_says_how_far_the_analysis_reached() -> Result<()> {
     assert!(!applied.engine().is_empty());
     assert_eq!(applied.policy(), HiddenContentPolicy::default());
     let mut catalog: Vec<_> = LabelCatalog::with_builtins().refs().collect();
-    catalog.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
+    catalog.sort_unstable();
     assert_eq!(applied.in_scope(), catalog);
     let text = applied
         .analyzed()

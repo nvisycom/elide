@@ -48,7 +48,7 @@ impl Coverage {
     /// Record `labels` as the ones in scope, sorted and each once.
     pub(crate) fn set_in_scope(&mut self, labels: impl IntoIterator<Item = LabelRef>) {
         let mut labels: Vec<LabelRef> = labels.into_iter().collect();
-        labels.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
+        labels.sort_unstable();
         labels.dedup();
         self.in_scope = labels;
     }

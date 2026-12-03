@@ -1,5 +1,7 @@
 //! [`LabelRef`] lightweight reference.
 
+use std::fmt;
+
 use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -11,9 +13,11 @@ use serde::{Deserialize, Serialize};
 /// localized names and descriptions, is resolved on demand from a
 /// [`LabelCatalog`].
 ///
+/// Ordered by id, and displayed as its id.
+///
 /// [`Label`]: crate::entity::Label
 /// [`LabelCatalog`]: crate::entity::LabelCatalog
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -51,6 +55,12 @@ impl LabelRef {
     }
 }
 
+impl fmt::Display for LabelRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 impl From<&'static str> for LabelRef {
     /// A label ref from a `&'static str` literal, no allocation.
     fn from(name: &'static str) -> Self {
@@ -68,5 +78,24 @@ impl From<String> for LabelRef {
 impl From<HipStr<'static>> for LabelRef {
     fn from(name: HipStr<'static>) -> Self {
         Self(name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_label_ref_orders_and_displays_by_its_id() {
+        let mut refs = [
+            LabelRef::new("phone"),
+            LabelRef::new("email"),
+            LabelRef::new("iban"),
+        ];
+        refs.sort_unstable();
+        assert_eq!(
+            refs.map(|label| label.to_string()),
+            ["email", "iban", "phone"]
+        );
     }
 }
