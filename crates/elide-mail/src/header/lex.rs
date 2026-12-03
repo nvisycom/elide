@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use super::text::{Context, Decoded, is_decodable_word};
+use super::text::{Context, Decoded, decode_word};
 
 /// One token of a structured header value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -200,9 +200,20 @@ impl Decoded {
         while at < end {
             if raw[at] == b'\\' && at + 1 < end {
                 text(self, run..at);
-                let quoted = String::from_utf8_lossy(&raw[at + 1..at + 2]).into_owned();
-                self.atomic(&quoted, at..at + 2, context);
-                at += 2;
+                // A pair quotes a whole character, however many bytes it is
+                // in UTF-8 (RFC 6532).
+                let quoted = &raw[at + 1..end];
+                let len = quoted
+                    .utf8_chunks()
+                    .next()
+                    .and_then(|chunk| chunk.valid().chars().next())
+                    .map_or(1, char::len_utf8);
+                self.atomic(
+                    &String::from_utf8_lossy(&quoted[..len]),
+                    at..at + 1 + len,
+                    context,
+                );
+                at += 1 + len;
                 run = at;
             } else {
                 at += 1;
@@ -228,15 +239,15 @@ impl Decoded {
                 .find(|&i| separates(raw[i]))
                 .unwrap_or(range.end);
             at = word.end;
-            if !is_decodable_word(&raw[word.clone()]) {
+            let Some(bytes) = decode_word(&raw[word.clone()]) else {
                 after_word = false;
                 continue;
-            }
+            };
             let gap = run..word.start;
             if !(after_word && raw[gap.clone()].iter().all(|&b| b.is_ascii_whitespace())) {
                 self.unfolded(raw, gap, context);
             }
-            self.encoded(raw, word.clone());
+            self.encoded(raw, word.clone(), bytes);
             run = word.end;
             after_word = true;
         }

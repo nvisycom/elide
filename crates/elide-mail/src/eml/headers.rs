@@ -12,7 +12,7 @@ use elide_codec::extract::{
 use elide_core::modality::text::SourceRef;
 use elide_core::redaction::HiddenContentKind;
 
-use crate::edit::{Edit, SourceMap};
+use crate::edit::{self, Edit, SourceMap};
 use crate::encoding::{self, LineEnding};
 use crate::header::{self, Item, Params, Slot, is_token};
 use crate::message::{FieldRole, Outline, Shape};
@@ -22,7 +22,7 @@ pub(super) type HeaderItem = ExtractedItem<HeaderSpan>;
 
 /// Where a header item was read from, and how a new value is written back.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct HeaderSpan {
+pub(super) struct HeaderSpan {
     /// The item as read: what it is, its text's pieces, its raw bytes.
     item: Item,
     /// The map from its text back onto the raw bytes.
@@ -49,7 +49,6 @@ impl HeaderSpan {
         }
         // An address, or an identifier written as one, stays one: a value no
         // longer one is written as the stand-in it derives.
-        let address = matches!(self.item.slot, Slot::Address | Slot::Identifier);
         let valid = match self.item.slot {
             Slot::Address => encoding::is_address(value),
             Slot::Identifier => encoding::is_message_id(value),
@@ -63,7 +62,7 @@ impl HeaderSpan {
             && let Some(Rewrite { raw, text }) = self.offsets.rewrite(&self.read, value)
             && self.item.holds(&raw)
             && !self.item.decoded.escapes_across(&raw)
-            && let Some(text) = self.item.decoded.fit(&raw, text, address)
+            && let Some(text) = self.item.fit(&raw, text)
         {
             return vec![Edit::new(raw, text)];
         }
@@ -223,7 +222,7 @@ pub(super) struct HeaderField {
 #[derive(Debug)]
 pub(super) struct Headers {
     /// The fields, in message order.
-    pub(super) fields: Vec<HeaderField>,
+    fields: Vec<HeaderField>,
 }
 
 impl Headers {
@@ -234,11 +233,11 @@ impl Headers {
     pub(super) fn read(raw: &[u8], outline: &Outline) -> (Self, Vec<HeaderItem>) {
         let mut fields = Vec::new();
         let mut items = Vec::new();
-        for field in outline.nodes().into_iter().flat_map(|node| &node.fields) {
+        for field in outline.nodes().flat_map(|node| &node.fields) {
             let (flag, shape) = match field.role {
                 FieldRole::Content(shape) => (None, Some(shape)),
                 FieldRole::Structure => (None, None),
-                FieldRole::Metadata(_, label, shape) => (
+                FieldRole::Metadata { label, shape, .. } => (
                     Some(ItemFlag::new(label.to_ref(), HiddenContentKind::Metadata)),
                     Some(shape),
                 ),
@@ -250,24 +249,17 @@ impl Headers {
                     let mime = header::mime(raw, value);
                     (mime.items, mime.params)
                 }
-                None => (
-                    header::structural(raw, value.clone()),
-                    Params::none(value.end),
-                ),
-                Some(Shape::Addresses) => (
-                    header::addresses(raw, value.clone()),
-                    Params::none(value.end),
-                ),
-                Some(Shape::Identifier) => (
-                    header::identifiers(raw, value.clone()),
-                    Params::none(value.end),
-                ),
-                Some(Shape::Text) => (
-                    header::unstructured(raw, value.clone())
-                        .into_iter()
-                        .collect(),
-                    Params::none(value.end),
-                ),
+                shape => {
+                    let read = match shape {
+                        Some(Shape::Addresses) => header::addresses(raw, value.clone()),
+                        Some(Shape::Identifier) => header::identifiers(raw, value.clone()),
+                        Some(Shape::Text) => header::unstructured(raw, value.clone())
+                            .into_iter()
+                            .collect(),
+                        _ => header::structural(raw, value.clone()),
+                    };
+                    (read, Params::none(value.end))
+                }
             };
             items.extend(read.into_iter().map(|item| HeaderItem {
                 value: item.decoded.text.clone(),
@@ -286,6 +278,16 @@ impl Headers {
             });
         }
         (Self { fields }, items)
+    }
+
+    /// The index of the field whose line(s) are `range`, if it is read.
+    pub(super) fn position(&self, range: &Range<usize>) -> Option<usize> {
+        self.fields.iter().position(|field| field.range == *range)
+    }
+
+    /// The field whose line(s) are `range`, if it is read.
+    pub(super) fn field(&self, range: &Range<usize>) -> Option<&HeaderField> {
+        self.position(range).map(|index| &self.fields[index])
     }
 
     /// The edit that sets the `charset` of the MIME field `index` to
@@ -316,8 +318,7 @@ pub(super) fn edits(items: &[HeaderItem], le: LineEnding) -> Vec<Edit> {
     for item in items {
         let read = &item.address.item;
         let mut written = item.address.edits(&item.value, le);
-        if !written.is_empty() && matches!(read.slot, Slot::Name | Slot::Address | Slot::Identifier)
-        {
+        if !written.is_empty() && (read.slot == Slot::Name || read.slot.is_address()) {
             let comments = comments.get_or_insert_with(|| Comments::of(items));
             let whole = written
                 .first()
@@ -334,20 +335,27 @@ pub(super) fn edits(items: &[HeaderItem], le: LineEnding) -> Vec<Edit> {
             {
                 for comment in comments.within(&read.extent) {
                     let text = encoding::comment(&comment.value, le);
-                    edit.bytes
-                        .extend_from_slice(format!(" ({text})").as_bytes());
+                    edit.bytes.extend_from_slice(b" (");
+                    edit.bytes.extend_from_slice(text.as_bytes());
+                    edit.bytes.push(b')');
                 }
             }
         }
         edits.extend(written);
     }
+    drop_nested(edits)
+}
+
+/// `edits` without those inside another's range, which the outer one writes
+/// again whole.
+fn drop_nested(mut edits: Vec<Edit>) -> Vec<Edit> {
     edits.sort_by_key(|edit| (edit.range.start, Reverse(edit.range.end)));
     let mut kept: Vec<Edit> = Vec::with_capacity(edits.len());
     for edit in edits {
-        let inside = kept.last().is_some_and(|outer| {
-            outer.range.start <= edit.range.start && edit.range.end <= outer.range.end
-        });
-        if !inside {
+        if !kept
+            .last()
+            .is_some_and(|outer| edit::covers(&outer.range, &edit.range))
+        {
             kept.push(edit);
         }
     }
@@ -357,7 +365,6 @@ pub(super) fn edits(items: &[HeaderItem], le: LineEnding) -> Vec<Edit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::edit;
 
     /// The header items of `raw`, and `raw` with `values` written over them
     /// in order (`None` leaves one as read).

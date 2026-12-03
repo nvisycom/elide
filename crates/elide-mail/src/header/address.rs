@@ -5,7 +5,7 @@ use std::mem;
 use std::ops::Range;
 
 use super::lex::{self, Delimiter, Token};
-use super::text::{Context, Decoded, is_decodable_word};
+use super::text::{Context, Decoded, decode_word};
 use super::{Item, Slot, comments};
 
 /// The specials an address list is lexed with.
@@ -108,15 +108,16 @@ fn phrase(raw: &[u8], tokens: &[Token]) -> Option<Item> {
     let (mut gap, mut commented): (Option<Token>, bool) = (None, false);
     for token in tokens {
         let range = token.range();
-        let encoded = match token {
+        let word = match token {
             Token::Space(_) | Token::Comment(_) => {
                 gap.get_or_insert_with(|| token.clone());
                 commented |= matches!(token, Token::Comment(_));
                 continue;
             }
-            Token::Word(_) => is_decodable_word(&raw[range.clone()]),
-            _ => false,
+            Token::Word(_) => decode_word(&raw[range.clone()]),
+            _ => None,
         };
+        let encoded = word.is_some();
         let apart = mem::take(&mut commented) || !(last == Some(true) && encoded);
         match (last, gap.take()) {
             (Some(_), Some(Token::Comment(comment))) => {
@@ -133,14 +134,12 @@ fn phrase(raw: &[u8], tokens: &[Token]) -> Option<Item> {
             }
             _ => {}
         }
-        match token {
-            _ if encoded => {
-                decoded.encoded(raw, range.clone());
-            }
-            Token::Quoted(_) => {
+        match (word, token) {
+            (Some(word), _) => decoded.encoded(raw, range.clone(), word),
+            (None, Token::Quoted(_)) => {
                 decoded.delimited(raw, range.clone(), Delimiter::Quoted);
             }
-            _ => decoded.verbatim(raw, range.clone(), Context::Atom),
+            (None, _) => decoded.verbatim(raw, range.clone(), Context::Atom),
         }
         last = Some(encoded);
         extent.get_or_insert_with(|| range.clone()).end = range.end;
@@ -287,6 +286,15 @@ mod tests {
         let items = addresses(raw.as_bytes(), 0..raw.len());
         assert_eq!(items[0].decoded.text, "\"Jane Doe\"@example.org");
         assert_eq!(&raw[items[0].extent.clone()], raw);
+    }
+
+    /// A quoted pair quotes a whole character, past ASCII too.
+    #[test]
+    fn a_quoted_pair_quotes_a_whole_character() {
+        let raw = "\"J\\\u{e9}\" <j@x.org>";
+        let items = addresses(raw.as_bytes(), 0..raw.len());
+        assert_eq!(items[0].decoded.text, "J\u{e9}");
+        assert_eq!(items[0].decoded.offsets().raw_ranges(1..3), vec![2..5]);
     }
 
     #[test]

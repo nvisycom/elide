@@ -19,6 +19,20 @@ fn sanitize_under(raw: &str, policy: HiddenContentPolicy) -> (String, Vec<(Hidde
     (String::from_utf8(out).unwrap(), stripped)
 }
 
+/// Why sanitizing `raw` under the default policy is refused.
+fn refused(raw: impl AsRef<[u8]>) -> Error {
+    MailSanitizer::new(HiddenContentPolicy::default())
+        .sanitize(raw.as_ref())
+        .expect_err("refused")
+}
+
+/// Why `raw` fails the check of a sanitized message.
+fn unchecked(raw: impl AsRef<[u8]>) -> Error {
+    MailSanitizer::new(HiddenContentPolicy::default())
+        .check(raw.as_ref())
+        .expect_err("fails the check")
+}
+
 #[test]
 fn hidden_fields_go_and_visible_ones_stay() {
     let raw = include_str!("../../testdata/eml/hidden_fields.eml");
@@ -200,18 +214,14 @@ fn a_signed_part_is_unwrapped_in_place() {
 #[test]
 fn an_encrypted_message_is_refused() {
     let raw = "Content-Type: application/pkcs7-mime; smime-type=enveloped-data\r\n\r\nMIIB\r\n";
-    let err = MailSanitizer::new(HiddenContentPolicy::default())
-        .sanitize(raw.as_bytes())
-        .unwrap_err();
+    let err = refused(raw);
     assert_eq!(err.kind(), ErrorKind::CapabilityUnavailable);
 }
 
 #[test]
 fn check_refuses_what_sanitize_takes_out() {
     let raw = b"Message-ID: <1@x>\r\n\r\nbody\r\n";
-    let err = MailSanitizer::new(HiddenContentPolicy::default())
-        .check(raw)
-        .unwrap_err();
+    let err = unchecked(raw);
     assert_eq!(err.kind(), ErrorKind::Sanitization);
 }
 
@@ -234,18 +244,14 @@ fn a_preamble_and_an_epilogue_are_taken_out() {
         include_str!("../../testdata/eml/preamble_epilogue.sanitized.eml")
     );
     assert_eq!(stripped, [(HiddenContent::Undisplayed, 2)]);
-    let error = MailSanitizer::new(HiddenContentPolicy::default())
-        .check(raw.as_bytes())
-        .unwrap_err();
+    let error = unchecked(raw);
     assert_eq!(error.kind(), ErrorKind::Sanitization);
 }
 
 #[test]
 fn an_encrypted_alternative_is_refused() {
     let raw = include_bytes!("../../testdata/eml/encrypted_alternative.eml");
-    let error = MailSanitizer::new(HiddenContentPolicy::default())
-        .sanitize(raw)
-        .unwrap_err();
+    let error = refused(raw);
     assert_eq!(error.kind(), ErrorKind::CapabilityUnavailable);
 }
 
@@ -293,9 +299,7 @@ fn what_a_signature_wraps_is_sanitized_as_it_is_unwrapped() {
 #[test]
 fn an_opaque_signature_is_refused_as_signed_not_encrypted() {
     let raw = "Content-Type: application/pkcs7-mime; smime-type=signed-data\r\n\r\nMIIB\r\n";
-    let err = MailSanitizer::new(HiddenContentPolicy::default())
-        .sanitize(raw.as_bytes())
-        .unwrap_err();
+    let err = refused(raw);
     assert_eq!(err.kind(), ErrorKind::CapabilityUnavailable);
     assert!(err.to_string().contains("signed opaquely"), "{err}");
     assert!(!err.to_string().contains("encrypted"), "{err}");

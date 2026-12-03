@@ -51,8 +51,8 @@ Before a message is read, it is sanitized under the caller's
   and sanitized.
 - Header fields are kept by role: those a reader shows, and the structure
   MIME needs. The transport trace (`Received`, `X-Originating-IP`, the
-  delivery addresses) and the mailer are metadata, which the policy keeps or
-  strips; message identifiers, DKIM and ARC signatures, read-receipt and list
+  delivery addresses), the mailer, and the organization are metadata, which
+  the policy keeps or strips; message identifiers, DKIM and ARC signatures, read-receipt and list
   links, and every field no reader shows are always stripped. A part's
   `Content-Location` is stripped too, but in a `multipart/related`, where it
   places the part as a `Content-ID` does and is read as one.

@@ -1,3 +1,4 @@
+use bytes::Bytes;
 use elide_codec::Stream;
 use elide_codec::content::Charset;
 use elide_core::modality::DataWriter;
@@ -524,4 +525,22 @@ fn a_forwarded_message_may_not_write_a_delimiter_around_it() {
     // Its own multipart's delimiters are not those around it.
     doc.replace("part-1.eml", "Subject: inner\r\n\r\nbefore\r\n--inner\r\n");
     assert!(doc.encoded().contains("--inner\r\n"));
+}
+
+/// A forward sent quoted-printable, as some mailers do, has a line opening
+/// `--` escaped, so it cannot end the part and is written.
+#[test]
+fn a_quoted_printable_forward_writes_its_delimiter_escaped() {
+    let mut doc = Doc::load(
+        "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n\
+Subject: inner\r\n\r\nbefore\r\n\
+--b--\r\n",
+    );
+    doc.replace(
+        "part-1.eml",
+        "Subject: inner\r\n\r\nbefore\r\n--b\r\nafter\r\n",
+    );
+    let out = doc.encoded();
+    assert!(out.contains("\r\n=2D-b\r\nafter"), "{out}");
 }

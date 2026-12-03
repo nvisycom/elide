@@ -25,6 +25,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::iter;
 use std::ops::Range;
 
 use elide_codec::StrippedContent;
@@ -66,48 +67,62 @@ pub(crate) struct MailSanitizer {
 }
 
 /// Where a part's header fields end up.
+#[derive(Debug, Clone, Copy, Default)]
+struct Fields {
+    /// Whether the part is the root the `start` of the `multipart/related`
+    /// around it names by its `Content-ID`, which then stays whatever the
+    /// part is unwrapped to.
+    root: bool,
+    /// How they are promoted into the signed part the part is unwrapped
+    /// from; `None` while they stay in its own header.
+    promoted: Option<Promotion>,
+}
+
+/// How a part's fields are promoted into the signed part it is unwrapped
+/// from: only its MIME fields go up, but none the signed part keeps.
 #[derive(Debug, Clone, Copy)]
-enum Fields {
-    /// In its own header; `root` when the `start` of the `multipart/related`
-    /// around it names it by its `Content-ID`.
-    Own { root: bool },
-    /// Promoted into the signed part it is unwrapped from: only its MIME
-    /// fields go up, and none of its dispositions if the signed part is an
-    /// attachment, which keeps its own, nor its `Content-ID` if the signed
-    /// part is a `root`, which a `start` names by its own.
-    Promoted { attachment: bool, root: bool },
+struct Promotion {
+    /// Whether the signed part is an attachment, which keeps its own
+    /// dispositions.
+    attachment: bool,
 }
 
 impl Fields {
-    /// Whether `field` is dropped.
-    fn drops(self, field: &Field) -> bool {
-        match self {
-            Self::Own { .. } => false,
-            Self::Promoted { attachment, root } => {
-                !field.is_mime()
-                    || (attachment && field.is(DISPOSITION))
-                    || (root && field.is(CONTENT_ID))
-            }
+    /// The fields of a part in its own header, the `root` a `start` names
+    /// or not.
+    fn own(root: bool) -> Self {
+        Self {
+            root,
+            promoted: None,
+        }
+    }
+
+    /// The fields of what a signed part with these fields signs, promoted
+    /// into it: an `attachment` if it is one.
+    fn promoted(self, attachment: bool) -> Self {
+        Self {
+            promoted: Some(Promotion {
+                attachment: attachment || self.attachment(),
+            }),
+            ..self
         }
     }
 
     /// Whether the fields go into an attachment's header.
-    fn into_attachment(self) -> bool {
-        matches!(
-            self,
-            Self::Promoted {
-                attachment: true,
-                ..
-            }
-        )
+    fn attachment(self) -> bool {
+        self.promoted.is_some_and(|promotion| promotion.attachment)
     }
 
-    /// Whether the part is the root a `start` names by its `Content-ID`,
-    /// which then stays whatever the part is unwrapped to.
-    fn root(self) -> bool {
-        match self {
-            Self::Own { root } | Self::Promoted { root, .. } => root,
-        }
+    /// Whether `field` is one the signed part they are promoted into keeps
+    /// of its own: its dispositions, if it is an attachment, and its
+    /// `Content-ID`, if a `start` names it by that.
+    fn kept_above(self, field: &Field) -> bool {
+        (self.attachment() && field.is(DISPOSITION)) || (self.root && field.is(CONTENT_ID))
+    }
+
+    /// Whether `field` is dropped.
+    fn drops(self, field: &Field) -> bool {
+        self.promoted.is_some() && (!field.is_mime() || self.kept_above(field))
     }
 }
 
@@ -131,14 +146,9 @@ impl Plan {
 
     /// The changes of `child`, a part in this one's body, too.
     fn nest(&mut self, child: Self) {
-        let Self {
-            header,
-            body,
-            stripped,
-        } = child;
-        self.body.extend(header);
-        self.body.extend(body);
-        self.stripped.extend(stripped);
+        self.body.extend(child.header);
+        self.body.extend(child.body);
+        self.stripped.extend(child.stripped);
     }
 }
 
@@ -184,12 +194,12 @@ impl MailSanitizer {
     /// Every change `raw` needs.
     fn plan(&self, raw: &[u8]) -> Result<Plan> {
         let outline = Outline::read(raw)?;
-        refuse_unreadable(&outline)?;
+        refuse_unreadable(&outline, FORWARDS)?;
         let planner = Planner {
             policy: self.policy,
             raw,
         };
-        planner.part(&outline.root, Fields::Own { root: false })
+        planner.part(&outline.root, Fields::default())
     }
 }
 
@@ -205,12 +215,10 @@ impl Planner<'_> {
     /// fields ending up where `fields` says.
     fn part(&self, node: &Node, fields: Fields) -> Result<Plan> {
         let dropped = |field: &Field| fields.drops(field);
-        let Content::Multipart(children) = &node.content else {
+        if node.is_leaf() {
             return Ok(self.fields(node, dropped));
-        };
-        if node.mime_type == "multipart/signed"
-            && let Some(signed) = children.first()
-        {
+        }
+        if let Some(signed) = node.signed_payload() {
             return self.unwrap(node, signed, fields);
         }
         let mut plan = self.fields(node, dropped);
@@ -218,33 +226,32 @@ impl Planner<'_> {
             plan.header.push(start);
             plan.stripped.push(HiddenContent::DocumentId);
         }
-        let outside = outside(self.raw, node, children);
-        if !outside.is_empty() {
-            plan.body.extend(outside.into_iter().map(Edit::remove));
+        let mut outside = outside(self.raw, node).peekable();
+        if outside.peek().is_some() {
+            plan.body.extend(outside.map(Edit::remove));
             plan.stripped.push(HiddenContent::Undisplayed);
         }
+        let children = node.children();
         let kept = match node.mime_type.as_str() {
             "multipart/alternative" => children.iter().rposition(holds_html),
             _ => None,
         };
-        // The root a `start` names by its `Content-ID`, which keeps it.
-        let root = node.params.start.as_ref().and(node.related_root());
-        let own = |child: &Node| Fields::Own {
-            root: root.is_some_and(|root| std::ptr::eq(root, child)),
-        };
-        match kept {
+        let planned = match kept {
             Some(kept) => {
-                for _ in 1..children.len() {
-                    plan.stripped.push(HiddenContent::Undisplayed);
-                }
+                plan.stripped.extend(iter::repeat_n(
+                    HiddenContent::Undisplayed,
+                    children.len() - 1,
+                ));
                 plan.body.extend(all_but(children, kept));
-                plan.nest(self.part(&children[kept], own(&children[kept]))?);
+                &children[kept..=kept]
             }
-            None => {
-                for child in children {
-                    plan.nest(self.part(child, own(child))?);
-                }
-            }
+            None => children,
+        };
+        // The root a `start` names by its `Content-ID`, which keeps it.
+        let root = node.named_root();
+        for child in planned {
+            let fields = Fields::own(root.is_some_and(|root| std::ptr::eq(root, child)));
+            plan.nest(self.part(child, fields)?);
         }
         Ok(plan)
     }
@@ -256,7 +263,6 @@ impl Planner<'_> {
         if node.mime_type != "multipart/related" || node.related_root().is_some() {
             return None;
         }
-        node.params.start.as_ref()?;
         let content_type = node.field("content-type")?;
         let start = header::mime(self.raw, content_type.value.clone())
             .params
@@ -275,19 +281,17 @@ impl Planner<'_> {
     /// message's own fields, its sender and subject among them. `node`'s own
     /// fields end up where `fields` says, as it may itself be unwrapped.
     fn unwrap(&self, node: &Node, signed: &Node, fields: Fields) -> Result<Plan> {
-        let attachment = fields.into_attachment() || node.attachment;
-        let root = fields.root();
+        let inner_fields = fields.promoted(node.attachment);
         let replaced = |field: &Field| {
             fields.drops(field)
                 || field.is("content-type")
                 || field.is("content-transfer-encoding")
                 || (field.is_mime()
-                    && !(attachment && field.is(DISPOSITION))
-                    && !(root && field.is(CONTENT_ID))
+                    && !inner_fields.kept_above(field)
                     && promotes(signed, &field.name))
         };
         let mut plan = self.fields(node, replaced);
-        let inner = self.part(signed, Fields::Promoted { attachment, root })?;
+        let inner = self.part(signed, inner_fields)?;
         let raw = self.raw;
         let promoted = edit::apply_within(
             raw,
@@ -306,9 +310,7 @@ impl Planner<'_> {
         plan.body.push(Edit::traced(node.body.start..end, content));
         // Its preamble and epilogue go with the wrapper, as they would from
         // any multipart.
-        if let Content::Multipart(children) = &node.content
-            && !outside(raw, node, children).is_empty()
-        {
+        if outside(raw, node).next().is_some() {
             plan.stripped.push(HiddenContent::Undisplayed);
         }
         plan.stripped.push(HiddenContent::Signature);
@@ -327,19 +329,15 @@ impl Planner<'_> {
         let keeps_metadata = self.policy.metadata.treats_as_content();
         let mut plan = Plan::default();
         for field in &node.fields {
-            let stripped = match field.role {
+            let dropped = dropped(field);
+            let content = match field.role {
                 FieldRole::Hidden(content) => Some(content),
-                FieldRole::Metadata(content, ..) if !keeps_metadata => Some(content),
-                _ => None,
-            };
-            let content = match (dropped(field), stripped) {
-                (_, Some(content)) => Some(content),
-                (true, None) => match field.role {
-                    FieldRole::Content(_) if !field.is_mime() => Some(HiddenContent::Undisplayed),
-                    FieldRole::Metadata(content, ..) => Some(content),
-                    _ => None,
-                },
-                (false, None) => continue,
+                FieldRole::Metadata { content, .. } if dropped || !keeps_metadata => Some(content),
+                FieldRole::Content(_) if dropped && !field.is_mime() => {
+                    Some(HiddenContent::Undisplayed)
+                }
+                _ if dropped => None,
+                _ => continue,
             };
             plan.header.push(Edit::remove(field.range.clone()));
             plan.stripped.extend(content);
@@ -353,9 +351,9 @@ impl Planner<'_> {
 /// in turn, as a part signed twice is unwrapped twice.
 fn promotes(signed: &Node, name: &str) -> bool {
     signed.field(name).is_some()
-        || (signed.mime_type == "multipart/signed"
-            && matches!(&signed.content, Content::Multipart(children)
-                if children.first().is_some_and(|inner| promotes(inner, name))))
+        || signed
+            .signed_payload()
+            .is_some_and(|inner| promotes(inner, name))
 }
 
 /// Refuse `outline` if a part of it cannot be read: one encrypted, or
@@ -363,13 +361,8 @@ fn promotes(signed: &Node, name: &str) -> bool {
 ///
 /// A forwarded message is a message of its own, which its loader refuses
 /// in turn if it is kept; one the plan leaves out is read only here, so it
-/// is looked into, as deep as forwards are followed ([`FORWARDS`]).
-fn refuse_unreadable(outline: &Outline) -> Result<()> {
-    refuse_within(outline, FORWARDS)
-}
-
-/// [`refuse_unreadable`], forwarded messages followed `depth` deep.
-fn refuse_within(outline: &Outline, depth: usize) -> Result<()> {
+/// is looked into, `depth` forwards deep ([`FORWARDS`] from a message).
+fn refuse_unreadable(outline: &Outline, depth: usize) -> Result<()> {
     for node in outline.nodes() {
         if let Content::Leaf(leaf) = &node.content
             && leaf.kind == LeafKind::Message
@@ -381,7 +374,7 @@ fn refuse_within(outline: &Outline, depth: usize) -> Result<()> {
             };
             // One that is no message is no part a reader opens as one.
             if let Ok(forwarded) = Outline::read(&leaf.decoded) {
-                refuse_within(&forwarded, depth)?;
+                refuse_unreadable(&forwarded, depth)?;
             }
             continue;
         }
@@ -414,30 +407,34 @@ fn refuse_within(outline: &Outline, depth: usize) -> Result<()> {
 ///
 /// The preamble runs to the line of the first delimiter, and the epilogue
 /// from the line after the closing one to the end of the body.
-fn outside(raw: &[u8], node: &Node, children: &[Node]) -> Vec<Range<usize>> {
-    let (Some(first), Some(last)) = (children.first(), children.last()) else {
-        return Vec::new();
+fn outside<'r>(raw: &'r [u8], node: &Node) -> impl Iterator<Item = Range<usize>> + 'r {
+    let children = node.children();
+    let body = node.body.clone();
+    let ranges = match (children.first(), children.last()) {
+        (Some(first), Some(last)) => {
+            let line_after = |at: usize| {
+                raw[at..body.end]
+                    .iter()
+                    .position(|&b| b == b'\n')
+                    .map(|len| at + len + 1)
+            };
+            let delimiter = first.header.start.saturating_sub(1).max(body.start);
+            let preamble = body.start
+                ..raw[body.start..delimiter]
+                    .iter()
+                    .rposition(|&b| b == b'\n')
+                    .map_or(body.start, |at| body.start + at + 1);
+            let epilogue = line_after(last.body.end)
+                .and_then(line_after)
+                .map_or(body.end..body.end, |start| start..body.end);
+            [preamble, epilogue]
+        }
+        // A leaf has neither.
+        _ => [body.start..body.start, body.end..body.end],
     };
-    let body = &node.body;
-    let line_after = |at: usize| {
-        raw[at..body.end]
-            .iter()
-            .position(|&b| b == b'\n')
-            .map(|len| at + len + 1)
-    };
-    let delimiter = first.header.start.saturating_sub(1).max(body.start);
-    let preamble = body.start
-        ..raw[body.start..delimiter]
-            .iter()
-            .rposition(|&b| b == b'\n')
-            .map_or(body.start, |at| body.start + at + 1);
-    let epilogue = line_after(last.body.end)
-        .and_then(line_after)
-        .map_or(body.end..body.end, |start| start..body.end);
-    [preamble, epilogue]
+    ranges
         .into_iter()
-        .filter(|range| raw[range.clone()].iter().any(|b| !b.is_ascii_whitespace()))
-        .collect()
+        .filter(move |range| raw[range.clone()].iter().any(|b| !b.is_ascii_whitespace()))
 }
 
 /// Whether `node` is HTML a reader shows as the message, or a multipart
@@ -460,14 +457,12 @@ fn holds_html(node: &Node) -> bool {
 /// children before `kept` go from the first's start to `kept`'s, and those
 /// after it from `kept`'s end to the last's.
 fn all_but(children: &[Node], kept: usize) -> Vec<Edit> {
-    let mut edits = Vec::new();
-    if kept > 0 {
-        edits.push(Edit::remove(
-            children[0].header.start..children[kept].header.start,
-        ));
-    }
-    if let Some(last) = children.last().filter(|_| kept + 1 < children.len()) {
-        edits.push(Edit::remove(children[kept].body.end..last.body.end));
-    }
-    edits
+    let kept_part = &children[kept];
+    let before = children[..kept]
+        .first()
+        .map(|first| Edit::remove(first.header.start..kept_part.header.start));
+    let after = children[kept + 1..]
+        .last()
+        .map(|last| Edit::remove(kept_part.body.end..last.body.end));
+    before.into_iter().chain(after).collect()
 }

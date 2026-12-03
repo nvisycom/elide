@@ -3,6 +3,7 @@
 //! bodies (base64, quoted-printable), and the check that an address is one a
 //! reader accepts.
 
+use std::borrow::Cow;
 use std::iter;
 
 use base64::Engine;
@@ -29,7 +30,27 @@ const LABEL: usize = 63;
 const SEVEN_BIT_LINE: usize = 998;
 
 /// The uppercase hex digits a `%` or quoted-printable escape is written with.
-const HEX: &[u8; 16] = b"0123456789ABCDEF";
+/// `byte` as two uppercase hex digits, as an escape writes it.
+fn hex(byte: u8) -> [u8; 2] {
+    const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
+    [
+        DIGITS[usize::from(byte >> 4)],
+        DIGITS[usize::from(byte & 0xF)],
+    ]
+}
+
+/// The byte the two hex digits `digits` write, if they are two.
+pub(crate) fn unhex(digits: &[u8]) -> Option<u8> {
+    let [high, low] = digits else {
+        return None;
+    };
+    let digit = |d: u8| {
+        char::from(d)
+            .to_digit(16)
+            .and_then(|d| u8::try_from(d).ok())
+    };
+    Some(digit(*high)? << 4 | digit(*low)?)
+}
 
 /// The most characters of a parameter's value, as written, in one section:
 /// a longer value is continued in more.
@@ -91,7 +112,7 @@ fn encoded_words(text: &str, le: LineEnding) -> String {
 /// Whether `word` is an encoded word as a reader reads one (RFC 2047),
 /// whatever its charset: a reader decodes it, or shows it as unreadable, but
 /// not as written.
-pub(crate) fn is_encoded_word(word: &[u8]) -> bool {
+fn is_encoded_word(word: &[u8]) -> bool {
     EncodedWord::parse(word).is_some_and(|(_, len)| len == word.len())
 }
 
@@ -145,9 +166,8 @@ pub(crate) fn percent_encoded(text: &str) -> String {
         if byte.is_ascii_alphanumeric() || b"!#$&+-.^_`|~".contains(&byte) {
             out.push(char::from(byte));
         } else {
-            out.push('%');
-            out.push(char::from(HEX[usize::from(byte >> 4)]));
-            out.push(char::from(HEX[usize::from(byte & 0xF)]));
+            let [high, low] = hex(byte);
+            out.extend(['%', char::from(high), char::from(low)]);
         }
     }
     out
@@ -250,6 +270,16 @@ pub(crate) fn is_address(address: &str) -> bool {
             && (is_dotted(local, is_atext) || is_quoted(local))
             && (is_domain(domain) || is_literal(domain))
     })
+}
+
+/// `value`, written where an address stands, as one: as it is when it is
+/// one, else the [stand-in](stand_in) it derives.
+pub(crate) fn as_address(value: &str) -> Cow<'_, str> {
+    if is_address(value) {
+        Cow::Borrowed(value)
+    } else {
+        Cow::Owned(stand_in(value))
+    }
 }
 
 /// Whether `id` is a message identifier a reader accepts as written (RFC 5322
@@ -446,11 +476,8 @@ pub(crate) fn quoted_printable(text: &[u8], le: LineEnding) -> Vec<u8> {
                 out.push(byte);
                 width += 1;
             } else {
-                out.extend_from_slice(&[
-                    b'=',
-                    HEX[usize::from(byte >> 4)],
-                    HEX[usize::from(byte & 0xF)],
-                ]);
+                out.push(b'=');
+                out.extend_from_slice(&hex(byte));
                 width += 3;
             }
         }

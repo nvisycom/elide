@@ -15,7 +15,6 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::{iter, str};
 
-use bytes::Bytes;
 use elide_codec::content::{ContentData, charset_param};
 use elide_codec::extract::ExtractStream;
 use elide_codec::{Blob, Document, DocumentLoader, EncodeContext, LocalId, Native, StreamMut};
@@ -28,15 +27,14 @@ use super::FORMAT_ID;
 use super::headers::{self, HeaderAddresser, HeaderSpan, Headers};
 use crate::edit::{self, Edit, Traced};
 use crate::encoding::{self, LineEnding};
-use crate::message::{Content, LeafKind, Node, Outline, Transfer, message_id};
+use crate::message::{Content, Leaf, LeafKind, Node, Outline, Transfer, bare_id};
 use crate::sanitize::MailSanitizer;
 
 /// The id of a message's header stream.
 const HEADERS_ID: &str = "headers";
 
 /// The extension each type of body is read as, when its filename has none.
-const HINTS: [(&str, &str); 18] = [
-    ("text/plain", "txt"),
+const HINTS: [(&str, &str); 17] = [
     ("text/html", "html"),
     ("text/csv", "csv"),
     ("text/xml", "xml"),
@@ -66,7 +64,7 @@ const HINTS: [(&str, &str); 18] = [
 ];
 
 /// A decoded message.
-pub(crate) struct EmlDocument {
+pub(super) struct EmlDocument {
     /// The message as sanitized, which encode writes the changes into.
     raw: Vec<u8>,
     /// The line break it is written with.
@@ -80,7 +78,7 @@ pub(crate) struct EmlDocument {
     /// Each multipart, by the index a body's place names.
     containers: Vec<Container>,
     /// Each `multipart/related`'s `start`, and the root it names.
-    starts: Vec<Start>,
+    related_starts: Vec<RelatedStart>,
     /// The sanitizer the decode applied, which the output must pass.
     sanitizer: MailSanitizer,
 }
@@ -89,8 +87,6 @@ pub(crate) struct EmlDocument {
 struct Body {
     /// Its blob's id.
     id: LocalId,
-    /// The extension its blob is read as; empty when none fits.
-    hint: String,
     /// Its bytes as written.
     range: Range<usize>,
     /// What it is.
@@ -103,7 +99,7 @@ struct Body {
     /// read as its type names.
     content: ContentData,
     /// Its `Content-Type` field, by index in the headers, if it has one.
-    content_type: Option<usize>,
+    content_type_field: Option<usize>,
     /// Its `Content-Transfer-Encoding` field's line(s), if it has one.
     transfer_field: Option<Range<usize>>,
     /// Where a field is added to its part.
@@ -129,81 +125,63 @@ enum Place {
 /// `Content-ID`: a redaction of that identifier is written into it too, so it
 /// names the same part and no longer holds what was redacted.
 #[derive(Debug, Clone)]
-struct Start {
+struct RelatedStart {
     /// The `start` parameter's value.
-    value: Range<usize>,
+    param: Range<usize>,
     /// The root's `Content-ID` value.
-    id: Range<usize>,
+    root_id: Range<usize>,
 }
 
-impl Start {
-    /// The edit writing into `start` the identifier `edits` write its root's
-    /// `Content-ID` as; `None` when they leave it as read.
-    fn rewritten(&self, raw: &[u8], edits: &[Edit]) -> Result<Option<Edit>> {
-        let within: Vec<Edit> = edits
+impl RelatedStart {
+    /// The edit writing into the `start` the identifier `edits` write its
+    /// root's `Content-ID` as; `None` when they leave it as read.
+    fn edit(&self, raw: &[u8], edits: &[Edit]) -> Result<Option<Edit>> {
+        let mut within = edits
             .iter()
-            .filter(|edit| self.id.start <= edit.range.start && edit.range.end <= self.id.end)
-            .cloned()
-            .collect();
-        if within.is_empty() {
+            .filter(|edit| edit::covers(&self.root_id, &edit.range))
+            .peekable();
+        if within.peek().is_none() {
             return Ok(None);
         }
-        let id = edit::apply_within(raw, self.id.clone(), within)?.bytes;
-        let id = message_id(&String::from_utf8_lossy(&id));
+        let id = edit::apply_within(raw, self.root_id.clone(), within.cloned())?.bytes;
+        let id = bare_id(&String::from_utf8_lossy(&id));
         let id = encoding::backslashed(&id, encoding::QUOTED_SPECIALS);
-        Ok(Some(Edit::new(self.value.clone(), format!("\"<{id}>\""))))
+        Ok(Some(Edit::new(self.param.clone(), format!("\"<{id}>\""))))
     }
 }
 
-/// A multipart: its children, its boundary, and where it sits.
+/// A multipart: its children, by the bytes each one's removal reaches (from
+/// its header block to its body's end), its boundary, and where it sits.
 #[derive(Debug, Clone)]
 struct Container {
-    /// Its children.
-    children: Vec<Child>,
+    /// Its children, by the bytes each one's removal reaches.
+    children: Vec<Range<usize>>,
     /// The boundary its delimiter lines are written with.
     boundary: Option<String>,
     /// Where it sits: in the multipart around it, or the message's root.
     place: Place,
 }
 
-/// A multipart's child, by the bytes its removal reaches.
-#[derive(Debug, Clone)]
-struct Child {
-    /// Where its header block starts.
-    start: usize,
-    /// Where its body ends.
-    end: usize,
-}
-
 impl EmlDocument {
     /// The document of the sanitized message `raw`, its header items
     /// addressing the message given through where `raw` came from.
     fn read(raw: Traced, sanitizer: MailSanitizer) -> Result<(Self, Vec<Blob>)> {
-        let addresser = HeaderAddresser::new(raw.source_map());
-        let raw = raw.bytes;
+        let (raw, source) = raw.into_parts();
         let outline = Outline::read(&raw)?;
         let (headers, items) = Headers::read(&raw, &outline);
         let mut layout = Layout::new(&raw, &headers);
         layout.collect(&outline.root, Place::Root);
-        let Layout {
-            bodies,
-            containers,
-            starts,
-            ..
-        } = layout;
-        let blobs = bodies
-            .iter()
-            .map(|body| Blob::new(body.id.clone(), body.content.clone(), body.hint.clone()))
-            .collect();
+        let blobs = layout.blobs;
+        // The layout borrows the message and its headers, taken last.
         let doc = Self {
-            raw,
             le: outline.le,
-            headers,
-            stream: ExtractStream::new(FORMAT_ID, items, addresser),
-            bodies,
-            containers,
-            starts,
+            stream: ExtractStream::new(FORMAT_ID, items, HeaderAddresser::new(source)),
+            bodies: layout.bodies,
+            containers: layout.containers,
+            related_starts: layout.related_starts,
             sanitizer,
+            headers,
+            raw,
         };
         Ok((doc, blobs))
     }
@@ -211,9 +189,12 @@ impl EmlDocument {
     /// Whether `blob`, the new content of the forwarded message `body` written
     /// as it is, holds a line that delimits a multipart around it, so would
     /// end the part early. RFC 2046 lets a message take no transfer encoding
-    /// that would hide it.
+    /// that would hide it; one sent under one all the same is written under
+    /// it, which does.
     fn ends_its_part(&self, body: &Body, blob: &Blob) -> bool {
-        if body.kind != LeafKind::Message || body.transfer == Transfer::Base64 {
+        // Base64 has no lines, and quoted-printable escapes a line's
+        // opening `--`: only a message written as it is can end its part.
+        if body.kind != LeafKind::Message || body.transfer != Transfer::Identity {
             return false;
         }
         let mut place = body.place;
@@ -227,6 +208,30 @@ impl EmlDocument {
         })
         .flatten();
         encoding::opens_delimiter(blob.content.as_bytes(), around)
+    }
+
+    /// The edits writing into each `start` the identifier `edits`, those of
+    /// the header items, write its root's `Content-ID` as.
+    fn start_edits(&self, edits: &[Edit]) -> Result<Vec<Edit>> {
+        self.related_starts
+            .iter()
+            .filter_map(|start| start.edit(&self.raw, edits).transpose())
+            .collect()
+    }
+
+    /// The edits writing each body's new content, as `blobs` hold it, into
+    /// the message, but those of the bodies `removed`.
+    fn body_edits(&self, blobs: &[Blob], removed: &HashSet<usize>) -> Result<Vec<Edit>> {
+        let mut edits = Vec::new();
+        for (i, body) in self.bodies.iter().enumerate() {
+            if removed.contains(&i) {
+                continue;
+            }
+            if let Some(blob) = blobs.iter().find(|blob| blob.id == body.id) {
+                edits.extend(body.edits(self, blob)?);
+            }
+        }
+        Ok(edits)
     }
 
     /// The edits that remove the bodies `removed` with the parts that hold
@@ -257,8 +262,10 @@ struct Layout<'m> {
     /// Its fields read for detection, a body's `Content-Type` among them.
     headers: &'m Headers,
     bodies: Vec<Body>,
+    /// Each body's blob, in the same order.
+    blobs: Vec<Blob>,
     containers: Vec<Container>,
-    starts: Vec<Start>,
+    related_starts: Vec<RelatedStart>,
 }
 
 impl<'m> Layout<'m> {
@@ -269,89 +276,86 @@ impl<'m> Layout<'m> {
             raw,
             headers,
             bodies: Vec::new(),
+            blobs: Vec::new(),
             containers: Vec::new(),
-            starts: Vec::new(),
+            related_starts: Vec::new(),
         }
     }
 
     /// The `start` of `node`, if it is a `multipart/related` naming its root
     /// by one.
-    fn start(&self, node: &Node) -> Option<Start> {
-        node.params.start.as_ref()?;
-        let root = node.related_root()?;
-        let content_type = node.field("content-type")?;
-        let value = self
-            .headers
-            .fields
-            .iter()
-            .find(|field| field.range == content_type.range)?
-            .params
-            .start
-            .as_ref()?
-            .value
-            .clone();
-        Some(Start {
-            value,
-            id: root.field("content-id")?.value.clone(),
+    fn related_start(&self, node: &Node) -> Option<RelatedStart> {
+        let root = node.named_root()?;
+        let content_type = self.headers.field(&node.field("content-type")?.range)?;
+        Some(RelatedStart {
+            param: content_type.params.start.as_ref()?.value.clone(),
+            root_id: root.field("content-id")?.value.clone(),
         })
     }
 
     /// Record the bodies under `node`, which sits at `place`.
     fn collect(&mut self, node: &Node, place: Place) {
-        match &node.content {
-            Content::Multipart(children) => {
-                self.starts.extend(self.start(node));
-                let container = self.containers.len();
-                self.containers.push(Container {
-                    children: children
-                        .iter()
-                        .map(|child| Child {
-                            start: child.header.start,
-                            end: child.body.end,
-                        })
-                        .collect(),
-                    boundary: node.params.boundary.clone(),
-                    place,
-                });
-                for (index, child) in children.iter().enumerate() {
-                    self.collect(child, Place::Child { container, index });
-                }
+        let Content::Leaf(leaf) = &node.content else {
+            self.related_starts.extend(self.related_start(node));
+            let container = self.containers.len();
+            let children = node.children();
+            self.containers.push(Container {
+                children: children
+                    .iter()
+                    .map(|child| child.header.start..child.body.end)
+                    .collect(),
+                boundary: node.params.boundary.clone(),
+                place,
+            });
+            for (index, child) in children.iter().enumerate() {
+                self.collect(child, Place::Child { container, index });
             }
-            Content::Leaf(leaf) => {
-                let field = |name: &str| node.field(name);
-                let content_type = field("content-type").and_then(|ct| {
-                    self.headers
-                        .fields
-                        .iter()
-                        .position(|field| field.range == ct.range)
-                });
-                let hint = hint(node, leaf.kind, leaf.filename.as_deref()).unwrap_or_default();
-                let id = if hint.is_empty() {
-                    format!("part-{}", node.section)
-                } else {
-                    format!("part-{}.{hint}", node.section)
-                };
-                self.bodies.push(Body {
-                    id: LocalId::new(id),
-                    hint,
-                    range: node.body.clone(),
-                    kind: leaf.kind,
-                    transfer: leaf.transfer,
-                    content: ContentData::new(Bytes::from(leaf.decoded.clone())).with_content_type(
-                        match &leaf.charset {
-                            Some(charset) => format!("{}; charset={charset}", node.mime_type),
-                            None => node.mime_type.clone(),
-                        },
-                    ),
-                    content_type,
-                    transfer_field: field("content-transfer-encoding").map(|f| f.range.clone()),
-                    fields_end: node.blank_line(self.raw),
-                    unversioned: matches!(place, Place::Root) && field("mime-version").is_none(),
-                    place,
-                });
-            }
-        }
+            return;
+        };
+        let field = |name: &str| node.field(name);
+        let hint = hint(&node.mime_type, leaf).unwrap_or_default();
+        let id = if hint.is_empty() {
+            format!("part-{}", node.section)
+        } else {
+            format!("part-{}.{hint}", node.section)
+        };
+        let content_type = match &node.params.charset {
+            Some(charset) => format!("{}; charset={charset}", node.mime_type),
+            None => node.mime_type.clone(),
+        };
+        let content = ContentData::new(leaf.decoded.clone()).with_content_type(content_type);
+        let id = LocalId::new(id);
+        self.blobs
+            .push(Blob::new(id.clone(), content.clone(), hint));
+        self.bodies.push(Body {
+            id,
+            range: node.body.clone(),
+            kind: leaf.kind,
+            transfer: leaf.transfer,
+            content,
+            content_type_field: field("content-type")
+                .and_then(|ct| self.headers.position(&ct.range)),
+            transfer_field: field("content-transfer-encoding").map(|f| f.range.clone()),
+            fields_end: node.blank_line(self.raw),
+            unversioned: matches!(place, Place::Root) && field("mime-version").is_none(),
+            place,
+        });
     }
+}
+
+/// `edits` without those inside one of `removals`, which takes their bytes
+/// out with it.
+///
+/// A field added where a removal ends belongs to the part kept after it,
+/// which starts there when it has no header fields of its own; a body written
+/// where one starts, the part kept before it, whose empty body ends there.
+fn retain_outside(edits: &mut Vec<Edit>, removals: &[Edit]) {
+    edits.retain(|edit| {
+        !removals.iter().any(|gone| {
+            let at_start = edit.range.is_empty() && edit.range.start == gone.range.start;
+            gone.range.contains(&edit.range.start) && edit.range.end <= gone.range.end && !at_start
+        })
+    });
 }
 
 /// The edits that remove the children `gone` (sorted) of a multipart whose
@@ -361,7 +365,7 @@ impl<'m> Layout<'m> {
 /// child goes from the end of the one before it, and a leading run up to the
 /// start of the first child kept. When none is kept the first is emptied
 /// instead: a multipart must keep one.
-fn remove_children(children: &[Child], gone: &[usize]) -> Vec<Edit> {
+fn remove_children(children: &[Range<usize>], gone: &[usize]) -> Vec<Edit> {
     let kept = (0..children.len()).find(|i| !gone.contains(i));
     let mut edits = Vec::new();
     let leading = match kept {
@@ -385,7 +389,7 @@ fn remove_children(children: &[Child], gone: &[usize]) -> Vec<Edit> {
 /// text. Any other is read as plain text.
 const TEXT_EXTENSIONS: [&str; 6] = ["txt", "csv", "json", "xml", "html", "htm"];
 
-/// The extension `node`'s body is read as: HTML and messages by their kind,
+/// The extension the body `leaf`, of type `mime_type`, is read as: HTML and messages by their kind,
 /// then the format its type names, then its filename (for a text part, only
 /// one naming a text format), then plain text for a text part.
 ///
@@ -394,7 +398,8 @@ const TEXT_EXTENSIONS: [&str; 6] = ["txt", "csv", "json", "xml", "html", "htm"];
 /// format; plain text names none, so a `data.csv` sent as `text/plain` is
 /// read as CSV, and a generic type (`application/octet-stream`) leaves the
 /// filename to say.
-fn hint(node: &Node, kind: LeafKind, filename: Option<&str>) -> Option<String> {
+fn hint(mime_type: &str, leaf: &Leaf) -> Option<String> {
+    let kind = leaf.kind;
     match kind {
         LeafKind::Html => return Some("html".to_owned()),
         LeafKind::Message => return Some("eml".to_owned()),
@@ -402,10 +407,11 @@ fn hint(node: &Node, kind: LeafKind, filename: Option<&str>) -> Option<String> {
     }
     let from_type = HINTS
         .iter()
-        .find(|(mime, _)| *mime == node.mime_type && *mime != "text/plain")
+        .find(|(mime, _)| *mime == mime_type)
         .map(|(_, ext)| (*ext).to_owned());
     let from_name = || {
-        filename
+        leaf.filename
+            .as_deref()
             .and_then(|name| name.rsplit_once('.'))
             .map(|(_, ext)| ext.to_ascii_lowercase())
             .filter(|ext| !ext.is_empty() && ext.chars().all(|c| c.is_ascii_alphanumeric()))
@@ -417,21 +423,14 @@ fn hint(node: &Node, kind: LeafKind, filename: Option<&str>) -> Option<String> {
 }
 
 impl Body {
-    /// The charset its text is declared in, if any.
-    fn charset(&self) -> Option<Cow<'_, str>> {
-        self.content.content_type().and_then(charset_param)
-    }
-
     /// The charset `blob`, this body's new content, must declare instead of
     /// the body's own, when the format that wrote its text moved it to
     /// another.
     fn redeclared(&self, blob: &Blob) -> Option<String> {
-        let text = matches!(self.kind, LeafKind::Text | LeafKind::Html);
-        let charset = blob.content.content_type().and_then(charset_param)?;
-        let own = self
-            .charset()
-            .is_some_and(|own| own.eq_ignore_ascii_case(&charset));
-        (text && !own).then(|| charset.into_owned())
+        let charset = declared_charset(&blob.content)?;
+        let own =
+            declared_charset(&self.content).is_some_and(|own| own.eq_ignore_ascii_case(&charset));
+        (self.kind.is_text() && !own).then(|| charset.into_owned())
     }
 
     /// `blob`, this body's new content, as written into the message: the
@@ -445,19 +444,14 @@ impl Body {
     /// multipart delimiter.
     fn rewritten(&self, blob: &Blob, le: LineEnding) -> (Vec<u8>, Transfer) {
         let bytes = blob.content.as_bytes();
-        let wide = blob
-            .content
-            .content_type()
-            .and_then(charset_param)
-            .is_some_and(|charset| is_wide(&charset))
+        let wide = declared_charset(&blob.content).is_some_and(|charset| is_wide(&charset))
             || Encoding::for_bom(bytes).is_some_and(|(encoding, _)| encoding != UTF_8);
-        let text = matches!(self.kind, LeafKind::Text | LeafKind::Html) && !wide;
+        let text = self.kind.is_text() && !wide;
         let transfer = match (self.kind, self.transfer) {
             (LeafKind::Message, transfer) | (_, transfer @ Transfer::Base64) => transfer,
             _ if !text => Transfer::Base64,
             (_, Transfer::Identity)
-                if encoding::is_seven_bit(blob.content.as_bytes())
-                    && !encoding::opens_dashes(blob.content.as_bytes()) =>
+                if encoding::is_seven_bit(bytes) && !encoding::opens_dashes(bytes) =>
             {
                 Transfer::Identity
             }
@@ -465,16 +459,85 @@ impl Body {
         };
         let encoded = match transfer {
             Transfer::Base64 => {
-                let mut out = encoding::base64(blob.content.as_bytes(), le);
-                out.truncate(out.len() - le.as_str().len().min(out.len()));
+                // Its last line break is the one closing the body.
+                let mut out = encoding::base64(bytes, le);
+                out.truncate(out.len().saturating_sub(le.as_str().len()));
                 out
             }
-            Transfer::QuotedPrintable => encoding::quoted_printable(blob.content.as_bytes(), le),
-            Transfer::Identity if text => encoding::with_line_ending(blob.content.as_bytes(), le),
-            Transfer::Identity => blob.content.as_bytes().to_vec(),
+            Transfer::QuotedPrintable => encoding::quoted_printable(bytes, le),
+            Transfer::Identity if text => encoding::with_line_ending(bytes, le),
+            Transfer::Identity => bytes.to_vec(),
         };
         (encoded, transfer)
     }
+
+    /// The edits writing `blob`, this body's new content, into the message,
+    /// with the fields that declare how it is now written; none when it is
+    /// as read.
+    ///
+    /// # Errors
+    ///
+    /// [`Redaction`](elide_core::ErrorKind::Redaction) if it is a forwarded
+    /// message whose new content would end the part it is in.
+    fn edits(&self, doc: &EmlDocument, blob: &Blob) -> Result<Vec<Edit>> {
+        let le = doc.le;
+        let mut edits = Vec::new();
+        let charset = self.redeclared(blob);
+        let transfer = if blob.content.as_bytes() == self.content.as_bytes() {
+            // Text moved to another charset may keep its bytes.
+            if charset.is_none() {
+                return Ok(edits);
+            }
+            self.transfer
+        } else {
+            if doc.ends_its_part(self, blob) {
+                return Err(Error::redaction(
+                    "a forwarded message's redaction would write a line that ends the part it is \
+                     in",
+                ));
+            }
+            let (bytes, transfer) = self.rewritten(blob, le);
+            edits.push(Edit::new(self.range.clone(), bytes));
+            transfer
+        };
+        if self.unversioned && (charset.is_some() || transfer != self.transfer) {
+            edits.push(Edit::insert(
+                self.fields_end,
+                field_line("MIME-Version", "1.0", le),
+            ));
+        }
+        if let Some(charset) = charset {
+            edits.push(match self.content_type_field {
+                Some(index) => doc.headers.with_charset(index, &charset),
+                None => Edit::insert(
+                    self.fields_end,
+                    field_line(
+                        "Content-Type",
+                        &format!("text/plain; charset={charset}"),
+                        le,
+                    ),
+                ),
+            });
+        }
+        if transfer != self.transfer {
+            let line = field_line("Content-Transfer-Encoding", transfer.as_str(), le);
+            edits.push(match &self.transfer_field {
+                Some(range) => Edit::new(range.clone(), line),
+                None => Edit::insert(self.fields_end, line),
+            });
+        }
+        Ok(edits)
+    }
+}
+
+/// The charset `content` is declared in, if any.
+fn declared_charset(content: &ContentData) -> Option<Cow<'_, str>> {
+    content.content_type().and_then(charset_param)
+}
+
+/// The header field `name: value`, a line of its own.
+fn field_line(name: &str, value: &str, le: LineEnding) -> String {
+    format!("{name}: {value}{}", le.as_str())
 }
 
 /// Whether `charset` encodes text in units wider than a byte, so its bytes
@@ -500,85 +563,14 @@ impl Native for EmlDocument {
     }
 
     fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
-        let EncodeContext { blobs, removed, .. } = context;
-        let le = self.le;
-        let items = self.stream.items();
-        let mut edits = headers::edits(items, le);
-        let starts = self
-            .starts
-            .iter()
-            .map(|start| start.rewritten(&self.raw, &edits))
-            .collect::<Result<Vec<_>>>()?;
-        edits.extend(starts.into_iter().flatten());
-        let removed: HashSet<usize> = (0..self.bodies.len())
-            .filter(|&i| removed.contains(&self.bodies[i].id))
+        let removed_bodies: HashSet<usize> = (0..self.bodies.len())
+            .filter(|&i| context.removed.contains(&self.bodies[i].id))
             .collect();
-        for (i, body) in self.bodies.iter().enumerate() {
-            let Some(blob) = blobs.iter().find(|blob| blob.id == body.id) else {
-                continue;
-            };
-            if removed.contains(&i) {
-                continue;
-            }
-            let charset = body.redeclared(blob);
-            let transfer = if blob.content.as_bytes() == body.content.as_bytes() {
-                // Text moved to another charset may keep its bytes.
-                if charset.is_none() {
-                    continue;
-                }
-                body.transfer
-            } else {
-                if self.ends_its_part(body, blob) {
-                    return Err(Error::redaction(
-                        "a forwarded message's redaction would write a line that ends the part \
-                         it is in",
-                    ));
-                }
-                let (bytes, transfer) = body.rewritten(blob, le);
-                edits.push(Edit::new(body.range.clone(), bytes));
-                transfer
-            };
-            if body.unversioned && (charset.is_some() || transfer != body.transfer) {
-                edits.push(Edit::insert(
-                    body.fields_end,
-                    format!("MIME-Version: 1.0{}", le.as_str()),
-                ));
-            }
-            if let Some(charset) = charset {
-                match body.content_type {
-                    Some(index) => edits.push(self.headers.with_charset(index, &charset)),
-                    None => edits.push(Edit::insert(
-                        body.fields_end,
-                        format!("Content-Type: text/plain; charset={charset}{}", le.as_str()),
-                    )),
-                }
-            }
-            if transfer != body.transfer {
-                let line = format!(
-                    "Content-Transfer-Encoding: {}{}",
-                    transfer.as_str(),
-                    le.as_str()
-                );
-                edits.push(match &body.transfer_field {
-                    Some(range) => Edit::new(range.clone(), line),
-                    None => Edit::insert(body.fields_end, line),
-                });
-            }
-        }
-        let removals = self.removals(&removed);
-        // A field added where a removal ends belongs to the part kept after
-        // it, which starts there when it has no header fields of its own; a
-        // body written where one starts, the part kept before it, whose
-        // empty body ends there.
-        let inside = |edit: &Edit| {
-            removals.iter().any(|gone| {
-                let at_start = edit.range.is_empty() && edit.range.start == gone.range.start;
-                gone.range.contains(&edit.range.start)
-                    && edit.range.end <= gone.range.end
-                    && !at_start
-            })
-        };
-        edits.retain(|edit| !inside(edit));
+        let mut edits = headers::edits(self.stream.items(), self.le);
+        edits.extend(self.start_edits(&edits)?);
+        edits.extend(self.body_edits(context.blobs, &removed_bodies)?);
+        let removals = self.removals(&removed_bodies);
+        retain_outside(&mut edits, &removals);
         edits.extend(removals);
         let out = edit::apply(&self.raw, edits)?;
         Ok(ContentData::new(out.into()))
@@ -592,7 +584,7 @@ impl Native for EmlDocument {
 /// Loader for single messages. Produces one document per message, its bodies
 /// and attachments as blobs.
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct EmlLoader;
+pub(super) struct EmlLoader;
 
 impl DocumentLoader for EmlLoader {
     /// Decode `content` as a message: sanitized under `policy`

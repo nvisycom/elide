@@ -131,8 +131,9 @@ and this project adheres to
   cannot be unwrapped; a signed part is unwrapped to what it signs, a
   multipart's preamble and epilogue are taken out, and of a
   `multipart/alternative` only the HTML version a reader shows is kept (every
-  version is kept when none holds HTML). The transport trace is metadata
-  (`HiddenContent::Routing`), kept when the policy keeps metadata. Message
+  version is kept when none holds HTML). The transport trace
+  (`HiddenContent::Routing`), the mailer, and the organization are metadata,
+  kept when the policy keeps it. Message
   identifiers, signatures, and every other header field no reader shows are
   always stripped, but for those MIME needs: a part's type and transfer
   encoding, the `Content-ID` its `cid:` links resolve to, and in a

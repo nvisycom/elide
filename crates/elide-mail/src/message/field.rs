@@ -32,8 +32,15 @@ pub(crate) enum FieldRole {
     /// the comments it may hold.
     Structure,
     /// Metadata the policy chooses for: stripped by default, else kept and
-    /// read in its `Shape` as a field labelled `label`.
-    Metadata(HiddenContent, &'static LazyLock<Label>, Shape),
+    /// read in its `shape` as a field labelled `label`.
+    Metadata {
+        /// What it is hidden content of.
+        content: HiddenContent,
+        /// The label its items are flagged with.
+        label: &'static LazyLock<Label>,
+        /// How it is read.
+        shape: Shape,
+    },
     /// Hidden content no policy keeps.
     Hidden(HiddenContent),
 }
@@ -75,24 +82,28 @@ impl FieldRole {
             | "authentication-results"
             | "received-spf"
             | "x-originating-ip"
-            | "x-sender-ip" => {
-                Self::Metadata(HiddenContent::Routing, &builtins::UNRESOLVED, Shape::Text)
-            }
+            | "x-sender-ip" => Self::Metadata {
+                content: HiddenContent::Routing,
+                label: &builtins::UNRESOLVED,
+                shape: Shape::Text,
+            },
             // Addresses, which a redaction must leave addresses: an empty
             // reverse path (`<>`) holds none.
-            "return-path" | "delivered-to" | "x-original-to" | "envelope-to" => Self::Metadata(
-                HiddenContent::Routing,
-                &builtins::EMAIL_ADDRESS,
-                Shape::Addresses,
-            ),
-            "x-mailer" | "user-agent" => {
-                Self::Metadata(HiddenContent::Properties, &builtins::PRODUCT, Shape::Text)
-            }
-            "organization" => Self::Metadata(
-                HiddenContent::Properties,
-                &builtins::ORGANIZATION_NAME,
-                Shape::Text,
-            ),
+            "return-path" | "delivered-to" | "x-original-to" | "envelope-to" => Self::Metadata {
+                content: HiddenContent::Routing,
+                label: &builtins::EMAIL_ADDRESS,
+                shape: Shape::Addresses,
+            },
+            "x-mailer" | "user-agent" => Self::Metadata {
+                content: HiddenContent::Properties,
+                label: &builtins::PRODUCT,
+                shape: Shape::Text,
+            },
+            "organization" => Self::Metadata {
+                content: HiddenContent::Properties,
+                label: &builtins::ORGANIZATION_NAME,
+                shape: Shape::Text,
+            },
             "message-id" | "in-reply-to" | "references" | "resent-message-id" | "thread-index" => {
                 Self::Hidden(HiddenContent::DocumentId)
             }
@@ -166,7 +177,11 @@ mod tests {
     fn the_transport_trace_is_routing_metadata() {
         assert!(matches!(
             FieldRole::of("Received", false),
-            FieldRole::Metadata(HiddenContent::Routing, _, Shape::Text)
+            FieldRole::Metadata {
+                content: HiddenContent::Routing,
+                shape: Shape::Text,
+                ..
+            }
         ));
     }
 }

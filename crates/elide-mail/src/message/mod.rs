@@ -4,8 +4,10 @@
 
 mod field;
 
+use std::iter;
 use std::ops::Range;
 
+use bytes::Bytes;
 use elide_core::{Error, Result};
 use mail_parser::{ContentType, MessageParser, MessagePart, PartFlags, PartKind};
 
@@ -64,6 +66,8 @@ pub(crate) struct TypeParams {
     pub(crate) boundary: Option<String>,
     /// A `multipart/related`'s `start`: the `Content-ID` of its root part.
     pub(crate) start: Option<String>,
+    /// The charset a text part is in.
+    pub(crate) charset: Option<String>,
 }
 
 impl TypeParams {
@@ -73,7 +77,8 @@ impl TypeParams {
         Self {
             smime_type: param("smime-type").map(str::to_owned),
             boundary: param("boundary").map(str::to_owned),
-            start: param("start").map(message_id),
+            start: param("start").map(bare_id),
+            charset: param("charset").map(str::to_owned),
         }
     }
 }
@@ -96,9 +101,7 @@ pub(crate) struct Leaf {
     pub(crate) transfer: Transfer,
     /// The body with its transfer encoding taken off; text still in its
     /// charset.
-    pub(crate) decoded: Vec<u8>,
-    /// The charset its `Content-Type` declares, if any.
-    pub(crate) charset: Option<String>,
+    pub(crate) decoded: Bytes,
     /// The filename it is offered under, if any.
     pub(crate) filename: Option<String>,
 }
@@ -114,6 +117,13 @@ pub(crate) enum LeafKind {
     Message,
     /// Anything else.
     Binary,
+}
+
+impl LeafKind {
+    /// Whether the body is text a text format reads: plain text or HTML.
+    pub(crate) fn is_text(self) -> bool {
+        matches!(self, Self::Text | Self::Html)
+    }
 }
 
 /// How a body is transfer-encoded.
@@ -136,8 +146,8 @@ pub(crate) struct Field {
     pub(crate) range: Range<usize>,
     /// What it is.
     pub(crate) role: FieldRole,
-    /// Its value's raw bytes: from after the colon to the closing line
-    /// break.
+    /// Where its value is in the raw bytes: from after the colon to the
+    /// closing line break.
     pub(crate) value: Range<usize>,
 }
 
@@ -172,16 +182,41 @@ impl Node {
         self.fields.iter().find(|field| field.is(name))
     }
 
+    /// Whether it is a leaf, with a body rather than parts.
+    pub(crate) fn is_leaf(&self) -> bool {
+        matches!(self.content, Content::Leaf(_))
+    }
+
+    /// Its parts; none for a leaf.
+    pub(crate) fn children(&self) -> &[Node] {
+        match &self.content {
+            Content::Multipart(children) => children,
+            Content::Leaf(_) => &[],
+        }
+    }
+
+    /// What this `multipart/signed` signs: its first part; `None` for any
+    /// other part.
+    pub(crate) fn signed_payload(&self) -> Option<&Node> {
+        (self.mime_type == "multipart/signed")
+            .then(|| self.children().first())
+            .flatten()
+    }
+
+    /// The root part this `multipart/related`'s `start` names by its
+    /// `Content-ID`; `None` when it has no `start`, or one naming no part.
+    pub(crate) fn named_root(&self) -> Option<&Node> {
+        self.params.start.as_ref().and(self.related_root())
+    }
+
     /// The root part of this `multipart/related`: the child its `start` names
     /// by `Content-ID`, else its first (RFC 2387 §3.2); `None` for any other
     /// part, or a `start` that names no child.
     pub(crate) fn related_root(&self) -> Option<&Node> {
-        let Content::Multipart(children) = &self.content else {
-            return None;
-        };
         if self.mime_type != "multipart/related" {
             return None;
         }
+        let children = self.children();
         match &self.params.start {
             Some(start) => children
                 .iter()
@@ -245,16 +280,13 @@ impl Outline {
     }
 
     /// Every part, depth first, the root first.
-    pub(crate) fn nodes(&self) -> Vec<&Node> {
-        let mut out = Vec::new();
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = &Node> {
         let mut stack = vec![&self.root];
-        while let Some(node) = stack.pop() {
-            out.push(node);
-            if let Content::Multipart(children) = &node.content {
-                stack.extend(children.iter().rev());
-            }
-        }
-        out
+        iter::from_fn(move || {
+            let node = stack.pop()?;
+            stack.extend(node.children().iter().rev());
+            Some(node)
+        })
     }
 }
 
@@ -270,7 +302,7 @@ fn node(part: &MessagePart<'_>, section: String, related: bool) -> Node {
         },
     );
     let params = TypeParams::of(content_type.as_ref());
-    let content_id = part.content_id().map(message_id);
+    let content_id = part.content_id().map(bare_id);
     let attachment = part
         .content_disposition()
         .is_some_and(|disposition| disposition.ctype().eq_ignore_ascii_case("attachment"));
@@ -313,7 +345,7 @@ fn node(part: &MessagePart<'_>, section: String, related: bool) -> Node {
 
 /// The identifier `id` names, as a `Content-ID` and the `start` naming one
 /// are compared: without its angle brackets and the space around them.
-pub(crate) fn message_id(id: &str) -> String {
+pub(crate) fn bare_id(id: &str) -> String {
     id.trim()
         .trim_start_matches('<')
         .trim_end_matches('>')
@@ -323,34 +355,31 @@ pub(crate) fn message_id(id: &str) -> String {
 
 /// The leaf body of `part`, of type `mime_type`.
 fn leaf(part: &MessagePart<'_>, mime_type: &str) -> Leaf {
-    let kind = match part.kind() {
-        // A forwarded message, in ASCII or UTF-8 (`message/global`), is a
-        // message whatever it is written in: under a transfer encoding the
-        // parser leaves it a binary leaf, which its filename must not name
-        // some other format for.
-        _ if matches!(mime_type, "message/rfc822" | "message/global") => LeafKind::Message,
-        PartKind::Text => LeafKind::Text,
-        PartKind::Html => LeafKind::Html,
-        PartKind::Message(_) => LeafKind::Message,
-        PartKind::Binary | PartKind::InlineBinary | PartKind::Multipart => LeafKind::Binary,
+    // A forwarded message, in ASCII or UTF-8 (`message/global`), is a message
+    // whatever it is written in: under a transfer encoding the parser leaves
+    // it a binary leaf, which its filename must not name some other format
+    // for.
+    let kind = if matches!(mime_type, "message/rfc822" | "message/global") {
+        LeafKind::Message
+    } else {
+        match part.kind() {
+            PartKind::Text => LeafKind::Text,
+            PartKind::Html => LeafKind::Html,
+            PartKind::Message(_) => LeafKind::Message,
+            PartKind::Binary | PartKind::InlineBinary | PartKind::Multipart => LeafKind::Binary,
+        }
     };
-    let transfer = match part
-        .content_transfer_encoding()
-        .map(str::to_ascii_lowercase)
-        .as_deref()
-    {
-        Some("base64") => Transfer::Base64,
-        Some("quoted-printable") => Transfer::QuotedPrintable,
+    let transfer = match part.content_transfer_encoding() {
+        Some(encoding) if encoding.eq_ignore_ascii_case("base64") => Transfer::Base64,
+        Some(encoding) if encoding.eq_ignore_ascii_case("quoted-printable") => {
+            Transfer::QuotedPrintable
+        }
         _ => Transfer::Identity,
     };
     Leaf {
         kind,
         transfer,
-        decoded: part.decoded().into_owned(),
-        charset: part
-            .content_type()
-            .and_then(|ct| ct.attribute("charset"))
-            .map(str::to_owned),
+        decoded: Bytes::from(part.decoded().into_owned()),
         filename: part.attachment_name().map(str::to_owned),
     }
 }
