@@ -46,6 +46,18 @@ pub(crate) fn addresses(raw: &[u8], range: Range<usize>) -> Vec<Item> {
     items
 }
 
+/// The items of the message identifier `range` of `raw` (a `Content-ID`):
+/// read as the address it is written as, its address an identifier.
+pub(crate) fn identifiers(raw: &[u8], range: Range<usize>) -> Vec<Item> {
+    let mut items = addresses(raw, range);
+    for item in &mut items {
+        if item.slot == Slot::Address {
+            item.slot = Slot::Identifier;
+        }
+    }
+    items
+}
+
 /// The items of the mailbox `tokens`: its display name, its address, and
 /// its comments.
 fn mailbox(raw: &[u8], tokens: &[Token], items: &mut Vec<Item>) {

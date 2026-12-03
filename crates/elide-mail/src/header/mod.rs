@@ -12,7 +12,7 @@ mod text;
 use std::iter;
 use std::ops::Range;
 
-pub(crate) use self::address::addresses;
+pub(crate) use self::address::{addresses, identifiers};
 use self::lex::{Delimiter, Token};
 pub(crate) use self::mime::{Params, mime};
 pub(crate) use self::text::{Decoded, is_token, unstructured};
@@ -26,6 +26,8 @@ pub(crate) enum Slot {
     Name,
     /// An address.
     Address,
+    /// A message identifier, written as an address is (`id-left@id-right`).
+    Identifier,
     /// A comment in a structured value: an address list, a MIME value, or a
     /// structural one.
     Comment,
@@ -94,7 +96,7 @@ impl Item {
     pub(crate) fn rewritten(&self, value: &str, le: LineEnding) -> Vec<Edit> {
         let text = match self.slot {
             Slot::Name => encoding::phrase(value, le),
-            Slot::Address => value.to_owned(),
+            Slot::Address | Slot::Identifier => value.to_owned(),
             Slot::Comment => encoding::comment(value, le),
             Slot::Text => encoding::unstructured(value, le),
             Slot::Param => encoding::parameter(self.param.as_deref().unwrap_or("name"), value, le),

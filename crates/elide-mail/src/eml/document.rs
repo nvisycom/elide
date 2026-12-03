@@ -287,7 +287,9 @@ impl<'m> Layout<'m> {
             .find(|field| field.range == content_type.range)?
             .params
             .start
-            .clone()?;
+            .as_ref()?
+            .value
+            .clone();
         Some(Start {
             value,
             id: root.field("content-id")?.value.clone(),

@@ -35,11 +35,21 @@ pub(crate) struct Mime {
 pub(crate) struct Params {
     /// The raw bytes of the `charset` parameter's value, if it has one.
     pub(crate) charset: Option<Range<usize>>,
-    /// The raw bytes of the `start` parameter's value, if it has one: the
-    /// `Content-ID` of a `multipart/related`'s root.
-    pub(crate) start: Option<Range<usize>>,
+    /// The `start` parameter, if it has one: the `Content-ID` of a
+    /// `multipart/related`'s root.
+    pub(crate) start: Option<Param>,
     /// Where the value's last token ends, where a parameter is added.
     pub(crate) end: usize,
+}
+
+/// One parameter as written.
+#[derive(Debug, Clone)]
+pub(crate) struct Param {
+    /// The raw bytes of its value.
+    pub(crate) value: Range<usize>,
+    /// The raw bytes of all of it, from the `;` before it, which removing it
+    /// takes out.
+    pub(crate) whole: Range<usize>,
 }
 
 impl Params {
@@ -130,6 +140,18 @@ pub(crate) fn mime(raw: &[u8], range: Range<usize>) -> Mime {
             continue;
         };
         let attribute = attribute.to_ascii_lowercase();
+        // `charset` and `start` are read as plain names only: `start*x` is
+        // another parameter, which must not stand for `start`.
+        match attribute.as_str() {
+            "charset" => params.charset = Some(value.range()),
+            "start" => {
+                params.start = Some(Param {
+                    value: value.range(),
+                    whole: separator..value.range().end,
+                });
+            }
+            _ => {}
+        }
         let (attribute, extended) = match attribute.strip_suffix('*') {
             Some(base) => (base.to_owned(), true),
             None => (attribute, false),
@@ -138,11 +160,6 @@ pub(crate) fn mime(raw: &[u8], range: Range<usize>) -> Mime {
             Some((base, index)) => (base.to_owned(), index.parse::<u32>().ok()),
             None => (attribute, None),
         };
-        match base.as_str() {
-            "charset" if index.is_none() && !extended => params.charset = Some(value.range()),
-            "start" if index.is_none() && !extended => params.start = Some(value.range()),
-            _ => {}
-        }
         if NAMING.contains(&base.as_str()) {
             let form = match (index, extended) {
                 (Some(_), _) => Form::Continued,
@@ -553,6 +570,16 @@ mod tests {
             mime.items[0].decoded.offsets().raw_ranges(0..7),
             vec![word("=?UTF-8?Q?Jane?="), word("=?UTF-8?Q?Doe?=")]
         );
+    }
+
+    #[test]
+    fn only_plain_names_are_the_charset_and_the_start() {
+        let raw = "multipart/related; start=\"<a@x>\"; start*typo=b; charset=x; charset*1=y";
+        let params = mime(raw.as_bytes(), 0..raw.len()).params;
+        let start = params.start.unwrap();
+        assert_eq!(&raw[start.value], "\"<a@x>\"");
+        assert_eq!(&raw[start.whole], "; start=\"<a@x>\"");
+        assert_eq!(&raw[params.charset.unwrap()], "x");
     }
 
     #[test]

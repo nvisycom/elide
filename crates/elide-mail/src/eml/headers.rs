@@ -47,8 +47,15 @@ impl HeaderSpan {
         if value == self.read {
             return Vec::new();
         }
-        let address = self.item.slot == Slot::Address;
-        if address && !encoding::is_address(value) {
+        // An address, or an identifier written as one, stays one: a value no
+        // longer one is written as the stand-in it derives.
+        let address = matches!(self.item.slot, Slot::Address | Slot::Identifier);
+        let valid = match self.item.slot {
+            Slot::Address => encoding::is_address(value),
+            Slot::Identifier => encoding::is_message_id(value),
+            _ => true,
+        };
+        if !valid {
             let stand_in = encoding::stand_in(value);
             return vec![Edit::new(self.item.extent.clone(), stand_in)];
         }
@@ -251,6 +258,10 @@ impl Headers {
                     header::addresses(raw, value.clone()),
                     Params::none(value.end),
                 ),
+                Some(Shape::Identifier) => (
+                    header::identifiers(raw, value.clone()),
+                    Params::none(value.end),
+                ),
                 Some(Shape::Text) => (
                     header::unstructured(raw, value.clone())
                         .into_iter()
@@ -305,7 +316,8 @@ pub(super) fn edits(items: &[HeaderItem], le: LineEnding) -> Vec<Edit> {
     for item in items {
         let read = &item.address.item;
         let mut written = item.address.edits(&item.value, le);
-        if !written.is_empty() && matches!(read.slot, Slot::Name | Slot::Address) {
+        if !written.is_empty() && matches!(read.slot, Slot::Name | Slot::Address | Slot::Identifier)
+        {
             let comments = comments.get_or_insert_with(|| Comments::of(items));
             let whole = written
                 .first()
@@ -485,6 +497,17 @@ Cc: tok_1@redacted.invalid\r\n\r\nx"
         assert_eq!(out, "Content-ID: <EMAIL_ADDRESS@redacted.invalid>\r\n\r\nx");
         let (_, out) = written(raw, &[Some("ab12@example.org")]);
         assert_eq!(out, "Content-ID: <ab12@example.org>\r\n\r\nx");
+        // A quoted local part makes a mailbox, but no identifier.
+        let (_, out) = written(raw, &[Some("\"Jane Doe\"@example.org")]);
+        assert_eq!(out, "Content-ID: <Jane.Doe@example.org>\r\n\r\nx");
+        let (_, out) = written(raw, &[Some("part@[192.0.2.1]")]);
+        assert_eq!(out, "Content-ID: <part@[192.0.2.1]>\r\n\r\nx");
+        // In an address list, it stays as written.
+        let (_, out) = written(
+            "To: <jane@example.com>\r\n\r\nx",
+            &[Some("\"Jane Doe\"@example.org")],
+        );
+        assert_eq!(out, "To: <\"Jane Doe\"@example.org>\r\n\r\nx");
     }
 
     #[test]
@@ -511,6 +534,18 @@ Cc: tok_1@redacted.invalid\r\n\r\nx"
             let (read, _) = written(&out, &[]);
             assert_eq!(read, [long], "{out}");
         }
+    }
+
+    /// A long ASCII value whose split would open a section with a literal
+    /// encoded word is written extended, so it reads back as written.
+    #[test]
+    fn a_split_never_opens_an_encoded_word() {
+        let value = "x".repeat(64) + "=?UTF-8?Q?Jane?=";
+        let parameter = encoding::parameter("filename", &value, LineEnding::Crlf);
+        assert!(parameter.starts_with("filename*0*="), "{parameter}");
+        let raw = format!("Content-Disposition: attachment; {parameter}\r\n\r\nx");
+        let (read, _) = written(&raw, &[]);
+        assert_eq!(read, [value]);
     }
 
     #[test]
