@@ -160,6 +160,32 @@ mod tests {
         .await?;
         let out = doc.encode(EncodeContext::leaf(&charset))?;
         assert_eq!(out.as_bytes(), b"{\"a\": \"##\"}");
+
+        // A mark the source spelled as an escape stays one, redacted beside
+        // or not.
+        let content = ContentData::from_text(r#"{"a": "\u2588 Jane", "\u2588": 1}"#)
+            .with_content_type("application/json; charset=windows-1252");
+        let Loaded {
+            handler: mut doc,
+            charset,
+            ..
+        } = JsonLoader.load(content)?;
+        let out = doc.encode(EncodeContext::leaf(&charset))?;
+        assert_eq!(out.as_bytes(), br#"{"a": "\u2588 Jane", "\u2588": 1}"#);
+        let chunk = doc
+            .chunks()?
+            .into_iter()
+            .find(|c| c.data.as_str().ends_with("Jane"))
+            .unwrap();
+        let at = chunk.data.as_str().find("Jane").unwrap();
+        let location = doc.lift(&chunk, TextLocation::inline(at..at + 4)).unwrap();
+        doc.write_at(Redactions::from([(
+            location,
+            TextReplacement::replaced("\u{2588}"),
+        )]))
+        .await?;
+        let out = doc.encode(EncodeContext::leaf(&charset))?;
+        assert_eq!(out.as_bytes(), br#"{"a": "\u2588 #", "\u2588": 1}"#);
         Ok(())
     }
 }

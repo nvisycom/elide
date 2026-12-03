@@ -53,12 +53,15 @@ impl JsonSpan {
     /// escape outside it keeps its spelling. A scalar is rewritten whole: bare
     /// while it is still a JSON literal, and as a string once it is not
     /// (masking `42` with `XXX` must not leave a bare `XXX`).
+    ///
+    /// A cover's mark the charset lacks is drawn as one it has, in what a
+    /// redaction wrote only: a mark the source spelled as an escape stays one.
     pub(super) fn write_back(&self, value: &str, charset: &Charset) -> Option<Splice> {
         if !self.quoted {
             let text = if is_json_literal(value) {
                 value.to_owned()
             } else {
-                format!("\"{}\"", json_escape(value, charset))
+                format!("\"{}\"", json_escape(&charset.drawn(value), charset))
             };
             return (value != self.read).then(|| Splice {
                 raw: self.range.clone(),
@@ -68,7 +71,7 @@ impl JsonSpan {
         let Rewrite { raw, text } = self.offsets.rewrite(&self.read, value)?;
         Some(Splice {
             raw,
-            text: json_escape(text, charset),
+            text: json_escape(&charset.drawn(text), charset),
         })
     }
 }

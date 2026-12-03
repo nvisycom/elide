@@ -319,24 +319,42 @@ impl<'a> Rebuild<'a> {
     }
 
     /// The source bytes the output from `at` to its end was copied from, if
-    /// any.
+    /// any. Only the runs ending past `at` are read, from the last back.
     fn source_of(&self, at: usize) -> Option<Range<usize>> {
-        let ranges = OffsetMap::new(self.copied.clone()).raw_ranges(at..self.out.len());
-        Some(ranges.first()?.start..ranges.last()?.end)
+        let mut from: Option<Range<usize>> = None;
+        for run in self
+            .copied
+            .iter()
+            .rev()
+            .take_while(|run| run.decoded.end > at)
+        {
+            let raw = match run.kind {
+                RunKind::Identity if run.decoded.start < at => {
+                    run.raw.start + (at - run.decoded.start)..run.raw.end
+                }
+                _ => run.raw.clone(),
+            };
+            from = Some(from.map_or(raw.clone(), |from| {
+                from.start.min(raw.start)..from.end.max(raw.end)
+            }));
+        }
+        from
     }
 
     /// Cut the output back to its first `len` bytes. A stretch copied whole
-    /// is cut with it; one written in place of source bytes goes whole.
+    /// is cut with it; one written in place of source bytes goes whole. Only
+    /// the runs ending past `len` are touched, from the last back.
     fn cut(&mut self, len: usize) {
         self.out.truncate(len);
-        self.copied.retain(|run| {
-            run.decoded.end <= len || (run.kind == RunKind::Identity && run.decoded.start < len)
-        });
-        if let Some(last) = self.copied.last_mut()
+        while let Some(last) = self.copied.last_mut()
             && last.decoded.end > len
         {
-            last.raw.end -= last.decoded.end - len;
-            last.decoded.end = len;
+            if last.kind == RunKind::Identity && last.decoded.start < len {
+                last.raw.end -= last.decoded.end - len;
+                last.decoded.end = len;
+                break;
+            }
+            self.copied.pop();
         }
     }
 

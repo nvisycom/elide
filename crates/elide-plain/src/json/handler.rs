@@ -138,11 +138,7 @@ impl Encode for JsonHandler {
             .body
             .items()
             .iter()
-            // A cover's mark the charset lacks is drawn as one it has.
-            .filter_map(|item| {
-                let value = context.charset.drawn(&item.value);
-                item.address.write_back(&value, context.charset)
-            })
+            .filter_map(|item| item.address.write_back(&item.value, context.charset))
             .collect();
         Ok(ContentData::from_text(splice(&self.source, splices)?))
     }

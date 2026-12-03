@@ -250,11 +250,23 @@ impl OffsetMap {
                 None => changed.start -= read[..changed.start].chars().next_back()?.len_utf8(),
             }
         }
-        // A character may map onto stretches out of source order (split
-        // between sections written out of order), so the extent is taken over
-        // all of them.
-        let raw = extent(&self.raw_ranges(changed))?;
-        let decoded = extent(&self.decoded_ranges(raw.clone()))?;
+        // Runs may lie out of source order (a value split between sections
+        // written out of order), so the raw extent of a stretch can take in
+        // the bytes of characters outside it: widen both until the text
+        // rewritten and the bytes it is written over are the same characters,
+        // so none is written twice. Bytes in that extent no character maps
+        // onto (another parameter between sections) are written over too; a
+        // caller whose map has such gaps checks the extent before splicing.
+        let mut decoded = changed;
+        let raw = loop {
+            let raw = extent(&self.raw_ranges(decoded.clone()))?;
+            let wider = extent(&self.decoded_ranges(raw.clone()))?;
+            let merged = decoded.start.min(wider.start)..decoded.end.max(wider.end);
+            if merged == decoded {
+                break raw;
+            }
+            decoded = merged;
+        };
         let text = &value[decoded.start..value.len() - (read.len() - decoded.end)];
         Some(Rewrite { raw, text })
     }
@@ -496,6 +508,17 @@ mod tests {
         let rewrite = map.rewrite(read, "Alice & Bobby").unwrap();
         assert_eq!((rewrite.raw, rewrite.text), (114..115, "bby"));
         assert_eq!(map.rewrite(read, read), None);
+
+        // Out of source order, the stretch widens until the text written and
+        // the bytes it is written over are the same characters.
+        let scattered = OffsetMap::new(vec![
+            OffsetRun::identity(0..1, 0..1),
+            OffsetRun::identity(1..2, 10..11),
+            OffsetRun::identity(2..3, 20..21),
+            OffsetRun::identity(3..4, 5..6),
+        ]);
+        let rewrite = scattered.rewrite("abcd", "XYcd").unwrap();
+        assert_eq!((rewrite.raw, rewrite.text), (0..21, "XYcd"));
     }
 
     #[test]
