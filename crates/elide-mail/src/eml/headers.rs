@@ -14,7 +14,7 @@ use elide_core::redaction::HiddenContentKind;
 
 use crate::edit::{Edit, SourceMap};
 use crate::encoding::{self, LineEnding};
-use crate::header::{self, Item, Slot, is_token};
+use crate::header::{self, Item, Params, Slot, is_token};
 use crate::message::{FieldRole, Outline, Shape};
 
 /// A header [`ExtractedItem`].
@@ -208,10 +208,8 @@ impl<'a> Comments<'a> {
 pub(super) struct HeaderField {
     /// Its whole line(s).
     pub(super) range: Range<usize>,
-    /// A MIME field's `charset` value, if it has one.
-    charset: Option<Range<usize>>,
-    /// Where its value's last token ends.
-    end: usize,
+    /// Where its value's parameters are written.
+    pub(super) params: Params,
 }
 
 /// The fields of a message read for detection.
@@ -240,19 +238,24 @@ impl Headers {
                 FieldRole::Hidden(_) => continue,
             };
             let value = field.value.clone();
-            let (read, charset, end) = match shape {
-                None => (header::structural(raw, value.clone()), None, value.end),
-                Some(Shape::Addresses) => (header::addresses(raw, value.clone()), None, value.end),
+            let (read, params) = match shape {
                 Some(Shape::Mime) => {
                     let mime = header::mime(raw, value);
-                    (mime.items, mime.charset, mime.end)
+                    (mime.items, mime.params)
                 }
+                None => (
+                    header::structural(raw, value.clone()),
+                    Params::none(value.end),
+                ),
+                Some(Shape::Addresses) => (
+                    header::addresses(raw, value.clone()),
+                    Params::none(value.end),
+                ),
                 Some(Shape::Text) => (
                     header::unstructured(raw, value.clone())
                         .into_iter()
                         .collect(),
-                    None,
-                    value.end,
+                    Params::none(value.end),
                 ),
             };
             items.extend(read.into_iter().map(|item| HeaderItem {
@@ -268,8 +271,7 @@ impl Headers {
             }));
             fields.push(HeaderField {
                 range: field.range.clone(),
-                charset,
-                end,
+                params,
             });
         }
         (Self { fields }, items)
@@ -284,9 +286,9 @@ impl Headers {
         } else {
             format!("\"{}\"", charset.replace(['"', '\\'], ""))
         };
-        match &field.charset {
+        match &field.params.charset {
             Some(range) => Edit::new(range.clone(), value),
-            None => Edit::insert(field.end, format!("; charset={value}")),
+            None => Edit::insert(field.params.end, format!("; charset={value}")),
         }
     }
 }

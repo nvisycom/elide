@@ -110,8 +110,14 @@ fn phrase(raw: &[u8], tokens: &[Token]) -> Option<Item> {
             (Some(_), Some(Token::Comment(comment))) => {
                 decoded.atomic(" ", comment, Context::Word);
             }
+            // A run of space, folded or not, reads as one.
             (Some(_), Some(space)) if apart => {
-                decoded.unfolded(raw, space.range(), Context::Atom);
+                let space = space.range();
+                if &raw[space.clone()] == b" " {
+                    decoded.verbatim(raw, space, Context::Atom);
+                } else {
+                    decoded.atomic(" ", space, Context::Atom);
+                }
             }
             _ => {}
         }
@@ -133,13 +139,14 @@ fn phrase(raw: &[u8], tokens: &[Token]) -> Option<Item> {
 }
 
 /// The address `tokens` read, as written but for the space and comments in
-/// it, written from its first token to its last.
+/// it and the line breaks folding a quoted local part, written from its first
+/// token to its last.
 fn addr_spec(raw: &[u8], tokens: &[Token]) -> Option<Item> {
     let mut decoded = Decoded::default();
     let mut extent: Option<Range<usize>> = None;
     for token in tokens.iter().filter(|token| !token.is_space()) {
         let range = token.range();
-        decoded.verbatim(raw, range.clone(), Context::Atom);
+        decoded.unfolded(raw, range.clone(), Context::Atom);
         extent.get_or_insert_with(|| range.clone()).end = range.end;
     }
     let extent = extent?;
@@ -259,6 +266,15 @@ mod tests {
                 (Slot::Address, "user@example.org".into(), "user@example.org"),
             ]
         );
+    }
+
+    #[test]
+    fn a_run_of_space_reads_as_one() {
+        assert_eq!(read("Jane  \t Doe <j@x.org>")[0].1, "Jane Doe");
+        let raw = "\"Jane\r\n Doe\"@example.org";
+        let items = addresses(raw.as_bytes(), 0..raw.len());
+        assert_eq!(items[0].decoded.text, "\"Jane Doe\"@example.org");
+        assert_eq!(&raw[items[0].extent.clone()], raw);
     }
 
     #[test]

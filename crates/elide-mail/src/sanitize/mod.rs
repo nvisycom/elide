@@ -231,7 +231,7 @@ impl Planner<'_> {
                 || field.is("content-transfer-encoding")
                 || (field.is_mime()
                     && !(attachment && field.is(DISPOSITION))
-                    && signed.field(&field.name).is_some())
+                    && promotes(signed, &field.name))
         };
         let mut plan = self.fields(node, replaced);
         let inner = self.part(signed, Fields::Promoted { attachment })?;
@@ -295,6 +295,16 @@ impl Planner<'_> {
     }
 }
 
+/// Whether `signed`, promoted in place of the signature around it, comes
+/// with a field `name`: its own, or one promoted into it from what it signs
+/// in turn, as a part signed twice is unwrapped twice.
+fn promotes(signed: &Node, name: &str) -> bool {
+    signed.field(name).is_some()
+        || (signed.mime_type == "multipart/signed"
+            && matches!(&signed.content, Content::Multipart(children)
+                if children.first().is_some_and(|inner| promotes(inner, name))))
+}
+
 /// Refuse `outline` if a part of it cannot be read: one encrypted, or
 /// signed opaquely, which holds what it signs inside its signature.
 fn refuse_unreadable(outline: &Outline) -> Result<()> {
@@ -307,6 +317,7 @@ fn refuse_unreadable(outline: &Outline) -> Result<()> {
         // all the same, as nothing here unwraps it.
         let signed = SMIME.contains(&mime_type)
             && node
+                .params
                 .smime_type
                 .as_deref()
                 .is_some_and(|kind| kind.eq_ignore_ascii_case("signed-data"));
@@ -354,10 +365,14 @@ fn outside(raw: &[u8], node: &Node, children: &[Node]) -> Vec<Range<usize>> {
 }
 
 /// Whether `node` is HTML a reader shows as the message, or a multipart
-/// holding such HTML: an HTML attachment is no rendition of it.
+/// holding such HTML: an HTML attachment is no rendition of it, and of a
+/// `multipart/related` only its root is shown, the rest resources it places.
 fn holds_html(node: &Node) -> bool {
     match &node.content {
         Content::Leaf(_) => node.mime_type == "text/html" && !node.attachment,
+        Content::Multipart(_) if node.mime_type == "multipart/related" => {
+            node.related_root().is_some_and(holds_html)
+        }
         Content::Multipart(children) => children.iter().any(holds_html),
     }
 }

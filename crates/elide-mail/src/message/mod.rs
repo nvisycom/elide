@@ -7,7 +7,7 @@ mod field;
 use std::ops::Range;
 
 use elide_core::{Error, Result};
-use mail_parser::{MessageParser, MessagePart, PartFlags, PartKind};
+use mail_parser::{ContentType, MessageParser, MessagePart, PartFlags, PartKind};
 
 pub(crate) use self::field::{FieldRole, Shape};
 use crate::encoding::LineEnding;
@@ -44,12 +44,38 @@ pub(crate) struct Node {
     pub(crate) fields: Vec<Field>,
     /// Its type, lowercased; `text/plain` when it declares none.
     pub(crate) mime_type: String,
-    /// The `smime-type` its `Content-Type` declares, if any.
-    pub(crate) smime_type: Option<String>,
+    /// The parameters of its `Content-Type` the outline reads.
+    pub(crate) params: TypeParams,
+    /// Its `Content-ID`, if it has one.
+    pub(crate) content_id: Option<String>,
     /// Whether its `Content-Disposition` makes it an attachment.
     pub(crate) attachment: bool,
     /// Its children, or its body.
     pub(crate) content: Content,
+}
+
+/// The parameters of a part's `Content-Type` the outline reads, each `None`
+/// when it declares none.
+#[derive(Debug, Default)]
+pub(crate) struct TypeParams {
+    /// The `smime-type`, which says what an S/MIME part holds.
+    pub(crate) smime_type: Option<String>,
+    /// A multipart's `boundary`.
+    pub(crate) boundary: Option<String>,
+    /// A `multipart/related`'s `start`: the `Content-ID` of its root part.
+    pub(crate) start: Option<String>,
+}
+
+impl TypeParams {
+    /// Those `content_type` declares.
+    fn of(content_type: Option<&ContentType<'_>>) -> Self {
+        let param = |name| content_type.and_then(|ct| ct.attribute(name));
+        Self {
+            smime_type: param("smime-type").map(str::to_owned),
+            boundary: param("boundary").map(str::to_owned),
+            start: param("start").map(message_id),
+        }
+    }
 }
 
 /// What a [`Node`] holds.
@@ -146,6 +172,24 @@ impl Node {
         self.fields.iter().find(|field| field.is(name))
     }
 
+    /// The root part of this `multipart/related`: the child its `start` names
+    /// by `Content-ID`, else its first (RFC 2387 §3.2); `None` for any other
+    /// part, or a `start` that names no child.
+    pub(crate) fn related_root(&self) -> Option<&Node> {
+        let Content::Multipart(children) = &self.content else {
+            return None;
+        };
+        if self.mime_type != "multipart/related" {
+            return None;
+        }
+        match &self.params.start {
+            Some(start) => children
+                .iter()
+                .find(|child| child.content_id.as_ref() == Some(start)),
+            None => children.first(),
+        }
+    }
+
     /// Where the blank line ending the header block starts in `raw`: where a
     /// field is added.
     pub(crate) fn blank_line(&self, raw: &[u8]) -> usize {
@@ -225,9 +269,8 @@ fn node(part: &MessagePart<'_>, section: String, related: bool) -> Node {
             format!("{}/{subtype}", ct.ctype()).to_ascii_lowercase()
         },
     );
-    let smime_type = content_type
-        .and_then(|ct| ct.attribute("smime-type"))
-        .map(str::to_owned);
+    let params = TypeParams::of(content_type.as_ref());
+    let content_id = part.content_id().map(message_id);
     let attachment = part
         .content_disposition()
         .is_some_and(|disposition| disposition.ctype().eq_ignore_ascii_case("attachment"));
@@ -261,10 +304,21 @@ fn node(part: &MessagePart<'_>, section: String, related: bool) -> Node {
             .map(|header| field(&header, related))
             .collect(),
         mime_type,
-        smime_type,
+        params,
+        content_id,
         attachment,
         content,
     }
+}
+
+/// The identifier `id` names, as a `Content-ID` and the `start` naming one
+/// are compared: without its angle brackets and the space around them.
+pub(crate) fn message_id(id: &str) -> String {
+    id.trim()
+        .trim_start_matches('<')
+        .trim_end_matches('>')
+        .trim()
+        .to_owned()
 }
 
 /// The leaf body of `part`, of type `mime_type`.
