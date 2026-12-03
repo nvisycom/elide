@@ -22,7 +22,7 @@ use crate::primitive::Confidence;
 /// [`Detected`](Self::Detected) language carries the detector's own score.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum LanguageSource {
     /// Asserted by the caller: authoritative, full confidence.
@@ -54,7 +54,6 @@ impl LanguageSource {
 /// claim leaves it `None`.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LanguageClaim {
     /// The claimed language.
