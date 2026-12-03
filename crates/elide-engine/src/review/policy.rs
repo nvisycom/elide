@@ -158,9 +158,7 @@ impl ReviewPolicy for Protect {
         {
             Some(entity) => Err(Error::refused(format!(
                 "an edit of part `{}` narrows the redaction of entity `{}`, whose label `{}` is protected",
-                edit.part,
-                entity.id,
-                entity.label.as_str()
+                edit.part, entity.id, entity.label
             ))),
             None => Ok(()),
         }
