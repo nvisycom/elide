@@ -55,7 +55,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use elide_codec::StrippedContent;
-use elide_codec::extract::{OffsetMap, OffsetRun};
+use elide_codec::extract::{OffsetMap, OffsetRun, RunKind};
 use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
 use elide_core::{Error, Result};
 use quick_xml::NsReader;
@@ -295,7 +295,11 @@ impl<'a> Rebuild<'a> {
             return;
         };
         match self.copied.last_mut() {
-            Some(last) if last.decoded.end == at && last.raw.end == from.start => {
+            Some(last)
+                if last.kind == RunKind::Identity
+                    && last.decoded.end == at
+                    && last.raw.end == from.start =>
+            {
                 last.decoded.end = self.out.len();
                 last.raw.end = from.end;
             }
@@ -305,10 +309,29 @@ impl<'a> Rebuild<'a> {
         }
     }
 
-    /// Cut the output back to its first `len` bytes.
+    /// Write `text`, which the rebuild writes in place of the source bytes
+    /// `from` (an escape for a `>` they held), mapped onto all of them.
+    fn write_over(&mut self, text: &str, from: Range<usize>) {
+        let at = self.out.len();
+        self.out.push_str(text);
+        self.copied
+            .push(OffsetRun::entity(at..self.out.len(), from));
+    }
+
+    /// The source bytes the output from `at` to its end was copied from, if
+    /// any.
+    fn source_of(&self, at: usize) -> Option<Range<usize>> {
+        let ranges = OffsetMap::new(self.copied.clone()).raw_ranges(at..self.out.len());
+        Some(ranges.first()?.start..ranges.last()?.end)
+    }
+
+    /// Cut the output back to its first `len` bytes. A stretch copied whole
+    /// is cut with it; one written in place of source bytes goes whole.
     fn cut(&mut self, len: usize) {
         self.out.truncate(len);
-        self.copied.retain(|run| run.decoded.start < len);
+        self.copied.retain(|run| {
+            run.decoded.end <= len || (run.kind == RunKind::Identity && run.decoded.start < len)
+        });
         if let Some(last) = self.copied.last_mut()
             && last.decoded.end > len
         {
@@ -518,7 +541,7 @@ impl<'a> Rebuild<'a> {
     /// Copy the XML text at `span`. A `]]>` is not allowed in text, so where
     /// a removal joins `]` to `]>` its `>` is written as a reference.
     fn copy_xml_text(&mut self, span: Range<usize>) {
-        let text = &self.raw[span];
+        let text = &self.raw[span.clone()];
         let before = self
             .out
             .bytes()
@@ -529,7 +552,8 @@ impl<'a> Rebuild<'a> {
         let lead = text.bytes().take_while(|&b| b == b']').count();
         if before > 0 && before + lead >= 2 && text.as_bytes().get(lead) == Some(&b'>') {
             self.write(&text[..lead]);
-            self.write("&gt;");
+            let gt = span.start + lead;
+            self.write_over("&gt;", gt..gt + 1);
             self.write(&text[lead + 1..]);
         } else {
             self.write(text);
@@ -549,8 +573,12 @@ impl<'a> Rebuild<'a> {
         {
             let reads = html::text_reference(&self.out[amp..]);
             let escaped = reads.replace('&', "&amp;").replace('<', "&lt;");
+            let from = self.source_of(amp);
             self.cut(amp);
-            self.write(&escaped);
+            match from {
+                Some(from) => self.write_over(&escaped, from),
+                None => self.write(&escaped),
+            }
         }
         let start = self.out.len();
         self.write(text);

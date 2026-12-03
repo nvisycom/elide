@@ -1121,3 +1121,40 @@ fn the_rebuilt_text_maps_onto_where_it_was() {
         vec![raw.find("Jane").unwrap()..raw.find("Jane").unwrap() + 4]
     );
 }
+
+/// Text the rebuild writes in place of source bytes maps onto them, both
+/// ways: the `&gt;` for a `>` a removal would join to `]]`, and the escape
+/// for a `&` a removal would join to a reference.
+#[test]
+fn rewritten_text_maps_onto_the_bytes_it_stands_for() {
+    let cases = [
+        // The `>` after the comment.
+        (
+            xml(HiddenContentPolicy::default()),
+            "<doc>]]<!-- c -->></doc>",
+            "&gt;",
+            17..18,
+        ),
+        // The `&am` before the comment.
+        (
+            html(HiddenContentPolicy::default()),
+            "<p>&am<!-- note -->p;</p>",
+            "&amp;am",
+            3..6,
+        ),
+    ];
+    for (sanitizer, raw, written, from) in cases {
+        let rebuilt = sanitizer.sanitize(raw.to_owned()).expect("sanitize");
+        let at = rebuilt.text.find(written).unwrap();
+        assert_eq!(
+            rebuilt.offsets.raw_ranges(at..at + written.len()),
+            vec![from.clone()],
+            "{raw}"
+        );
+        assert_eq!(
+            rebuilt.offsets.decoded_ranges(from),
+            vec![at..at + written.len()],
+            "{raw}"
+        );
+    }
+}
