@@ -626,6 +626,27 @@ fn rewrite_overwrites_a_text_field_and_clears_a_timestamp() {
     assert!(!out.contains("never"), "{out}");
 }
 
+/// A timestamp keeps a new value written in W3CDTF, and goes whole given
+/// anything else: an hour alone has no W3CDTF form.
+#[test]
+fn rewrite_keeps_a_timestamp_only_in_w3cdtf() {
+    let xml = br#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dcterms:created xsi:type="dcterms:W3CDTF">2024-01-02T03:04:05Z</dcterms:created></cp:coreProperties>"#;
+    for value in ["2024", "2024-01", "2024-01-02", "2024-01-02T03:04Z"] {
+        let out = rewrite(xml, &[("created", value)]);
+        let out = std::str::from_utf8(&out).unwrap();
+        let element =
+            format!(r#"<dcterms:created xsi:type="dcterms:W3CDTF">{value}</dcterms:created>"#);
+        assert!(out.contains(&element), "{value}: {out}");
+    }
+    for value in ["2024-01-02T03Z", "never", "2024-02-30"] {
+        let out = rewrite(xml, &[("created", value)]);
+        assert!(
+            !std::str::from_utf8(&out).unwrap().contains("created"),
+            "{value}"
+        );
+    }
+}
+
 #[test]
 fn strip_clears_named_fields_and_keeps_the_rest() {
     let out = rewrite(CORE, &[("creator", "")]);

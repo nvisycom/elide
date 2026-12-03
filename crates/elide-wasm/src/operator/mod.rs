@@ -19,7 +19,7 @@ use elide::modality::{Modality, TextRedactable};
 use elide::primitive::LanguageTag;
 use elide::redaction::operators::{
     AesEncrypt, Beep, Blur, Clamp, Cover, DateGranularity as RustDateGranularity,
-    DateStyle as RustDateStyle, DropColumn, DropRow, Fake, GeneralizeDate, HmacHash, Keep, Mask,
+    DateSyntax as RustDateSyntax, DropColumn, DropRow, Fake, GeneralizeDate, HmacHash, Keep, Mask,
     Pixelate, Remove, Replace, Sha2Algorithm as RustSha2Algorithm, Sha2Hash, Truncate,
 };
 use elide::redaction::{DynOperator, Operator as RustOperator, Rule as RustRule};
@@ -94,38 +94,46 @@ pub enum DateGranularity {
     #[default]
     Year,
     /// The year and month: `1987-03-14` becomes `1987-03`.
-    YearMonth,
+    Month,
+    /// The date: `1987-03-14T09:32:15` becomes `1987-03-14`.
+    Day,
     /// The date and hour: `1987-03-14T09:32:15` becomes `1987-03-14T09`.
     Hour,
+    /// The date, hour, and minute.
+    Minute,
 }
 
 impl From<DateGranularity> for RustDateGranularity {
     fn from(granularity: DateGranularity) -> Self {
         match granularity {
             DateGranularity::Year => Self::Year,
-            DateGranularity::YearMonth => Self::YearMonth,
+            DateGranularity::Month => Self::Month,
+            DateGranularity::Day => Self::Day,
             DateGranularity::Hour => Self::Hour,
+            DateGranularity::Minute => Self::Minute,
         }
     }
 }
 
-/// Which written date convention an [`Operator::generalize_date`] operator
-/// reads.
-#[derive(Default, Clone, Copy, Deserialize, Tsify)]
+/// A syntax an [`Operator::generalize_date`] operator reads a date in, and
+/// writes it back in.
+#[derive(Clone, Copy, Deserialize, Tsify)]
 #[serde(rename_all = "camelCase")]
-pub enum DateStyle {
-    /// ISO 8601 only, like `1987-03-14`.
-    #[default]
-    Iso,
-    /// US month-first slashes, like `03/14/1987`, and ISO 8601.
-    Us,
+pub enum DateSyntax {
+    /// ISO 8601, like `1987-03-14` or `1987-03-14T09:32:15+02:00`.
+    Iso8601,
+    /// Month first, with slashes, like `03/14/1987`.
+    MonthFirst,
+    /// Day first, with slashes, like `14/03/1987`.
+    DayFirst,
 }
 
-impl From<DateStyle> for RustDateStyle {
-    fn from(style: DateStyle) -> Self {
-        match style {
-            DateStyle::Iso => Self::Iso,
-            DateStyle::Us => Self::Us,
+impl From<DateSyntax> for RustDateSyntax {
+    fn from(syntax: DateSyntax) -> Self {
+        match syntax {
+            DateSyntax::Iso8601 => Self::Iso8601,
+            DateSyntax::MonthFirst => Self::MonthFirst,
+            DateSyntax::DayFirst => Self::DayFirst,
         }
     }
 }
@@ -137,9 +145,9 @@ pub struct GeneralizeDateConfig {
     /// How finely to keep the date (default `year`).
     #[tsify(optional)]
     pub granularity: DateGranularity,
-    /// Which convention to read dates in (default `iso`).
+    /// The syntaxes to read a date in, in order (default `["iso8601"]`).
     #[tsify(optional)]
-    pub style: DateStyle,
+    pub syntaxes: Option<Vec<DateSyntax>>,
 }
 
 /// The tuning of an [`Operator::fake`] operator.
@@ -422,8 +430,10 @@ impl Operator {
         config: Option<Ts<GeneralizeDateConfig>>,
     ) -> Result<Operator, ElideError> {
         let config = from_js_or_default(config.as_ref(), "date config")?;
-        let generalize =
-            GeneralizeDate::new(config.granularity.into()).with_style(config.style.into());
+        let mut generalize = GeneralizeDate::new(config.granularity.into());
+        if let Some(syntaxes) = config.syntaxes {
+            generalize = generalize.with_syntaxes(syntaxes.into_iter().map(RustDateSyntax::from));
+        }
         Ok(Self(OperatorKind::GeneralizeDate(generalize)))
     }
 
