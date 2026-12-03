@@ -52,6 +52,9 @@ pub(crate) struct TxtHandler {
     /// reference addresses: where the text was read from until a redaction,
     /// then with one atomic run per stretch a redaction replaced.
     reads: OffsetMap,
+    /// The map from the text as read onto the source bytes, which says what a
+    /// reference covers whole.
+    source: OffsetMap,
     /// The length of the source.
     read_len: usize,
 }
@@ -162,6 +165,7 @@ impl TxtHandler {
         Self {
             text,
             blocks,
+            source: reads.clone(),
             reads,
             read_len,
         }
@@ -170,21 +174,25 @@ impl TxtHandler {
     /// A handler over UTF-8 `text`, read as it stands.
     #[cfg(test)]
     pub(crate) fn verbatim(text: &str) -> Self {
-        Self::new(
-            text.to_owned(),
-            OffsetMap::identity(0, text.len()),
-            text.len(),
-        )
+        let reads = elide_codec::content::Charset::utf8().offsets(text.as_bytes());
+        Self::new(text.to_owned(), reads, text.len())
     }
 
     /// Where `read`, a range of the text as read, reads now.
     ///
     /// # Errors
     ///
-    /// [`MalformedInput`] for a range the text as read does not hold.
+    /// [`MalformedInput`] for a range the text as read does not hold, or
+    /// one taking part of what a character was read from.
     ///
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn current_range(&self, read: &Range<usize>) -> Result<Range<usize>> {
+        if read.end <= self.read_len && self.source.whole(read.clone()).is_none() {
+            return Err(Error::malformed(format!(
+                "source range {}..{} takes part of a character",
+                read.start, read.end
+            )));
+        }
         let ranges = self.reads.decoded_ranges(read.clone());
         match (ranges.first(), ranges.last()) {
             (Some(first), Some(last)) if read.end <= self.read_len => Ok(first.start..last.end),

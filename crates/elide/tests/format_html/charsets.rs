@@ -1,10 +1,13 @@
 //! HTML in the charset its `<meta>` declares: read in it, redacted, and
 //! written back in it, so the declaration stays true.
 
-use elide::Result;
-use elide::codec::CharsetSource;
+use elide::codec::{CharsetSource, FormatRegistry};
+use elide::modality::text::Text;
+use elide::redaction::HiddenContentPolicy;
+use elide::{PartId, Result};
 
 use crate::support::fixture::Fixture;
+use crate::support::orchestrator::{TestOrchestrator, build_anonymizer, default_text_analyzer};
 
 const SHIFT_JIS: Fixture = Fixture {
     path: concat!(
@@ -73,5 +76,39 @@ async fn a_declaration_left_once_the_one_read_by_is_taken_out_names_the_charset(
     assert!(contains(out, b"<meta charset=\"windows-1252\">"), "{out:?}");
     // `Zo\u{eb}` in windows-1252.
     assert!(contains(out, b"Zo\xEB"), "{out:?}");
+    Ok(())
+}
+
+/// A finding past what the sanitizer took out, in a charset that reads a
+/// byte as two, addresses the bytes as they came.
+#[tokio::test]
+async fn a_finding_after_a_stripped_element_addresses_the_source_bytes() -> Result<()> {
+    let source: &[u8] = b"<html><head><meta charset=\"windows-1252\"></head><body>\
+<script>track()</script><p>Zo\xEB writes to taro.yamada@example.com</p></body></html>";
+    let registry = FormatRegistry::with_builtin();
+    let mut document = registry
+        .decode(source, "html", HiddenContentPolicy::default())
+        .await?;
+    let report = TestOrchestrator::bare()
+        .with_registry(registry)
+        .with_text(default_text_analyzer()?, build_anonymizer::<Text>())
+        .build()
+        .analyze(&mut document)
+        .await?
+        .report;
+    let email = b"taro.yamada@example.com";
+    let at = source
+        .windows(email.len())
+        .position(|window| window == email)
+        .expect("in the source");
+    let refs: Vec<_> = report
+        .parts()
+        .get::<Text>(&PartId::root())?
+        .entities()
+        .iter()
+        .flat_map(|entity| entity.location().source_refs())
+        .map(|source| source.range.clone())
+        .collect();
+    assert!(refs.contains(&(at..at + email.len())), "{refs:?}");
     Ok(())
 }

@@ -79,12 +79,8 @@ impl<S> ReadFrom<S> {
     /// The range of the text `reference` covers, its part kept: `None` for
     /// one covering part of a character's bytes, or none of the text.
     fn in_text(&self, reference: &SourceRef) -> Option<SourceRef> {
-        let decoded = self.offsets.decoded_ranges(reference.range.clone());
-        let decoded = decoded.first()?.start..decoded.last()?.end;
-        let raw = self.offsets.raw_ranges(decoded.clone());
-        let covered = raw.first()?.start..raw.last()?.end;
-        (covered == reference.range).then(|| SourceRef {
-            range: decoded,
+        Some(SourceRef {
+            range: self.offsets.whole(reference.range.clone())?,
             ..reference.clone()
         })
     }

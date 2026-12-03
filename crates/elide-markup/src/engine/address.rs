@@ -127,12 +127,14 @@ impl MarkupSpan {
         let Some(Rewrite { raw, text }) = self.offsets.rewrite(&self.read, value) else {
             return Ok(None);
         };
+        // A cover's mark the charset lacks is drawn as one it has, wherever it
+        // lands; any other character it lacks is a reference, but in a comment.
+        let text = charset.drawn(text);
         let text = match self.kind {
-            SpanKind::Text => referenced(&partial_escape(text), charset, false),
-            SpanKind::Attribute => referenced(&escape(text), charset, false),
-            SpanKind::Cdata => referenced(text, charset, true),
+            SpanKind::Text => referenced(&partial_escape(&*text), charset, false),
+            SpanKind::Attribute => referenced(&escape(&*text), charset, false),
+            SpanKind::Cdata => referenced(&text, charset, true),
             SpanKind::Comment => {
-                let text = charset.drawn(text);
                 if let Some(c) = text.chars().find(|&c| !charset.has(c)) {
                     return Err(Error::redaction(format!(
                         "a comment cannot hold `{c}`, which the document's charset {} lacks",
@@ -227,6 +229,13 @@ mod tests {
         let cdata = MarkupSpan::verbatim(raw, 3..4, SpanKind::Cdata);
         let splice = cdata.write_back("a日b", &windows_1252()).unwrap().unwrap();
         assert_eq!(splice.text, "a]]>&#26085;<![CDATA[b");
+        // A cover's mark is drawn as `#` wherever it lands.
+        let splice = text.write_back("██ 日", &windows_1252()).unwrap().unwrap();
+        assert_eq!(splice.text, "## &#26085;");
+        let attribute =
+            MarkupSpan::escaped(raw, 3..4, SpanKind::Attribute, CharacterReferences::Xml);
+        let splice = attribute.write_back("█", &windows_1252()).unwrap().unwrap();
+        assert_eq!(splice.text, "#");
         let comment = MarkupSpan::verbatim(raw, 3..4, SpanKind::Comment);
         let splice = comment.write_back("é██", &windows_1252()).unwrap().unwrap();
         assert_eq!(splice.text, "é##");

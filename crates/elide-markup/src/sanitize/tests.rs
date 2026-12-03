@@ -12,7 +12,7 @@ fn xml(policy: HiddenContentPolicy) -> MarkupSanitizer {
 
 /// `raw` rebuilt by `sanitizer`, checked to be a fixed point.
 fn sanitize(sanitizer: MarkupSanitizer, raw: &str) -> String {
-    let out = sanitizer.sanitize(raw.to_owned()).expect("sanitize").0;
+    let out = sanitizer.sanitize(raw.to_owned()).expect("sanitize").text;
     if let Err(error) = sanitizer.check(&out) {
         panic!("rebuild of {raw:?} is not a fixed point: {out:?}: {error}");
     }
@@ -226,7 +226,11 @@ fn a_conditional_comment_goes_under_every_policy() {
 #[test]
 fn what_the_allowlist_does_not_name_goes() {
     let raw = r#"<p data-user="jane@example.com" itemprop="author" class="c">a</p><x-card><span>Jane</span></x-card><xmp><b>raw</b></xmp><p>b</p>"#;
-    let (out, stripped) = html(HiddenContentPolicy::default())
+    let Rebuilt {
+        text: out,
+        stripped,
+        ..
+    } = html(HiddenContentPolicy::default())
         .sanitize(raw.to_owned())
         .expect("sanitize");
     assert_eq!(out, r#"<p class="c">a</p><p>b</p>"#);
@@ -290,7 +294,11 @@ fn a_self_closing_flag_survives_an_unquoted_value() {
 #[test]
 fn xml_drops_instructions_doctype_and_includes() {
     let raw = r#"<?xml version="1.0"?><?xml-stylesheet href="https://t/s.xsl"?><?app data?><!DOCTYPE doc><doc xmlns:xi="http://www.w3.org/2001/XInclude"><xi:include href="https://t/part.xml"><xi:fallback>f</xi:fallback></xi:include><p>a</p></doc>"#;
-    let (out, stripped) = xml(HiddenContentPolicy::default())
+    let Rebuilt {
+        text: out,
+        stripped,
+        ..
+    } = xml(HiddenContentPolicy::default())
         .sanitize(raw.to_owned())
         .expect("sanitize");
     assert_eq!(
@@ -314,7 +322,7 @@ fn xml_drops_instructions_doctype_and_includes() {
 #[test]
 fn the_record_names_each_removal_by_what_it_is() {
     let raw = r#"<head><meta name="author" content="Jane"></head><!-- note --><p onclick="x()">a</p><script>s()</script><object>o</object>"#;
-    let (_, stripped) = html(HiddenContentPolicy::default())
+    let Rebuilt { stripped, .. } = html(HiddenContentPolicy::default())
         .sanitize(raw.to_owned())
         .expect("sanitize");
     assert_eq!(
@@ -1098,4 +1106,18 @@ fn an_html_end_tag_closes_svg_in_a_removal() {
     // An element reading HTML inside them still is.
     let out = rebuilt("<div hidden><svg><desc></div>secret");
     assert!(!out.contains("secret"), "{out}");
+}
+
+#[test]
+fn the_rebuilt_text_maps_onto_where_it_was() {
+    let raw = r#"<p onclick="x()">a</p><script>s()</script><p>Jane</p>"#;
+    let rebuilt = html(HiddenContentPolicy::default())
+        .sanitize(raw.to_owned())
+        .expect("sanitize");
+    assert_eq!(rebuilt.text, "<p>a</p><p>Jane</p>");
+    let at = rebuilt.text.find("Jane").unwrap();
+    assert_eq!(
+        rebuilt.offsets.raw_ranges(at..at + 4),
+        vec![raw.find("Jane").unwrap()..raw.find("Jane").unwrap() + 4]
+    );
 }

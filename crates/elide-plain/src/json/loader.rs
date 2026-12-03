@@ -132,4 +132,34 @@ mod tests {
         assert_eq!(doc.read_at(&doc.resolve(e)?).await?.as_str(), "\u{e9}");
         Ok(())
     }
+
+    /// A cover's mark the charset lacks is drawn as `#`, not escaped.
+    #[tokio::test]
+    async fn a_cover_is_drawn_in_a_charset_without_its_mark() -> Result<()> {
+        use elide_core::modality::DataWriter;
+        use elide_core::modality::text::TextReplacement;
+        use elide_core::redaction::Redactions;
+
+        let content = ContentData::from_text(r#"{"a": "Jane"}"#)
+            .with_content_type("application/json; charset=windows-1252");
+        let Loaded {
+            handler: mut doc,
+            charset,
+            ..
+        } = JsonLoader.load(content)?;
+        let chunk = doc
+            .chunks()?
+            .into_iter()
+            .find(|c| c.data.as_str() == "Jane")
+            .unwrap();
+        let location = doc.lift(&chunk, TextLocation::inline(0..4)).unwrap();
+        doc.write_at(Redactions::from([(
+            location,
+            TextReplacement::replaced("\u{2588}\u{2588}"),
+        )]))
+        .await?;
+        let out = doc.encode(EncodeContext::leaf(&charset))?;
+        assert_eq!(out.as_bytes(), b"{\"a\": \"##\"}");
+        Ok(())
+    }
 }

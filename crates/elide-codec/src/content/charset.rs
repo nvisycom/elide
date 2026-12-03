@@ -18,13 +18,15 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::iter;
+#[cfg(feature = "extract")]
+use std::ops::Range;
 use std::result::Result as StdResult;
 
 use bytes::Bytes;
 use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use elide_core::modality::text::TextReplacement;
 use elide_core::{Error, Result};
-use encoding_rs::{Encoding, ISO_2022_JP, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252};
+use encoding_rs::{Encoding, ISO_2022_JP, SHIFT_JIS, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252};
 #[cfg(feature = "schema")]
 use schemars::JsonSchema;
 #[cfg(feature = "serde")]
@@ -231,11 +233,20 @@ impl Charset {
             0
         };
         let body = &bytes[base.min(bytes.len())..];
+        let mut runs: Vec<OffsetRun> = Vec::new();
         if self.encoding == UTF_8 {
-            return OffsetMap::identity(base, body.len());
+            // Read as it stands: each character is its own bytes.
+            let text = str::from_utf8(body).unwrap_or_default();
+            for (at, c) in text.char_indices() {
+                read_from(
+                    &mut runs,
+                    at..at + c.len_utf8(),
+                    base + at..base + at + c.len_utf8(),
+                );
+            }
+            return OffsetMap::new(runs);
         }
         let mut decoder = self.encoding.new_decoder_without_bom_handling();
-        let mut runs: Vec<OffsetRun> = Vec::new();
         let (mut text, mut from) = (0, base);
         let mut out = [0; 16];
         for (at, byte) in body.iter().enumerate() {
@@ -245,17 +256,7 @@ impl Charset {
             if written == 0 {
                 continue;
             }
-            let (decoded, raw) = (text..text + written, from..base + at + 1);
-            match runs.last_mut() {
-                Some(run) if run.kind == RunKind::Identity && written == 1 && raw.len() == 1 => {
-                    run.decoded.end = decoded.end;
-                    run.raw.end = raw.end;
-                }
-                _ if written == 1 && raw.len() == 1 => {
-                    runs.push(OffsetRun::identity(decoded, raw));
-                }
-                _ => runs.push(OffsetRun::entity(decoded, raw)),
-            }
+            read_from(&mut runs, text..text + written, from..base + at + 1);
             (text, from) = (text + written, base + at + 1);
         }
         OffsetMap::new(runs)
@@ -373,10 +374,26 @@ impl Charset {
                 if let Some(c) = text.chars().find(|&c| lacks(c)) {
                     return Err(c);
                 }
-                out.extend_from_slice(&encoding.encode(text).0);
+                encode_into(encoding, text, &mut out);
             }
         }
         Ok(out)
+    }
+}
+
+/// Add to `runs` that the text `decoded` was read from the bytes `raw`: an
+/// ASCII byte read as itself one-for-one, joined to the stretch before it,
+/// and any other character atomically.
+#[cfg(feature = "extract")]
+fn read_from(runs: &mut Vec<OffsetRun>, decoded: Range<usize>, raw: Range<usize>) {
+    let single = decoded.len() == 1 && raw.len() == 1;
+    match runs.last_mut() {
+        Some(run) if single && run.kind == RunKind::Identity => {
+            run.decoded.end = decoded.end;
+            run.raw.end = raw.end;
+        }
+        _ if single => runs.push(OffsetRun::identity(decoded, raw)),
+        _ => runs.push(OffsetRun::entity(decoded, raw)),
     }
 }
 
@@ -409,12 +426,45 @@ fn decode(encoding: &'static Encoding, bytes: &[u8]) -> Result<String> {
 
 /// Whether `encoding` writes `c` as itself: every ASCII character but the
 /// escape and the shifts ISO-2022-JP switches its runs with, and past ASCII
-/// what [round-trips](round_trips).
+/// what [round-trips](round_trips) or Shift_JIS reads from its user-defined
+/// area.
 fn writes(encoding: &'static Encoding, c: char) -> bool {
     if encoding == ISO_2022_JP && matches!(c, '\x0E' | '\x0F' | '\x1B') {
         return false;
     }
-    c.is_ascii() || round_trips(encoding, c)
+    c.is_ascii() || round_trips(encoding, c) || user_defined(encoding, c).is_some()
+}
+
+/// `text`, every character of which `encoding` [writes](writes), written in
+/// it after `out`.
+fn encode_into(encoding: &'static Encoding, text: &str, out: &mut Vec<u8>) {
+    let mut rest = text;
+    while let Some((at, c, bytes)) = rest
+        .char_indices()
+        .find_map(|(at, c)| Some((at, c, user_defined(encoding, c)?)))
+    {
+        out.extend_from_slice(&encoding.encode(&rest[..at]).0);
+        out.extend_from_slice(&bytes);
+        rest = &rest[at + c.len_utf8()..];
+    }
+    out.extend_from_slice(&encoding.encode(rest).0);
+}
+
+/// The bytes Shift_JIS reads as `c` in its user-defined area (lead bytes
+/// `F0` to `F9`), which the Encoding Standard decodes to U+E000 to U+E757 but
+/// does not encode: the inverse of its decoder there, so text read from that
+/// area is written back as it came.
+fn user_defined(encoding: &'static Encoding, c: char) -> Option<[u8; 2]> {
+    if encoding != SHIFT_JIS || !('\u{E000}'..='\u{E757}').contains(&c) {
+        return None;
+    }
+    // The decoder's pointer for the pair: 188 trail bytes a lead byte, the
+    // area's first pointer 8836 (lead `F0`, trail `40`).
+    let pointer = u32::from(c) - 0xE000 + 8836;
+    let lead = pointer / 188 + 0xC1;
+    let trail = pointer % 188;
+    let trail = trail + if trail < 0x3F { 0x40 } else { 0x41 };
+    Some([u8::try_from(lead).ok()?, u8::try_from(trail).ok()?])
 }
 
 /// Whether `encoding` has `c` and reads it back as `c`.
@@ -531,18 +581,22 @@ fn names(label: &str, encoding: &'static Encoding) -> bool {
 }
 
 /// The `;`-separated segments of `content_type`, its type then each
-/// parameter, a `;` inside a quoted value not separating them.
+/// parameter, a `;` inside a quoted value or a comment not separating them.
 fn segments(content_type: &str) -> impl Iterator<Item = &str> {
     let mut rest = Some(content_type);
     iter::from_fn(move || {
         let text = rest?;
-        let (mut quoted, mut escaped) = (false, false);
+        // Inside a quoted string or a comment (RFC 2045 lets one stand between
+        // tokens, nested), a `;` separates nothing.
+        let (mut quoted, mut escaped, mut depth) = (false, false, 0usize);
         for (at, c) in text.char_indices() {
             match c {
                 _ if escaped => escaped = false,
-                '\\' if quoted => escaped = true,
-                '"' => quoted = !quoted,
-                ';' if !quoted => {
+                '\\' if quoted || depth > 0 => escaped = true,
+                '"' if depth == 0 => quoted = !quoted,
+                '(' if !quoted => depth += 1,
+                ')' if !quoted => depth = depth.saturating_sub(1),
+                ';' if !quoted && depth == 0 => {
                     rest = Some(&text[at + 1..]);
                     return Some(&text[..at]);
                 }
@@ -597,6 +651,13 @@ mod tests {
         // A surrogate pair is one character.
         let pair = b"\xFF\xFE=\xD8\0\xDEa\0";
         assert_eq!(raw_of(pair, None, "a"), 6..8);
+        // In UTF-8 too a character is its bytes whole, and part of them is
+        // no character.
+        let utf8 = "caf\u{e9} x".as_bytes();
+        assert_eq!(raw_of(utf8, None, "\u{e9}"), 3..5);
+        let (_, charset) = read(utf8, None);
+        assert_eq!(charset.offsets(utf8).whole(3..5), Some(3..5));
+        assert_eq!(charset.offsets(utf8).whole(4..5), None);
         // A UTF-8 mark is passed over.
         assert_eq!(raw_of(b"\xEF\xBB\xBFab", None, "b"), 4..5);
         // Shift_JIS: two bytes a character.
@@ -805,6 +866,29 @@ mod tests {
             );
         }
         assert_eq!(charset_param("text/plain; charset=(only a comment)"), None);
+        let commented = "text/plain; charset=(source; verified) windows-1252";
+        assert_eq!(charset_param(commented).as_deref(), Some("windows-1252"));
+        assert_eq!(
+            with_charset_param("text/plain; name=x (a; b); charset=gbk", "UTF-8"),
+            "text/plain; name=x (a; b); charset=UTF-8"
+        );
+    }
+
+    #[test]
+    fn shift_jis_user_defined_characters_are_written_back_as_read() {
+        // Every character of the area reads back from the bytes written for it.
+        for c in '\u{E000}'..='\u{E757}' {
+            let bytes = user_defined(SHIFT_JIS, c).unwrap();
+            let (text, malformed) = SHIFT_JIS.decode_without_bom_handling(&bytes);
+            assert!(!malformed && text.chars().eq([c]), "{c:?} {bytes:02X?}");
+        }
+        let content = ContentData::new(Bytes::from_static(b"\xF0\x40 x\xF9\xFC"))
+            .with_content_type("text/plain; charset=shift_jis");
+        let (text, charset) = Charset::read(&content, None).unwrap();
+        assert_eq!(text, "\u{E000} x\u{E757}");
+        let out = charset.write(&text.replace('x', "y")).unwrap();
+        assert_eq!(out.as_bytes(), b"\xF0\x40 y\xF9\xFC");
+        assert_eq!(out.content_type(), Some("text/plain; charset=shift_jis"));
     }
 
     #[test]

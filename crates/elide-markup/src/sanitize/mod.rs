@@ -55,6 +55,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use elide_codec::StrippedContent;
+use elide_codec::extract::{OffsetMap, OffsetRun};
 use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
 use elide_core::{Error, Result};
 use quick_xml::NsReader;
@@ -85,7 +86,8 @@ impl MarkupSanitizer {
         Self { dialect, policy }
     }
 
-    /// `raw` rebuilt from its allowlist, and the record of what was left out.
+    /// `raw` rebuilt from its allowlist, the record of what was left out, and
+    /// where each stretch of the rebuilt text was in `raw`.
     ///
     /// # Errors
     ///
@@ -93,10 +95,14 @@ impl MarkupSanitizer {
     /// markup cannot be read, a browser would read it differently from this
     /// reader, or its document type declares entities or (in XML) names an
     /// external one.
-    pub(crate) fn sanitize(&self, raw: String) -> Result<(String, StrippedContent)> {
+    pub(crate) fn sanitize(&self, raw: String) -> Result<Rebuilt> {
         let mut rebuild = Rebuild::new(self, &raw);
         rebuild.run()?;
-        Ok((rebuild.out, rebuild.stripped))
+        Ok(Rebuilt {
+            text: rebuild.out,
+            stripped: rebuild.stripped,
+            offsets: OffsetMap::new(rebuild.copied),
+        })
     }
 
     /// Check that `raw` is what a rebuild writes: rebuilding it changes
@@ -148,10 +154,26 @@ impl MarkupSanitizer {
 
 /// One rebuild of a document: the source, what has been written, and where
 /// the reader is.
+/// A document rebuilt from its allowlist.
+#[derive(Debug)]
+pub(crate) struct Rebuilt {
+    /// The rebuilt text.
+    pub(crate) text: String,
+    /// What was left out.
+    pub(crate) stripped: StrippedContent,
+    /// The map from the rebuilt text onto the text it was rebuilt from: each
+    /// stretch copied from it one-for-one onto where it was, and what the
+    /// rebuild wrote of its own (a closing `<span></span>`, an escape) onto
+    /// nothing.
+    pub(crate) offsets: OffsetMap,
+}
+
 struct Rebuild<'a> {
     sanitizer: &'a MarkupSanitizer,
     raw: &'a str,
     out: String,
+    /// Where each stretch of `out` copied from `raw` was in it.
+    copied: Vec<OffsetRun>,
     stripped: StrippedContent,
     /// The element being left out with its subtree.
     dropping: Option<Region>,
@@ -214,6 +236,7 @@ impl<'a> Rebuild<'a> {
             sanitizer,
             raw,
             out: String::with_capacity(raw.len()),
+            copied: Vec::new(),
             stripped: StrippedContent::new(),
             dropping: None,
             style: None,
@@ -255,7 +278,43 @@ impl<'a> Rebuild<'a> {
     }
 
     fn copy(&mut self, span: Range<usize>) {
-        self.out.push_str(&self.raw[span]);
+        self.write(&self.raw[span]);
+    }
+
+    /// Write `text` to the output: a stretch of the source, mapped onto where
+    /// it is in it, or text of the rebuild's own, mapped onto nothing.
+    fn write(&mut self, text: &str) {
+        let at = self.out.len();
+        self.out.push_str(text);
+        let Some(from) = self
+            .raw
+            .substr_range(text)
+            .map(Range::from)
+            .filter(|_| !text.is_empty())
+        else {
+            return;
+        };
+        match self.copied.last_mut() {
+            Some(last) if last.decoded.end == at && last.raw.end == from.start => {
+                last.decoded.end = self.out.len();
+                last.raw.end = from.end;
+            }
+            _ => self
+                .copied
+                .push(OffsetRun::identity(at..self.out.len(), from)),
+        }
+    }
+
+    /// Cut the output back to its first `len` bytes.
+    fn cut(&mut self, len: usize) {
+        self.out.truncate(len);
+        self.copied.retain(|run| run.decoded.start < len);
+        if let Some(last) = self.copied.last_mut()
+            && last.decoded.end > len
+        {
+            last.raw.end -= last.decoded.end - len;
+            last.decoded.end = len;
+        }
     }
 
     fn run(&mut self) -> Result<()> {
@@ -267,7 +326,7 @@ impl<'a> Rebuild<'a> {
         // quick-xml reports positions past a leading BOM, which is copied
         // ahead of the document.
         let mut spans = EventSpans::new(raw);
-        self.out.push_str(&raw[..spans.bom()]);
+        self.write(&raw[..spans.bom()]);
 
         loop {
             let (namespace, event) = reader.read_resolved_event().map_err(malformed_markup)?;
@@ -469,11 +528,11 @@ impl<'a> Rebuild<'a> {
             .count();
         let lead = text.bytes().take_while(|&b| b == b']').count();
         if before > 0 && before + lead >= 2 && text.as_bytes().get(lead) == Some(&b'>') {
-            self.out.push_str(&text[..lead]);
-            self.out.push_str("&gt;");
-            self.out.push_str(&text[lead + 1..]);
+            self.write(&text[..lead]);
+            self.write("&gt;");
+            self.write(&text[lead + 1..]);
         } else {
-            self.out.push_str(text);
+            self.write(text);
         }
     }
 
@@ -490,10 +549,11 @@ impl<'a> Rebuild<'a> {
         {
             let reads = html::text_reference(&self.out[amp..]);
             let escaped = reads.replace('&', "&amp;").replace('<', "&lt;");
-            self.out.replace_range(amp.., &escaped);
+            self.cut(amp);
+            self.write(&escaped);
         }
         let start = self.out.len();
-        self.out.push_str(text);
+        self.write(text);
         let run = text
             .bytes()
             .rev()
@@ -558,7 +618,7 @@ impl<'a> Rebuild<'a> {
         if let Some(sheet) = self.style.take()
             && css_loads_remote(&sheet.css)
         {
-            self.out.truncate(sheet.start);
+            self.cut(sheet.start);
             // A `&` left dangling in the sheet goes with it; one before the
             // sheet still dangles across the removal.
             if self.dangling.is_some_and(|(amp, _)| amp >= sheet.start) {
@@ -633,7 +693,7 @@ impl<'a> Rebuild<'a> {
         if opening.left {
             // The output leaves SVG or MathML where the source does, so a
             // rebuild of it reads what follows the same way.
-            self.out.push_str("<span></span>");
+            self.write("<span></span>");
         }
         if opening.opens {
             // A root's content is read in its own vocabulary, so an HTML
@@ -651,8 +711,8 @@ impl<'a> Rebuild<'a> {
     /// starts in the output.
     fn write_start_tag(&mut self, tag: &HtmlTag<'_>, name: &str, own: Space) -> usize {
         let start = self.out.len();
-        self.out.push('<');
-        self.out.push_str(tag.name);
+        self.write("<");
+        self.write(tag.name);
         let mut seen = HashSet::with_capacity(tag.attributes.len());
         let mut last: Option<&HtmlAttribute<'_>> = None;
         for attr in &tag.attributes {
@@ -671,8 +731,8 @@ impl<'a> Rebuild<'a> {
                 self.record(content);
                 continue;
             }
-            self.out.push(' ');
-            self.out.push_str(attr.source);
+            self.write(" ");
+            self.write(attr.source);
             last = Some(attr);
         }
         if tag.self_closing {
@@ -686,9 +746,9 @@ impl<'a> Rebuild<'a> {
                         .is_none_or(|quote| !matches!(attr.source.as_bytes()[quote], b'"' | b'\''))
                 })
             });
-            self.out.push_str(if unquoted { " />" } else { "/>" });
+            self.write(if unquoted { " />" } else { "/>" });
         } else {
-            self.out.push('>');
+            self.write(">");
         }
         start
     }
@@ -750,9 +810,9 @@ impl<'a> Rebuild<'a> {
         let closed = self.end_foreign(name)?;
         // A `style` is always named.
         if named || closed {
-            self.out.push_str("</");
-            self.out.push_str(written);
-            self.out.push('>');
+            self.write("</");
+            self.write(written);
+            self.write(">");
         }
         // A style sheet in SVG ends with the element it is.
         if self.style.as_ref().is_some_and(|sheet| !sheet.as_text)

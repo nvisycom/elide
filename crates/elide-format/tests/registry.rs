@@ -145,3 +145,19 @@ async fn csv_decode_redact_reencode_round_trip() {
     let out = document.encode().expect("re-encoded");
     assert_eq!(out.decode().unwrap(), "name,email\nAlice,[EMAIL]\n");
 }
+
+/// The same bytes read in another charset are another document: the charset
+/// is part of its source, so a report made on one is not applied to the other.
+#[tokio::test]
+async fn the_charset_text_was_read_in_is_part_of_its_source() {
+    let reg = FormatRegistry::with_builtin();
+    let decode = |content_type: &'static str| {
+        let content = ContentData::from_text("caf\u{e9}").with_content_type(content_type);
+        reg.decode(content, "txt", HiddenContentPolicy::default())
+    };
+    let utf8 = decode("text/plain; charset=utf-8").await.unwrap();
+    let again = decode("text/plain; charset=utf-8").await.unwrap();
+    let latin = decode("text/plain; charset=windows-1252").await.unwrap();
+    assert_eq!(utf8.source(), again.source());
+    assert_ne!(utf8.source(), latin.source());
+}

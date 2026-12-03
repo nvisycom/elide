@@ -109,6 +109,14 @@ mod tests {
         assert_eq!(doc.read_at(&resolved).await?.as_str(), "jos\u{e9}@x.org");
         let past = TextLocation::marked_source(SourceRef::new(8..19));
         assert!(doc.resolve(past).is_err());
+        // Half of the two bytes a UTF-8 `é` is addresses nothing.
+        let utf8 = TxtLoader.load(ContentData::from_text("caf\u{e9}"))?.handler;
+        assert!(
+            utf8.resolve(TextLocation::marked_source(SourceRef::new(4..5)))
+                .is_err()
+        );
+        let whole = utf8.resolve(TextLocation::marked_source(SourceRef::new(3..5)))?;
+        assert_eq!(utf8.read_at(&whole).await?.as_str(), "\u{e9}");
         Ok(())
     }
 }

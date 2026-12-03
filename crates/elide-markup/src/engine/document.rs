@@ -19,7 +19,7 @@ use super::address::{MarkupAddresser, MarkupItem, MarkupSpan};
 use super::charset;
 use super::config::MarkupConfig;
 use super::parser::build_items;
-use crate::sanitize::MarkupSanitizer;
+use crate::sanitize::{MarkupSanitizer, Rebuilt};
 
 /// The id of a markup document's one stream.
 const BODY_ID: &str = "body";
@@ -74,8 +74,13 @@ impl DocumentLoader for MarkupLoader {
         let declared = charset::declared(content.as_bytes(), self.config.dialect);
         let (text, charset) = Charset::read(&content, declared.as_deref())?;
         let sanitizer = MarkupSanitizer::new(self.config.dialect, policy);
-        let (mut raw, stripped) = sanitizer.sanitize(text)?;
-        let mut offsets = charset.offsets(content.as_bytes());
+        let Rebuilt {
+            text: mut raw,
+            stripped,
+            offsets: rebuilt,
+        } = sanitizer.sanitize(text)?;
+        // The rebuilt text maps onto the text as read, and that onto the bytes.
+        let mut offsets = charset.offsets(content.as_bytes()).compose(&rebuilt);
         let len = raw.len();
         if let Some(renamed) = charset::reconcile(&mut raw, &charset, self.config.dialect) {
             offsets = offsets.edited(renamed, charset.name().len(), len);
