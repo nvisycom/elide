@@ -6,6 +6,7 @@
 use std::ops::Range;
 
 use elide_codec::content::Charset;
+use elide_codec::extract::OffsetMap;
 
 use super::config::Dialect;
 
@@ -20,25 +21,50 @@ struct Declaration {
     range: Range<usize>,
 }
 
-/// The charset label the document `bytes` of `dialect` declares, if any.
+impl Declaration {
+    /// The declaration of `value`, the bytes at `range`.
+    fn of(value: &[u8], range: Range<usize>) -> Self {
+        Self {
+            label: String::from_utf8_lossy(value).into_owned(),
+            range,
+        }
+    }
+
+    /// This declaration `by` bytes further on.
+    fn shifted(self, by: usize) -> Self {
+        Self {
+            range: self.range.start + by..self.range.end + by,
+            ..self
+        }
+    }
+
+    /// This declaration as an HTML document is read by it, as the standard
+    /// has it (UTF-16 as UTF-8, its bytes being ASCII the declaration was
+    /// read from, and `x-user-defined` as windows-1252); `None` for a label
+    /// no decoder reads, which is passed over.
+    fn for_html(self) -> Option<Self> {
+        let label = match self.label.trim().to_ascii_lowercase().as_str() {
+            "utf-16" | "utf-16le" | "utf-16be" => "utf-8".to_owned(),
+            "x-user-defined" => "windows-1252".to_owned(),
+            _ => self.label,
+        };
+        Charset::reads(&label).then_some(Self { label, ..self })
+    }
+}
+
+/// The charset label the document `bytes` of `dialect` declares, if any,
+/// within the first [`PRESCAN`] bytes, as the HTML prescan reads them.
 ///
 /// An HTML document declaring none in a `<meta>` may still open with an XML
 /// declaration, as XHTML does, whose `encoding` is then read.
 pub(crate) fn declared(bytes: &[u8], dialect: Dialect) -> Option<String> {
-    declaration(bytes, dialect).map(|declaration| declaration.label)
+    declaration(&bytes[..bytes.len().min(PRESCAN)], dialect).map(|declaration| declaration.label)
 }
 
-fn declaration(bytes: &[u8], dialect: Dialect) -> Option<Declaration> {
-    let head = &bytes[..bytes.len().min(PRESCAN)];
+/// The declaration `head`, the start of a document of `dialect`, makes.
+fn declaration(head: &[u8], dialect: Dialect) -> Option<Declaration> {
     match dialect {
-        Dialect::Html => html(head).or_else(|| {
-            xml(head)
-                .map(|xml| Declaration {
-                    label: html_label(xml.label),
-                    ..xml
-                })
-                .filter(|xml| Charset::reads(&xml.label))
-        }),
+        Dialect::Html => html(head).or_else(|| xml(head)?.for_html()),
         Dialect::Xml => xml(head),
     }
 }
@@ -46,63 +72,52 @@ fn declaration(bytes: &[u8], dialect: Dialect) -> Option<Declaration> {
 /// Make the declaration of `text`, the document of `dialect` as it is
 /// written in `charset`, name `charset` where it names another: the sanitizer
 /// may have taken out the one the document was read by, leaving one that
-/// disagrees. The range of `text` the name replaced, if any.
+/// disagrees. The map from the text as it then is back onto the text as it
+/// was: the identity where nothing was renamed.
+///
+/// The whole text is searched, not the prescan's window: the text is UTF-8
+/// rebuilt by the sanitizer, so its first bytes are not the ones the
+/// document's own were, and a declaration a reader of the output does not
+/// reach is still made to agree.
 ///
 /// A byte-order mark outranks any declaration, so a document written after
 /// one is left as it is.
-pub(crate) fn reconcile(
-    text: &mut String,
-    charset: &Charset,
-    dialect: Dialect,
-) -> Option<Range<usize>> {
+pub(crate) fn reconcile(text: &mut String, charset: &Charset, dialect: Dialect) -> OffsetMap {
+    let len = text.len();
+    let unchanged = || OffsetMap::identity(0, len);
     if charset.has_bom() {
-        return None;
+        return unchanged();
     }
-    let declaration = declaration(text.as_bytes(), dialect)?;
+    let Some(declaration) = declaration(text.as_bytes(), dialect) else {
+        return unchanged();
+    };
     let written = &text[declaration.range.clone()];
     if charset.is_named(written) || charset.is_named(&declaration.label) {
-        return None;
+        return unchanged();
     }
     text.replace_range(declaration.range.clone(), charset.name());
-    Some(declaration.range)
-}
-
-/// `label` as an HTML document declaring it is read in, as the standard has
-/// it: UTF-16 as UTF-8, its bytes being ASCII the declaration was read from,
-/// and `x-user-defined` as windows-1252.
-fn html_label(label: String) -> String {
-    match label.trim().to_ascii_lowercase().as_str() {
-        "utf-16" | "utf-16le" | "utf-16be" => "utf-8".to_owned(),
-        "x-user-defined" => "windows-1252".to_owned(),
-        _ => label,
-    }
+    unchanged().edited(declaration.range, charset.name().len(), len)
 }
 
 /// The label a `<meta>` of `head` declares, as the HTML standard reads it: a
 /// `charset` attribute, or the `charset=` of a `content` attribute beside
-/// `http-equiv="content-type"`, outside comments. UTF-16 so declared is read
-/// as UTF-8 and `x-user-defined` as windows-1252, as the standard has it.
+/// `http-equiv="content-type"`, outside comments.
 fn html(head: &[u8]) -> Option<Declaration> {
     let mut at = 0;
     while at < head.len() {
         let rest = &head[at..];
         if rest.starts_with(b"<!--") {
-            at += 4 + find(&rest[4..], b"-->")? + 3;
+            // The dashes of `<!--` count towards its end: `<!-->` is closed.
+            at += 2 + find(&rest[2..], b"-->")? + 3;
         } else if starts_with_ignore_case(rest, b"<meta")
             && rest
                 .get(5)
                 .is_some_and(|&b| b.is_ascii_whitespace() || b == b'/')
         {
-            let (label, end) = meta(&rest[5..])?;
+            let (declaration, end) = meta(&rest[5..])?;
             // A label no decoder reads is passed over for a later one.
-            let declaration = label
-                .map(|(label, range)| Declaration {
-                    label: html_label(label),
-                    range: at + 5 + range.start..at + 5 + range.end,
-                })
-                .filter(|declaration| Charset::reads(&declaration.label));
-            if declaration.is_some() {
-                return declaration;
+            if let Some(declaration) = declaration.and_then(Declaration::for_html) {
+                return Some(declaration.shifted(at + 5));
             }
             at += 5 + end;
         } else if rest.len() > 1
@@ -117,8 +132,7 @@ fn html(head: &[u8]) -> Option<Declaration> {
                 .iter()
                 .position(|&b| b.is_ascii_whitespace() || b == b'>' || b == b'/')
                 .map_or(rest.len(), |len| start + len);
-            let (_, end) = meta(&rest[name..])?;
-            at += name + end;
+            at += name + skip_attributes(&rest[name..])?;
         } else if rest.starts_with(b"<!") || rest.starts_with(b"</") || rest.starts_with(b"<?") {
             at += find(rest, b">").map_or(rest.len(), |end| end + 1);
         } else {
@@ -128,43 +142,63 @@ fn html(head: &[u8]) -> Option<Declaration> {
     None
 }
 
-/// A label as written, and where it is.
-type Label = (String, Range<usize>);
+/// How far the attributes `rest` of a tag reach; none when the prescan ends
+/// inside them, which ends the prescan.
+fn skip_attributes(rest: &[u8]) -> Option<usize> {
+    let mut at = 0;
+    while let Some(attribute) = attribute(rest, at)? {
+        at = attribute.end;
+    }
+    Some(at)
+}
 
-/// The label the attributes `rest` of a `<meta` declare and where it is in
+/// The declaration the attributes `rest` of a `<meta` make, where it is in
 /// `rest`, and how far they reach; none when the prescan ends inside them,
 /// which ends the prescan.
-fn meta(rest: &[u8]) -> Option<(Option<Label>, usize)> {
+fn meta(rest: &[u8]) -> Option<(Option<Declaration>, usize)> {
     let mut at = 0;
     // An attribute repeated is ignored after its first.
     let (mut charset, mut content, mut http_equiv) = (None, None, None);
-    while let Some((name, value, end)) = attribute(rest, at)? {
-        at = end;
-        match name.as_str() {
-            "charset" if charset.is_none() => charset = Some(value),
-            "content" if content.is_none() => content = Some(value),
-            "http-equiv" if http_equiv.is_none() => {
-                http_equiv = Some(value.0.eq_ignore_ascii_case("content-type"));
-            }
-            _ => {}
+    while let Some(attribute) = attribute(rest, at)? {
+        at = attribute.end;
+        let value = attribute.value.clone();
+        if attribute.is(b"charset") {
+            charset.get_or_insert(value);
+        } else if attribute.is(b"content") {
+            content.get_or_insert(value);
+        } else if attribute.is(b"http-equiv") {
+            http_equiv.get_or_insert_with(|| rest[value].eq_ignore_ascii_case(b"content-type"));
         }
     }
-    let http_equiv = http_equiv.unwrap_or(false);
-    let label = charset
-        .or_else(|| {
-            content.filter(|_| http_equiv).and_then(|(content, range)| {
-                let (label, within) = content_charset(&content)?;
-                Some((label, range.start + within.start..range.start + within.end))
-            })
-        })
-        .filter(|(label, _)| !label.trim().is_empty());
-    Some((label, at))
+    let declaration = match charset {
+        Some(value) => Some(Declaration::of(&rest[value.clone()], value)),
+        None => content
+            .filter(|_| http_equiv.unwrap_or(false))
+            .and_then(|value| Some(content_charset(&rest[value.clone()])?.shifted(value.start))),
+    };
+    Some((
+        declaration.filter(|declaration| !declaration.label.trim().is_empty()),
+        at,
+    ))
 }
 
-/// The attribute of a tag's `rest` at `at`: its lowercased name, its value
-/// and where that is, and where it ends; `Some(None)` at the tag's end, and
-/// none when `rest` ends first, as the prescan then does.
-fn attribute(rest: &[u8], mut at: usize) -> Option<Option<(String, Label, usize)>> {
+/// One attribute of a tag: its name, where its value is, and where it ends.
+struct Attribute<'a> {
+    name: &'a [u8],
+    value: Range<usize>,
+    end: usize,
+}
+
+impl Attribute<'_> {
+    /// Whether it is named `name` (lowercase), ASCII case ignored.
+    fn is(&self, name: &[u8]) -> bool {
+        self.name.eq_ignore_ascii_case(name)
+    }
+}
+
+/// The attribute of a tag's `rest` at `at`; `Some(None)` at the tag's end,
+/// and none when `rest` ends first, as the prescan then does.
+fn attribute(rest: &[u8], mut at: usize) -> Option<Option<Attribute<'_>>> {
     while rest
         .get(at)
         .is_some_and(|&b| b.is_ascii_whitespace() || b == b'/')
@@ -181,20 +215,23 @@ fn attribute(rest: &[u8], mut at: usize) -> Option<Option<(String, Label, usize)
     {
         at += 1;
     }
-    let name = String::from_utf8_lossy(&rest[start..at]).to_ascii_lowercase();
+    let name = &rest[start..at];
     at = skip_whitespace(rest, at);
     if *rest.get(at)? != b'=' {
-        return Some(Some((name, (String::new(), at..at), at)));
+        return Some(Some(Attribute {
+            name,
+            value: at..at,
+            end: at,
+        }));
     }
     at = skip_whitespace(rest, at + 1);
-    let value = match rest.get(at)? {
-        &quote @ (b'"' | b'\'') => {
-            let len = rest[at + 1..].iter().position(|&b| b == quote)?;
-            let value = at + 1..at + 1 + len;
-            at += len + 2;
-            value
+    let (value, end) = match quoted(rest, at) {
+        Some(value) => {
+            let end = value.end + 1;
+            (value, end)
         }
-        _ => {
+        None if matches!(rest.get(at)?, b'"' | b'\'') => return None,
+        None => {
             let start = at;
             while rest
                 .get(at)
@@ -203,52 +240,72 @@ fn attribute(rest: &[u8], mut at: usize) -> Option<Option<(String, Label, usize)
                 at += 1;
             }
             rest.get(at)?;
-            start..at
+            (start..at, at)
         }
     };
-    let text = String::from_utf8_lossy(&rest[value.clone()]).into_owned();
-    Some(Some((name, (text, value), at)))
+    Some(Some(Attribute { name, value, end }))
+}
+
+/// The value quoted at `at` of `bytes`, inside its quotes; `None` when no
+/// quote opens there, or it is not closed.
+fn quoted(bytes: &[u8], at: usize) -> Option<Range<usize>> {
+    let quote = *bytes.get(at).filter(|&&b| b == b'"' || b == b'\'')?;
+    let len = bytes[at + 1..].iter().position(|&b| b == quote)?;
+    Some(at + 1..at + 1 + len)
 }
 
 /// The `charset=` value of a `content` attribute, and where it is in it.
 /// As the HTML standard extracts it: each `charset` not followed by `=` is
-/// passed over for the next.
-fn content_charset(content: &str) -> Option<Label> {
-    let lower = content.to_ascii_lowercase();
+/// passed over for the next, and a quoted value left open is none.
+fn content_charset(content: &[u8]) -> Option<Declaration> {
     let mut from = 0;
-    let rest = loop {
-        from += lower[from..].find("charset")? + "charset".len();
-        if let Some(rest) = content[from..].trim_start().strip_prefix('=') {
-            break rest.trim_start();
+    let at = loop {
+        from += find_ignore_case(&content[from..], b"charset")? + b"charset".len();
+        let at = skip_whitespace(content, from);
+        if content.get(at) == Some(&b'=') {
+            break skip_whitespace(content, at + 1);
         }
     };
-    let mut start = content.len() - rest.len();
-    let value = match rest.chars().next()? {
-        quote @ ('"' | '\'') => {
-            start += 1;
-            rest[1..].split(quote).next()?
+    let value = match content.get(at)? {
+        b'"' | b'\'' => quoted(content, at)?,
+        _ => {
+            let len = content[at..]
+                .iter()
+                .position(|&b| b == b';' || b.is_ascii_whitespace())
+                .unwrap_or(content.len() - at);
+            at..at + len
         }
-        _ => rest.split(|c: char| c == ';' || c.is_whitespace()).next()?,
     };
-    Some((value.to_owned(), start..start + value.len()))
+    Some(Declaration::of(&content[value.clone()], value))
 }
 
-/// The `encoding` of the XML declaration opening `head`.
+/// The `encoding` of the XML declaration opening `head`, read from its
+/// pseudo-attributes.
 fn xml(head: &[u8]) -> Option<Declaration> {
     const OPEN: &[u8] = b"<?xml";
-    let declaration = head.strip_prefix(OPEN)?;
-    let declaration = &declaration[..find(declaration, b"?>")?];
-    let at = find(declaration, b"encoding")? + "encoding".len();
-    let at = skip_whitespace(declaration, at);
-    (declaration.get(at) == Some(&b'=')).then_some(())?;
-    let at = skip_whitespace(declaration, at + 1);
-    let quote = *declaration.get(at).filter(|&&b| b == b'"' || b == b'\'')?;
-    let len = declaration[at + 1..].iter().position(|&b| b == quote)?;
-    let start = OPEN.len() + at + 1;
-    Some(Declaration {
-        label: String::from_utf8_lossy(&declaration[at + 1..at + 1 + len]).into_owned(),
-        range: start..start + len,
-    })
+    let rest = head.strip_prefix(OPEN)?;
+    // `<?xml-stylesheet` and the like are other processing instructions.
+    if !rest.first().is_some_and(u8::is_ascii_whitespace) {
+        return None;
+    }
+    let declaration = &rest[..find(rest, b"?>")?];
+    let mut at = 0;
+    loop {
+        at = skip_whitespace(declaration, at);
+        let name_end = at
+            + declaration[at..]
+                .iter()
+                .position(|&b| b == b'=' || b.is_ascii_whitespace())?;
+        let name = &declaration[at..name_end];
+        let value = quoted(
+            declaration,
+            skip_whitespace(declaration, skip_whitespace(declaration, name_end) + 1),
+        )?;
+        if name == b"encoding" {
+            return Some(Declaration::of(&declaration[value.clone()], value).shifted(OPEN.len()));
+        }
+        at = value.end + 1;
+    }
 }
 
 /// Where `needle` first starts in `haystack`.
@@ -256,6 +313,13 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack
         .windows(needle.len())
         .position(|window| window == needle)
+}
+
+/// Where `needle` first starts in `haystack`, ASCII case ignored.
+fn find_ignore_case(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window.eq_ignore_ascii_case(needle))
 }
 
 /// Whether `bytes` starts with `prefix`, ASCII case ignored.
@@ -393,6 +457,12 @@ mod tests {
             reconcile("<?xml version='1.0' encoding='UTF-8'?><a/>", Dialect::Xml),
             "<?xml version='1.0' encoding='windows-1252'?><a/>"
         );
+        // An ASCII declaration over bytes past ASCII names the windows-1252
+        // they are read as.
+        assert_eq!(
+            reconcile("<meta charset=\"us-ascii\"><p>", Dialect::Html),
+            "<meta charset=\"windows-1252\"><p>"
+        );
         // One that agrees, by any of its labels, stays as written.
         for agrees in [
             "<meta charset=latin1><p>",
@@ -401,6 +471,37 @@ mod tests {
         ] {
             assert_eq!(reconcile(agrees, Dialect::Html), agrees);
         }
+    }
+
+    #[test]
+    fn the_prescan_reads_as_the_standard_does() {
+        // `<!-->` is a whole comment: the dashes of `<!--` close it.
+        assert_eq!(html("<!--><meta charset=gbk>").as_deref(), Some("gbk"));
+        // A quoted `charset=` left open is no label.
+        let open = r#"<meta http-equiv="content-type" content="text/html; charset='gbk">"#;
+        assert_eq!(html(open), None);
+        // Another processing instruction is no XML declaration.
+        let xml = |raw: &str| declared(raw.as_bytes(), Dialect::Xml);
+        assert_eq!(xml("<?xml-stylesheet encoding=\"gbk\"?><a/>"), None);
+        assert_eq!(
+            xml("<?xml version=\"1.0\" standalone='yes' encoding='gbk'?><a/>").as_deref(),
+            Some("gbk")
+        );
+    }
+
+    #[test]
+    fn a_declaration_past_the_prescan_is_still_made_to_agree() {
+        let content = ContentData::new(b"x".to_vec().into())
+            .with_content_type("text/html; charset=windows-1252".to_owned());
+        let (_, latin) = Charset::read(&content, None).unwrap();
+        let mut raw = format!("<!-- {} --><meta charset=gbk>", "x".repeat(PRESCAN));
+        let map = reconcile(&mut raw, &latin, Dialect::Html);
+        assert!(raw.ends_with("<meta charset=windows-1252>"), "{raw}");
+        let at = raw.find("windows-1252").unwrap();
+        assert_eq!(
+            map.raw_ranges(at..at + "windows-1252".len()),
+            vec![at..at + 3]
+        );
     }
 
     #[test]

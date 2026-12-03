@@ -41,7 +41,9 @@ use super::group::EntityGroup;
 use super::parts::Parts;
 use super::walk::WalkRecord;
 use crate::PartId;
-use crate::schema::{coverage_fields, digest, part_fields, stripped_fields, walk_fields};
+use crate::schema::{
+    charset_fields, coverage_fields, digest, part_fields, stripped_fields, walk_fields,
+};
 
 /// The detected entities of one document, reviewed before it is applied.
 ///
@@ -228,6 +230,7 @@ impl Report {
         ));
         fields.extend(stripped_fields(self.parts().stripped()));
         fields.extend(walk_fields(&self.walk));
+        fields.extend(charset_fields(self.parts().charsets()));
         fields.extend(coverage_fields(&self.coverage));
         fields
     }

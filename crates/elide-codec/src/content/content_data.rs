@@ -26,6 +26,19 @@ pub struct ContentData {
 }
 
 impl ContentData {
+    /// This content, with the content type and filename `other` declares
+    /// where it declares none of its own.
+    #[must_use]
+    pub(crate) fn or_declared_as(mut self, other: &ContentData) -> Self {
+        if self.content_type.is_none() {
+            self.content_type.clone_from(&other.content_type);
+        }
+        if self.filename.is_none() {
+            self.filename.clone_from(&other.filename);
+        }
+        self
+    }
+
     /// Wrap raw bytes, with no metadata.
     #[must_use]
     pub fn new(data: Bytes) -> Self {

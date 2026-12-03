@@ -225,8 +225,12 @@ impl FormatRegistry {
                     .and_then(|ct| self.by_content_type(ct))
             })
             .ok_or_else(|| {
+                let content_type = content
+                    .content_type()
+                    .map_or_else(|| "none".to_owned(), |ct| format!("`{ct}`"));
                 Error::capability_unavailable(format!(
-                    "no codec registered for extension `{extension}` or the content's type"
+                    "no codec registered for extension `{extension}` or content type \
+                     {content_type}"
                 ))
             })?;
         format.decode(content, policy).await
@@ -311,7 +315,7 @@ impl FormatRegistryInner {
         }
         for ct in format.content_types() {
             self.by_content_type
-                .insert(Cow::Owned(content_type_key(ct).into_owned()), index);
+                .insert(content_type_key(ct).into_owned().into(), index);
         }
         self.by_id.insert(id, index);
     }

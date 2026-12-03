@@ -822,6 +822,7 @@ impl<'de> Visitor<'de> for ReviewSeed<'_> {
 
 #[cfg(test)]
 mod tests {
+    use elide_codec::content::CharsetSource;
     use elide_core::ErrorKind;
     use elide_core::audit::review::{Manual, ManualIntent};
     use elide_core::entity::{Entity, LabelRef};
@@ -842,7 +843,9 @@ mod tests {
     #[cfg(feature = "schema")]
     use crate::report::test_support::source_only_entity;
     use crate::report::test_support::{SOURCE, doc};
-    use crate::report::{Analyzed, Coverage, StrippedRecord, WalkRecord};
+    use crate::report::{
+        Analyzed, CharsetItem, CharsetRecord, Coverage, StrippedRecord, WalkRecord,
+    };
 
     /// A registry with `Text` registered, the unit under test needs only the
     /// group parsers, not a full orchestrator.
@@ -1065,6 +1068,78 @@ mod tests {
             report.digest(),
             "the walk and coverage are covered"
         );
+    }
+
+    /// The charsets section is written by part, read back under the digest,
+    /// and refused when it lists a part twice, one read in UTF-8, or a
+    /// charset no text is read in.
+    #[test]
+    fn the_charsets_section_is_read_back_under_its_digest() {
+        let item = CharsetItem {
+            part: PartId::leaf("notes.txt"),
+            charset: "windows-1252".to_owned(),
+            source: CharsetSource::Guessed,
+        };
+        let mut report = Report::new(SOURCE);
+        report.walk = WalkRecord {
+            charsets: CharsetRecord::from_items(vec![item.clone()]).unwrap(),
+            ..WalkRecord::default()
+        };
+        let registry = text_registry();
+        let json = serde_json::to_string(&report).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            value["charsets"],
+            serde_json::json!([{
+                "id": ["notes.txt"],
+                "charset": "windows-1252",
+                "source": "guessed",
+            }])
+        );
+
+        let back: Report = registry
+            .read(
+                &report.digest(),
+                &mut serde_json::Deserializer::from_str(&json),
+            )
+            .unwrap();
+        assert_eq!(back.parts().charsets().collect::<Vec<_>>(), [item]);
+
+        let tampered = json.replace("\"guessed\"", "\"content_type\"");
+        let refused = registry.read::<Report, _>(
+            &report.digest(),
+            &mut serde_json::Deserializer::from_str(&tampered),
+        );
+        assert!(refused.is_err(), "a changed charsets section is refused");
+
+        let with = |charsets: serde_json::Value| {
+            let mut value = value.clone();
+            value["charsets"] = charsets;
+            registry
+                .read_unchecked::<Report, _>(value)
+                .err()
+                .map(|error| error.to_string())
+        };
+        let item = &value["charsets"][0];
+        let refused = with(serde_json::json!([item, item])).expect("a part listed twice");
+        assert!(refused.contains("listed twice"), "{refused}");
+        let mut utf8 = item.clone();
+        utf8["charset"] = "utf-8".into();
+        let refused = with(serde_json::json!([utf8])).expect("a part read in UTF-8");
+        assert!(refused.contains("UTF-8"), "{refused}");
+        let mut unread = item.clone();
+        unread["charset"] = "no-such-charset".into();
+        let refused = with(serde_json::json!([unread])).expect("a charset no text is read in");
+        assert!(refused.contains("no-such-charset"), "{refused}");
+    }
+
+    /// A report whose text was all read in UTF-8 has no charsets section,
+    /// and digests as one without it.
+    #[test]
+    fn a_report_read_all_in_utf8_has_no_charsets_section() {
+        let report = Report::new(SOURCE);
+        let value = serde_json::to_value(&report).unwrap();
+        assert!(value.get("charsets").is_none());
     }
 
     #[test]

@@ -13,7 +13,7 @@ use std::borrow::Cow;
 use std::fmt;
 
 use elide_codec::content::{Charset, ContentData};
-use elide_codec::extract::{ExtractStream, OffsetMap, ReadFrom, Splice, splice};
+use elide_codec::extract::{ExtractStream, OffsetMap, ReadFrom, Splice, splice, splice_mapped};
 use elide_codec::{Encode, EncodeContext, Format, FormatId, Stream};
 use elide_core::modality::text::{Text, TextData, TextLocation};
 use elide_core::modality::{Chunk, DataReader, DataWriter};
@@ -96,26 +96,11 @@ impl JsonHandler {
         let kept = if splices.is_empty() {
             self
         } else {
-            let offsets = self.offsets.compose(&spliced(&splices, self.source.len()));
-            Self::parse(splice(&self.source, splices)?, offsets)?
+            let (source, spliced) = splice_mapped(&self.source, splices)?;
+            Self::parse(source, self.offsets.compose(&spliced))?
         };
         Ok(Stripped { kept, removed })
     }
-}
-
-/// The map from a text of `len` bytes, once `splices` are written into it,
-/// back onto the text: what each wrote mapped atomically onto all it
-/// replaced, the rest one-for-one.
-fn spliced(splices: &[Splice], len: usize) -> OffsetMap {
-    let mut ordered: Vec<&Splice> = splices.iter().collect();
-    ordered.sort_by_key(|splice| splice.raw.start);
-    // Written from the last, so each splice's range still holds.
-    let (mut map, mut len) = (OffsetMap::identity(0, len), len);
-    for splice in ordered.into_iter().rev() {
-        map = map.edited(splice.raw.clone(), splice.text.len(), len);
-        len = len - splice.raw.len() + splice.text.len();
-    }
-    map
 }
 
 impl Stream<Text> for JsonHandler {
@@ -164,14 +149,11 @@ mod tests {
     use elide_core::primitive::Color;
 
     use super::*;
-
-    /// The handler's content as its leaf document encodes it, in UTF-8.
-    fn encode(handler: &impl Encode) -> Result<ContentData> {
-        handler.encode(EncodeContext::leaf(&Charset::utf8()))
-    }
+    use crate::loaded::encode;
 
     fn handler(src: &str) -> JsonHandler {
-        JsonHandler::parse(src.to_owned(), OffsetMap::identity(0, src.len())).expect("valid JSON")
+        let offsets = Charset::utf8().offsets(src.as_bytes());
+        JsonHandler::parse(src.to_owned(), offsets).expect("valid JSON")
     }
 
     /// The first chunk whose decoded value equals `value`.

@@ -6,6 +6,7 @@ use elide::modality::text::Text;
 use elide::redaction::HiddenContentPolicy;
 use elide::{PartId, Result};
 
+use crate::support::bytes::{contains, find};
 use crate::support::fixture::Fixture;
 use crate::support::orchestrator::{TestOrchestrator, build_anonymizer, default_text_analyzer};
 
@@ -27,13 +28,6 @@ const DROPPED_META: Fixture = Fixture {
     extension: "html",
 };
 
-/// Whether `haystack` holds `needle`.
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack
-        .windows(needle.len())
-        .any(|window| window == needle)
-}
-
 #[tokio::test]
 async fn html_is_written_back_in_the_charset_its_meta_declares() -> Result<()> {
     let outcome = SHIFT_JIS.run().await?;
@@ -46,11 +40,7 @@ async fn html_is_written_back_in_the_charset_its_meta_declares() -> Result<()> {
     // A finding addresses the bytes as they came, each character before it
     // two of them.
     let email = b"taro.yamada@example.com";
-    let at = SHIFT_JIS
-        .source
-        .windows(email.len())
-        .position(|window| window == email)
-        .expect("in the source");
+    let at = find(SHIFT_JIS.source, email).expect("in the source");
     let refs: Vec<_> = outcome
         .entities
         .iter()
@@ -97,10 +87,7 @@ async fn a_finding_after_a_stripped_element_addresses_the_source_bytes() -> Resu
         .await?
         .report;
     let email = b"taro.yamada@example.com";
-    let at = source
-        .windows(email.len())
-        .position(|window| window == email)
-        .expect("in the source");
+    let at = find(source, email).expect("in the source");
     let refs: Vec<_> = report
         .parts()
         .get::<Text>(&PartId::root())?

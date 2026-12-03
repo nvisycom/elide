@@ -226,15 +226,14 @@ fn a_conditional_comment_goes_under_every_policy() {
 #[test]
 fn what_the_allowlist_does_not_name_goes() {
     let raw = r#"<p data-user="jane@example.com" itemprop="author" class="c">a</p><x-card><span>Jane</span></x-card><xmp><b>raw</b></xmp><p>b</p>"#;
-    let Rebuilt {
-        text: out,
-        stripped,
-        ..
-    } = html(HiddenContentPolicy::default())
+    let sanitized = html(HiddenContentPolicy::default())
         .sanitize(raw.to_owned())
         .expect("sanitize");
-    assert_eq!(out, r#"<p class="c">a</p><p>b</p>"#);
-    assert_eq!(removals(&stripped), [(HiddenContent::ApplicationData, 4)]);
+    assert_eq!(sanitized.text, r#"<p class="c">a</p><p>b</p>"#);
+    assert_eq!(
+        removals(&sanitized.stripped),
+        [(HiddenContent::ApplicationData, 4)]
+    );
 }
 
 #[test]
@@ -294,19 +293,15 @@ fn a_self_closing_flag_survives_an_unquoted_value() {
 #[test]
 fn xml_drops_instructions_doctype_and_includes() {
     let raw = r#"<?xml version="1.0"?><?xml-stylesheet href="https://t/s.xsl"?><?app data?><!DOCTYPE doc><doc xmlns:xi="http://www.w3.org/2001/XInclude"><xi:include href="https://t/part.xml"><xi:fallback>f</xi:fallback></xi:include><p>a</p></doc>"#;
-    let Rebuilt {
-        text: out,
-        stripped,
-        ..
-    } = xml(HiddenContentPolicy::default())
+    let sanitized = xml(HiddenContentPolicy::default())
         .sanitize(raw.to_owned())
         .expect("sanitize");
     assert_eq!(
-        out,
+        sanitized.text,
         r#"<?xml version="1.0"?><doc xmlns:xi="http://www.w3.org/2001/XInclude"><p>a</p></doc>"#
     );
     assert_eq!(
-        removals(&stripped),
+        removals(&sanitized.stripped),
         [
             (HiddenContent::Link, 2),
             (HiddenContent::ApplicationData, 2)
@@ -322,9 +317,10 @@ fn xml_drops_instructions_doctype_and_includes() {
 #[test]
 fn the_record_names_each_removal_by_what_it_is() {
     let raw = r#"<head><meta name="author" content="Jane"></head><!-- note --><p onclick="x()">a</p><script>s()</script><object>o</object>"#;
-    let Rebuilt { stripped, .. } = html(HiddenContentPolicy::default())
+    let stripped = html(HiddenContentPolicy::default())
         .sanitize(raw.to_owned())
-        .expect("sanitize");
+        .expect("sanitize")
+        .stripped;
     assert_eq!(
         removals(&stripped),
         [

@@ -6,6 +6,8 @@
 
 pub use elide_core::modality::text::{SourceRef, Text, TextData, TextLocation, TextReplacement};
 
+pub mod bytes;
+
 // The codec round-trip driver and its asserts need the mock backends; gate
 // them so the tests without mocks still compile this shared module.
 #[cfg(feature = "mocks")]

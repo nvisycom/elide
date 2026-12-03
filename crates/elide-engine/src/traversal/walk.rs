@@ -54,15 +54,15 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
         Box::pin(async move {
             // What decode stripped from this document, each item at the part it
             // came from or with.
-            let stripped = self.visitor.stripped();
+            let seen = self.visitor.seen();
             for entry in document.stripped().iter() {
                 let part = entry
                     .at
                     .map_or_else(|| prefix.clone(), |at| prefix.child(at));
-                stripped.record(part, entry.content, entry.count);
+                seen.stripped.record(part, entry.content, entry.count);
             }
             if let Some(charset) = document.charset() {
-                self.visitor.charsets().record(prefix.clone(), charset);
+                seen.charsets.record(prefix.clone(), charset);
             }
             // Every embedded document is decoded under its parent's policy, so
             // one policy governs the whole tree.
@@ -133,7 +133,8 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
                     }
                     Err(error) if is_undecodable(&error) => {
                         self.visitor
-                            .stripped()
+                            .seen()
+                            .stripped
                             .record(part_id, HiddenContent::Unreadable, 1);
                         self.visitor.fold_child(Child::Unredactable)?
                     }

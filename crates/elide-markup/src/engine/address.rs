@@ -2,10 +2,13 @@
 //! is written back, and the [`MarkupAddresser`] that maps a decoded range to
 //! and from the raw bytes through it.
 
+use std::fmt::Write as _;
 use std::ops::Range;
 
 use elide_codec::content::Charset;
-use elide_codec::extract::{ExtractedItem, ItemEdit, OffsetMap, Rewrite, SourceAddresser, Splice};
+use elide_codec::extract::{
+    ExtractedItem, ItemEdit, OffsetMap, Passage, Rewrite, SourceAddresser, Splice,
+};
 use elide_core::modality::text::SourceRef;
 use elide_core::{Error, Result};
 use quick_xml::escape::{escape, partial_escape};
@@ -56,8 +59,6 @@ pub(crate) enum SpanKind {
     /// A CDATA payload, written as it is: no reference is read in it either,
     /// so one is written outside the section.
     Cdata,
-    /// A separator, which stands for markup and is never written back.
-    Separator,
 }
 
 impl MarkupSpan {
@@ -73,26 +74,37 @@ impl MarkupSpan {
         let read = decode_references(&raw[range.clone()], range.start, references);
         let read = match kind {
             SpanKind::Attribute => decode_percent(read),
-            _ => read,
+            SpanKind::Text | SpanKind::Comment | SpanKind::Cdata => read,
         };
         Self::new(range, read.offsets, kind, read.text)
     }
 
-    /// The span of the verbatim `kind` text (a comment body, a CDATA
-    /// payload) at `range` of `raw`.
-    pub(crate) fn verbatim(raw: &str, range: Range<usize>, kind: SpanKind) -> Self {
+    /// The span of the comment body at `range` of `raw`, read as it is.
+    pub(crate) fn comment(raw: &str, range: Range<usize>) -> Self {
+        Self::verbatim(raw, range, SpanKind::Comment)
+    }
+
+    /// The span of the CDATA payload at `range` of `raw`, read as it is.
+    pub(crate) fn cdata(raw: &str, range: Range<usize>) -> Self {
+        Self::verbatim(raw, range, SpanKind::Cdata)
+    }
+
+    /// The span of the text at `range` of `raw`, read as it is, written
+    /// back as `kind`.
+    fn verbatim(raw: &str, range: Range<usize>, kind: SpanKind) -> Self {
         let read = raw[range.clone()].to_owned();
         let offsets = OffsetMap::identity(range.start, range.len());
         Self::new(range, offsets, kind, read)
     }
 
     /// The span of a separator reading as `value`, which stands for the markup
-    /// at `range` and maps to no source text.
+    /// at `range`: it maps to no source text, so nothing is written back
+    /// over it.
     pub(crate) fn separator(range: Range<usize>, value: &str) -> Self {
         Self::new(
             range,
             OffsetMap::default(),
-            SpanKind::Separator,
+            SpanKind::Text,
             value.to_owned(),
         )
     }
@@ -143,7 +155,6 @@ impl MarkupSpan {
                 }
                 text.into_owned()
             }
-            SpanKind::Separator => return Ok(None),
         };
         Ok(Some(Splice::new(raw, text)))
     }
@@ -154,11 +165,17 @@ impl MarkupSpan {
 fn referenced(text: &str, charset: &Charset, cdata: bool) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        match (charset.has(c), cdata) {
-            (true, _) => out.push(c),
-            (false, false) => out.push_str(&format!("&#{};", u32::from(c))),
-            (false, true) => out.push_str(&format!("]]>&#{};<![CDATA[", u32::from(c))),
+        if charset.has(c) {
+            out.push(c);
+            continue;
         }
+        let code = u32::from(c);
+        // Writing to a `String` cannot fail.
+        let _ = if cdata {
+            write!(out, "]]>&#{code};<![CDATA[")
+        } else {
+            write!(out, "&#{code};")
+        };
     }
     out
 }
@@ -186,7 +203,7 @@ impl SourceAddresser<MarkupSpan> for MarkupAddresser {
         for reference in source {
             let raw = &reference.range;
             let item = items.iter().enumerate().find(|(_, item)| {
-                item.address.kind != SpanKind::Separator
+                item.passage != Passage::Separator
                     && item.address.range.start <= raw.start
                     && raw.end <= item.address.range.end
             });
@@ -226,7 +243,7 @@ mod tests {
         let text = MarkupSpan::escaped(raw, 3..4, SpanKind::Text, CharacterReferences::Xml);
         let splice = text.write_back("é<日", &windows_1252()).unwrap().unwrap();
         assert_eq!(splice.text, "é&lt;&#26085;");
-        let cdata = MarkupSpan::verbatim(raw, 3..4, SpanKind::Cdata);
+        let cdata = MarkupSpan::cdata(raw, 3..4);
         let splice = cdata.write_back("a日b", &windows_1252()).unwrap().unwrap();
         assert_eq!(splice.text, "a]]>&#26085;<![CDATA[b");
         // A cover's mark is drawn as `#` wherever it lands.
@@ -236,7 +253,7 @@ mod tests {
             MarkupSpan::escaped(raw, 3..4, SpanKind::Attribute, CharacterReferences::Xml);
         let splice = attribute.write_back("█", &windows_1252()).unwrap().unwrap();
         assert_eq!(splice.text, "#");
-        let comment = MarkupSpan::verbatim(raw, 3..4, SpanKind::Comment);
+        let comment = MarkupSpan::comment(raw, 3..4);
         let splice = comment.write_back("é██", &windows_1252()).unwrap().unwrap();
         assert_eq!(splice.text, "é##");
         let error = comment.write_back("日", &windows_1252()).unwrap_err();
@@ -249,19 +266,19 @@ mod tests {
         let span = MarkupSpan::escaped(raw, 0..raw.len(), SpanKind::Text, CharacterReferences::Xml);
         // "a&b&c" → "a&X&c": the middle `b` alone.
         assert_eq!(
-            span.write_back("a&X&c", &Charset::utf8()).unwrap(),
+            span.write_back("a&X&c", Charset::utf8()).unwrap(),
             Some(Splice::new(6..7, "X"))
         );
         // "a&b&c" → "a?b&c": the first reference, whole.
         assert_eq!(
-            span.write_back("a?b&c", &Charset::utf8()).unwrap(),
+            span.write_back("a?b&c", Charset::utf8()).unwrap(),
             Some(Splice::new(1..6, "?"))
         );
         // An insertion lands on the character after it.
         assert_eq!(
-            span.write_back("a&b&cd", &Charset::utf8()).unwrap(),
+            span.write_back("a&b&cd", Charset::utf8()).unwrap(),
             Some(Splice::new(12..13, "cd"))
         );
-        assert_eq!(span.write_back("a&b&c", &Charset::utf8()).unwrap(), None);
+        assert_eq!(span.write_back("a&b&c", Charset::utf8()).unwrap(), None);
     }
 }

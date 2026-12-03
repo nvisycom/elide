@@ -2,6 +2,7 @@
 //! charsets its text was read in, the policy, the format, and the engine.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 use elide_codec::content::{Charset, CharsetSource};
 use elide_core::redaction::{HiddenContent, HiddenContentKind, HiddenContentPolicy};
@@ -28,6 +29,31 @@ pub(crate) struct WalkRecord {
     pub(crate) format: String,
     /// The version of the engine that walked it; empty until a walk.
     pub(crate) engine: String,
+}
+
+/// What a walk saw of each document it decoded: the hidden content its
+/// decode stripped, and the charset its text was read in. Each visitor keeps
+/// one, which [`WalkRecord::new`] takes whole.
+#[derive(Debug, Default)]
+pub(crate) struct Seen {
+    /// The hidden content stripped.
+    pub(crate) stripped: StrippedRecord,
+    /// The charsets text parts were read in, when not UTF-8.
+    pub(crate) charsets: CharsetRecord,
+}
+
+impl WalkRecord {
+    /// What a walk over `document` saw: what its decodes did (`seen`), and
+    /// the document's policy and format, under this engine.
+    pub(crate) fn new(document: &elide_codec::Document, seen: Seen) -> Self {
+        Self {
+            stripped: seen.stripped,
+            charsets: seen.charsets,
+            policy: document.hidden_content_policy(),
+            format: document.format_id().as_str().to_owned(),
+            engine: ENGINE.to_owned(),
+        }
+    }
 }
 
 /// The hidden content a walk saw stripped, keyed by part and item, with how
@@ -166,15 +192,22 @@ impl CharsetRecord {
                     item.part
                 ));
             }
-            if record
-                .0
-                .insert(item.part.clone(), (item.charset, item.source))
-                .is_some()
-            {
+            if !Charset::reads(&item.charset) {
                 return Err(format!(
-                    "the charset of part `{}` is listed twice",
-                    item.part
+                    "part `{}` is listed as read in `{}`, which is no charset text is read in",
+                    item.part, item.charset
                 ));
+            }
+            match record.0.entry(item.part) {
+                Entry::Occupied(entry) => {
+                    return Err(format!(
+                        "the charset of part `{}` is listed twice",
+                        entry.key()
+                    ));
+                }
+                Entry::Vacant(entry) => {
+                    entry.insert((item.charset, item.source));
+                }
             }
         }
         Ok(record)
@@ -196,6 +229,7 @@ impl CharsetRecord {
 /// As a [`Report`](super::Report) records it. It serializes as
 /// `{ id, charset, source }`, its part's path as `id`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CharsetItem {
     /// The part read in it.
     #[serde(rename = "id")]

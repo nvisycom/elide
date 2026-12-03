@@ -46,17 +46,16 @@ impl<C: OoxmlCodec> Native for OoxmlDocument<C> {
     }
 
     fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
-        let EncodeContext { blobs, removed, .. } = context;
         // Each body block's (current) value overwrites its source byte span in
         // its part's XML. Each property part and embedding is a zip entry named
         // by its id; its (possibly redacted) bytes replace the entry. An
         // unredacted one's bytes equal the original, so its replacement is a
         // no-op re-pack.
         let text = replacements(self.body.items());
-        let parts = part_replacements(&self.properties, blobs);
+        let parts = part_replacements(&self.properties, context.blobs);
         let out = OoxmlPackage::<C::Format>::open(&self.archive)
             .and_then(|pkg| pkg.rewrite_with_parts(&text, &parts))?;
-        finish(out, removed)
+        finish(out, context.removed)
     }
 
     fn validate(&self, output: &ContentData) -> Result<()> {

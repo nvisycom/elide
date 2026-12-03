@@ -76,8 +76,9 @@ impl<S> ReadFrom<S> {
         Self { inner, offsets }
     }
 
-    /// The range of the text `reference` covers, its part kept: `None` for
-    /// one covering part of a character's bytes, or none of the text.
+    /// The range of the text `reference` covers, with the reference's other
+    /// fields kept: `None` for one covering part of a character's bytes, or
+    /// none of the text.
     fn in_text(&self, reference: &SourceRef) -> Option<SourceRef> {
         Some(SourceRef {
             range: self.offsets.whole(reference.range.clone())?,

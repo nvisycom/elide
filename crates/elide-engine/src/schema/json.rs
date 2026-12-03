@@ -37,7 +37,6 @@ use std::any::TypeId;
 use std::borrow::Cow;
 use std::marker::PhantomData;
 
-use elide_codec::content::CharsetSource;
 use elide_core::audit::AuditHash;
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::NoArtifact;
@@ -297,28 +296,6 @@ impl JsonSchema for StrippedItem {
                 "count": { "type": "integer", "minimum": 1 },
             },
             "required": ["id", "kind", "item", "count"],
-        })
-    }
-}
-
-impl JsonSchema for CharsetItem {
-    fn schema_name() -> Cow<'static, str> {
-        "CharsetItem".into()
-    }
-
-    fn schema_id() -> Cow<'static, str> {
-        concat!(module_path!(), "::CharsetItem").into()
-    }
-
-    fn json_schema(generator: &mut SchemaGenerator) -> Json {
-        json_schema!({
-            "type": "object",
-            "properties": {
-                "id": generator.subschema_for::<PartId>(),
-                "charset": { "type": "string" },
-                "source": generator.subschema_for::<CharsetSource>(),
-            },
-            "required": ["id", "charset", "source"],
         })
     }
 }

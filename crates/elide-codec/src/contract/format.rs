@@ -177,33 +177,29 @@ impl Format {
         content: ContentData,
         policy: HiddenContentPolicy,
     ) -> Result<Document> {
-        let document = self.loader.decode(content.clone(), policy).await?;
-        let source = source(&content, policy, document.charset());
+        let bytes = content.to_bytes();
+        let document = self.loader.decode(content, policy).await?;
+        let source = source(&bytes, policy, document.charset());
         Ok(document.decoded_from(source, policy))
     }
 }
 
-/// The digest of what a document is decoded from: `content`'s bytes, the
-/// `policy` its hidden content is handled under, and for text the `charset`
-/// it was read in, as the same bytes decode to another document under another
+/// The digest of what a document is decoded from: its `bytes`, the `policy`
+/// its hidden content is handled under, and for text the `charset` it was
+/// read in, as the same bytes decode to another document under another
 /// policy, or read in another charset (one a content type declares). A
-/// document that is not text digests as before charsets were read.
-fn source(
-    content: &ContentData,
-    policy: HiddenContentPolicy,
-    charset: Option<&Charset>,
-) -> AuditHash {
+/// document that is not text digests its bytes and policy only.
+fn source(bytes: &[u8], policy: HiddenContentPolicy, charset: Option<&Charset>) -> AuditHash {
     let fields = [
-        content.as_bytes(),
+        bytes,
         policy.metadata.name().as_bytes(),
         policy.collaboration.name().as_bytes(),
     ];
-    match charset {
-        Some(charset) => {
-            AuditHash::of_fields(fields.into_iter().chain([charset.name().as_bytes()]))
-        }
-        None => AuditHash::of_fields(fields),
-    }
+    AuditHash::of_fields(
+        fields
+            .into_iter()
+            .chain(charset.map(|charset| charset.name().as_bytes())),
+    )
 }
 
 impl fmt::Debug for Format {
@@ -220,20 +216,20 @@ impl fmt::Debug for Format {
 mod tests {
     use super::*;
 
-    /// A document that is not text digests its bytes and policy alone, as it
-    /// did before charsets were read; text adds its charset.
+    /// A document that is not text digests its bytes and policy only; text
+    /// adds its charset.
     #[test]
     fn only_text_adds_its_charset_to_its_source() {
-        let content = ContentData::from_text("x");
+        let content = b"x";
         let policy = HiddenContentPolicy::default();
         let fields = [
             b"x".as_slice(),
             policy.metadata.name().as_bytes(),
             policy.collaboration.name().as_bytes(),
         ];
-        assert_eq!(source(&content, policy, None), AuditHash::of_fields(fields));
+        assert_eq!(source(content, policy, None), AuditHash::of_fields(fields));
         assert_ne!(
-            source(&content, policy, Some(&Charset::utf8())),
+            source(content, policy, Some(Charset::utf8())),
             AuditHash::of_fields(fields)
         );
     }

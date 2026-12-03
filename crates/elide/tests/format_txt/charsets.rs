@@ -8,6 +8,7 @@ use elide::redaction::HiddenContentPolicy;
 use elide::{PartId, Result};
 use elide_core::assert_label_present;
 
+use crate::support::bytes::{contains, find, from_utf16le, utf16le};
 use crate::support::fixture::Fixture;
 use crate::support::orchestrator::{TestOrchestrator, build_anonymizer, default_text_analyzer};
 use crate::support::review::included;
@@ -29,12 +30,6 @@ const UTF16: Fixture = Fixture {
     source: include_bytes!("../testdata/txt/charset_utf16.txt"),
     extension: "txt",
 };
-
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack
-        .windows(needle.len())
-        .any(|window| window == needle)
-}
 
 #[tokio::test]
 async fn an_undeclared_legacy_text_is_read_on_a_guess_and_written_back_in_it() -> Result<()> {
@@ -59,15 +54,7 @@ async fn an_undeclared_legacy_text_is_read_on_a_guess_and_written_back_in_it() -
 #[tokio::test]
 async fn a_utf16_text_keeps_its_byte_order_mark() -> Result<()> {
     let outcome = UTF16.run().await?;
-    let out = &outcome.redacted;
-    assert!(out.starts_with(b"\xFF\xFE"));
-    let units: Vec<u16> = out[2..]
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&pair| u16::from_le_bytes(pair))
-        .collect();
-    let text = String::from_utf16(&units).expect("UTF-16");
+    let text = from_utf16le(&outcome.redacted);
     assert!(!text.contains("zoe.martin@example.com"), "{text}");
 
     let [charset] = outcome.charsets.as_slice() else {
@@ -82,15 +69,8 @@ async fn a_utf16_text_keeps_its_byte_order_mark() -> Result<()> {
 /// character, after the byte-order mark.
 #[tokio::test]
 async fn a_mark_addresses_the_utf16_bytes() -> Result<()> {
-    let email: Vec<u8> = "zoe.martin@example.com"
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
-        .collect();
-    let at = UTF16
-        .source
-        .windows(email.len())
-        .position(|window| *window == email[..])
-        .expect("in the source");
+    let email = utf16le("zoe.martin@example.com");
+    let at = find(UTF16.source, &email).expect("in the source");
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
         .decode(UTF16.source, "txt", HiddenContentPolicy::default())
@@ -106,22 +86,12 @@ async fn a_mark_addresses_the_utf16_bytes() -> Result<()> {
     let entities = applied.parts().get::<Text>(&PartId::root())?.entities();
     assert!(entities[0].is_redacted());
 
-    let out = document.encode()?;
-    let units: Vec<u16> = out.as_bytes()[2..]
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&pair| u16::from_le_bytes(pair))
-        .collect();
-    let text = String::from_utf16(&units).expect("UTF-16");
+    let text = from_utf16le(document.encode()?.as_bytes());
     assert!(!text.contains("zoe.martin@example.com"), "{text}");
     assert!(
-        text.contains("Notes for Zo\u{eb} Mart\u{ed}n.\nEmail "),
+        text.starts_with("Notes for Zo\u{eb} Mart\u{ed}n.\nEmail "),
         "{text}"
     );
-    assert!(
-        text.ends_with(" today.\n") || text.ends_with(" today."),
-        "{text}"
-    );
+    assert!(text.ends_with(" today.\n"), "{text}");
     Ok(())
 }

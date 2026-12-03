@@ -106,10 +106,13 @@ filename extension  ->  content type  ->  leading bytes
 A registry can be built pre-populated with every enabled built-in format, and a
 caller can register its own formats or replace a built-in one with a
 differently configured instance (a CSV dialect, say). Decoding by an explicit
-extension resolves the decoder registered for that extension. Decoding from the
-bundle consults its extension first and its content type second; each format
+extension resolves the decoder registered for that extension, else the one
+registered for the content type the bundle declares. Decoding from the bundle
+consults its extension first and its content type second; each format
 advertises the extensions and content types it answers to, and the registry
-indexes them so resolution is a lookup rather than a scan.
+indexes them so resolution is a lookup rather than a scan. A content type
+matches by its essence, case aside: `text/plain; charset=utf-8` is
+`text/plain`.
 
 Only a bundle that asserts neither falls through to the third signal, the
 magic number its leading bytes carry, and only when sniffing is enabled. Binary

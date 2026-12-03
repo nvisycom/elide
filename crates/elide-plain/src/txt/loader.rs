@@ -1,15 +1,15 @@
 //! Plain-text loader: validates raw text, strips the terminal control
 //! sequences in it, and parses the rest into a [`TxtHandler`].
 
-use elide_codec::content::{Charset, ContentData};
+use elide_codec::content::ContentData;
 use elide_codec::{Document, DocumentLoader};
 use elide_core::Result;
 use elide_core::redaction::HiddenContentPolicy;
 
 use super::TxtHandler;
 use super::handler::FORMAT_ID;
-use crate::control::{self, Stripped};
-use crate::loaded::Loaded;
+use crate::control;
+use crate::loaded::{Loaded, ReadText};
 
 /// Loader that validates and parses plain-text files. Produces one leaf
 /// [`Document`] per input.
@@ -21,11 +21,11 @@ impl TxtLoader {
     /// sequences ([`control`]), each stretch of it mapped back onto the bytes
     /// it was read from.
     pub(crate) fn load(&self, content: ContentData) -> Result<Loaded<TxtHandler>> {
-        let (text, charset) = Charset::read(&content, None)?;
-        let source = charset.offsets(content.as_bytes());
-        let (Stripped { kept, removed }, stripped) = control::strip_mapped(text);
-        let handler = TxtHandler::new(kept, source.compose(&stripped), content.as_bytes().len());
-        Ok(Loaded::new(handler, removed, charset))
+        let read = ReadText::of(&content)?;
+        let stripped = control::strip_mapped(read.text);
+        let read_from = read.offsets.compose(&stripped.kept.offsets);
+        let handler = TxtHandler::new(stripped.kept.text, read_from, content.as_bytes().len());
+        Ok(Loaded::new(handler, stripped.removed, read.charset))
     }
 }
 

@@ -27,8 +27,7 @@ use elide_redaction::Anonymizer;
 pub use self::part_id::PartId;
 use self::pipeline::{ErasedPipeline, ModalityPipeline, metadata};
 use self::report::{
-    AnalyzedDocument, AppliedReport, Artifacts, CharsetRecord, Coverage, ENGINE, Report,
-    StrippedRecord, WalkRecord,
+    AnalyzedDocument, AppliedReport, Artifacts, Coverage, Report, Seen, WalkRecord,
 };
 use self::review::{ProposedEdit, Review, ReviewPolicy, Reviewer};
 use self::schema::{Schema, SerdeModality};
@@ -382,14 +381,13 @@ impl Orchestrator {
             scope: &self.scope,
             report: &mut report,
             artifacts: &mut artifacts,
-            stripped: StrippedRecord::default(),
-            charsets: CharsetRecord::default(),
+            seen: Seen::default(),
             coverage: Coverage::default(),
         };
         Walk::new(self, &mut visitor)
             .parts(document, &PartId::root())
             .await?;
-        let walk = walked(document, visitor.stripped, visitor.charsets);
+        let walk = WalkRecord::new(document, visitor.seen);
         let mut coverage = visitor.coverage;
         coverage.set_in_scope(self.scope.catalog.refs());
         report.walk = walk;
@@ -445,14 +443,13 @@ impl Orchestrator {
         // carried; how far the analysis reached is carried as it was.
         let mut visitor = Redact {
             report: &mut report,
-            stripped: StrippedRecord::default(),
-            charsets: CharsetRecord::default(),
+            seen: Seen::default(),
             applied: HashSet::new(),
         };
         Walk::new(self, &mut visitor)
             .parts(document, &PartId::root())
             .await?;
-        let walk = walked(document, visitor.stripped, visitor.charsets);
+        let walk = WalkRecord::new(document, visitor.seen);
         let applied = visitor.applied;
         // A part the walk never reached (a hand-built or edited report naming a
         // part the document does not have) would leave its entities unredacted.
@@ -618,16 +615,4 @@ fn decoded(document: &Document) -> Result<AuditHash> {
              content",
         )
     })
-}
-
-/// What a walk over `document` saw: what was `stripped`, the `charsets` its
-/// text was read in, and the document's policy and format, under this engine.
-fn walked(document: &Document, stripped: StrippedRecord, charsets: CharsetRecord) -> WalkRecord {
-    WalkRecord {
-        stripped,
-        charsets,
-        policy: document.hidden_content_policy(),
-        format: document.format_id().as_str().to_owned(),
-        engine: ENGINE.to_owned(),
-    }
 }

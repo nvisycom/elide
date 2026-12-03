@@ -178,7 +178,7 @@ mod tests {
             .unwrap();
 
         // The rebuilt part has "Bob" replaced, "Alice" untouched.
-        let out = Native::encode(&doc, EncodeContext::leaf(&Charset::utf8())).unwrap();
+        let out = Native::encode(&doc, EncodeContext::leaf(Charset::utf8())).unwrap();
         // The output is an OPC package; the body part contains the replacement.
         let body_bytes = fixtures::read_part(out.as_bytes(), BODY_PART).expect("body part present");
         let body = String::from_utf8(body_bytes).expect("body part is UTF-8");

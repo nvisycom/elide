@@ -75,7 +75,9 @@ and this project adheres to
 
 - Codecs for TXT, JSON, CSV, HTML, XML, DOCX, XLSX, PPTX, PDF, PNG, JPEG, TIFF,
   WAV, and MP3, registered in a `FormatRegistry` resolved by extension, MIME
-  type, or content sniffing
+  type (matched by its essence, its parameters aside), or content sniffing;
+  `FormatRegistry::decode` falls back to the content type when no format is
+  registered for the extension
 - Embedded documents (an image in a DOCX, a file in a PDF) are decoded as
   parts of their container, under their parent's policy, and analyzed and
   redacted through the pipeline registered for their modality; an embedded

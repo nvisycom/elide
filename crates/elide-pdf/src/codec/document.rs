@@ -57,7 +57,6 @@ impl Native for PdfDocument {
     }
 
     fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
-        let EncodeContext { blobs, removed, .. } = context;
         let mut plan = Plan::default();
         #[cfg(feature = "render")]
         {
@@ -66,7 +65,7 @@ impl Native for PdfDocument {
                 plan.scanned.extend(page.scanned()?);
             }
         }
-        for part in blobs {
+        for part in context.blobs {
             let surfaced = self.surfaced.get(part.id.as_str());
             if surfaced.is_some_and(|surfaced| surfaced.as_ref() == part.content.as_bytes()) {
                 continue;
@@ -83,7 +82,7 @@ impl Native for PdfDocument {
         }
         // A removed blob is content no codec could read: an attachment is
         // dropped and an image removed, so it never ships unredacted.
-        for id in removed {
+        for id in context.removed {
             match BlobId::parse(id.as_str())? {
                 BlobId::Image(id) => plan.removed_images.push(id),
                 BlobId::Attachment(id) => plan.removed_attachments.push(id),

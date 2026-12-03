@@ -18,8 +18,11 @@ const BOM: Fixture = Fixture {
 async fn a_byte_order_mark_is_kept_out_of_the_header_and_written_back() -> Result<()> {
     let outcome = BOM.run_tabular().await?;
     let out = outcome.redacted_text();
-    assert!(out.starts_with("\u{feff}name,email\n"), "{out:?}");
-    assert!(!out[3..].contains('\u{feff}'), "{out:?}");
+    let rest = out
+        .strip_prefix('\u{feff}')
+        .expect("the byte-order mark is written back");
+    assert!(rest.starts_with("name,email\n"), "{out:?}");
+    assert!(!rest.contains('\u{feff}'), "{out:?}");
     assert!(!out.contains("jane.doe@example.com"), "{out}");
     assert!(outcome.charsets.is_empty(), "UTF-8 is not recorded");
     Ok(())

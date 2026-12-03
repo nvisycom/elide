@@ -143,12 +143,8 @@ impl<'r> Parts<'r> {
     /// it was found, ordered by part.
     ///
     /// Like the [stripped](Self::stripped) section, a record of what a walk
-    /// saw, filled by [`analyze`] and replaced by [`anonymize_with`]: a
-    /// charset [guessed](elide_codec::content::CharsetSource::Guessed) from
-    /// the bytes tells a reviewer the text was read on a guess.
-    ///
-    /// [`analyze`]: crate::Orchestrator::analyze
-    /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
+    /// saw. A charset [guessed](elide_codec::content::CharsetSource::Guessed)
+    /// from the bytes tells a reviewer the text was read on a guess.
     pub fn charsets(self) -> impl Iterator<Item = CharsetItem> + 'r {
         self.report.walk.charsets.iter()
     }

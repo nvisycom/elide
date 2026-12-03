@@ -54,7 +54,7 @@ pub(crate) struct TxtHandler {
     reads: OffsetMap,
     /// The map from the text as read onto the source bytes, which says what a
     /// reference covers whole.
-    source: OffsetMap,
+    read_from: OffsetMap,
     /// The length of the source.
     read_len: usize,
 }
@@ -158,24 +158,17 @@ impl DataWriter<Text> for TxtHandler {
 }
 
 impl TxtHandler {
-    /// A handler over the document's text, `reads` mapping it onto the
+    /// A handler over the document's text, `read_from` mapping it onto the
     /// `read_len` source bytes it was read from.
-    pub(crate) fn new(text: String, reads: OffsetMap, read_len: usize) -> Self {
+    pub(crate) fn new(text: String, read_from: OffsetMap, read_len: usize) -> Self {
         let blocks = paragraph_blocks(&text);
         Self {
             text,
             blocks,
-            source: reads.clone(),
-            reads,
+            reads: read_from.clone(),
+            read_from,
             read_len,
         }
-    }
-
-    /// A handler over UTF-8 `text`, read as it stands.
-    #[cfg(test)]
-    pub(crate) fn verbatim(text: &str) -> Self {
-        let reads = elide_codec::content::Charset::utf8().offsets(text.as_bytes());
-        Self::new(text.to_owned(), reads, text.len())
     }
 
     /// Where `read`, a range of the text as read, reads now.
@@ -187,20 +180,22 @@ impl TxtHandler {
     ///
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn current_range(&self, read: &Range<usize>) -> Result<Range<usize>> {
-        if read.end <= self.read_len && self.source.whole(read.clone()).is_none() {
+        let ranges = self.reads.decoded_ranges(read.clone());
+        let (Some(first), Some(last), true) =
+            (ranges.first(), ranges.last(), read.end <= self.read_len)
+        else {
+            return Err(Error::malformed(format!(
+                "source range {}..{} addresses no text ({} bytes as read)",
+                read.start, read.end, self.read_len
+            )));
+        };
+        if self.read_from.whole(read.clone()).is_none() {
             return Err(Error::malformed(format!(
                 "source range {}..{} takes part of a character",
                 read.start, read.end
             )));
         }
-        let ranges = self.reads.decoded_ranges(read.clone());
-        match (ranges.first(), ranges.last()) {
-            (Some(first), Some(last)) if read.end <= self.read_len => Ok(first.start..last.end),
-            _ => Err(Error::malformed(format!(
-                "source range {}..{} is outside the text ({} bytes as read)",
-                read.start, read.end, self.read_len
-            ))),
-        }
+        Ok(first.start..last.end)
     }
 
     /// The document text. Test-only inspection helper.
@@ -257,14 +252,12 @@ mod tests {
     use elide_core::redaction::HiddenContentPolicy;
 
     use super::*;
+    use crate::loaded::encode;
 
-    /// The handler's content as its leaf document encodes it, in UTF-8.
-    fn encode(handler: &impl Encode) -> Result<ContentData> {
-        handler.encode(EncodeContext::leaf(&Charset::utf8()))
-    }
-
+    /// A handler over UTF-8 `text`, read as it stands.
     fn handler(text: &str) -> TxtHandler {
-        TxtHandler::verbatim(text)
+        let read_from = Charset::utf8().offsets(text.as_bytes());
+        TxtHandler::new(text.to_owned(), read_from, text.len())
     }
 
     fn collect_chunks(text: &str) -> Vec<(usize, usize, String)> {

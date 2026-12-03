@@ -15,7 +15,7 @@ use super::{Child, Fold, PartVisitor};
 use crate::Orchestrator;
 use crate::part_id::PartId;
 use crate::pipeline::{BoxFuture, PartAnalysis, Seeded};
-use crate::report::{Artifacts, CharsetRecord, Coverage, ModalityTag, Report, StrippedRecord};
+use crate::report::{Artifacts, Coverage, ModalityTag, Report, Seen};
 
 /// The analysis phase: batch each level's streams through the pipeline for
 /// their modality and scatter the findings and enrichment artifact into the
@@ -31,10 +31,8 @@ pub(crate) struct Analyze<'p> {
     pub(crate) report: &'p mut Report,
     /// The enrichment artifacts this run produces.
     pub(crate) artifacts: &'p mut Artifacts,
-    /// The hidden content this run sees stripped.
-    pub(crate) stripped: StrippedRecord,
-    /// The charsets this run reads text parts in.
-    pub(crate) charsets: CharsetRecord,
+    /// What this run's decodes did.
+    pub(crate) seen: Seen,
     /// How far this run reaches: what analyzed each modality, and the parts
     /// nothing analyzed.
     pub(crate) coverage: Coverage,
@@ -105,12 +103,8 @@ impl PartVisitor for Analyze<'_> {
         Ok(Fold::Keep)
     }
 
-    fn stripped(&mut self) -> &mut StrippedRecord {
-        &mut self.stripped
-    }
-
-    fn charsets(&mut self) -> &mut CharsetRecord {
-        &mut self.charsets
+    fn seen(&mut self) -> &mut Seen {
+        &mut self.seen
     }
 }
 
@@ -120,10 +114,8 @@ impl PartVisitor for Analyze<'_> {
 pub(crate) struct Redact<'p> {
     /// The (possibly edited) report to apply; entities gain a redaction event.
     pub(crate) report: &'p mut Report,
-    /// The hidden content this run sees stripped.
-    pub(crate) stripped: StrippedRecord,
-    /// The charsets this run reads text parts in.
-    pub(crate) charsets: CharsetRecord,
+    /// What this run's decodes did.
+    pub(crate) seen: Seen,
     /// The report parts this run applied, so a part the walk never reached is
     /// caught rather than silently left unredacted.
     pub(crate) applied: HashSet<PartId>,
@@ -177,12 +169,8 @@ impl PartVisitor for Redact<'_> {
         })
     }
 
-    fn stripped(&mut self) -> &mut StrippedRecord {
-        &mut self.stripped
-    }
-
-    fn charsets(&mut self) -> &mut CharsetRecord {
-        &mut self.charsets
+    fn seen(&mut self) -> &mut Seen {
+        &mut self.seen
     }
 }
 
@@ -195,10 +183,8 @@ pub(crate) struct Read<'r, M: Modality> {
     by_part: HashMap<&'r PartId, Vec<usize>>,
     /// The read at each location, by its index in `locations`.
     data: Vec<Option<Result<M::Data>>>,
-    /// The hidden content the walk sees stripped, which a read does not report.
-    stripped: StrippedRecord,
-    /// The charsets the walk reads text parts in, which a read does not report.
-    charsets: CharsetRecord,
+    /// What the walk's decodes did, which a read does not report.
+    seen: Seen,
 }
 
 impl<'r, M: Modality> Read<'r, M> {
@@ -212,8 +198,7 @@ impl<'r, M: Modality> Read<'r, M> {
             locations,
             by_part,
             data: locations.iter().map(|_| None).collect(),
-            stripped: StrippedRecord::default(),
-            charsets: CharsetRecord::default(),
+            seen: Seen::default(),
         }
     }
 
@@ -269,12 +254,8 @@ impl<M: Modality> PartVisitor for Read<'_, M> {
         Ok(Fold::Keep)
     }
 
-    fn stripped(&mut self) -> &mut StrippedRecord {
-        &mut self.stripped
-    }
-
-    fn charsets(&mut self) -> &mut CharsetRecord {
-        &mut self.charsets
+    fn seen(&mut self) -> &mut Seen {
+        &mut self.seen
     }
 
     fn enters(&self, part: &PartId) -> bool {

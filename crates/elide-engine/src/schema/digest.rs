@@ -13,6 +13,30 @@ use super::Schema;
 use crate::PartId;
 use crate::report::{CharsetItem, Coverage, StrippedItem, WalkRecord};
 
+/// The digest field of a count: a list's length, so no two lists encode alike.
+fn count(len: usize) -> Vec<u8> {
+    (len as u64).to_le_bytes().to_vec()
+}
+
+/// The digest fields of the part path `id`: its segment count, then each.
+fn path_fields(id: &PartId) -> impl Iterator<Item = Vec<u8>> + '_ {
+    let segments: Vec<&str> = id.segments().collect();
+    std::iter::once(count(segments.len())).chain(
+        segments
+            .into_iter()
+            .map(|segment| segment.as_bytes().to_vec()),
+    )
+}
+
+/// The name a unit enum `value` serializes as, which a digest covers rather
+/// than its discriminant.
+fn wire_name(value: impl serde::Serialize) -> Vec<u8> {
+    match serde_value::to_value(value) {
+        Ok(serde_value::Value::String(name)) => name.into_bytes(),
+        _ => unreachable!("a unit enum serializes as its name"),
+    }
+}
+
 /// The digest fields of `parts`, each a part's path, its modality, and what the
 /// digest covers of it: in path order, so the order the parts were held in does
 /// not count, each part's path and fields counted, so no two lists of parts
@@ -24,11 +48,9 @@ pub(crate) fn part_fields<'a>(
     parts.sort_unstable_by_key(|(id, ..)| *id);
     let mut fields = Vec::new();
     for (id, modality, body) in parts {
-        let segments: Vec<&str> = id.segments().collect();
-        fields.push((segments.len() as u64).to_le_bytes().to_vec());
-        fields.extend(segments.iter().map(|segment| segment.as_bytes().to_vec()));
+        fields.extend(path_fields(id));
         fields.push(modality.as_bytes().to_vec());
-        fields.push((body.len() as u64).to_le_bytes().to_vec());
+        fields.push(count(body.len()));
         fields.extend(body);
     }
     fields
@@ -39,51 +61,39 @@ pub(crate) fn part_fields<'a>(
 pub(crate) fn stripped_fields(stripped: impl IntoIterator<Item = StrippedItem>) -> Vec<Vec<u8>> {
     let mut fields = vec![b"hidden content stripped".to_vec()];
     for item in stripped {
-        let segments: Vec<&str> = item.part.segments().collect();
-        fields.push((segments.len() as u64).to_le_bytes().to_vec());
-        fields.extend(segments.iter().map(|segment| segment.as_bytes().to_vec()));
-        let name = match serde_value::to_value(item.content) {
-            Ok(serde_value::Value::String(name)) => name,
-            _ => unreachable!("hidden content serializes as its name"),
-        };
-        fields.push(name.into_bytes());
-        fields.push((item.count as u64).to_le_bytes().to_vec());
+        fields.extend(path_fields(&item.part));
+        fields.push(wire_name(item.content));
+        fields.push(count(item.count));
     }
     fields
 }
 
-/// The digest fields of what a walk saw beside the stripped section: the
-/// policy, the format, and the engine, then the charsets text parts were read
-/// in, none when every one was UTF-8.
+/// The digest fields of what a walk saw beside the stripped and charsets
+/// sections: the policy, the format, and the engine.
 pub(crate) fn walk_fields(walk: &WalkRecord) -> Vec<Vec<u8>> {
-    let mut fields = vec![
+    vec![
         walk.policy.metadata.name().as_bytes().to_vec(),
         walk.policy.collaboration.name().as_bytes().to_vec(),
         walk.format.as_bytes().to_vec(),
         walk.engine.as_bytes().to_vec(),
-    ];
-    fields.extend(charset_fields(walk.charsets.iter()));
-    fields
+    ]
 }
 
 /// The digest fields of a charsets section: none when it is empty, so a report
-/// whose text was all UTF-8 digests as one without the section; else, after a
-/// marker, each part's path, charset, and how it was found.
-fn charset_fields(charsets: impl IntoIterator<Item = CharsetItem>) -> Vec<Vec<u8>> {
-    let mut fields = Vec::new();
+/// whose text was all UTF-8 digests as one without the section (which is also
+/// left out of the wire form then, unlike `stripped`); else, after a marker,
+/// the count of its items, then each part's path, charset, and how it was
+/// found.
+pub(crate) fn charset_fields(charsets: impl IntoIterator<Item = CharsetItem>) -> Vec<Vec<u8>> {
+    let charsets: Vec<CharsetItem> = charsets.into_iter().collect();
+    if charsets.is_empty() {
+        return Vec::new();
+    }
+    let mut fields = vec![b"charsets read".to_vec(), count(charsets.len())];
     for item in charsets {
-        if fields.is_empty() {
-            fields.push(b"charsets read".to_vec());
-        }
-        let segments: Vec<&str> = item.part.segments().collect();
-        fields.push((segments.len() as u64).to_le_bytes().to_vec());
-        fields.extend(segments.iter().map(|segment| segment.as_bytes().to_vec()));
+        fields.extend(path_fields(&item.part));
         fields.push(item.charset.into_bytes());
-        let source = match serde_value::to_value(item.source) {
-            Ok(serde_value::Value::String(name)) => name,
-            _ => unreachable!("a charset source serializes as its name"),
-        };
-        fields.push(source.into_bytes());
+        fields.push(wire_name(item.source));
     }
     fields
 }
@@ -93,7 +103,6 @@ fn charset_fields(charsets: impl IntoIterator<Item = CharsetItem>) -> Vec<Vec<u8
 /// left unanalyzed with its modality, every list counted so no two encode
 /// alike.
 pub(crate) fn coverage_fields(coverage: &Coverage) -> Vec<Vec<u8>> {
-    let count = |len: usize| (len as u64).to_le_bytes().to_vec();
     let component =
         |id: &ComponentId| [id.name.as_bytes().to_vec(), id.version.as_bytes().to_vec()];
     let mut fields = vec![count(coverage.in_scope.len())];
@@ -113,9 +122,7 @@ pub(crate) fn coverage_fields(coverage: &Coverage) -> Vec<Vec<u8>> {
     }
     fields.push(count(coverage.unanalyzed.len()));
     for (part, modality) in &coverage.unanalyzed {
-        let segments: Vec<&str> = part.segments().collect();
-        fields.push(count(segments.len()));
-        fields.extend(segments.iter().map(|segment| segment.as_bytes().to_vec()));
+        fields.extend(path_fields(part));
         fields.push(modality.as_bytes().to_vec());
     }
     fields

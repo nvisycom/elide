@@ -58,12 +58,11 @@ impl Native for XlsxDocument {
     }
 
     fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
-        let EncodeContext { blobs, removed, .. } = context;
         let edits = self.cells.state.cell_edits();
         let text = replacements(self.text.items());
-        let parts = part_replacements(&self.properties, blobs);
+        let parts = part_replacements(&self.properties, context.blobs);
         let out = Xlsx::open(&self.archive).and_then(|xlsx| xlsx.rewrite(&edits, &text, &parts))?;
-        finish(out, removed)
+        finish(out, context.removed)
     }
 
     fn validate(&self, output: &ContentData) -> Result<()> {

@@ -19,7 +19,7 @@ use super::address::{MarkupAddresser, MarkupItem, MarkupSpan};
 use super::charset;
 use super::config::MarkupConfig;
 use super::parser::build_items;
-use crate::sanitize::{MarkupSanitizer, Rebuilt};
+use crate::sanitize::MarkupSanitizer;
 
 /// The id of a markup document's one stream.
 const BODY_ID: &str = "body";
@@ -74,26 +74,23 @@ impl DocumentLoader for MarkupLoader {
         let declared = charset::declared(content.as_bytes(), self.config.dialect);
         let (text, charset) = Charset::read(&content, declared.as_deref())?;
         let sanitizer = MarkupSanitizer::new(self.config.dialect, policy);
-        let Rebuilt {
-            text: mut raw,
-            stripped,
-            offsets: rebuilt,
-        } = sanitizer.sanitize(text)?;
-        // The rebuilt text maps onto the text as read, and that onto the bytes.
-        let mut offsets = charset.offsets(content.as_bytes()).compose(&rebuilt);
-        let len = raw.len();
-        if let Some(renamed) = charset::reconcile(&mut raw, &charset, self.config.dialect) {
-            offsets = offsets.edited(renamed, charset.name().len(), len);
-        }
-        let items = build_items(&raw, self.config)?;
+        let mut rebuilt = sanitizer.sanitize(text)?;
+        let reconciled = charset::reconcile(&mut rebuilt.text, &charset, self.config.dialect);
+        // The text items are read from maps onto the rebuilt text, that onto
+        // the text as read, and that onto the bytes.
+        let offsets = charset
+            .offsets(content.as_bytes())
+            .compose(&rebuilt.offsets)
+            .compose(&reconciled);
+        let items = build_items(&rebuilt.text, self.config)?;
         let addresser = ReadFrom::new(MarkupAddresser, offsets);
         let native = MarkupDocument {
             body: ExtractStream::new(self.format_id, items, addresser),
-            raw,
+            raw: rebuilt.text,
             sanitizer,
         };
         Ok(Document::new(self.format_id, native, Vec::new())
-            .with_stripped(stripped)
+            .with_stripped(rebuilt.stripped)
             .with_charset(charset))
     }
 }
@@ -141,7 +138,7 @@ mod tests {
         }
 
         fn encoded(&self) -> String {
-            splice(&self.raw, self.stream.items(), &Charset::utf8()).unwrap()
+            splice(&self.raw, self.stream.items(), Charset::utf8()).unwrap()
         }
     }
 

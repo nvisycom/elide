@@ -180,16 +180,13 @@ impl CsvHandler {
             .flexible(true)
             .from_writer(Vec::new());
         let write_error = |e: csv::Error| Error::processing(format!("CSV write: {e}"));
-        let drawn = |row: &[String]| -> Vec<String> {
-            row.iter()
-                .map(|cell| charset.drawn(cell).into_owned())
-                .collect()
-        };
-        if let Some(headers) = &self.data.headers {
-            writer.write_record(drawn(headers)).map_err(write_error)?;
-        }
-        for row in &self.data.rows {
-            writer.write_record(drawn(row)).map_err(write_error)?;
+        for row in self.data.headers.iter().chain(&self.data.rows) {
+            for cell in row {
+                writer
+                    .write_field(charset.drawn(cell).as_bytes())
+                    .map_err(write_error)?;
+            }
+            writer.write_record(None::<&[u8]>).map_err(write_error)?;
         }
         let mut bytes = writer
             .into_inner()
@@ -376,9 +373,7 @@ impl Stream<Tabular> for CsvHandler {
 
 impl Encode for CsvHandler {
     fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
-        let text = String::from_utf8(self.serialize(context.charset)?)
-            .map_err(|e| Error::processing(format!("CSV output is not UTF-8: {e}")))?;
-        Ok(ContentData::from_text(text))
+        Ok(ContentData::new(self.serialize(context.charset)?.into()))
     }
 }
 
@@ -439,12 +434,7 @@ mod tests {
 
     use super::super::loader::CsvLoader;
     use super::*;
-
-    /// The handler's content as its leaf document encodes it, in UTF-8.
-    fn encode(handler: &impl Encode) -> Result<ContentData> {
-        handler.encode(EncodeContext::leaf(&Charset::utf8()))
-    }
-    use crate::loaded::Loaded;
+    use crate::loaded::{Loaded, encode};
 
     async fn load(text: &str) -> CsvHandler {
         CsvLoader::default()

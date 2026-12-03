@@ -55,10 +55,12 @@ pub struct Blob {
     /// The blob's document-local id.
     pub id: LocalId,
     /// The blob's current content: the original, or the redacted content
-    /// [`Document::replace_blob`] staged. Its content type is the one the
-    /// container declares the blob as, when it declares one (a text blob's
-    /// `charset` is read from it), and then the one its encoded output
-    /// declares.
+    /// [`Document::replace_blob`] staged.
+    ///
+    /// Decoded, its content type is the one the container declares the blob
+    /// as, if any, which a text blob's `charset` is read from. Replaced, it is
+    /// the one the redacted output declares, or the blob's own where the
+    /// output declares none.
     pub content: ContentData,
     /// A hint at the blob's format (a filename extension); empty when the
     /// container can't say.
@@ -209,14 +211,7 @@ impl Document {
             .iter_mut()
             .find(|blob| blob.id == *id)
             .ok_or_else(|| Error::not_found(format!("`{id}` is not a blob of this document")))?;
-        let mut content = content.into();
-        if let (None, Some(content_type)) = (content.content_type(), blob.content.content_type()) {
-            content = content.with_content_type(content_type.to_owned());
-        }
-        if let (None, Some(filename)) = (content.filename(), blob.content.filename()) {
-            content = content.with_filename(filename.to_owned());
-        }
-        blob.content = content;
+        blob.content = content.into().or_declared_as(&blob.content);
         Ok(())
     }
 
@@ -259,11 +254,10 @@ impl Document {
     ///
     /// Propagates the native document's encode error or its validation error.
     pub fn encode(&self) -> Result<ContentData> {
-        let utf8 = Charset::utf8();
         let context = EncodeContext {
             blobs: &self.blobs,
             removed: &self.removed,
-            charset: self.charset.as_ref().unwrap_or(&utf8),
+            charset: self.charset.as_ref().unwrap_or(Charset::utf8()),
         };
         let output = self.native.encode(context)?;
         self.native.validate(&output)?;
