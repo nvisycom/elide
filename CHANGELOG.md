@@ -232,11 +232,12 @@ and this project adheres to
   A localized label writes its locales sorted by tag, so a digest over it
   holds. An `AuditHash` reads back from its hex (`parse`) or its 32 bytes
   (`from_bytes`)
-- A `Schema` registers any `SerdeModality`, and with the `schema` feature
-  describes what it reads: `Schema::json_schema` is the JSON Schema of a report,
-  applied report, review, artifact set, or downstream `StoredSchema` value
-  with an arm per registered modality,
-  each a named schema (`TextReportPart`) that an OpenAPI `discriminator` on
+- A `Schema` registers any `SerdeModality` under its name, which is unique:
+  registering another modality type under a name already taken panics. With
+  the `schema` feature it describes what it reads: `Schema::json_schema` is
+  the JSON Schema of a report, applied report, review, artifact set, or
+  downstream `StoredSchema` value with an arm per registered modality, each a
+  named schema (`TextReportPart`) that an OpenAPI `discriminator` on
   `modality` maps to. The `JsonSchema` impls describe `Schema::builtin`, every
   modality compiled in
 - An `Artifacts` holds only parts that were enriched or restored. A

@@ -167,6 +167,11 @@ impl Orchestrator {
     /// the other half defaults to a no-op, which still erases flagged hidden
     /// content.
     ///
+    /// # Panics
+    ///
+    /// When another modality is registered under `M`'s
+    /// [name](elide_core::modality::Modality::NAME).
+    ///
     /// [`with_analyzer`]: Self::with_analyzer
     /// [`with_anonymizer`]: Self::with_anonymizer
     /// [`Metadata`]: elide_core::modality::metadata::Metadata
@@ -195,6 +200,11 @@ impl Orchestrator {
     /// For a modality a caller only ever [`analyze`]s (never redacts): there is
     /// no need to fabricate an anonymizer to satisfy [`with_modality`].
     ///
+    /// # Panics
+    ///
+    /// When another modality is registered under `M`'s
+    /// [name](elide_core::modality::Modality::NAME).
+    ///
     /// [`analyze`]: Self::analyze
     /// [`with_modality`]: Self::with_modality
     #[must_use]
@@ -218,6 +228,11 @@ impl Orchestrator {
     ///
     /// For a modality whose entities are supplied out-of-band (a rebuilt report)
     /// and only redacted: there is no need to fabricate an analyzer.
+    ///
+    /// # Panics
+    ///
+    /// When another modality is registered under `M`'s
+    /// [name](elide_core::modality::Modality::NAME).
     #[must_use]
     pub fn with_anonymizer<M>(mut self, anonymizer: Anonymizer<M>) -> Self
     where
@@ -321,7 +336,10 @@ impl Orchestrator {
     /// another recognizer, say) without paying for OCR/STT again.
     ///
     /// A group `prior` has no artifact for, a part it never analyzed, re-runs
-    /// from an empty (default) artifact, i.e. it re-enriches.
+    /// from an empty (default) artifact, i.e. it re-enriches. The report
+    /// [lists](crate::report::Analyzed::enrichers) this orchestrator's
+    /// enrichers for each modality either way: what `prior` restored is taken
+    /// as theirs.
     ///
     /// # Errors
     ///

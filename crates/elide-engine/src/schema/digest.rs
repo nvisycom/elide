@@ -96,8 +96,10 @@ pub(crate) fn coverage_fields(coverage: &Coverage) -> Vec<Vec<u8>> {
     fields
 }
 
-/// The digest of `value`: of its [`NAME`](Stored::NAME), so no two kinds of
-/// value digest alike, then its [`digest_fields`](Stored::digest_fields).
+/// The digest of `value`, by its kind's name and then its fields.
+///
+/// Its [`NAME`](Stored::NAME) comes first, so no two kinds of value digest
+/// alike, then its [`digest_fields`](Stored::digest_fields).
 ///
 /// What [`Schema::read`] checks a value against, so it is no method a type
 /// could override.
@@ -200,9 +202,11 @@ pub trait Stored: Sized {
     fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self>;
 }
 
-/// A [`Stored`] value whose wire form a [`Schema`] describes
-/// ([`Schema::json_schema`]): a trait of its own, so a type that does not
-/// implement it stays [`Stored`] whichever features the build turns on.
+/// A [`Stored`] value whose wire form a [`Schema`] describes as JSON Schema.
+///
+/// It is read by [`Schema::json_schema`]. It is a trait of its own, so a type
+/// that does not implement it stays [`Stored`] whichever features the build
+/// turns on.
 #[cfg(feature = "schema")]
 #[cfg_attr(docsrs, doc(cfg(feature = "schema")))]
 pub trait StoredSchema: Stored {

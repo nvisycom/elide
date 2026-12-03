@@ -11,8 +11,9 @@ use serde_value::Value;
 
 use super::{Schema, Stored};
 
-/// Reads a [`Stored`] value through a [`Schema`], without checking its
-/// digest: the step [`Schema::read`] runs, as a [`DeserializeSeed`] a
+/// Reads a [`Stored`] value through a [`Schema`], without checking its digest.
+///
+/// It is the step [`Schema::read`] runs, as a [`DeserializeSeed`] a
 /// hand-written visitor reads a nested value with in place. Made by
 /// [`Schema::seed`].
 pub struct StoredSeed<'s, T> {
@@ -37,10 +38,11 @@ impl<'de, T: Stored> DeserializeSeed<'de> for StoredSeed<'_, T> {
     }
 }
 
-/// A [`Stored`] value nested in another, held until the [`Schema`] the outer
-/// value is read with is at hand, then [read](Self::read) under it: a field
-/// of a type that derives [`Deserialize`], which has no schema to hand the
-/// value it holds.
+/// A [`Stored`] value nested in another, held until its [`Schema`] is at hand.
+///
+/// It is [read](Self::read) under the schema the outer value is read with:
+/// a field of a type that derives [`Deserialize`], which has no schema to
+/// hand the value it holds.
 ///
 /// It holds the value in serde's own data model, read as the format
 /// describes it, so the format must be self-describing (JSON, YAML, TOML,

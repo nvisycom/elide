@@ -4,7 +4,7 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-/// Lightweight reference to a [`Label`], carrying only its id.
+/// A lightweight reference to a [`Label`] by id, resolved through a catalog.
 ///
 /// This is what detections and entities hold: cloning is cheap (short
 /// ids inline into the [`HipStr`]), and the full [`Label`], with its

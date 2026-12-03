@@ -37,7 +37,7 @@ use crate::primitive::ComponentId;
 use crate::primitive::{Confidence, LanguageTag};
 use crate::{Error, Result};
 
-/// Detected piece of sensitive information within some medium.
+/// A detected piece of sensitive information, located in its modality.
 ///
 /// Generic over the [`Modality`] `M`, which is what makes the model
 /// multimodal: a text pipeline yields `Entity<Text>`, an audio pipeline

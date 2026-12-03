@@ -24,8 +24,10 @@ pub struct Analyzed {
     pub modality: String,
     /// Each recognizer that searched its parts, in the order added.
     pub recognizers: Vec<ComponentId>,
-    /// Each enricher that ran before them (an OCR or speech-to-text model), in
-    /// the order run.
+    /// Each enricher whose output its recognizers searched (an OCR or
+    /// speech-to-text model), in the order run. A
+    /// [re-analysis](crate::Orchestrator::re_analyze) restores an earlier
+    /// output rather than running the enricher again, and still lists it.
     pub enrichers: Vec<ComponentId>,
 }
 

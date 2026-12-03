@@ -9,7 +9,7 @@ use oxilangtag::LanguageTag as RawLanguageTag;
 
 use crate::{Error, Result};
 
-/// Well-formed [BCP 47] language tag, such as `en`, `en-US`, or
+/// A well-formed [BCP 47] language tag, such as `en`, `en-US`, or
 /// `zh-Hant-HK`.
 ///
 /// Wraps [`oxilangtag::LanguageTag`] over a [`HipStr`] backing store, so

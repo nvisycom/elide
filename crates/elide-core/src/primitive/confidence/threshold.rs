@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Confidence, is_unit_interval};
 
-/// Minimum-confidence cutoff in the closed range `0.0..=1.0`.
+/// A minimum-confidence cutoff in the closed range `0.0..=1.0`.
 ///
 /// A [`Confidence`] at or above the threshold *passes*; below it is
 /// filtered out. Kept a separate type from [`Confidence`] so a cutoff

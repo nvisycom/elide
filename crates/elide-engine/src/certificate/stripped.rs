@@ -8,6 +8,7 @@ use elide_core::redaction::HiddenContent;
 use elide_core::redaction::HiddenContentKind;
 #[cfg(feature = "schema")]
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::report::Kinded;
@@ -46,7 +47,7 @@ impl Serialize for Stripped {
 
 impl<'de> Deserialize<'de> for Stripped {
     /// Deserialize from `{ kind, item, count }`, refusing a `kind` that is not
-    /// the item's.
+    /// the item's, or a count of zero.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         struct Wire {
@@ -55,6 +56,12 @@ impl<'de> Deserialize<'de> for Stripped {
             count: usize,
         }
         let wire = Wire::deserialize(deserializer)?;
+        if wire.count == 0 {
+            return Err(D::Error::custom(format!(
+                "stripped item `{:?}` has no count",
+                wire.item.0
+            )));
+        }
         Ok(Self {
             content: wire.item.0,
             count: wire.count,
@@ -82,5 +89,26 @@ impl JsonSchema for Stripped {
             },
             "required": ["kind", "item", "count"],
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_stripped_count_of_zero_is_refused() {
+        let zero = json!({ "kind": "collaboration", "item": "comment", "count": 0 });
+        assert!(serde_json::from_value::<Stripped>(zero).is_err());
+        let one = json!({ "kind": "collaboration", "item": "comment", "count": 1 });
+        assert_eq!(
+            serde_json::from_value::<Stripped>(one).unwrap(),
+            Stripped {
+                content: HiddenContent::Comment,
+                count: 1,
+            }
+        );
     }
 }

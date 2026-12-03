@@ -261,5 +261,8 @@ pub trait Modality: Copy + fmt::Debug + Eq + Send + Sync + 'static {
     type Artifact: ModalityArtifact;
 
     /// Stable, human-readable name for the medium (e.g. `"text"`).
+    ///
+    /// It is unique among modalities: a report names each part's modality by
+    /// it.
     const NAME: &'static str;
 }
