@@ -269,6 +269,9 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "22"
+          # The demo's dependencies come from `~/.npm`, restored by the
+          # lockfile's hash, so a slow registry does not fail the build.
+          cache: npm
 
       - name: Install cargo-binstall
         uses: cargo-bins/cargo-binstall@main

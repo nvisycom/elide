@@ -68,7 +68,7 @@ wasm-pkg: wasm-tools ## Builds @nvisy/elide into packages/wasm/dist via wasm-pac
 .PHONY: wasm-demo
 wasm-demo: wasm-pkg ## Builds the full browser demo (Vite app + wasm package).
 	@$(call log,Building demo (Vite)...)
-	@npm ci && npm run build -w @nvisy/elide-demo
+	@npm ci --prefer-offline && npm run build -w @nvisy/elide-demo
 	@$(call log,Demo built to packages/demo/dist.)
 	@$(call log,Preview it with: npm run preview -w @nvisy/elide-demo)
 
