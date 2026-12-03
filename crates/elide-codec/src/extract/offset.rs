@@ -286,13 +286,16 @@ impl OffsetMap {
         self.translate(raw, |run| &run.raw, |run| &run.decoded)
     }
 
-    /// The decoded range the raw bytes `raw` read as, when they cover whole
-    /// runs' worth: `None` for a range taking part of an entity's bytes (half
-    /// of what a character or a reference was read from), or mapping onto no
-    /// decoded text.
+    /// The decoded range the raw bytes `raw` read as, when they cover the
+    /// whole of what each character in it was read from: `None` for a range
+    /// taking part of an entity's bytes (half of what a character or a
+    /// reference was read from), or mapping onto no decoded text. Bytes at
+    /// its edges no text maps onto (a stripped control sequence) are no part
+    /// of a character, so they are passed over.
     pub fn whole(&self, raw: Range<usize>) -> Option<Range<usize>> {
         let decoded = extent(&self.decoded_ranges(raw.clone()))?;
-        (extent(&self.raw_ranges(decoded.clone()))? == raw).then_some(decoded)
+        let read_from = extent(&self.raw_ranges(decoded.clone()))?;
+        (raw.start <= read_from.start && read_from.end <= raw.end).then_some(decoded)
     }
 
     /// Translate `range`, expressed in the dimension `from` reads off a run,

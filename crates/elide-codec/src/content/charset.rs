@@ -26,7 +26,9 @@ use bytes::Bytes;
 use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use elide_core::modality::text::TextReplacement;
 use elide_core::{Error, Result};
-use encoding_rs::{Encoding, ISO_2022_JP, SHIFT_JIS, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252};
+use encoding_rs::{
+    BIG5, Encoding, ISO_2022_JP, SHIFT_JIS, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252,
+};
 #[cfg(feature = "schema")]
 use schemars::JsonSchema;
 #[cfg(feature = "serde")]
@@ -140,9 +142,13 @@ impl Charset {
             (Self::of(encoding, false, CharsetSource::Guessed), bytes)
         };
         // A byte-order mark outranks the content type's `charset`, which then
-        // declares what the content is in.
+        // declares what the content is in; so does what bytes past ASCII under
+        // an ASCII label are read as.
         charset.content_type = declared.map(|declared| match charset_param(declared) {
             Some(label) if charset.bom && !names(&label, charset.encoding) => {
+                with_charset_param(declared, charset.encoding.name())
+            }
+            Some(label) if is_ascii_label(&label) && !charset.ascii => {
                 with_charset_param(declared, charset.encoding.name())
             }
             _ => declared.to_owned(),
@@ -164,13 +170,16 @@ impl Charset {
     /// The charset `label` names, of content `bytes`, found by `source`.
     fn labelled(label: &str, bytes: &[u8], source: CharsetSource) -> Result<Self> {
         let label = label.trim();
-        if ASCII_LABELS
-            .iter()
-            .any(|ascii| ascii.eq_ignore_ascii_case(label))
-        {
+        if is_ascii_label(label) {
             // Bytes past ASCII under an ASCII label are read as the superset
             // the label is taken for, and so written back.
             return Ok(Self::of(WINDOWS_1252, bytes.is_ascii(), source));
+        }
+        // `UTF-16` alone, with no byte-order mark (which is read before any
+        // label), is big-endian (RFC 2781 §4.3), where the Encoding Standard
+        // takes it for little-endian.
+        if label.eq_ignore_ascii_case("utf-16") {
+            return Ok(Self::of(UTF_16BE, false, source));
         }
         Encoding::for_label(label.as_bytes())
             .filter(|&encoding| encoding.output_encoding() == encoding || is_utf16(encoding))
@@ -327,10 +336,24 @@ impl Charset {
                 )));
             }
         };
+        // Bytes a reader takes for a byte-order mark would be read as one, and
+        // the text they open lost. The source could not open with them
+        // unmarked, so a redaction wrote them.
+        if !self.bom && Encoding::for_bom(&bytes).is_some() {
+            return Err(Error::redaction(
+                "the redacted text would open with bytes read as a byte-order mark",
+            ));
+        }
         let content = ContentData::new(Bytes::from(bytes));
         Ok(match &self.content_type {
             Some(content_type) if utf8 => {
                 content.with_content_type(with_charset_param(content_type, UTF_8.name()))
+            }
+            // A content type that declared no charset declares the one the
+            // text is written in, so it is read back in it, not as UTF-8 its
+            // bytes may now be valid as, nor on another guess.
+            Some(content_type) if charset_param(content_type).is_none() && !self.is_utf8() => {
+                content.with_content_type(with_charset_param(content_type, self.name()))
             }
             Some(content_type) => content.with_content_type(content_type.clone()),
             None => content,
@@ -371,8 +394,18 @@ impl Charset {
                         !*checked.entry(c).or_insert_with(|| writes(encoding, c))
                     }
                 };
-                if let Some(c) = text.chars().find(|&c| lacks(c)) {
-                    return Err(c);
+                // A pair Big5 writes as one sequence is written whole, though
+                // it writes neither character alone.
+                let mut chars = text.chars().peekable();
+                while let Some(c) = chars.next() {
+                    if chars
+                        .peek()
+                        .is_some_and(|&mark| combined(encoding, c, mark).is_some())
+                    {
+                        chars.next();
+                    } else if lacks(c) {
+                        return Err(c);
+                    }
                 }
                 encode_into(encoding, text, &mut out);
             }
@@ -435,19 +468,47 @@ fn writes(encoding: &'static Encoding, c: char) -> bool {
     c.is_ascii() || round_trips(encoding, c) || user_defined(encoding, c).is_some()
 }
 
-/// `text`, every character of which `encoding` [writes](writes), written in
-/// it after `out`.
+/// `text`, every character of which `encoding` [writes](writes) (alone or,
+/// in Big5, [combined](combined) with the one before it), written in it after
+/// `out`.
 fn encode_into(encoding: &'static Encoding, text: &str, out: &mut Vec<u8>) {
-    let mut rest = text;
-    while let Some((at, c, bytes)) = rest
-        .char_indices()
-        .find_map(|(at, c)| Some((at, c, user_defined(encoding, c)?)))
-    {
-        out.extend_from_slice(&encoding.encode(&rest[..at]).0);
+    // Each character written as the encoder would not: the stretch before it
+    // is encoded as a run, then its own bytes.
+    let mut from = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        let next = chars.peek().map(|&(_, next)| next);
+        let (bytes, len) = if let Some(bytes) = user_defined(encoding, c) {
+            (bytes, c.len_utf8())
+        } else if let Some((bytes, mark)) =
+            next.and_then(|next| Some((combined(encoding, c, next)?, next)))
+        {
+            chars.next();
+            (bytes, c.len_utf8() + mark.len_utf8())
+        } else {
+            continue;
+        };
+        out.extend_from_slice(&encoding.encode(&text[from..at]).0);
         out.extend_from_slice(&bytes);
-        rest = &rest[at + c.len_utf8()..];
+        from = at + len;
     }
-    out.extend_from_slice(&encoding.encode(rest).0);
+    out.extend_from_slice(&encoding.encode(&text[from..]).0);
+}
+
+/// The bytes Big5 reads as `base` and the combining `mark` after it, the
+/// four sequences its decoder reads one pair of bytes as and its encoder
+/// does not write (Ê and ê with a macron or a caron).
+fn combined(encoding: &'static Encoding, base: char, mark: char) -> Option<[u8; 2]> {
+    if encoding != BIG5 {
+        return None;
+    }
+    Some(match (base, mark) {
+        ('\u{CA}', '\u{304}') => [0x88, 0x62],
+        ('\u{CA}', '\u{30C}') => [0x88, 0x64],
+        ('\u{EA}', '\u{304}') => [0x88, 0xA3],
+        ('\u{EA}', '\u{30C}') => [0x88, 0xA5],
+        _ => return None,
+    })
 }
 
 /// The bytes Shift_JIS reads as `c` in its user-defined area (lead bytes
@@ -484,11 +545,32 @@ fn round_trips(encoding: &'static Encoding, c: char) -> bool {
 pub fn charset_param(content_type: &str) -> Option<Cow<'_, str>> {
     segments(content_type).skip(1).find_map(|param| {
         let (name, value) = param.split_once('=')?;
-        name.trim()
-            .eq_ignore_ascii_case("charset")
+        is_charset_name(name)
             .then(|| param_value(value))
             .filter(|value| !value.is_empty())
     })
+}
+
+/// Whether the parameter name `name`, the comments around it aside
+/// (`charset (source) =`), is `charset`.
+fn is_charset_name(name: &str) -> bool {
+    let mut bare = String::with_capacity(name.len());
+    let mut rest = name;
+    while let Some(open) = rest.find('(') {
+        bare.push_str(&rest[..open]);
+        rest = skip_comment(&rest[open..]);
+    }
+    bare.push_str(rest);
+    bare.trim().eq_ignore_ascii_case("charset")
+}
+
+/// Whether `label` names US-ASCII, which the Encoding Standard reads as
+/// windows-1252.
+fn is_ascii_label(label: &str) -> bool {
+    let label = label.trim();
+    ASCII_LABELS
+        .iter()
+        .any(|ascii| ascii.eq_ignore_ascii_case(label))
 }
 
 /// A parameter's `value`: its quoted string's contents, quoted pairs read, or
@@ -561,7 +643,7 @@ fn with_charset_param(content_type: &str, charset: &str) -> String {
     for param in parts {
         let is_charset = param
             .split_once('=')
-            .is_some_and(|(name, _)| name.trim().eq_ignore_ascii_case("charset"));
+            .is_some_and(|(name, _)| is_charset_name(name));
         if !is_charset && !param.trim().is_empty() {
             out.push_str("; ");
             out.push_str(param.trim());
@@ -866,6 +948,12 @@ mod tests {
             );
         }
         assert_eq!(charset_param("text/plain; charset=(only a comment)"), None);
+        let named = "text/plain; charset (source) = windows-1252";
+        assert_eq!(charset_param(named).as_deref(), Some("windows-1252"));
+        assert_eq!(
+            with_charset_param(named, "UTF-8"),
+            "text/plain; charset=UTF-8"
+        );
         let commented = "text/plain; charset=(source; verified) windows-1252";
         assert_eq!(charset_param(commented).as_deref(), Some("windows-1252"));
         assert_eq!(
@@ -889,6 +977,48 @@ mod tests {
         let out = charset.write(&text.replace('x', "y")).unwrap();
         assert_eq!(out.as_bytes(), b"\xF0\x40 y\xF9\xFC");
         assert_eq!(out.content_type(), Some("text/plain; charset=shift_jis"));
+    }
+
+    #[test]
+    fn what_a_write_declares_reads_back_as_written() {
+        // Bytes past ASCII under an ASCII label are windows-1252, and say so.
+        let (_, charset) = read(b"caf\xE9", Some("text/plain; charset=us-ascii"));
+        let out = charset.write("caf\u{e9}").unwrap();
+        assert_eq!(out.content_type(), Some("text/plain; charset=windows-1252"));
+        let (_, ascii) = read(b"cafe", Some("text/plain; charset=us-ascii"));
+        let out = ascii.write("cafe").unwrap();
+        assert_eq!(out.content_type(), Some("text/plain; charset=us-ascii"));
+        // A guessed charset is declared where the content type declared none.
+        let (_, guessed) = read(b"Gr\xFC\xDFe aus K\xF6ln", Some("text/plain"));
+        assert_eq!(guessed.source(), CharsetSource::Guessed);
+        let out = guessed.write("Gr\u{fc}\u{df}e").unwrap();
+        assert_eq!(out.content_type(), Some("text/plain; charset=windows-1252"));
+        // Text whose bytes would read as a byte-order mark is refused.
+        let (_, latin) = read(b"x", Some("text/plain; charset=windows-1252"));
+        assert!(latin.write("\u{ef}\u{bb}\u{bf}x").is_err());
+    }
+
+    #[test]
+    fn utf16_with_no_byte_order_mark_is_big_endian() {
+        let (text, charset) = read(b"\0A\0B", Some("text/plain; charset=utf-16"));
+        assert_eq!(text, "AB");
+        assert_eq!(charset.name(), "UTF-16BE");
+    }
+
+    #[test]
+    fn big5_pairs_its_decoder_reads_are_written_back_as_read() {
+        for bytes in [b"\x88\x62", b"\x88\x64", b"\x88\xA3", b"\x88\xA5"] {
+            let (text, malformed) = BIG5.decode_without_bom_handling(bytes);
+            assert!(!malformed);
+            let mut chars = text.chars();
+            let (base, mark) = (chars.next().unwrap(), chars.next().unwrap());
+            assert_eq!(combined(BIG5, base, mark), Some(*bytes));
+        }
+        let content = ContentData::new(Bytes::from_static(b"\x88\x62 x"))
+            .with_content_type("text/plain; charset=big5");
+        let (text, charset) = Charset::read(&content, None).unwrap();
+        let out = charset.write(&text.replace('x', "y")).unwrap();
+        assert_eq!(out.as_bytes(), b"\x88\x62 y");
     }
 
     #[test]

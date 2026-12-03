@@ -109,6 +109,10 @@ mod tests {
         assert_eq!(doc.read_at(&resolved).await?.as_str(), "jos\u{e9}@x.org");
         let past = TextLocation::marked_source(SourceRef::new(8..19));
         assert!(doc.resolve(past).is_err());
+        // A mark whose edge takes in a stripped control sequence is the text
+        // it covers.
+        let resolved = doc.resolve(TextLocation::marked_source(SourceRef::new(5..18)))?;
+        assert_eq!(doc.read_at(&resolved).await?.as_str(), "jos\u{e9}@x.org");
         // Half of the two bytes a UTF-8 `é` is addresses nothing.
         let utf8 = TxtLoader.load(ContentData::from_text("caf\u{e9}"))?.handler;
         assert!(

@@ -60,6 +60,12 @@ pub trait Native: Send + Sync {
     /// Write the document, with its streams' current content and its blobs'
     /// current content, into native bytes, as `context` has it.
     ///
+    /// A text document (one [`with_charset`](super::Document::with_charset))
+    /// returns its text in UTF-8, each character `context.charset` lacks
+    /// already escaped where its format has an escape for it:
+    /// [`Document::encode`](super::Document::encode) then writes it in that
+    /// charset. Any other document returns its final bytes.
+    ///
     /// # Errors
     ///
     /// The document cannot be written, or a removed blob cannot be dropped.
@@ -86,7 +92,10 @@ pub trait Native: Send + Sync {
 /// [`Loader`](crate::Loader) produces one.
 pub trait Encode {
     /// The stream's current content as the document's bytes, as `context`
-    /// has it.
+    /// has it: for text, in UTF-8, each character `context.charset` lacks
+    /// escaped where the format has an escape for it, which
+    /// [`Document::encode`](super::Document::encode) then writes in that
+    /// charset (see [`Native::encode`]).
     ///
     /// # Errors
     ///
