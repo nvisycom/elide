@@ -128,6 +128,11 @@ impl Schema {
 
     /// Register modality `M`, so a group tagged with its name deserializes as
     /// it: its entities as `Vec<Entity<M>>`, its artifact as `M::Artifact`.
+    ///
+    /// # Panics
+    ///
+    /// When another modality is registered under `M`'s
+    /// [name](elide_core::modality::Modality::NAME).
     #[must_use]
     pub fn with_modality<M>(mut self) -> Self
     where
@@ -138,10 +143,24 @@ impl Schema {
     }
 
     /// Register modality `M` in place, keyed by its name.
+    ///
+    /// # Panics
+    ///
+    /// When another modality type is registered under `M`'s
+    /// [name](elide_core::modality::Modality::NAME): a report names each
+    /// part's modality by it, so one name for two would read either as the
+    /// other.
     pub(crate) fn register<M>(&mut self)
     where
         M: SerdeModality,
     {
+        assert!(
+            self.entries
+                .get(M::NAME)
+                .is_none_or(|known| known.type_id == TypeId::of::<M>()),
+            "two modalities are named `{}`: a modality's name must be unique",
+            M::NAME
+        );
         self.entries.insert(
             M::NAME,
             ModalityEntry {
@@ -369,5 +388,44 @@ impl Stored for Artifacts {
 impl StoredSchema for Artifacts {
     fn schema(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
         json::artifact_set(registry, generator)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use elide_core::modality::Modality;
+    use elide_core::modality::text::{TextData, TextLocation, TextReplacement, Tokens};
+    #[cfg(feature = "schema")]
+    use schemars::JsonSchema;
+
+    use super::*;
+
+    /// A modality that claims text's name.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[cfg_attr(feature = "schema", derive(JsonSchema))]
+    struct Impostor;
+
+    impl Modality for Impostor {
+        type Artifact = Tokens;
+        type Data = TextData;
+        type Location = TextLocation;
+        type Replacement = TextReplacement;
+
+        const NAME: &'static str = Text::NAME;
+    }
+
+    #[test]
+    fn registering_a_modality_again_does_not_panic() {
+        let _ = Schema::new()
+            .with_modality::<Text>()
+            .with_modality::<Text>();
+    }
+
+    #[test]
+    #[should_panic(expected = "two modalities are named `text`")]
+    fn two_modalities_under_one_name_panic() {
+        let _ = Schema::new()
+            .with_modality::<Text>()
+            .with_modality::<Impostor>();
     }
 }

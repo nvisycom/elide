@@ -9,10 +9,11 @@ use crate::audit::{AuditEventView, AuditLog};
 use crate::modality::Modality;
 use crate::primitive::Confidence;
 
-/// An [`Entity`] read without naming its modality: its id, label,
-/// confidence, coreference, whether redaction leaves it alone, and its audit
-/// trail's events and line. Its location, which depends on the modality, is
-/// left out; read it from the typed entity.
+/// An [`Entity`] read without naming its modality, its location left out.
+///
+/// It reads the entity's id, label, confidence, coreference, whether
+/// redaction leaves it alone, and its audit trail's events and line. Its
+/// location depends on the modality; read it from the typed entity.
 ///
 /// It borrows the entity, so reading one allocates nothing: its events are
 /// read as they are walked.

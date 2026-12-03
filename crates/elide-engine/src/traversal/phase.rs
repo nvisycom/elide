@@ -15,7 +15,7 @@ use super::{Child, Fold, PartVisitor};
 use crate::Orchestrator;
 use crate::part_id::PartId;
 use crate::pipeline::{BoxFuture, PartAnalysis, Seeded};
-use crate::report::{Artifacts, ModalityTag, Report, StrippedRecord};
+use crate::report::{Artifacts, Coverage, ModalityTag, Report, StrippedRecord};
 
 /// The analysis phase: batch each level's streams through the pipeline for
 /// their modality and scatter the findings and enrichment artifact into the
@@ -33,6 +33,9 @@ pub(crate) struct Analyze<'p> {
     pub(crate) artifacts: &'p mut Artifacts,
     /// The hidden content this run sees stripped.
     pub(crate) stripped: StrippedRecord,
+    /// How far this run reaches: what analyzed each modality, and the parts
+    /// nothing analyzed.
+    pub(crate) coverage: Coverage,
 }
 
 impl PartVisitor for Analyze<'_> {
@@ -54,6 +57,14 @@ impl PartVisitor for Analyze<'_> {
                 if mine.is_empty() {
                     continue;
                 }
+                // An empty catalog asks for nothing, so the analyzer runs none of
+                // its enrichers or recognizers.
+                let mut analyzed = pipeline.analyzed();
+                if self.scope.catalog.is_empty() {
+                    analyzed.recognizers.clear();
+                    analyzed.enrichers.clear();
+                }
+                self.coverage.record(analyzed);
                 let (ids, handles): (Vec<PartId>, Vec<StreamMut<'_>>) = mine.into_iter().unzip();
                 let mut parts: Vec<Seeded<'_, '_>> = ids
                     .iter()
@@ -76,6 +87,12 @@ impl PartVisitor for Analyze<'_> {
                         self.artifacts.set_part(id, tag, artifact);
                     }
                 }
+            }
+            // What no pipeline claimed passes through unanalyzed.
+            for (id, stream) in streams {
+                self.coverage
+                    .unanalyzed
+                    .insert(id, stream.modality().to_owned());
             }
             // Analysis writes the report, not the document, so nothing "changed".
             Ok(false)

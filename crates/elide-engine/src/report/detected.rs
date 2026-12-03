@@ -29,19 +29,21 @@ use std::collections::BTreeMap;
 
 use elide_codec::Document;
 use elide_core::audit::AuditHash;
-use elide_core::entity::Entity;
+use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::Modality;
-use elide_core::redaction::{HiddenContent, HiddenContentKind};
-use serde::de::{DeserializeOwned, Error as _};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use elide_core::redaction::HiddenContentPolicy;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+use super::coverage::{Analyzed, Coverage};
 use super::group::EntityGroup;
 use super::parts::Parts;
+use super::walk::WalkRecord;
 use crate::PartId;
-use crate::schema::{digest, part_fields, stripped_fields};
+use crate::schema::{coverage_fields, digest, part_fields, stripped_fields, walk_fields};
 
-/// The detected entities of one document, reviewed before apply.
+/// The detected entities of one document, reviewed before it is applied.
 ///
 /// Returned by [`analyze`] and consumed by [`anonymize_with`]. It carries its
 /// document's [source](Self::source), so it is applied to that document
@@ -80,120 +82,13 @@ pub struct Report {
     /// by its [`PartId`] path. The document's own content is the root;
     /// container parts nest below.
     pub(crate) parts: BTreeMap<PartId, Box<dyn EntityGroup>>,
-    /// The hidden content the last walk over the document saw stripped.
-    pub(crate) stripped: StrippedRecord,
-}
-
-/// The hidden content a walk saw stripped, keyed by part and item, with how
-/// many. Each walk builds its own and hands it to the report whole.
-#[derive(Debug, Default)]
-pub(crate) struct StrippedRecord(BTreeMap<(PartId, HiddenContent), usize>);
-
-impl StrippedRecord {
-    /// Record `count` of `content` stripped from `part`.
-    pub(crate) fn record(&mut self, part: PartId, content: HiddenContent, count: usize) {
-        if count > 0 {
-            *self.0.entry((part, content)).or_default() += count;
-        }
-    }
-
-    /// The record a stripped section lists, as it was written: one entry per
-    /// part and item, each with a count of at least one, so none is added to
-    /// another.
-    ///
-    /// # Errors
-    ///
-    /// A message naming an item listed with no count, or twice for one part.
-    pub(crate) fn from_items(items: Vec<StrippedItem>) -> Result<Self, String> {
-        let mut record = Self::default();
-        for item in items {
-            if item.count == 0 {
-                return Err(format!(
-                    "stripped item `{:?}` of part `{}` has no count",
-                    item.content, item.part
-                ));
-            }
-            if record.0.contains_key(&(item.part.clone(), item.content)) {
-                return Err(format!(
-                    "stripped item `{:?}` of part `{}` is listed twice",
-                    item.content, item.part
-                ));
-            }
-            record.record(item.part, item.content, item.count);
-        }
-        Ok(record)
-    }
-
-    /// Every record, ordered by part then item.
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (&PartId, &HiddenContent, usize)> {
-        self.0
-            .iter()
-            .map(|((part, content), &count)| (part, content, count))
-    }
-}
-
-/// One item of hidden content stripped from a document: where, what, how many.
-///
-/// As a [`Report`] records it. Never the stripped value itself, so the report
-/// can be shared without shipping what was removed. It serializes as
-/// `{ id, kind, item, count }`, its part's path as `id` and the item's
-/// [kind](HiddenContent::kind) beside it, so a consumer can group entries
-/// without its own table.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StrippedItem {
-    /// The part it was stripped from: a document's own path, or a part within
-    /// it (a removed or edited package part, an embedded file).
-    pub part: PartId,
-    /// The item stripped.
-    pub content: HiddenContent,
-    /// How many were stripped: elements, parts, blocks, or objects, as the
-    /// format counts them.
-    pub count: usize,
-}
-
-impl Serialize for StrippedItem {
-    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        #[derive(Serialize)]
-        struct Wire<'a> {
-            id: &'a PartId,
-            kind: HiddenContentKind,
-            item: HiddenContent,
-            count: usize,
-        }
-        Wire {
-            id: &self.part,
-            kind: self.content.kind(),
-            item: self.content,
-            count: self.count,
-        }
-        .serialize(serializer)
-    }
-}
-
-impl<'de> Deserialize<'de> for StrippedItem {
-    /// Deserialize from `{ id, kind, item, count }`, refusing a `kind` that is
-    /// not the item's.
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        struct Wire {
-            id: PartId,
-            kind: HiddenContentKind,
-            item: HiddenContent,
-            count: usize,
-        }
-        let wire = Wire::deserialize(deserializer)?;
-        if wire.kind != wire.item.kind() {
-            return Err(D::Error::custom(format!(
-                "stripped item kind `{:?}` is not the kind of `{:?}`",
-                wire.kind, wire.item
-            )));
-        }
-        Ok(Self {
-            part: wire.id,
-            content: wire.item,
-            count: wire.count,
-        })
-    }
+    /// What the last walk over the document saw: the hidden content
+    /// stripped, the policy, the format, and the engine.
+    pub(crate) walk: WalkRecord,
+    /// How far the analysis reached: the labels in scope, what each modality
+    /// was analyzed by, and the parts nothing analyzed. Applying the report
+    /// carries it as it was.
+    pub(crate) coverage: Coverage,
 }
 
 impl Report {
@@ -210,7 +105,8 @@ impl Report {
             id: Uuid::now_v7(),
             source,
             parts: BTreeMap::new(),
-            stripped: StrippedRecord::default(),
+            walk: WalkRecord::default(),
+            coverage: Coverage::default(),
         }
     }
 
@@ -231,12 +127,46 @@ impl Report {
 
     /// Every part of the report, to read.
     pub fn parts(&self) -> Parts<'_> {
-        Parts::new(&self.parts, &self.stripped)
+        Parts::new(self)
     }
 
-    /// Replace the stripped section with the `record` a walk built.
-    pub(crate) fn set_stripped(&mut self, record: StrippedRecord) {
-        self.stripped = record;
+    /// The policy the document's hidden content was handled under.
+    #[must_use]
+    pub fn policy(&self) -> HiddenContentPolicy {
+        self.walk.policy
+    }
+
+    /// The document's format, as its [`FormatId`](elide_codec::FormatId)
+    /// names it (`elide.document.docx`); empty for a report built by hand and
+    /// not yet applied.
+    #[must_use]
+    pub fn format(&self) -> &str {
+        &self.walk.format
+    }
+
+    /// The version of the engine that last walked the document; empty for a
+    /// report built by hand and not yet applied.
+    #[must_use]
+    pub fn engine(&self) -> &str {
+        &self.walk.engine
+    }
+
+    /// The labels the request put in scope, sorted: its whole vocabulary.
+    /// Being listed does not mean anything could find a label; what searched
+    /// each modality is [`analyzed`](Self::analyzed). Empty for a report built
+    /// by hand.
+    #[must_use]
+    pub fn in_scope(&self) -> &[LabelRef] {
+        &self.coverage.in_scope
+    }
+
+    /// Each modality the analysis ran a pipeline over, with the recognizers
+    /// and enrichers it ran, sorted by modality. A modality listed with no
+    /// recognizer had nothing search it; the parts no pipeline reached are
+    /// [`unanalyzed`](Parts::unanalyzed).
+    #[must_use]
+    pub fn analyzed(&self) -> &[Analyzed] {
+        &self.coverage.analyzed
     }
 
     /// A digest of the report: the version a [`Review`](crate::review::Review) is made
@@ -259,7 +189,12 @@ impl Report {
     /// depend on the order the report was built or serialized in. A part with
     /// no entities is left out: dropping one hides nothing, and a schema
     /// skips one whose modality it does not know. The
-    /// [stripped](Parts::stripped) section is covered after the parts.
+    /// [stripped](Parts::stripped) section is covered after the parts, then
+    /// the rest of what the walk saw (the [policy](Self::policy), the
+    /// [format](Self::format), the [engine](Self::engine)) and how far the
+    /// analysis reached (the labels [in scope](Self::in_scope), what
+    /// [analyzed](Self::analyzed) each modality, the parts left
+    /// [unanalyzed](Parts::unanalyzed)).
     ///
     /// [`analyze`]: crate::Orchestrator::analyze
     /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
@@ -277,7 +212,8 @@ impl Report {
 
     /// The fields the report's digest covers: its id and its source,
     /// then each part with entities, by path, with its modality and its
-    /// entities' digests by id, then the stripped section.
+    /// entities' digests by id, then the stripped section, then what else the
+    /// walk saw and how far the analysis reached.
     pub(crate) fn digest_fields(&self) -> Vec<Vec<u8>> {
         let mut fields = vec![self.id.as_bytes().to_vec(), self.source.as_bytes().to_vec()];
         fields.extend(part_fields(
@@ -291,6 +227,8 @@ impl Report {
                 }),
         ));
         fields.extend(stripped_fields(self.parts().stripped()));
+        fields.extend(walk_fields(&self.walk));
+        fields.extend(coverage_fields(&self.coverage));
         fields
     }
 
@@ -322,24 +260,6 @@ mod tests {
     use super::super::test_support::{SOURCE, doc};
     use super::*;
     use crate::schema::Schema;
-
-    #[test]
-    fn a_stripped_item_reads_back_only_with_its_own_kind() {
-        let item = StrippedItem {
-            part: doc(),
-            content: HiddenContent::Comment,
-            count: 2,
-        };
-        let json = serde_json::to_value(&item).unwrap();
-        assert_eq!(
-            serde_json::from_value::<StrippedItem>(json.clone()).unwrap(),
-            item
-        );
-
-        let mut other = json;
-        other["kind"] = serde_json::to_value(HiddenContent::Properties.kind()).unwrap();
-        assert!(serde_json::from_value::<StrippedItem>(other).is_err());
-    }
 
     /// The digest moves with an entity dropped, and does not move with the
     /// order the entities were built in, or with a part holding none; an

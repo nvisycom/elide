@@ -1,4 +1,4 @@
-//! A reviewer's inclusions and decisions.
+//! A reviewer's inclusions and decisions, recorded on an entity's trail.
 //!
 //! An entity detection missed ([`Included`]), and the reviewer's decisions
 //! about one ([`Manual`], by its [`ManualIntent`]).

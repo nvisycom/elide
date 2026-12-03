@@ -4,13 +4,14 @@
 
 use elide_core::Result;
 use elide_core::audit::AuditHash;
+use elide_core::primitive::ComponentId;
 #[cfg(feature = "schema")]
 use schemars::{Schema as Json, SchemaGenerator};
 use serde::Deserializer;
 
 use super::Schema;
 use crate::PartId;
-use crate::report::StrippedItem;
+use crate::report::{Coverage, StrippedItem, WalkRecord};
 
 /// The digest fields of `parts`, each a part's path, its modality, and what the
 /// digest covers of it: in path order, so the order the parts were held in does
@@ -51,8 +52,54 @@ pub(crate) fn stripped_fields(stripped: impl IntoIterator<Item = StrippedItem>) 
     fields
 }
 
-/// The digest of `value`: of its [`NAME`](Stored::NAME), so no two kinds of
-/// value digest alike, then its [`digest_fields`](Stored::digest_fields).
+/// The digest fields of what a walk saw beside the stripped section: the
+/// policy, the format, and the engine.
+pub(crate) fn walk_fields(walk: &WalkRecord) -> Vec<Vec<u8>> {
+    vec![
+        walk.policy.metadata.name().as_bytes().to_vec(),
+        walk.policy.collaboration.name().as_bytes().to_vec(),
+        walk.format.as_bytes().to_vec(),
+        walk.engine.as_bytes().to_vec(),
+    ]
+}
+
+/// The digest fields of how far an analysis reached: each label in scope, each
+/// modality analyzed with the recognizers and enrichers it ran, and each part
+/// left unanalyzed with its modality, every list counted so no two encode
+/// alike.
+pub(crate) fn coverage_fields(coverage: &Coverage) -> Vec<Vec<u8>> {
+    let count = |len: usize| (len as u64).to_le_bytes().to_vec();
+    let component =
+        |id: &ComponentId| [id.name.as_bytes().to_vec(), id.version.as_bytes().to_vec()];
+    let mut fields = vec![count(coverage.in_scope.len())];
+    fields.extend(
+        coverage
+            .in_scope
+            .iter()
+            .map(|label| label.as_str().as_bytes().to_vec()),
+    );
+    fields.push(count(coverage.analyzed.len()));
+    for analyzed in &coverage.analyzed {
+        fields.push(analyzed.modality.as_bytes().to_vec());
+        fields.push(count(analyzed.recognizers.len()));
+        fields.extend(analyzed.recognizers.iter().flat_map(component));
+        fields.push(count(analyzed.enrichers.len()));
+        fields.extend(analyzed.enrichers.iter().flat_map(component));
+    }
+    fields.push(count(coverage.unanalyzed.len()));
+    for (part, modality) in &coverage.unanalyzed {
+        let segments: Vec<&str> = part.segments().collect();
+        fields.push(count(segments.len()));
+        fields.extend(segments.iter().map(|segment| segment.as_bytes().to_vec()));
+        fields.push(modality.as_bytes().to_vec());
+    }
+    fields
+}
+
+/// The digest of `value`, by its kind's name and then its fields.
+///
+/// Its [`NAME`](Stored::NAME) comes first, so no two kinds of value digest
+/// alike, then its [`digest_fields`](Stored::digest_fields).
 ///
 /// What [`Schema::read`] checks a value against, so it is no method a type
 /// could override.
@@ -155,9 +202,11 @@ pub trait Stored: Sized {
     fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self>;
 }
 
-/// A [`Stored`] value whose wire form a [`Schema`] describes
-/// ([`Schema::json_schema`]): a trait of its own, so a type that does not
-/// implement it stays [`Stored`] whichever features the build turns on.
+/// A [`Stored`] value whose wire form a [`Schema`] describes as JSON Schema.
+///
+/// It is read by [`Schema::json_schema`]. It is a trait of its own, so a type
+/// that does not implement it stays [`Stored`] whichever features the build
+/// turns on.
 #[cfg(feature = "schema")]
 #[cfg_attr(docsrs, doc(cfg(feature = "schema")))]
 pub trait StoredSchema: Stored {

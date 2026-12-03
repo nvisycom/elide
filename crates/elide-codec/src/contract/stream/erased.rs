@@ -75,6 +75,8 @@ pub struct StreamMut<'a> {
     stream: &'a mut (dyn Any + Send + Sync),
     /// A [`Cast<M>`] for the stream's modality `M`.
     cast: Box<dyn Any + Send + Sync>,
+    /// The stream's modality's [name](Modality::NAME).
+    modality: &'static str,
 }
 
 impl<'a> StreamMut<'a> {
@@ -83,7 +85,14 @@ impl<'a> StreamMut<'a> {
         Self {
             stream,
             cast: Box::new(cast::<M, S> as Cast<M>),
+            modality: M::NAME,
         }
+    }
+
+    /// The [name](Modality::NAME) of the stream's modality (`text`, `image`).
+    #[must_use]
+    pub fn modality(&self) -> &'static str {
+        self.modality
     }
 
     /// Whether this stream carries modality `M`.

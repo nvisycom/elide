@@ -37,6 +37,8 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use elide_core::audit::AuditHash;
+use elide_core::entity::LabelRef;
+use elide_core::redaction::HiddenContentPolicy;
 use serde::de::{
     DeserializeSeed, Deserializer, Error as DeError, IgnoredAny, IntoDeserializer, MapAccess,
     SeqAccess, Visitor,
@@ -48,8 +50,8 @@ use uuid::Uuid;
 use super::registry::{ModalityEntry, Parser, Schema};
 use crate::PartId;
 use crate::report::{
-    AppliedReport, ArtifactGroup, Artifacts, EntityGroup, ModalityTag, Report, StrippedItem,
-    StrippedRecord,
+    Analyzed, AppliedReport, ArtifactGroup, Artifacts, Coverage, EntityGroup, ModalityTag, Report,
+    StrippedItem, StrippedRecord, WalkRecord,
 };
 use crate::review::{EditGroup, Review};
 
@@ -87,9 +89,21 @@ struct ArtifactEntry<'a> {
 struct ReportWire<'a> {
     id: Uuid,
     source: AuditHash,
+    policy: HiddenContentPolicy,
+    format: &'a str,
+    engine: &'a str,
+    in_scope: &'a [LabelRef],
+    analyzed: &'a [Analyzed],
     parts: Vec<PartEntry<'a>>,
-    /// Output only, so never read back.
     stripped: Vec<StrippedItem>,
+    unanalyzed: Vec<UnanalyzedEntry>,
+}
+
+/// A part no pipeline analyzed, on the wire: its path and its modality.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct UnanalyzedEntry {
+    id: PartId,
+    modality: String,
 }
 
 /// The whole artifact set on the wire.
@@ -108,11 +122,11 @@ impl Serialize for AppliedReport {
 }
 
 impl Serialize for Report {
-    /// Serialize to `{ id, document, parts: [ { id: [seg..], modality,
-    /// entities } ], stripped }`. Every part, the document's own content (an
-    /// empty path) and every nested container part, is one entry, keyed by its
-    /// full path so no two collide, and in path order so identical reports
-    /// serialize identically.
+    /// Serialize to `{ id, source, policy, format, engine, in_scope, analyzed, parts: [
+    /// { id: [seg..], modality, entities } ], stripped, unanalyzed }`. Every
+    /// part, the document's own content (an empty path) and every nested
+    /// container part, is one entry, keyed by its full path so no two collide,
+    /// and in path order so identical reports serialize identically.
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let parts: Vec<PartEntry<'_>> = self
             .parts
@@ -124,11 +138,25 @@ impl Serialize for Report {
             })
             .collect();
         let stripped = self.parts().stripped().collect();
+        let unanalyzed = self
+            .parts()
+            .unanalyzed()
+            .map(|(id, modality)| UnanalyzedEntry {
+                id: id.clone(),
+                modality: modality.to_owned(),
+            })
+            .collect();
         ReportWire {
             id: self.id,
             source: self.source,
+            policy: self.walk.policy,
+            format: &self.walk.format,
+            engine: &self.walk.engine,
+            in_scope: &self.coverage.in_scope,
+            analyzed: &self.coverage.analyzed,
             parts,
             stripped,
+            unanalyzed,
         }
         .serialize(serializer)
     }
@@ -261,7 +289,18 @@ impl Leaf for EntityLeaf {
     const GROUP_EXPECTING: &'static str = "a { id, modality, entities } part entry";
     const GROUP_NAME: &'static str = "PartEntry";
     const SET_EXPECTING: &'static str = "a { id, source, parts: [..] } report";
-    const SET_FIELDS: &'static [&'static str] = &["id", "source", "parts", "stripped"];
+    const SET_FIELDS: &'static [&'static str] = &[
+        "id",
+        "source",
+        "policy",
+        "format",
+        "engine",
+        "in_scope",
+        "analyzed",
+        "parts",
+        "stripped",
+        "unanalyzed",
+    ];
     const SET_NAME: &'static str = "Report";
 
     fn parse<E: DeError>(
@@ -639,8 +678,14 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Report, A::Error> {
         let mut id: Option<Uuid> = None;
         let mut source: Option<AuditHash> = None;
+        let mut policy: Option<HiddenContentPolicy> = None;
+        let mut format: Option<String> = None;
+        let mut engine: Option<String> = None;
+        let mut in_scope: Option<Vec<LabelRef>> = None;
+        let mut analyzed: Option<Vec<Analyzed>> = None;
         let mut parts: Option<ReportParts> = None;
         let mut stripped: Option<Vec<StrippedItem>> = None;
+        let mut unanalyzed: Option<Vec<UnanalyzedEntry>> = None;
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
                 "id" => {
@@ -653,11 +698,29 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
                     let seed = PartsSeed::<EntityLeaf>::new(self.registry);
                     once(&mut map, &mut parts, "parts", seed)?;
                 }
+                "policy" => {
+                    once(&mut map, &mut policy, "policy", PhantomData)?;
+                }
+                "format" => {
+                    once(&mut map, &mut format, "format", PhantomData)?;
+                }
+                "engine" => {
+                    once(&mut map, &mut engine, "engine", PhantomData)?;
+                }
+                "in_scope" => {
+                    once(&mut map, &mut in_scope, "in_scope", PhantomData)?;
+                }
+                "analyzed" => {
+                    once(&mut map, &mut analyzed, "analyzed", PhantomData)?;
+                }
                 "stripped" => {
                     once(&mut map, &mut stripped, "stripped", PhantomData)?;
                 }
-                // Any other field is ignored. `parts` and `stripped` are
-                // optional: a report with neither is valid.
+                "unanalyzed" => {
+                    once(&mut map, &mut unanalyzed, "unanalyzed", PhantomData)?;
+                }
+                // Any other field is ignored. Only `id` and `source` are
+                // required: a report built by hand has nothing else to say.
                 _ => {
                     map.next_value::<IgnoredAny>()?;
                 }
@@ -665,11 +728,30 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
         }
         let stripped =
             StrippedRecord::from_items(stripped.unwrap_or_default()).map_err(DeError::custom)?;
+        let walk = WalkRecord {
+            stripped,
+            policy: policy.unwrap_or_default(),
+            format: format.unwrap_or_default(),
+            engine: engine.unwrap_or_default(),
+        };
+        let mut coverage = Coverage {
+            unanalyzed: unanalyzed
+                .unwrap_or_default()
+                .into_iter()
+                .map(|entry| (entry.id, entry.modality))
+                .collect(),
+            ..Coverage::default()
+        };
+        coverage.set_in_scope(in_scope.unwrap_or_default());
+        for analyzed in analyzed.unwrap_or_default() {
+            coverage.record(analyzed);
+        }
         Ok(Report {
             id: id.ok_or_else(|| DeError::missing_field("id"))?,
             source: source.ok_or_else(|| DeError::missing_field("source"))?,
             parts: parts.unwrap_or_default().0,
-            stripped,
+            walk,
+            coverage,
         })
     }
 }
@@ -733,9 +815,10 @@ mod tests {
     use elide_core::modality::metadata::Metadata;
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::modality::{Modality, ModalityArtifact};
+    use elide_core::primitive::ComponentId;
     #[cfg(feature = "schema")]
     use elide_core::redaction::Attribution;
-    use elide_core::redaction::HiddenContent;
+    use elide_core::redaction::{Disposition, HiddenContent, HiddenContentPolicy};
     #[cfg(feature = "image")]
     use elide_image::modality::{Image, ImageLocation, Layout, LayoutRegion};
     #[cfg(feature = "image")]
@@ -743,10 +826,10 @@ mod tests {
 
     use super::*;
     use crate::PartId;
-    use crate::report::StrippedRecord;
     #[cfg(feature = "schema")]
     use crate::report::test_support::source_only_entity;
     use crate::report::test_support::{SOURCE, doc};
+    use crate::report::{Analyzed, Coverage, StrippedRecord, WalkRecord};
 
     /// A registry with `Text` registered, the unit under test needs only the
     /// group parsers, not a full orchestrator.
@@ -883,7 +966,10 @@ mod tests {
             3,
         );
         let mut report = Report::new(SOURCE);
-        report.set_stripped(record);
+        report.walk = WalkRecord {
+            stripped: record,
+            ..WalkRecord::default()
+        };
 
         let value = serde_json::to_value(&report).unwrap();
         assert_eq!(
@@ -904,6 +990,70 @@ mod tests {
         );
     }
 
+    /// What the walk saw beside the stripped section (the policy, the format,
+    /// the engine) and how far the analysis reached (the labels in scope, what
+    /// analyzed each modality, the parts nothing analyzed) are written,
+    /// covered by the digest, and read back as they were.
+    #[test]
+    fn the_walk_and_coverage_read_back_under_the_digest() {
+        let mut report = Report::new(SOURCE);
+        report.walk = WalkRecord {
+            policy: HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent),
+            format: "elide.document.docx".to_owned(),
+            ..WalkRecord::default()
+        };
+        let mut coverage = Coverage {
+            unanalyzed: [(PartId::leaf("word/media/image1.png"), "image".to_owned())].into(),
+            ..Coverage::default()
+        };
+        coverage.set_in_scope([
+            LabelRef::new("phone_number"),
+            LabelRef::new("email_address"),
+        ]);
+        coverage.record(Analyzed {
+            modality: "text".to_owned(),
+            recognizers: vec![ComponentId::new("phone-pattern", "1")],
+            enrichers: Vec::new(),
+        });
+        report.coverage = coverage;
+
+        let value = serde_json::to_value(&report).unwrap();
+        assert_eq!(value["format"], "elide.document.docx");
+        assert_eq!(
+            value["in_scope"],
+            serde_json::json!(["email_address", "phone_number"])
+        );
+        assert_eq!(
+            value["analyzed"],
+            serde_json::json!([{
+                "modality": "text",
+                "recognizers": [{ "name": "phone-pattern", "version": "1" }],
+                "enrichers": [],
+            }])
+        );
+        assert_eq!(
+            value["unanalyzed"],
+            serde_json::json!([{ "id": ["word/media/image1.png"], "modality": "image" }])
+        );
+        let back = round_trip(&report, &text_registry());
+        assert_eq!(back.digest(), report.digest());
+        assert_eq!(back.policy(), report.policy());
+        assert_eq!(back.in_scope(), report.in_scope());
+        assert_eq!(back.analyzed(), report.analyzed());
+        assert_eq!(
+            back.parts().unanalyzed().collect::<Vec<_>>(),
+            report.parts().unanalyzed().collect::<Vec<_>>()
+        );
+
+        let mut other = Report::new(SOURCE);
+        other.id = report.id;
+        assert_ne!(
+            other.digest(),
+            report.digest(),
+            "the walk and coverage are covered"
+        );
+    }
+
     #[test]
     fn a_report_reads_its_stripped_section_back_under_its_digest() {
         let mut record = StrippedRecord::default();
@@ -914,7 +1064,10 @@ mod tests {
         );
         let mut report = Report::new(SOURCE)
             .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
-        report.set_stripped(record);
+        report.walk = WalkRecord {
+            stripped: record,
+            ..WalkRecord::default()
+        };
         let applied = AppliedReport(report);
         let registry = text_registry();
         let json = serde_json::to_string(&applied).unwrap();

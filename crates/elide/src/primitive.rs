@@ -6,15 +6,11 @@
 //! `BoundingBox`, …) and `Color` from `elide_image`, and the audio `TimeSpan`
 //! from `elide_audio` (under the `image` / `audio` features).
 
-/// The audio [`TimeSpan`]: a microsecond `[start, end)` interval in a stream.
 #[cfg(feature = "audio")]
 #[doc(inline)]
 pub use elide_audio::primitive::TimeSpan;
 #[doc(inline)]
 pub use elide_core::primitive::*;
-/// The image geometry ([`Point`], [`BoundingBox`], …), the [`Color`] a
-/// redaction paints, and the pixel-space bridge for the normalized
-/// [`UnitBoundingBox`].
 #[cfg(feature = "image")]
 #[doc(inline)]
 pub use elide_image::primitive::{

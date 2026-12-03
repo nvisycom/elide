@@ -118,8 +118,9 @@ pub struct Scope {
     /// to find; every detection is culled to it. **Empty means detect
     /// nothing**: an empty catalog requests no types, so the analyzer
     /// short-circuits before any recognizer runs. Pass an explicit set, or
-    /// [`LabelCatalog::with_builtins`], to detect anything. (A recognizer's own
-    /// `supported_labels` still select a subset of a *non-empty* catalog.)
+    /// [`LabelCatalog::with_builtins`], to detect anything. A label in the
+    /// catalog is only asked for: a recognizer finds the labels it can, so
+    /// one no recognizer produces is never found.
     pub catalog: LabelCatalog,
     /// Correlation UUID propagated through the tracing span for this
     /// analysis.
@@ -221,8 +222,8 @@ impl Scope {
     /// find, and every detection is culled to this set. An empty catalog
     /// requests nothing, so the analyzer detects nothing,
     /// [`LabelCatalog::with_builtins`] is the ready-made "detect every built-in
-    /// type" set. (A recognizer with its own `supported_labels` still selects a
-    /// subset of a non-empty catalog.)
+    /// type" set. A label in the catalog is only asked for: a recognizer finds
+    /// the labels it can.
     ///
     /// [`Context`]: super::Context
     #[must_use]

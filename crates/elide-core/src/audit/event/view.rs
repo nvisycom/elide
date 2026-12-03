@@ -13,9 +13,10 @@ use crate::modality::Modality;
 use crate::primitive::Confidence;
 use crate::redaction::Attribution;
 
-/// Which [`AuditKind`] an event is, without its detail: the tag its kind is
-/// written under (`"manual"`, `"included"`), and what a reader that does not
-/// name the modality matches on.
+/// Which [`AuditKind`] an event is, without its detail, by the tag it is under.
+///
+/// The tag is what its kind is written under (`"manual"`, `"included"`), and
+/// what a reader that does not name the modality matches on.
 ///
 /// One variant per kind, so a kind added to [`AuditKind`] is added here too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -90,11 +91,12 @@ impl<M: Modality> AuditKind<M> {
     }
 }
 
-/// An [`AuditEvent`] read without naming its modality: what kind it is, who
-/// acted, what it named and matched by, a reviewer's decision, the confidence
-/// after it, when it happened, and the attribution it carries. Its locations,
-/// which depend on the modality, are left out; read them from the typed
-/// event.
+/// An [`AuditEvent`] read without naming its modality, its locations left out.
+///
+/// It holds what kind the event is, who acted, what it named and matched by, a
+/// reviewer's decision, the confidence after it, when it happened, and the
+/// attribution it carries. Its locations depend on the modality; read them
+/// from the typed event.
 #[derive(Debug, Clone, Copy)]
 pub struct AuditEventView<'a> {
     tag: AuditKindTag,

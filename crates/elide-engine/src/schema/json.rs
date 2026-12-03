@@ -38,15 +38,15 @@ use std::borrow::Cow;
 use std::marker::PhantomData;
 
 use elide_core::audit::AuditHash;
-use elide_core::entity::Entity;
+use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::NoArtifact;
-use elide_core::redaction::{HiddenContent, HiddenContentKind};
+use elide_core::redaction::{HiddenContent, HiddenContentKind, HiddenContentPolicy};
 use schemars::{JsonSchema, Schema as Json, SchemaGenerator, json_schema};
 use serde_json::{Map, Value};
 
 use super::{Schema, SerdeModality};
 use crate::PartId;
-use crate::report::{AppliedReport, Artifacts, Report, StrippedItem};
+use crate::report::{Analyzed, AppliedReport, Artifacts, Report, StrippedItem};
 use crate::review::{Edit, Review};
 
 /// How a registered modality describes its part arms, one per wire form.
@@ -192,16 +192,34 @@ pub(super) fn report(registry: &Schema, generator: &mut SchemaGenerator) -> Json
     });
 
     // `id` is the report's identity, a UUID the digest covers, and `source`
-    // its document's source, the digest of its bytes and decode policy.
-    // `stripped` lists the
-    // hidden content stripped from each part, which the digest covers too.
+    // its document's source, the digest of its bytes and decode policy. The
+    // rest is what the last walk saw (the policy, the format, the engine, the
+    // hidden content stripped) and how far the analysis reached (the labels in
+    // scope, what analyzed each modality, the parts nothing analyzed), which
+    // the digest covers too.
     json_schema!({
         "type": "object",
         "properties": {
             "id": { "type": "string", "format": "uuid" },
             "source": generator.subschema_for::<AuditHash>(),
+            "policy": generator.subschema_for::<HiddenContentPolicy>(),
+            "format": { "type": "string" },
+            "engine": { "type": "string" },
+            "in_scope": { "type": "array", "items": generator.subschema_for::<LabelRef>() },
+            "analyzed": { "type": "array", "items": generator.subschema_for::<Analyzed>() },
             "parts": { "type": "array", "items": part },
             "stripped": { "type": "array", "items": generator.subschema_for::<StrippedItem>() },
+            "unanalyzed": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "id": generator.subschema_for::<PartId>(),
+                        "modality": { "type": "string" },
+                    },
+                    "required": ["id", "modality"],
+                },
+            },
         },
         "required": ["id", "source", "parts"],
     })

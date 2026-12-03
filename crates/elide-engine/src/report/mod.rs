@@ -18,19 +18,24 @@
 
 mod applied;
 mod artifacts;
+mod coverage;
 mod detected;
 mod group;
 mod part;
 mod parts;
+mod walk;
 
 pub use self::applied::AppliedReport;
 pub use self::artifacts::Artifacts;
 pub(crate) use self::artifacts::ModalityTag;
-pub(crate) use self::detected::StrippedRecord;
-pub use self::detected::{Report, StrippedItem};
+pub use self::coverage::Analyzed;
+pub(crate) use self::coverage::Coverage;
+pub use self::detected::Report;
 pub(crate) use self::group::{ArtifactGroup, EntityGroup, ErasedGroup, GroupItem};
 pub use self::part::Part;
 pub use self::parts::{PartEntity, Parts};
+pub use self::walk::StrippedItem;
+pub(crate) use self::walk::{ENGINE, Kinded, StrippedRecord, WalkRecord};
 
 /// The result of an analysis: its findings and the enrichment behind them.
 ///

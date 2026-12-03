@@ -26,7 +26,10 @@ use elide_redaction::Anonymizer;
 
 pub use self::part_id::PartId;
 use self::pipeline::{ErasedPipeline, ModalityPipeline, metadata};
-use self::report::{AnalyzedDocument, AppliedReport, Artifacts, Report, StrippedRecord};
+use self::report::{
+    AnalyzedDocument, AppliedReport, Artifacts, Coverage, ENGINE, Report, StrippedRecord,
+    WalkRecord,
+};
 use self::review::{ProposedEdit, Review, ReviewPolicy, Reviewer};
 use self::schema::{Schema, SerdeModality};
 use self::traversal::{Analyze, Read, Redact, Walk};
@@ -164,6 +167,11 @@ impl Orchestrator {
     /// the other half defaults to a no-op, which still erases flagged hidden
     /// content.
     ///
+    /// # Panics
+    ///
+    /// When another modality is registered under `M`'s
+    /// [name](elide_core::modality::Modality::NAME).
+    ///
     /// [`with_analyzer`]: Self::with_analyzer
     /// [`with_anonymizer`]: Self::with_anonymizer
     /// [`Metadata`]: elide_core::modality::metadata::Metadata
@@ -192,6 +200,11 @@ impl Orchestrator {
     /// For a modality a caller only ever [`analyze`]s (never redacts): there is
     /// no need to fabricate an anonymizer to satisfy [`with_modality`].
     ///
+    /// # Panics
+    ///
+    /// When another modality is registered under `M`'s
+    /// [name](elide_core::modality::Modality::NAME).
+    ///
     /// [`analyze`]: Self::analyze
     /// [`with_modality`]: Self::with_modality
     #[must_use]
@@ -215,6 +228,11 @@ impl Orchestrator {
     ///
     /// For a modality whose entities are supplied out-of-band (a rebuilt report)
     /// and only redacted: there is no need to fabricate an analyzer.
+    ///
+    /// # Panics
+    ///
+    /// When another modality is registered under `M`'s
+    /// [name](elide_core::modality::Modality::NAME).
     #[must_use]
     pub fn with_anonymizer<M>(mut self, anonymizer: Anonymizer<M>) -> Self
     where
@@ -318,7 +336,10 @@ impl Orchestrator {
     /// another recognizer, say) without paying for OCR/STT again.
     ///
     /// A group `prior` has no artifact for, a part it never analyzed, re-runs
-    /// from an empty (default) artifact, i.e. it re-enriches.
+    /// from an empty (default) artifact, i.e. it re-enriches. The report
+    /// [lists](crate::report::Analyzed::enrichers) this orchestrator's
+    /// enrichers for each modality either way, what `prior` restored taken as
+    /// theirs, unless the scope's catalog is empty and nothing ran.
     ///
     /// # Errors
     ///
@@ -362,12 +383,16 @@ impl Orchestrator {
             report: &mut report,
             artifacts: &mut artifacts,
             stripped: StrippedRecord::default(),
+            coverage: Coverage::default(),
         };
         Walk::new(self, &mut visitor)
             .parts(document, &PartId::root())
             .await?;
-        let stripped = visitor.stripped;
-        report.set_stripped(stripped);
+        let walk = walked(document, visitor.stripped);
+        let mut coverage = visitor.coverage;
+        coverage.set_in_scope(self.scope.catalog.refs());
+        report.walk = walk;
+        report.coverage = coverage;
 
         Ok(AnalyzedDocument { report, artifacts })
     }
@@ -414,8 +439,9 @@ impl Orchestrator {
         // happens on `report`'s own groups, which are returned as the audit
         // trail. The document redacts its streams in place and folds its blobs
         // bottom-up through the recursion.
-        // The applied report's stripped section is what this walk saw, whatever
-        // the report passed in carried.
+        // What the applied report says the walk saw (what was stripped, the
+        // policy, the format) is this walk's, whatever the report passed in
+        // carried; how far the analysis reached is carried as it was.
         let mut visitor = Redact {
             report: &mut report,
             stripped: StrippedRecord::default(),
@@ -424,9 +450,8 @@ impl Orchestrator {
         Walk::new(self, &mut visitor)
             .parts(document, &PartId::root())
             .await?;
-        let Redact {
-            stripped, applied, ..
-        } = visitor;
+        let walk = walked(document, visitor.stripped);
+        let applied = visitor.applied;
         // A part the walk never reached (a hand-built or edited report naming a
         // part the document does not have) would leave its entities unredacted.
         if let Some(id) = report.parts.iter().find_map(|(id, entities)| {
@@ -436,7 +461,7 @@ impl Orchestrator {
                 "report part `{id}` names no part of the document"
             )));
         }
-        report.set_stripped(stripped);
+        report.walk = walk;
         Ok(AppliedReport(report))
     }
 
@@ -445,7 +470,9 @@ impl Orchestrator {
     ///
     /// `by` is the reviewer as the deployment authenticated them: a review
     /// carries what was decided and why, never who decided it, so it cannot
-    /// speak for anyone else. Each edit is recorded on the entities it touches,
+    /// speak for anyone else. A certificate shows `by` as given, so a
+    /// deployment that hands certificates out passes an identifier it is
+    /// willing to show (a role, a pseudonymous id), not an email. Each edit is recorded on the entities it touches,
     /// naming `by` and the edit's reason, and sets what it changes: an include
     /// adds an entity, started by an `Included` event, a relabel or relocation
     /// changes the entity's label or location, and a suppression or a
@@ -589,4 +616,15 @@ fn decoded(document: &Document) -> Result<AuditHash> {
              content",
         )
     })
+}
+
+/// What a walk over `document` saw: what was `stripped`, and the document's
+/// policy and format, under this engine.
+fn walked(document: &Document, stripped: StrippedRecord) -> WalkRecord {
+    WalkRecord {
+        stripped,
+        policy: document.hidden_content_policy(),
+        format: document.format_id().as_str().to_owned(),
+        engine: ENGINE.to_owned(),
+    }
 }
