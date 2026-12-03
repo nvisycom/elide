@@ -1,212 +1,302 @@
-//! [`GeneralizeDate`]: reduce a date/timestamp to a coarser granularity
-//! (year, year-month, or hour), preserving analytical utility while
-//! removing identifier-level precision.
+//! [`GeneralizeDate`]: reduce a date or timestamp to a coarser granularity
+//! (its year, say), keeping its analytical use while dropping
+//! identifier-level detail.
 
 use elide_core::entity::Entity;
 use elide_core::modality::TextRedactable;
 use elide_core::modality::text::TextReplacement;
 use elide_core::redaction::{LeakProfile, Operator, Treatment};
 use elide_core::{Component, Result};
-use jiff::civil::{Date, DateTime, Time};
+use jiff::fmt::strtime::BrokenDownTime;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+use self::DateGranularity::{Day, Hour, Minute, Month, Second, Year};
+use self::Offset::{Absent, Basic, Extended};
 use crate::operators::{Attempt, TryOperator};
 
-/// The coarseness a [`GeneralizeDate`] reduces a date/timestamp to.
+/// How finely a date or time is written, coarse to fine.
 ///
-/// Every rendering is numeric and keeps the input value's own layout (ISO
-/// dashes or US slashes), so there are no localized month names or week
-/// markers to configure.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// The granularity a [`GeneralizeDate`] reduces a value to, and the
+/// granularity a value was written at: a value is reduced only to one no
+/// finer than its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum DateGranularity {
-    /// Year only: `1987-03-14` → `1987`. The HIPAA Safe Harbor default,
-    /// §164.514(b)(2)(i)(C) keeps year but drops finer date elements.
+    /// The year alone: `1987-03-14` becomes `1987`. The HIPAA Safe Harbor
+    /// default, §164.514(b)(2)(i)(C) keeps the year and drops the finer date
+    /// elements.
     #[default]
     Year,
-    /// Year and month: `1987-03-14` → `1987-03`.
-    YearMonth,
-    /// Date down to the hour: `1987-03-14T09:32:15` → `1987-03-14T09`.
-    /// A value with no time-of-day can't reduce to an hour and is declined.
+    /// The year and month: `1987-03-14` becomes `1987-03`.
+    Month,
+    /// The date: `1987-03-14T09:32:15` becomes `1987-03-14`.
+    Day,
+    /// The date and hour: `1987-03-14T09:32:15` becomes `1987-03-14T09`.
     Hour,
+    /// The date, hour, and minute.
+    Minute,
+    /// The date and time to the second, any fraction dropped.
+    Second,
 }
 
-/// Which written date convention a [`GeneralizeDate`] accepts on *input*.
+/// A syntax a [`GeneralizeDate`] reads a date in, and writes it back in.
 ///
-/// This governs only how the entity value is *parsed*; the output mirrors
-/// each value's own convention (see [`GeneralizeDate::render`]). The choice
-/// is explicit, never inferred from the entity's language: `03/04/1987` is
-/// a real date under both conventions (March 4 vs. April 3), so a wrong
-/// guess would silently emit a plausible-but-wrong month. The policy
-/// author, who knows the corpus's convention, sets it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// A slash order is named, never guessed: `03/04/1987` is a real date both
+/// month first and day first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum DateStyle {
-    /// ISO-8601 only: `1987-03-14`, `1987-03-14T09:32:15`. The unambiguous
-    /// default.
-    #[default]
-    Iso,
-    /// US month-first slashes: `MM/DD/YYYY` (`03/14/1987`), with an optional
-    /// space-separated time (`03/14/1987 09:32:15`). ISO input is still
-    /// accepted too, so a mixed corpus degrades gracefully.
-    Us,
+pub enum DateSyntax {
+    /// ISO 8601, to any granularity: `1987`, `1987-03`, `1987-03-14`,
+    /// `1987-03-14T09`, `1987-03-14T09:32:15+02:00`. A `T`, `t`, or space
+    /// separates the date from the time, and `Z` is a zero offset.
+    Iso8601,
+    /// Month first, with slashes: `03/14/1987`, `03/14/1987 09:32`. Coarser
+    /// forms are `03/1987` and `1987`.
+    MonthFirst,
+    /// Day first, with slashes: `14/03/1987`, `14/03/1987 09:32`. Coarser forms
+    /// are `03/1987` and `1987`.
+    DayFirst,
+}
+
+/// The offset from UTC a [`Form`] writes after its time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Offset {
+    /// None.
+    Absent,
+    /// `+02:00`.
+    Extended,
+    /// `+0200`.
+    Basic,
+}
+
+/// One written form of a syntax: its granularity, its `strftime` layout, and
+/// the offset it writes.
+struct Form {
+    granularity: DateGranularity,
+    format: &'static str,
+    offset: Offset,
+}
+
+const fn form(granularity: DateGranularity, format: &'static str, offset: Offset) -> Form {
+    Form {
+        granularity,
+        format,
+        offset,
+    }
+}
+
+/// ISO 8601's forms. A time with seconds may carry a fraction, read and then
+/// dropped.
+const ISO8601: &[Form] = &[
+    form(Year, "%Y", Absent),
+    form(Month, "%Y-%m", Absent),
+    form(Day, "%Y-%m-%d", Absent),
+    form(Hour, "%Y-%m-%dT%H", Absent),
+    form(Hour, "%Y-%m-%dT%H%:z", Extended),
+    form(Hour, "%Y-%m-%dT%H%z", Basic),
+    form(Minute, "%Y-%m-%dT%H:%M", Absent),
+    form(Minute, "%Y-%m-%dT%H:%M%:z", Extended),
+    form(Minute, "%Y-%m-%dT%H:%M%z", Basic),
+    form(Second, "%Y-%m-%dT%H:%M:%S", Absent),
+    form(Second, "%Y-%m-%dT%H:%M:%S%:z", Extended),
+    form(Second, "%Y-%m-%dT%H:%M:%S%z", Basic),
+    form(Second, "%Y-%m-%dT%H:%M:%S%.f", Absent),
+    form(Second, "%Y-%m-%dT%H:%M:%S%.f%:z", Extended),
+    form(Second, "%Y-%m-%dT%H:%M:%S%.f%z", Basic),
+];
+
+/// Month-first slash dates' forms.
+const MONTH_FIRST: &[Form] = &[
+    form(Year, "%Y", Absent),
+    form(Month, "%m/%Y", Absent),
+    form(Day, "%m/%d/%Y", Absent),
+    form(Hour, "%m/%d/%Y %H", Absent),
+    form(Minute, "%m/%d/%Y %H:%M", Absent),
+    form(Second, "%m/%d/%Y %H:%M:%S", Absent),
+    form(Second, "%m/%d/%Y %H:%M:%S%.f", Absent),
+];
+
+/// Day-first slash dates' forms.
+const DAY_FIRST: &[Form] = &[
+    form(Year, "%Y", Absent),
+    form(Month, "%m/%Y", Absent),
+    form(Day, "%d/%m/%Y", Absent),
+    form(Hour, "%d/%m/%Y %H", Absent),
+    form(Minute, "%d/%m/%Y %H:%M", Absent),
+    form(Second, "%d/%m/%Y %H:%M:%S", Absent),
+    form(Second, "%d/%m/%Y %H:%M:%S%.f", Absent),
+];
+
+impl DateSyntax {
+    /// The forms this syntax reads, the first of each granularity and offset
+    /// the one it writes.
+    fn forms(self) -> &'static [Form] {
+        match self {
+            Self::Iso8601 => ISO8601,
+            Self::MonthFirst => MONTH_FIRST,
+            Self::DayFirst => DAY_FIRST,
+        }
+    }
+
+    /// `text` reduced to `granularity` in this syntax, or `None` when no form
+    /// reads it, or it is coarser than `granularity`.
+    fn reduce(self, text: &str, granularity: DateGranularity) -> Option<String> {
+        let (text, zulu) = self.normalized(text.trim());
+        let (read, mut parts) = self.forms().iter().find_map(|form| {
+            let parts = BrokenDownTime::parse(form.format, &text).ok()?;
+            // A day is checked against its month; a layout reads it alone.
+            (parts.day().is_none() || parts.to_date().is_ok()).then_some((form, parts))
+        })?;
+        if read.granularity < granularity {
+            return None;
+        }
+        let offset = if granularity >= Hour {
+            read.offset
+        } else {
+            Absent
+        };
+        let target = self
+            .forms()
+            .iter()
+            .find(|form| form.granularity == granularity && form.offset == offset)?;
+        if granularity < Month {
+            parts.set_month(None).ok()?;
+        }
+        if granularity < Day {
+            parts.set_day(None).ok()?;
+        }
+        if granularity < Hour {
+            parts.set_hour(None).ok()?;
+        }
+        if granularity < Minute {
+            parts.set_minute(None).ok()?;
+        }
+        if granularity < Second {
+            parts.set_second(None).ok()?;
+        }
+        let written = parts.to_string(target.format).ok()?;
+        Some(match written.strip_suffix("+00:00") {
+            Some(local) if zulu => format!("{local}Z"),
+            _ => written,
+        })
+    }
+
+    /// `text` as this syntax's forms read it, and whether it ended in `Z`:
+    /// ISO 8601's `t` or space before the time read as `T`, and its `Z` as
+    /// `+00:00`.
+    fn normalized(self, text: &str) -> (String, bool) {
+        let mut text = text.to_owned();
+        if self != Self::Iso8601 {
+            return (text, false);
+        }
+        if let Some(at) = text.get(10..11)
+            && (at == "t" || at == " ")
+        {
+            text.replace_range(10..11, "T");
+        }
+        let zulu = text.ends_with(['Z', 'z']);
+        if zulu {
+            text.pop();
+            text.push_str("+00:00");
+        }
+        (text, zulu)
+    }
 }
 
 /// Reduces a date or timestamp to a coarser granularity, like its year.
 ///
-/// Parses the entity value as an ISO-8601 date (`1987-03-14`) or datetime
-/// (`1987-03-14T09:32:15`), or, in [`DateStyle::Us`], a `MM/DD/YYYY` slash
-/// date, and re-renders it at the configured [`DateGranularity`]. This is
-/// the shape HIPAA Safe Harbor §164.514(b)(2)(i)(C) requires, dates
-/// directly related to an individual reduced to the year, while preserving
-/// the coarse value analytics still need (age band, cohort). The output
-/// keeps the input value's own convention (dashes for ISO, slashes for US),
-/// so the redacted value still reads naturally in its source document.
+/// It reads the value in the first of its [syntaxes](Self::with_syntaxes)
+/// that reads it (ISO 8601 by default), keeps the parts down to the
+/// configured [`DateGranularity`], and writes the result in the same syntax's
+/// form for that granularity: `1987-03-14` reduces to `1987-03`, and
+/// `03/14/1987` to `03/1987`. That is the shape HIPAA Safe Harbor
+/// §164.514(b)(2)(i)(C) asks of dates tied to a person, the year kept and the
+/// finer parts gone, while the coarse value analytics need (an age band, a
+/// cohort) survives.
 ///
-/// [`GeneralizeDate`] only reasons about dates, so it is a [`TryOperator`]: a
-/// value that doesn't parse as a date, or has too little precision for the
-/// target granularity (a bare date asked to reduce to
-/// [`Hour`](DateGranularity::Hour)), is *declined*. Used directly as an
-/// [`Operator`] it erases a declined value (the safe default); wrap it in
-/// [`WithFallback`] to choose a different treatment.
+/// A value coarser than the granularity asked for (a date asked for its
+/// hour) is declined: a part it does not have is never filled in. An offset
+/// from UTC is kept on a time, and dropped with it.
+///
+/// It is a [`TryOperator`]: a value no syntax reads, or one it cannot reduce,
+/// is *declined*. Used directly as an [`Operator`] it erases a declined value
+/// (the safe default); wrap it in [`WithFallback`] to choose another
+/// treatment.
 ///
 /// [`WithFallback`]: crate::operators::WithFallback
 ///
 /// # Example
 ///
 /// ```
-/// # use elide_redaction::operators::{GeneralizeDate, DateGranularity};
-/// let g = GeneralizeDate::new(DateGranularity::Year);
-/// assert_eq!(g.render("1987-03-14"), Some("1987".to_owned()));
-/// assert_eq!(g.render("not a date"), None); // declined
+/// # use elide_redaction::operators::{DateGranularity, DateSyntax, GeneralizeDate};
+/// let year = GeneralizeDate::new(DateGranularity::Year);
+/// assert_eq!(year.render("1987-03-14"), Some("1987".to_owned()));
+/// assert_eq!(year.render("not a date"), None); // declined
+///
+/// let month = GeneralizeDate::new(DateGranularity::Month).with_syntaxes([DateSyntax::MonthFirst]);
+/// assert_eq!(month.render("03/14/1987"), Some("03/1987".to_owned()));
 /// ```
-#[derive(Debug, Clone, Default, Component)]
-#[component(name = "generalize_date", version = "1.0.0")]
+#[derive(Debug, Clone, Component)]
+#[component(name = "generalize_date", version = "2.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GeneralizeDate {
+    /// The granularity a value is reduced to.
+    #[cfg_attr(feature = "serde", serde(default))]
     granularity: DateGranularity,
-    style: DateStyle,
+    /// The syntaxes a value is read in, in order.
+    #[cfg_attr(feature = "serde", serde(default = "iso8601"))]
+    syntaxes: Vec<DateSyntax>,
 }
 
-/// The characters that separate the date from the time in a datetime
-/// value: `T`/`t` (ISO) or a space (both styles). Shared by the date-part
-/// split and the time detection so the two never drift.
-const DATETIME_SEPARATORS: [char; 3] = ['T', 't', ' '];
+#[cfg(feature = "serde")]
+fn iso8601() -> Vec<DateSyntax> {
+    vec![DateSyntax::Iso8601]
+}
+
+impl Default for GeneralizeDate {
+    /// Reduce to the year, reading ISO 8601.
+    fn default() -> Self {
+        Self::new(Year)
+    }
+}
 
 impl GeneralizeDate {
-    /// A generalizer reducing to `granularity`, accepting ISO-8601 input.
+    /// A generalizer reducing to `granularity`, reading ISO 8601.
     pub fn new(granularity: DateGranularity) -> Self {
         Self {
             granularity,
-            style: DateStyle::Iso,
+            syntaxes: vec![DateSyntax::Iso8601],
         }
     }
 
-    /// Set the input date convention this operator accepts (see [`DateStyle`]).
-    ///
-    /// ISO-8601 input is always accepted; the output keeps each value's own
-    /// layout.
+    /// Read each value in the first of `syntaxes` that reads it, instead of
+    /// ISO 8601 alone.
     #[must_use]
-    pub fn with_style(mut self, style: DateStyle) -> Self {
-        self.style = style;
+    pub fn with_syntaxes(mut self, syntaxes: impl IntoIterator<Item = DateSyntax>) -> Self {
+        self.syntaxes = syntaxes.into_iter().collect();
         self
     }
 
-    /// Accept US month-first slash dates (`MM/DD/YYYY`) on input, in
-    /// addition to ISO. Shorthand for [`with_style`](Self::with_style)
-    /// with [`DateStyle::Us`].
-    #[must_use]
-    pub fn with_us_format(self) -> Self {
-        self.with_style(DateStyle::Us)
-    }
-
-    /// The generalized rendering of `value`, or `None` when the operator
-    /// declines.
-    ///
-    /// `None` when it can't be parsed as a date or reduced at this granularity.
-    ///
-    /// The output mirrors the *input value's own* convention, decided per
-    /// value rather than by a configured style: a slash date keeps slashes
-    /// and month-first order, an ISO date keeps dashes. So `1987-03-14`
-    /// reduces to `1987-03` while `03/14/1987` reduces to `03/1987`, and
-    /// their `Hour` forms are `1987-03-14T09` and `03/14/1987 09`. `Year`
-    /// is the four digits either way. (`DateStyle` only governs how the
-    /// input is *parsed*, never how it is rendered.)
-    pub fn render(&self, value: &str) -> Option<String> {
-        let value = value.trim();
-        let date = self.parse_date(value)?;
-        let (y, m, d) = (date.year(), date.month(), date.day());
-
-        // Echo the input's own layout: a value written with slashes is
-        // month-first US, otherwise ISO dashes.
-        let slashed = value.contains('/');
-
-        Some(match self.granularity {
-            DateGranularity::Year => format!("{y:04}"),
-            DateGranularity::YearMonth if slashed => format!("{m:02}/{y:04}"),
-            DateGranularity::YearMonth => format!("{y:04}-{m:02}"),
-            // Reducing to the hour needs a value that actually carried a
-            // time-of-day, not one defaulted to midnight; `carried_time`
-            // inspects the value to tell those apart.
-            DateGranularity::Hour => {
-                let h = self.carried_time(value)?.hour();
-                if slashed {
-                    format!("{m:02}/{d:02}/{y:04} {h:02}")
-                } else {
-                    format!("{y:04}-{m:02}-{d:02}T{h:02}")
-                }
-            }
-        })
-    }
-
-    /// Parse the date part of `value` under this operator's [`DateStyle`].
-    /// ISO is always tried; `Us` additionally accepts `MM/DD/YYYY`.
-    fn parse_date(&self, value: &str) -> Option<Date> {
-        if let Ok(date) = value.parse::<Date>() {
-            return Some(date);
-        }
-        match self.style {
-            DateStyle::Iso => None,
-            // Take just the date portion; a trailing time (if any) is handled
-            // by `carried_time` for the Hour granularity.
-            DateStyle::Us => {
-                let date_part = value.split(DATETIME_SEPARATORS).next().unwrap_or(value);
-                Date::strptime("%m/%d/%Y", date_part).ok()
-            }
-        }
-    }
-
-    /// Parse `value` as a datetime, but only when it carried an explicit
-    /// time-of-day, `None` for a bare date.
-    ///
-    /// jiff parses a bare date as a `DateTime` too (defaulting to midnight),
-    /// so the parse type can't reveal whether a time was present; we detect
-    /// the `<date><sep><time>` shape by splitting on the separator and
-    /// parsing each side. The date part goes through [`parse_date`] (so US
-    /// slashes work), and the time part through jiff's [`Time`], which
-    /// accepts `HH:MM`, `HH:MM:SS`, and fractional seconds alike, so a
-    /// minute-precision US timestamp is not spuriously declined. Separators
-    /// are `T`/`t` (ISO) or a space (both styles).
-    ///
-    /// [`parse_date`]: Self::parse_date
-    fn carried_time(&self, value: &str) -> Option<DateTime> {
-        let separator = value.find(DATETIME_SEPARATORS)?;
-        let date = self.parse_date(&value[..separator])?;
-        let time: Time = value[separator + 1..].parse().ok()?;
-        Some(date.to_datetime(time))
+    /// `text` reduced, written in the syntax that read it, or `None` when the
+    /// operator declines: no syntax reads it, or it has no part at this
+    /// granularity.
+    pub fn render(&self, text: &str) -> Option<String> {
+        self.syntaxes
+            .iter()
+            .find_map(|syntax| syntax.reduce(text, self.granularity))
     }
 }
 
 impl<M: TextRedactable> Operator<M> for GeneralizeDate {
     fn leak_profile(&self) -> LeakProfile {
-        // The retained granularity (the year, say) survives; the finer
-        // elements are gone. Some shape leaks: partial.
+        // The kept granularity (the year, say) survives; the finer parts are
+        // gone. Some shape leaks: partial.
         LeakProfile::Partial
     }
 
@@ -244,132 +334,94 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn year_keeps_only_the_year() {
-        let g = GeneralizeDate::new(DateGranularity::Year);
-        assert_eq!(g.render("1987-03-14"), Some("1987".to_owned()));
-        // A datetime reduces the same way.
-        assert_eq!(g.render("1987-03-14T09:32:15"), Some("1987".to_owned()));
+    fn to(granularity: DateGranularity) -> GeneralizeDate {
+        GeneralizeDate::new(granularity)
     }
 
     #[test]
-    fn year_month_keeps_year_and_month() {
-        let g = GeneralizeDate::new(DateGranularity::YearMonth);
-        assert_eq!(g.render("1987-03-14"), Some("1987-03".to_owned()));
+    fn each_granularity_keeps_its_parts() {
+        let at = "1987-03-14T09:32:15";
+        assert_eq!(to(Year).render(at).as_deref(), Some("1987"));
+        assert_eq!(to(Month).render(at).as_deref(), Some("1987-03"));
+        assert_eq!(to(Day).render(at).as_deref(), Some("1987-03-14"));
+        assert_eq!(to(Hour).render(at).as_deref(), Some("1987-03-14T09"));
+        assert_eq!(to(Minute).render(at).as_deref(), Some("1987-03-14T09:32"));
+        assert_eq!(to(Year).render("  1987-03-14 ").as_deref(), Some("1987"));
     }
 
     #[test]
-    fn hour_needs_a_time_of_day() {
-        let g = GeneralizeDate::new(DateGranularity::Hour);
+    fn a_value_coarser_than_asked_or_no_date_is_declined() {
+        assert_eq!(to(Hour).render("1987-03-14"), None);
+        assert_eq!(to(Day).render("1987-03"), None);
+        assert_eq!(to(Year).render("not a date"), None);
+        assert_eq!(to(Year).render("1987-02-30"), None);
+    }
+
+    #[test]
+    fn iso_reads_every_time_separator_and_offset() {
+        let hour = to(Hour);
+        for text in [
+            "1987-03-14T09:00:00",
+            "1987-03-14t09:00:00",
+            "1987-03-14 09:00:00",
+            "1987-03-14T09:32",
+            "1987-03-14T09:32:15.250",
+        ] {
+            assert_eq!(
+                hour.render(text).as_deref(),
+                Some("1987-03-14T09"),
+                "{text}"
+            );
+        }
         assert_eq!(
-            g.render("1987-03-14T09:32:15"),
-            Some("1987-03-14T09".to_owned())
-        );
-        // A bare date has no hour to keep, so it is declined.
-        assert_eq!(g.render("1987-03-14"), None);
-    }
-
-    #[test]
-    fn hour_accepts_every_iso_time_separator() {
-        let g = GeneralizeDate::new(DateGranularity::Hour);
-        // Uppercase T, lowercase t, and the space-separated extended form
-        // are all valid ISO separators jiff accepts.
-        assert_eq!(
-            g.render("1987-03-14T09:00:00"),
-            Some("1987-03-14T09".to_owned())
+            hour.render("1987-03-14T09:32:15+02:00").as_deref(),
+            Some("1987-03-14T09+02:00")
         );
         assert_eq!(
-            g.render("1987-03-14t09:00:00"),
-            Some("1987-03-14T09".to_owned())
+            hour.render("1987-03-14T09:32+0200").as_deref(),
+            Some("1987-03-14T09+0200")
         );
         assert_eq!(
-            g.render("1987-03-14 09:00:00"),
-            Some("1987-03-14T09".to_owned())
+            hour.render("2021-11-24T18:48:00.0000000Z").as_deref(),
+            Some("2021-11-24T18Z")
         );
-        // Minute precision (no seconds) is accepted too.
+        // The offset goes with the time.
         assert_eq!(
-            g.render("1987-03-14T09:32"),
-            Some("1987-03-14T09".to_owned())
+            to(Year).render("2021-11-24T18:48:00Z").as_deref(),
+            Some("2021")
         );
     }
 
     #[test]
-    fn unparseable_is_declined() {
+    fn a_slash_date_reads_only_in_the_order_asked_for() {
+        assert_eq!(to(Month).render("03/14/1987"), None);
+        let month_first = to(Month).with_syntaxes([DateSyntax::Iso8601, DateSyntax::MonthFirst]);
+        assert_eq!(month_first.render("04/03/1987").as_deref(), Some("04/1987"));
+        assert_eq!(month_first.render("1987-03-14").as_deref(), Some("1987-03"));
+        let day_first = to(Month).with_syntaxes([DateSyntax::DayFirst]);
+        assert_eq!(day_first.render("04/03/1987").as_deref(), Some("03/1987"));
+        assert_eq!(day_first.render("14/03/1987").as_deref(), Some("03/1987"));
+    }
+
+    #[test]
+    fn a_slash_timestamp_reduces_to_the_hour() {
+        let hour = to(Hour).with_syntaxes([DateSyntax::MonthFirst]);
         assert_eq!(
-            GeneralizeDate::new(DateGranularity::Year).render("not a date"),
-            None
+            hour.render("03/14/1987 09:32:15").as_deref(),
+            Some("03/14/1987 09")
         );
-    }
-
-    #[test]
-    fn us_format_parses_month_first_slashes_and_echoes_slashes() {
-        // 03/14/1987 is March 14 under the US convention; the output keeps
-        // the input's slash convention (month/year), not ISO dashes.
-        let g = GeneralizeDate::new(DateGranularity::YearMonth).with_us_format();
-        assert_eq!(g.render("03/14/1987"), Some("03/1987".to_owned()));
-        // Same instant, ISO input → ISO output: the operator mirrors each
-        // value's own convention.
-        assert_eq!(g.render("1987-03-14"), Some("1987-03".to_owned()));
-    }
-
-    #[test]
-    fn us_format_still_accepts_iso() {
-        // A US-mode operator degrades gracefully on ISO input in a mixed corpus.
-        let g = GeneralizeDate::new(DateGranularity::Year).with_us_format();
-        assert_eq!(g.render("1987-03-14"), Some("1987".to_owned()));
-    }
-
-    #[test]
-    fn iso_mode_declines_us_slashes() {
-        // The default is strict: month-first slashes are not ISO, so declined,
-        // never silently reinterpreted.
-        let g = GeneralizeDate::new(DateGranularity::YearMonth);
-        assert_eq!(g.render("03/14/1987"), None);
-    }
-
-    #[test]
-    fn us_format_reduces_a_timestamp_to_the_hour() {
-        let g = GeneralizeDate::new(DateGranularity::Hour).with_us_format();
-        // Slash input → slash output (month/day/year, space before hour).
         assert_eq!(
-            g.render("03/14/1987 09:32:15"),
-            Some("03/14/1987 09".to_owned())
+            hour.render("03/14/1987 09:32").as_deref(),
+            Some("03/14/1987 09")
         );
-        // A minute-precision timestamp (no seconds) still reduces, the time
-        // part is parsed as a jiff Time, which accepts HH:MM.
-        assert_eq!(
-            g.render("03/14/1987 09:32"),
-            Some("03/14/1987 09".to_owned())
-        );
-        // A bare US date has no time, so Hour declines it.
-        assert_eq!(g.render("03/14/1987"), None);
-    }
-
-    #[test]
-    fn us_month_first_is_not_day_first() {
-        // 04/03/1987 under US = April 3, not March 4, the disambiguation the
-        // explicit style buys us. Output echoes slashes (month/year).
-        let g = GeneralizeDate::new(DateGranularity::YearMonth).with_us_format();
-        assert_eq!(g.render("04/03/1987"), Some("04/1987".to_owned()));
+        assert_eq!(hour.render("03/14/1987"), None);
     }
 
     #[tokio::test]
     async fn bare_operator_erases_a_declined_value() {
-        // The Operator impl (not just `render`): a declined value takes the
-        // safe default of erasure when the operator is used on its own.
         let e = Entity::fixture("date_of_birth", 0..8);
-        let out = OperatorFixture::<Text>::replacement(
-            &GeneralizeDate::new(DateGranularity::Year),
-            &e,
-            &TextData::new("someday"),
-        )
-        .await;
+        let out =
+            OperatorFixture::<Text>::replacement(&to(Year), &e, &TextData::new("someday")).await;
         assert_eq!(out, Some(TextReplacement::Removed));
-    }
-
-    #[test]
-    fn tolerates_surrounding_whitespace() {
-        let g = GeneralizeDate::new(DateGranularity::Year);
-        assert_eq!(g.render("  1987-03-14 "), Some("1987".to_owned()));
     }
 }
