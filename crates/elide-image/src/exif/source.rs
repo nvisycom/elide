@@ -614,7 +614,7 @@ mod tests {
         };
         assert_eq!(value(Field::Make), "Nvisy");
         assert_eq!(value(Field::SerialNumber), "SN-42");
-        assert_eq!(value(Field::DateTimeOriginal), "2024:01:02 03:04:05");
+        assert_eq!(value(Field::DateTimeOriginal), "2024-01-02T03:04:05");
         assert_eq!(value(Field::Artist), "Jane Roe");
         assert_eq!(value(Field::ImageDescription), "Jane at the clinic");
     }

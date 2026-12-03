@@ -10,9 +10,9 @@ const SHEET: &str = concat!(
 );
 
 #[test]
-fn extracts_shared_and_inline_cells_skips_numbers() {
+fn extracts_shared_inline_and_number_cells() {
     let cells = parse_cells(SHEET).unwrap();
-    assert_eq!(cells.len(), 3, "two shared + one inline, number skipped");
+    assert_eq!(cells.len(), 4, "two shared, one inline, one number");
 
     // A1 shared index 0.
     assert_eq!(cells[0].coord, CellCoord::new(0, 0));
@@ -25,6 +25,23 @@ fn extracts_shared_and_inline_cells_skips_numbers() {
     // B2 inline: its text is exactly the SSN.
     assert_eq!(cells[2].coord, CellCoord::new(1, 1));
     assert_eq!(cells[2].value.inline_text(), Some("123-45-6789"));
+
+    // C3 a number, as written.
+    assert_eq!(cells[3].coord, CellCoord::new(2, 2));
+    assert_eq!(cells[3].value, CellValue::Number("42".to_owned()));
+}
+
+#[test]
+fn a_boolean_or_an_error_is_skipped_and_a_style_is_read() {
+    let sheet = concat!(
+        r#"<?xml version="1.0"?><worksheet><sheetData><row r="1">"#,
+        r#"<c r="A1" t="b"><v>1</v></c><c r="B1" t="e"><v>#N/A</v></c>"#,
+        r#"<c r="C1" s="2" t="n"><v>31850</v></c>"#,
+        r#"</row></sheetData></worksheet>"#,
+    );
+    let cells = parse_cells(sheet).unwrap();
+    assert_eq!(cells.len(), 1);
+    assert_eq!(cells[0].style, Some(2));
 }
 
 #[test]

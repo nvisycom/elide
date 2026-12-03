@@ -30,6 +30,7 @@ use std::{io, mem};
 
 use bytes::Bytes;
 use elide_core::entity::LabelRef;
+use jiff::fmt::strtime::BrokenDownTime;
 use quick_xml::NsReader;
 use quick_xml::escape::resolve_xml_entity;
 use quick_xml::events::{BytesRef, BytesStart, BytesText, Event};
@@ -68,9 +69,38 @@ const ELEMENT_FIELDS: &[&str] = &[
     "HyperlinkBase",
 ];
 
-/// The element fields that hold a typed W3CDTF timestamp, which is removed
-/// rather than overwritten with arbitrary text or left empty.
+/// The element fields that hold a typed W3CDTF timestamp, which takes a new
+/// value only in [`W3CDTF`] and is otherwise removed.
 const TIMESTAMPS: &[&str] = &["created", "modified"];
+
+/// The layouts of the W3C date and time format (W3CDTF) a timestamp property
+/// is written in: a year, a month, a date, or a time to the minute or second
+/// with its offset from UTC.
+const W3CDTF: &[&str] = &[
+    "%Y",
+    "%Y-%m",
+    "%Y-%m-%d",
+    "%Y-%m-%dT%H:%M%:z",
+    "%Y-%m-%dT%H:%M:%S%:z",
+    "%Y-%m-%dT%H:%M:%S%.f%:z",
+];
+
+/// A timestamp's new `value`, when it is written in [`W3CDTF`]: a date
+/// generalized to its year stays one, and anything else (a label, a blank, an
+/// hour alone, which W3CDTF has no form for) is no date.
+fn w3cdtf(value: &str) -> Option<&str> {
+    let parsed = match value.strip_suffix('Z') {
+        Some(local) => format!("{local}+00:00"),
+        None => value.to_owned(),
+    };
+    W3CDTF
+        .iter()
+        .any(|format| {
+            BrokenDownTime::parse(format, &parsed)
+                .is_ok_and(|parts| parts.day().is_none() || parts.to_date().is_ok())
+        })
+        .then_some(value)
+}
 
 /// The variant types (`vt:`) that hold free text: a list entry, or a custom
 /// property that can be overwritten. A custom property of any other type (a
@@ -216,10 +246,10 @@ pub(crate) fn fields(xml: &[u8]) -> Vec<Field> {
 /// returning the edited XML.
 ///
 /// An element field keeps its element, its new value its only text, but for
-/// a blank value, which removes it whole, as does any value given a field
-/// holding a typed timestamp. A list entry keeps its element, so the list
-/// keeps its shape: its new value becomes its only text, a blank one leaving
-/// it empty. A custom property takes its new
+/// a blank value, which removes it whole. A timestamp takes its new value in
+/// W3CDTF, and is removed whole when W3CDTF holds no form of it. A list entry
+/// keeps its element, so the list keeps its shape: its new value becomes its
+/// only text, a blank one leaving it empty. A custom property takes its new
 /// value in its typed value when that holds text, and is otherwise dropped
 /// whole, since an empty or mistyped value is not valid, and those after it are
 /// numbered past every pid before it, so none repeats and the numbering has no
@@ -466,10 +496,19 @@ impl<'v> Rewriting<'v> {
                     }
                 }
             }
-            // A timestamp cannot hold a redacted value, and an empty one is
-            // not a W3CDTF date, so it goes whole, as does any field redacted
-            // to nothing. Every core and extended property is optional.
-            Place::Element if field.timestamp || value == Some("") => {
+            // A timestamp keeps a new value written in W3CDTF; anything else is
+            // no date, and it goes whole. Every core property is optional.
+            Place::Element | Place::Entry if field.timestamp => match value.and_then(w3cdtf) {
+                Some(date) => {
+                    self.write(Event::Start(elem))?;
+                    self.mode = Mode::Clearing(1);
+                    self.write(Event::Text(BytesText::new(date)))?;
+                }
+                None => self.mode = Mode::Dropping(1),
+            },
+            // A field redacted to nothing goes whole. Every core and extended
+            // property is optional.
+            Place::Element if value == Some("") => {
                 self.mode = Mode::Dropping(1);
             }
             Place::Element | Place::Entry => {

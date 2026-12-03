@@ -10,6 +10,8 @@ use exifkit::ifd::IfdKind;
 use exifkit::tag::{Category, Tag};
 use exifkit::{Exif, Strip};
 
+use super::value::exif_timestamp;
+
 /// A surfaced EXIF field, named by its key (such as `"GPSLatitude"`).
 ///
 /// Only fields whose value is text a recognizer can read are surfaced. A
@@ -125,7 +127,9 @@ impl Field {
 
     /// The text that holds `value` as the field's new value, or `None` when the
     /// field cannot hold arbitrary text ([`takes_text`]) or `value` is blank,
-    /// which is no field at all.
+    /// which is no field at all. A timestamp, surfaced in ISO 8601, takes
+    /// `value` back in EXIF's syntax, which holds only a full date and time:
+    /// anything else (a year alone, a label) removes it.
     ///
     /// The fields hold ASCII (EXIF 2.32, 4.6.2), so a covered value's marks are
     /// written as `X`, and a value that is still not ASCII, which the field
@@ -133,6 +137,9 @@ impl Field {
     ///
     /// [`takes_text`]: Self::takes_text
     pub(crate) fn written(self, value: &str) -> Option<String> {
+        if self == Self::DateTimeOriginal {
+            return exif_timestamp(value);
+        }
         let value: String = value
             .chars()
             .map(|c| if c == TextReplacement::MARK { 'X' } else { c })
