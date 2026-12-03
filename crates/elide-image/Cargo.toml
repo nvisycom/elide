@@ -96,6 +96,7 @@ schemars = { workspace = true, features = [], optional = true }
 # Primitive datatypes
 bytes = { workspace = true, features = [] }
 hipstr = { workspace = true, features = [] }
+jiff = { workspace = true, features = [] }
 
 uuid = { workspace = true, features = ["v7"], optional = true }
 

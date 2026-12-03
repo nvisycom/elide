@@ -82,6 +82,13 @@ and this project adheres to
   type (matched by its essence, its parameters aside), or content sniffing;
   `FormatRegistry::decode` falls back to the content type when no format is
   registered for the extension
+- An XLSX workbook's number cells are surfaced beside its text cells: a number
+  as written, and a date (a number its cell's style shows as a date, counted
+  from the workbook's 1900 or 1904 epoch) as its ISO 8601 date, so a date
+  pattern finds it. A redacted cell is written back as a number while its new
+  text still reads as one (a date to the day or finer as its serial number,
+  keeping its style), and as text otherwise, so a date generalized to its year
+  reads `1987`
 - Embedded documents (an image in a DOCX, a file in a PDF) are decoded as
   parts of their container, under their parent's policy, and analyzed and
   redacted through the pipeline registered for their modality; an embedded
@@ -315,6 +322,18 @@ and this project adheres to
   declares the leakier of its two. `Operator::anonymize` returns a
   `Treatment`, what to write with how much it leaks: the side of a fallback
   that ran, and for `Clamp`, exposed in range and partial when bucketed
+- `GeneralizeDate` (feature `operator-datetime`) reduces a date to a
+  `DateGranularity` (`Year` down to `Second`), read in the first of its
+  `DateSyntax`es that reads it (ISO 8601 by default, with any time separator,
+  offset, or `Z`; month-first and day-first slash dates when named,
+  `with_syntaxes`) and written back in that syntax's form, never filling in a
+  part the date does not have. A format that types a field as a date surfaces
+  it in ISO 8601 and keeps a redacted value only in its own syntax, removing
+  the field otherwise: Office `created`/`modified` keep a value written in
+  W3CDTF (a year, a month, a date, or a full timestamp), an EXIF
+  `DateTimeOriginal` keeps a full timestamp, and an XLSX date cell is written
+  back as its serial number when the value is a date or timestamp and as text
+  otherwise
 - Coreference-aware pseudonymization with a vault for stable replacements, and
   a `Deanonymizer` for reversible operators
 - Every pipeline's anonymizer erases a flagged entity no rule covers, so

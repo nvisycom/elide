@@ -17,7 +17,8 @@ use elide::recognition::Scope;
 use elide::redaction::operators::Cover;
 use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
 use elide_image::fixtures::{
-    description, has_gps, is_valid_image, jpeg_with_description, jpeg_with_gps,
+    description, has_gps, is_valid_image, jpeg_with_description, jpeg_with_gps, jpeg_with_tags,
+    text_tag,
 };
 
 use crate::support::orchestrator::{build_analyzer, build_anonymizer};
@@ -85,4 +86,51 @@ async fn a_finding_inside_an_image_description_is_redacted_alone() {
         Some("Taken by [email_address] at the lake")
     );
     assert!(is_valid_image(&out), "output not a valid image");
+}
+
+/// `DateTimeOriginal` of a JPEG redacted by `GeneralizeDate` to `granularity`.
+#[cfg(feature = "operator-datetime")]
+async fn generalized_timestamp(
+    granularity: elide::redaction::operators::DateGranularity,
+) -> Option<String> {
+    use elide::redaction::operators::GeneralizeDate;
+
+    let original = jpeg_with_tags(false, &[("DateTimeOriginal", "2024:01:02 03:04:05")]);
+    let registry = FormatRegistry::with_builtin();
+    let orchestrator = Orchestrator::new()
+        .with_scope(Scope::new().with_catalog(LabelCatalog::with_builtins()))
+        .with_registry(registry.clone())
+        .with_anonymizer::<Metadata>(Anonymizer::new().with(Rule::label(
+            builtins::DATE_TIME.to_ref(),
+            GeneralizeDate::new(granularity),
+        )));
+    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let mut document = registry
+        .decode(original, "jpg", policy)
+        .await
+        .expect("decode jpeg");
+    let _applied = orchestrator
+        .anonymize(&mut document)
+        .await
+        .expect("anonymize");
+    let out = document.encode().expect("encode").to_bytes();
+    assert!(is_valid_image(&out), "output not a valid image");
+    text_tag(&out, "DateTimeOriginal")
+}
+
+/// An EXIF timestamp holds only a full date and time: generalized to a year,
+/// it has no form to take and is removed, while a value it can hold is
+/// written back.
+#[cfg(feature = "operator-datetime")]
+#[tokio::test]
+async fn an_exif_timestamp_keeps_only_a_value_its_syntax_holds() {
+    use elide::redaction::operators::DateGranularity;
+
+    assert_eq!(generalized_timestamp(DateGranularity::Year).await, None);
+    assert_eq!(
+        generalized_timestamp(DateGranularity::Second)
+            .await
+            .as_deref(),
+        Some("2024:01:02 03:04:05")
+    );
 }

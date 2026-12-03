@@ -71,12 +71,12 @@ pub fn jpeg_with_description(description: &str) -> Bytes {
 
 /// A tiny solid-colour JPEG carrying the EXIF text `tags`, and GPS when `gps`.
 ///
-/// Each tag is a tag name (`Artist`, `Make`, `Model`, or `ImageDescription`)
-/// and its value; `gps` adds a GPS latitude.
+/// Each tag is a tag name (`Artist`, `Make`, `Model`, `ImageDescription`, or
+/// `DateTimeOriginal`) and its value; `gps` adds a GPS latitude.
 ///
 /// # Panics
 ///
-/// Panics on a tag name other than those four.
+/// Panics on a tag name other than those five.
 #[must_use]
 pub fn jpeg_with_tags(gps: bool, tags: &[(&str, &str)]) -> Bytes {
     let mut bytes = solid(4, 4, image::ImageFormat::Jpeg);
@@ -112,7 +112,8 @@ pub fn text_tag(jpeg: &[u8], name: &str) -> Option<String> {
         ExifTag::Artist(value)
         | ExifTag::Make(value)
         | ExifTag::Model(value)
-        | ExifTag::ImageDescription(value) => value,
+        | ExifTag::ImageDescription(value)
+        | ExifTag::DateTimeOriginal(value) => value,
         _ => return None,
     };
     Some(value.trim_end_matches('\0').to_owned())
@@ -153,6 +154,7 @@ fn text_exif_tag(name: &str, value: String) -> ExifTag {
         "Make" => ExifTag::Make(value),
         "Model" => ExifTag::Model(value),
         "ImageDescription" => ExifTag::ImageDescription(value),
+        "DateTimeOriginal" => ExifTag::DateTimeOriginal(value),
         other => panic!("no text EXIF tag fixture named `{other}`"),
     }
 }
