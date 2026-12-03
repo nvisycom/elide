@@ -1,0 +1,18 @@
+From: "Jane Doe" <jane@example.com>
+To: Team: bob@example.com, =?UTF-8?Q?Jos=C3=A9?= <jose@example.com>;
+Subject: =?UTF-8?B?SGVsbG8gSm9zw6k=?=
+Message-ID: <abc@mail.example.com>
+Content-Type: multipart/mixed; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=iso-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+Jos=E9 said hi
+--b1
+Content-Type: application/pdf; name="cv.pdf"
+Content-Disposition: attachment; filename="Jane Doe CV.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0=
+--b1--

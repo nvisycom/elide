@@ -1,0 +1,548 @@
+//! How redacted text is written back into a message: header values (quoted
+//! strings, RFC 2047 encoded words, RFC 2231 parameters), transfer-encoded
+//! bodies (base64, quoted-printable), and the check that an address is one a
+//! reader accepts.
+
+use std::iter;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use encodify::Fold;
+use encodify::rfc2047::{self, EncodedWord};
+
+/// The longest line encoded words are folded to (RFC 2047 §2).
+const WORD_LINE: usize = 76;
+
+/// The longest line a base64 or quoted-printable body is written in.
+const BODY_LINE: usize = 76;
+
+/// The domain a stand-in address takes when the redaction left it none.
+const REDACTED_DOMAIN: &str = "redacted.invalid";
+
+/// The longest local part RFC 5321 allows.
+const LOCAL_PART: usize = 64;
+
+/// The longest domain label RFC 1035 allows.
+const LABEL: usize = 63;
+
+/// The longest line, its line break excluded, a body is sent as written in.
+const SEVEN_BIT_LINE: usize = 998;
+
+/// The uppercase hex digits a `%` or quoted-printable escape is written with.
+const HEX: &[u8; 16] = b"0123456789ABCDEF";
+
+/// The most characters of a parameter's value, as written, in one section:
+/// a longer value is continued in more.
+const SECTION: usize = 64;
+
+/// The line break a message is written with: CRLF as RFC 5322 has it, or the
+/// bare LF of a message stored on a Unix system.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LineEnding {
+    /// `\r\n`.
+    Crlf,
+    /// `\n`.
+    Lf,
+}
+
+impl LineEnding {
+    /// The line break `raw` uses: that of its first line.
+    pub(crate) fn of(raw: &[u8]) -> Self {
+        match raw.iter().position(|&b| b == b'\n') {
+            Some(at) if at > 0 && raw[at - 1] == b'\r' => Self::Crlf,
+            Some(_) => Self::Lf,
+            None => Self::Crlf,
+        }
+    }
+
+    /// The line break as text.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Crlf => "\r\n",
+            Self::Lf => "\n",
+        }
+    }
+
+    /// The line break's bytes.
+    pub(crate) fn as_bytes(self) -> &'static [u8] {
+        self.as_str().as_bytes()
+    }
+}
+
+/// `text` with every control character but a tab replaced by a space, so it
+/// cannot end a header line or smuggle a field in.
+fn single_line(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() && c != '\t' { ' ' } else { c })
+        .collect()
+}
+
+/// `text` as encoded words (RFC 2047, UTF-8, base64), folded with `le` so
+/// no line passes [`WORD_LINE`] characters.
+fn encoded_words(text: &str, le: LineEnding) -> String {
+    let separator = format!("{} ", le.as_str());
+    let fold = Fold::new(WORD_LINE, separator.as_bytes(), 1);
+    let mut out = String::with_capacity(text.len() * 2);
+    let mut column = 0;
+    rfc2047::B.encode_words("UTF-8", text, &mut column, fold, &mut out);
+    out
+}
+
+/// Whether `word` is an encoded word as a reader reads one (RFC 2047),
+/// whatever its charset: a reader decodes it, or shows it as unreadable, but
+/// not as written.
+pub(crate) fn is_encoded_word(word: &[u8]) -> bool {
+    EncodedWord::parse(word).is_some_and(|(_, len)| len == word.len())
+}
+
+/// Whether `text`, written whole, holds a word a reader would decode as an
+/// encoded word, which ASCII written as it is must not.
+pub(crate) fn holds_encoded_word(text: &str) -> bool {
+    text.split(|c: char| c.is_whitespace() || c == '(' || c == ')')
+        .any(|word| is_encoded_word(word.as_bytes()))
+}
+
+/// Whether `text`, spliced among the text around it, could form an encoded
+/// word with it: it opens one (`=?`) or closes one (`?=`).
+pub(crate) fn may_form_encoded_word(text: &str) -> bool {
+    text.contains("=?") || text.contains("?=")
+}
+
+/// `text` as an unstructured header value (a subject): as written when it is
+/// ASCII that reads as itself, else as encoded words.
+pub(crate) fn unstructured(text: &str, le: LineEnding) -> String {
+    let text = single_line(text);
+    if text.is_ascii() && !holds_encoded_word(&text) {
+        text
+    } else {
+        encoded_words(&text, le)
+    }
+}
+
+/// The characters a backslash quotes inside a quoted string.
+pub(crate) const QUOTED_SPECIALS: &[char] = &['"', '\\'];
+
+/// The characters a backslash quotes inside a comment.
+pub(crate) const COMMENT_SPECIALS: &[char] = &['(', ')', '\\'];
+
+/// `text` with a backslash before each of `specials` (a quoted pair).
+pub(crate) fn backslashed(text: &str, specials: &[char]) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if specials.contains(&c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// `text` as an RFC 2231 extended value's characters, in UTF-8: each byte
+/// but an attribute character as a `%` escape.
+pub(crate) fn percent_encoded(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"!#$&+-.^_`|~".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            out.push('%');
+            out.push(char::from(HEX[usize::from(byte >> 4)]));
+            out.push(char::from(HEX[usize::from(byte & 0xF)]));
+        }
+    }
+    out
+}
+
+/// `text` as a display name: a quoted string when it is ASCII, else encoded
+/// words.
+pub(crate) fn phrase(text: &str, le: LineEnding) -> String {
+    let text = single_line(text);
+    if !text.is_ascii() {
+        return encoded_words(&text, le);
+    }
+    format!("\"{}\"", backslashed(&text, QUOTED_SPECIALS))
+}
+
+/// `text` as a comment's text, inside its parentheses: escaped when it is
+/// ASCII that reads as itself, else as encoded words.
+pub(crate) fn comment(text: &str, le: LineEnding) -> String {
+    let text = single_line(text);
+    if !text.is_ascii() || holds_encoded_word(&text) {
+        return encoded_words(&text, le);
+    }
+    backslashed(&text, COMMENT_SPECIALS)
+}
+
+/// The parameter `name` with `value` (a filename), quoted when it is ASCII
+/// that reads as itself, else in RFC 2231's extended form: a reader decodes
+/// an encoded word in a quoted value, but not in an extended one.
+///
+/// A value longer than [`SECTION`] characters as written is continued in
+/// numbered sections (RFC 2231 §3), one a line, each holding whole
+/// characters, so no line nears the limit on a header line's length.
+pub(crate) fn parameter(name: &str, value: &str, le: LineEnding) -> String {
+    let value = single_line(value);
+    let quoted = value.is_ascii() && !holds_encoded_word(&value);
+    let mut sections = vec![String::new()];
+    let mut buf = [0; 4];
+    for c in value.chars() {
+        let c = c.encode_utf8(&mut buf);
+        let piece = if quoted {
+            backslashed(c, QUOTED_SPECIALS)
+        } else {
+            percent_encoded(c)
+        };
+        if let Some(last) = sections.last_mut()
+            && (last.is_empty() || last.len() + piece.len() <= SECTION)
+        {
+            last.push_str(&piece);
+        } else {
+            sections.push(piece);
+        }
+    }
+    let written = |section: &str| {
+        if quoted {
+            format!("=\"{section}\"")
+        } else {
+            format!("*={section}")
+        }
+    };
+    let charset = if quoted { "" } else { "utf-8''" };
+    match sections.as_slice() {
+        [whole] => format!("{name}{}", written(&format!("{charset}{whole}"))),
+        _ => sections
+            .iter()
+            .enumerate()
+            .map(|(at, section)| {
+                let charset = if at == 0 { charset } else { "" };
+                format!("{name}*{at}{}", written(&format!("{charset}{section}")))
+            })
+            .collect::<Vec<_>>()
+            .join(&format!(";{} ", le.as_str())),
+    }
+}
+
+/// Whether `c` may stand in an atom (RFC 5322 `atext`).
+pub(crate) fn is_atext(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "!#$%&'*+-/=?^_`{|}~".contains(c)
+}
+
+/// Whether `address` is an address a reader accepts as written: a dot-atom
+/// local part of at most [`LOCAL_PART`] bytes, `@`, and a domain.
+pub(crate) fn is_address(address: &str) -> bool {
+    address.split_once('@').is_some_and(|(local, domain)| {
+        local.len() <= LOCAL_PART && is_dotted(local, is_atext) && is_domain(domain)
+    })
+}
+
+/// Whether `domain` is labels of letters, digits, and hyphens, each of at
+/// most [`LABEL`] bytes and none starting or ending with a hyphen.
+fn is_domain(domain: &str) -> bool {
+    is_dotted(domain, |c| c.is_ascii_alphanumeric() || c == '-')
+        && domain
+            .split('.')
+            .all(|label| label.len() <= LABEL && !label.starts_with('-') && !label.ends_with('-'))
+}
+
+/// Whether `text` is non-empty runs of characters `allowed` takes, joined by
+/// single dots.
+fn is_dotted(text: &str, allowed: fn(char) -> bool) -> bool {
+    !text.is_empty()
+        && text
+            .split('.')
+            .all(|part| !part.is_empty() && part.chars().all(allowed))
+}
+
+/// The address written where a redaction left `text` (no address) in an
+/// address's place: `text`'s local part made a dot-atom, at its domain if that
+/// is one, else at `redacted.invalid`, which no mail system routes. It is
+/// derived from `text` alone, so it is as consistent as the operator that
+/// wrote `text`: `[EMAIL_ADDRESS]` becomes `EMAIL_ADDRESS@redacted.invalid`
+/// wherever it is written.
+pub(crate) fn stand_in(text: &str) -> String {
+    let (local, domain) = match text.rsplit_once('@') {
+        Some((local, domain)) => (local, Some(domain)),
+        None => (text, None),
+    };
+    let mut local = dot_atom(local);
+    if local.is_empty() {
+        local.push_str("redacted");
+    }
+    let domain = domain
+        .filter(|domain| is_domain(domain))
+        .unwrap_or(REDACTED_DOMAIN);
+    format!("{local}@{domain}")
+}
+
+/// `text` as a dot-atom: each run of characters no atom holds a dot, none at
+/// either end, within [`LOCAL_PART`] characters.
+fn dot_atom(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if is_atext(c) {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('.') {
+            out.push('.');
+        }
+    }
+    out.truncate(LOCAL_PART);
+    out.trim_end_matches('.').to_owned()
+}
+
+/// Whether `body` can be sent as written under `7bit`: ASCII, no NUL or bare
+/// carriage return, in lines of at most [`SEVEN_BIT_LINE`] characters.
+pub(crate) fn is_seven_bit(body: &[u8]) -> bool {
+    lines(body).all(|line| {
+        line.len() <= SEVEN_BIT_LINE && line.iter().all(|&b| b.is_ascii() && b != 0 && b != b'\r')
+    })
+}
+
+/// The lines of `body`, each without its line break: a line feed, and a
+/// carriage return only where one comes before it. A carriage return
+/// anywhere else is the line's own.
+fn lines(body: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let mut lines = body.split(|&b| b == b'\n').peekable();
+    iter::from_fn(move || {
+        let line = lines.next()?;
+        Some(match lines.peek() {
+            Some(_) => line.strip_suffix(b"\r").unwrap_or(line),
+            None => line,
+        })
+    })
+}
+
+/// Whether a line of `body` opens with `--`, as a multipart delimiter does.
+pub(crate) fn opens_dashes(body: &[u8]) -> bool {
+    lines(body).any(|line| line.starts_with(b"--"))
+}
+
+/// `body` with its line breaks written as `le`.
+pub(crate) fn with_line_ending(body: &[u8], le: LineEnding) -> Vec<u8> {
+    let mut out = Vec::with_capacity(body.len() + body.len() / 32);
+    for (i, line) in lines(body).enumerate() {
+        if i > 0 {
+            out.extend_from_slice(le.as_bytes());
+        }
+        out.extend_from_slice(line);
+    }
+    out
+}
+
+/// `body` in base64, in lines of [`BODY_LINE`] characters each ending with `le`.
+pub(crate) fn base64(body: &[u8], le: LineEnding) -> Vec<u8> {
+    let encoded = STANDARD.encode(body);
+    let mut out = Vec::with_capacity(encoded.len() + encoded.len() / BODY_LINE * 2 + 2);
+    for line in encoded.as_bytes().chunks(BODY_LINE) {
+        out.extend_from_slice(line);
+        out.extend_from_slice(le.as_bytes());
+    }
+    out
+}
+
+/// `text` in quoted-printable: each of its lines encoded, with soft breaks
+/// keeping every line within [`BODY_LINE`] characters, and its line breaks
+/// written as `le`.
+pub(crate) fn quoted_printable(text: &[u8], le: LineEnding) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len() + text.len() / 8);
+    for (i, line) in lines(text).enumerate() {
+        if i > 0 {
+            out.extend_from_slice(le.as_bytes());
+        }
+        let mut width = 0;
+        for (j, &byte) in line.iter().enumerate() {
+            // Whitespace ending a line would be lost in transport.
+            let mut literal = if byte == b' ' || byte == b'\t' {
+                j + 1 != line.len()
+            } else {
+                (b'!'..=b'~').contains(&byte) && byte != b'='
+            };
+            // A soft break leaves room for its own `=`.
+            if width + if literal { 1 } else { 3 } > BODY_LINE - 1 {
+                out.push(b'=');
+                out.extend_from_slice(le.as_bytes());
+                width = 0;
+            }
+            // A line opening `--`, after a soft break too, could read as a
+            // multipart delimiter.
+            if width == 0 && byte == b'-' && line.get(j + 1) == Some(&b'-') {
+                literal = false;
+            }
+            if literal {
+                out.push(byte);
+                width += 1;
+            } else {
+                out.extend_from_slice(&[
+                    b'=',
+                    HEX[usize::from(byte >> 4)],
+                    HEX[usize::from(byte & 0xF)],
+                ]);
+                width += 3;
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn line_ending_follows_the_first_line() {
+        assert_eq!(LineEnding::of(b"a: b\r\nc"), LineEnding::Crlf);
+        assert_eq!(LineEnding::of(b"a: b\nc"), LineEnding::Lf);
+    }
+
+    #[test]
+    fn phrase_quotes_ascii_and_encodes_the_rest() {
+        assert_eq!(
+            phrase("Smith, \"J\"", LineEnding::Crlf),
+            "\"Smith, \\\"J\\\"\""
+        );
+        assert_eq!(phrase("Jöe", LineEnding::Crlf), "=?UTF-8?B?SsO2ZQ==?=");
+    }
+
+    #[test]
+    fn long_text_folds_into_several_words() {
+        let text = "é".repeat(40);
+        let words = unstructured(&text, LineEnding::Lf);
+        assert_eq!(words.matches("=?UTF-8?B?").count(), 2);
+        assert!(words.split("\n ").all(|word| word.len() <= 75));
+    }
+
+    #[test]
+    fn controls_cannot_break_a_header_line() {
+        assert_eq!(unstructured("a\r\nBcc: x", LineEnding::Crlf), "a  Bcc: x");
+    }
+
+    #[test]
+    fn parameter_extends_non_ascii() {
+        assert_eq!(
+            parameter("filename", "a \"b\".pdf", LineEnding::Crlf),
+            "filename=\"a \\\"b\\\".pdf\""
+        );
+        assert_eq!(
+            parameter("filename", "é.pdf", LineEnding::Crlf),
+            "filename*=utf-8''%C3%A9.pdf"
+        );
+        // Quoted, a reader would decode it.
+        assert_eq!(
+            parameter("filename", "=?UTF-8?B?SmFuZQ==?=", LineEnding::Crlf),
+            "filename*=utf-8''%3D%3FUTF-8%3FB%3FSmFuZQ%3D%3D%3F%3D"
+        );
+        // A long value is continued, an escape never split from its
+        // character.
+        let long = "a\"".repeat(30);
+        assert_eq!(
+            parameter("filename", &long, LineEnding::Lf),
+            format!(
+                "filename*0=\"{}a\";\n filename*1=\"{}\\\"\"",
+                "a\\\"".repeat(21),
+                "\\\"a".repeat(8)
+            )
+        );
+    }
+
+    #[test]
+    fn address_check() {
+        assert!(is_address("jane.doe+tag@mail.example.com"));
+        assert!(!is_address("[EMAIL_ADDRESS]"));
+        assert!(!is_address("jane@"));
+        assert!(!is_address("ja ne@example.com"));
+        assert!(!is_address("jane@exa_mple.com"));
+        assert!(!is_address("jane@-example.org"));
+        assert!(!is_address("jane@example-.org"));
+        assert!(is_address("jane@ex-ample.org"));
+        assert!(is_address(&format!("{}@example.org", "a".repeat(64))));
+        assert!(!is_address(&format!("{}@example.org", "a".repeat(65))));
+        assert!(is_address(&format!("jane@{}.org", "a".repeat(63))));
+        assert!(!is_address(&format!("jane@{}.org", "a".repeat(64))));
+    }
+
+    #[test]
+    fn stand_in_follows_the_replacement() {
+        assert_eq!(
+            stand_in("[EMAIL_ADDRESS]"),
+            "EMAIL_ADDRESS@redacted.invalid"
+        );
+        assert_eq!(stand_in("tok ab12"), "tok.ab12@redacted.invalid");
+        assert_eq!(stand_in("[NAME]@example.com"), "NAME@example.com");
+        assert_eq!(stand_in("jane@[DOMAIN]"), "jane@redacted.invalid");
+        assert_eq!(stand_in("[USER]@-example.org"), "USER@redacted.invalid");
+        let long = format!("[USER]@{}.org", "a".repeat(64));
+        assert_eq!(stand_in(&long), "USER@redacted.invalid");
+        assert_eq!(stand_in(""), "redacted@redacted.invalid");
+        assert_eq!(stand_in("Zoë"), "Zo@redacted.invalid");
+        assert!(stand_in(&"a".repeat(100)).starts_with(&format!("{}@", "a".repeat(64))));
+        for text in ["[EMAIL_ADDRESS]", "a..b", ".x.", "", "[]@[]"] {
+            assert!(is_address(&stand_in(text)), "{text}");
+        }
+    }
+
+    #[test]
+    fn seven_bit_and_line_endings() {
+        assert!(is_seven_bit(b"a\r\nb\x1b"));
+        assert!(!is_seven_bit(b"caf\xe9"));
+        assert!(!is_seven_bit(&[b'a'; 999]));
+        assert_eq!(
+            with_line_ending(b"a\nb\r\nc", LineEnding::Crlf),
+            b"a\r\nb\r\nc"
+        );
+    }
+
+    #[test]
+    fn quoted_printable_escapes_and_soft_breaks() {
+        let out = quoted_printable("caf\u{e9} = x \nline".as_bytes(), LineEnding::Crlf);
+        assert_eq!(out, b"caf=C3=A9 =3D x=20\r\nline");
+        let long = quoted_printable(&[b'a'; 100], LineEnding::Lf);
+        assert!(
+            long.split(|&b| b == b'\n')
+                .all(|line| line.len() <= BODY_LINE)
+        );
+    }
+
+    #[test]
+    fn quoted_printable_never_opens_a_line_with_dashes() {
+        let out = quoted_printable(b"a\n--b\n- c", LineEnding::Lf);
+        assert_eq!(out, b"a\n=2D-b\n- c");
+        assert!(opens_dashes(b"x\r\n--b"));
+        assert!(!opens_dashes(b"x - -"));
+    }
+
+    #[test]
+    fn dashes_after_a_soft_break_are_escaped() {
+        let mut line = vec![b'a'; 75];
+        line.extend_from_slice(b"--part--");
+        let out = quoted_printable(&line, LineEnding::Lf);
+        assert!(
+            !out.split(|&b| b == b'\n').any(|l| l.starts_with(b"--")),
+            "{}",
+            String::from_utf8_lossy(&out)
+        );
+    }
+
+    #[test]
+    fn a_bare_carriage_return_is_kept() {
+        assert!(!is_seven_bit(b"x\r"));
+        assert!(is_seven_bit(b"x\r\n"));
+        assert_eq!(with_line_ending(b"a\r\nb\r", LineEnding::Lf), b"a\nb\r");
+        assert_eq!(quoted_printable(b"x\r", LineEnding::Crlf), b"x=0D");
+    }
+
+    #[test]
+    fn ascii_that_reads_as_an_encoded_word_is_encoded() {
+        let literal = "=?UTF-8?B?SmFuZQ==?=";
+        assert_ne!(unstructured(literal, LineEnding::Crlf), literal);
+        assert!(!comment(literal, LineEnding::Crlf).contains(literal));
+        assert_eq!(unstructured("a =? b", LineEnding::Crlf), "a =? b");
+    }
+
+    #[test]
+    fn base64_wraps() {
+        let out = base64(&[0; 100], LineEnding::Lf);
+        assert!(
+            out.split(|&b| b == b'\n')
+                .all(|line| line.len() <= BODY_LINE)
+        );
+    }
+}

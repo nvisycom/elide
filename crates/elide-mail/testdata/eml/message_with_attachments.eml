@@ -1,0 +1,25 @@
+From: "Jane Doe" <jane@example.com>
+To: bob@example.com
+Subject: Notes for Jane Doe
+Content-Type: multipart/mixed; boundary=b
+
+--b
+Content-Type: text/plain; charset=us-ascii
+
+Hi Jane
+--b
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: base64
+
+PHA+SGkgSmFuZTwvcD4=
+--b
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="Jane Doe.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0=
+--b
+Content-Type: application/octet-stream
+
+??
+--b--

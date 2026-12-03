@@ -1,0 +1,318 @@
+//! [`Outline`]: a message as read, owned: its MIME tree, each part's header
+//! fields by role and the raw bytes of their values, and each leaf's decoded
+//! body, with the byte ranges the redaction writes back over.
+
+mod field;
+
+use std::ops::Range;
+
+use elide_core::{Error, Result};
+use mail_parser::{MessageParser, MessagePart, PartFlags, PartKind};
+
+pub(crate) use self::field::{FieldRole, Shape};
+use crate::encoding::LineEnding;
+
+/// The flags of a part whose structure is damaged, which a rewrite cannot
+/// address faithfully.
+const DAMAGED: [PartFlags; 4] = [
+    PartFlags::MISSING_DELIMITER,
+    PartFlags::FALLBACK_DELIMITER,
+    PartFlags::NO_BLANK_LINE,
+    PartFlags::UNTERMINATED,
+];
+
+/// A message as read.
+#[derive(Debug)]
+pub(crate) struct Outline {
+    /// The line break the message is written with.
+    pub(crate) le: LineEnding,
+    /// The root part: the message's own header block and body.
+    pub(crate) root: Node,
+}
+
+/// One MIME part.
+#[derive(Debug)]
+pub(crate) struct Node {
+    /// The part's section, as IMAP numbers it: `1.2` is the second child of
+    /// the first. A multipart root has none; a single-part root is `1`.
+    pub(crate) section: String,
+    /// Its header block, the blank line after it included.
+    pub(crate) header: Range<usize>,
+    /// Its body as written, still transfer-encoded.
+    pub(crate) body: Range<usize>,
+    /// Its header fields, in order.
+    pub(crate) fields: Vec<Field>,
+    /// Its type, lowercased; `text/plain` when it declares none.
+    pub(crate) mime_type: String,
+    /// The `smime-type` its `Content-Type` declares, if any.
+    pub(crate) smime_type: Option<String>,
+    /// Whether its `Content-Disposition` makes it an attachment.
+    pub(crate) attachment: bool,
+    /// Its children, or its body.
+    pub(crate) content: Content,
+}
+
+/// What a [`Node`] holds.
+#[derive(Debug)]
+pub(crate) enum Content {
+    /// A multipart's children, in order.
+    Multipart(Vec<Node>),
+    /// A leaf's body.
+    Leaf(Leaf),
+}
+
+/// A leaf part's body.
+#[derive(Debug)]
+pub(crate) struct Leaf {
+    /// What the body is.
+    pub(crate) kind: LeafKind,
+    /// How it is transfer-encoded.
+    pub(crate) transfer: Transfer,
+    /// The body with its transfer encoding taken off; text still in its
+    /// charset.
+    pub(crate) decoded: Vec<u8>,
+    /// The charset its `Content-Type` declares, if any.
+    pub(crate) charset: Option<String>,
+    /// The filename it is offered under, if any.
+    pub(crate) filename: Option<String>,
+}
+
+/// What a [`Leaf`] body is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LeafKind {
+    /// Plain text.
+    Text,
+    /// HTML.
+    Html,
+    /// A message of its own (`message/rfc822`).
+    Message,
+    /// Anything else.
+    Binary,
+}
+
+/// How a body is transfer-encoded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Transfer {
+    /// Base64.
+    Base64,
+    /// Quoted-printable.
+    QuotedPrintable,
+    /// As written: `7bit`, `8bit`, or `binary`.
+    Identity,
+}
+
+/// One header field.
+#[derive(Debug)]
+pub(crate) struct Field {
+    /// Its name as written.
+    pub(crate) name: String,
+    /// Its whole line(s), the name and the closing line break included.
+    pub(crate) range: Range<usize>,
+    /// What it is.
+    pub(crate) role: FieldRole,
+    /// Its value's raw bytes: from after the colon to the closing line
+    /// break.
+    pub(crate) value: Range<usize>,
+}
+
+impl Transfer {
+    /// The `Content-Transfer-Encoding` value a body is written under.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Base64 => "base64",
+            Self::QuotedPrintable => "quoted-printable",
+            Self::Identity => "8bit",
+        }
+    }
+}
+
+impl Field {
+    /// Whether the field is `name` (compared case-insensitively).
+    pub(crate) fn is(&self, name: &str) -> bool {
+        self.name.eq_ignore_ascii_case(name)
+    }
+
+    /// Whether the field is a MIME field, describing its part's content.
+    pub(crate) fn is_mime(&self) -> bool {
+        self.name
+            .get(..8)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("content-"))
+    }
+}
+
+impl Node {
+    /// Its first field `name` (compared case-insensitively).
+    pub(crate) fn field(&self, name: &str) -> Option<&Field> {
+        self.fields.iter().find(|field| field.is(name))
+    }
+
+    /// Where the blank line ending the header block starts in `raw`: where a
+    /// field is added.
+    pub(crate) fn blank_line(&self, raw: &[u8]) -> usize {
+        let end = self.header.end;
+        if raw[..end].ends_with(b"\r\n") {
+            end - 2
+        } else {
+            end.saturating_sub(1).max(self.header.start)
+        }
+    }
+}
+
+impl Outline {
+    /// The outline of the message `raw`.
+    ///
+    /// # Errors
+    ///
+    /// - [`MalformedInput`](elide_core::ErrorKind::MalformedInput) if `raw`
+    ///   is no message, or a part's structure is damaged.
+    /// - [`ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if it has
+    ///   more parts than are read.
+    pub(crate) fn read(raw: &[u8]) -> Result<Self> {
+        let message = MessageParser::new()
+            .max_encoded_nesting(0)
+            .parse(raw)
+            .ok_or_else(|| Error::malformed("the content is not an email message"))?;
+        // A limit reached anywhere leaves the parts after it unread.
+        if message
+            .parts()
+            .any(|part| part.flags().contains(PartFlags::LIMIT_REACHED))
+        {
+            return Err(Error::resource_limit(
+                "the message has more MIME parts than are read",
+            ));
+        }
+        // A forwarded message is a blob of its own, its damage its own.
+        for part in message.root().parts() {
+            let flags = part.flags();
+            if DAMAGED.iter().any(|&damage| flags.contains(damage)) {
+                return Err(Error::malformed(format!(
+                    "MIME part {} is damaged ({}), so it cannot be rewritten in place",
+                    part.id(),
+                    flags.names().collect::<Vec<_>>().join(", ")
+                )));
+            }
+        }
+        let root = message.root_part();
+        let section = if root.is_multipart() { "" } else { "1" };
+        Ok(Self {
+            le: LineEnding::of(raw),
+            root: node(&root, section.to_owned(), false),
+        })
+    }
+
+    /// Every part, depth first, the root first.
+    pub(crate) fn nodes(&self) -> Vec<&Node> {
+        let mut out = Vec::new();
+        let mut stack = vec![&self.root];
+        while let Some(node) = stack.pop() {
+            out.push(node);
+            if let Content::Multipart(children) = &node.content {
+                stack.extend(children.iter().rev());
+            }
+        }
+        out
+    }
+}
+
+/// The node of `part`, at `section`, which is `related` if it sits in a
+/// `multipart/related`.
+fn node(part: &MessagePart<'_>, section: String, related: bool) -> Node {
+    let content_type = part.content_type();
+    let mime_type = content_type.map_or_else(
+        || "text/plain".to_owned(),
+        |ct| {
+            let subtype = ct.subtype().unwrap_or_default();
+            format!("{}/{subtype}", ct.ctype()).to_ascii_lowercase()
+        },
+    );
+    let smime_type = content_type
+        .and_then(|ct| ct.attribute("smime-type"))
+        .map(str::to_owned);
+    let attachment = part
+        .content_disposition()
+        .is_some_and(|disposition| disposition.ctype().eq_ignore_ascii_case("attachment"));
+    // A `multipart/related`'s own `Content-Location` is the base its parts'
+    // locations resolve against (RFC 2557 §4), so it is read as theirs are.
+    let related = related || mime_type == "multipart/related";
+    let content = if part.is_multipart() {
+        let children = part
+            .children()
+            .enumerate()
+            .map(|(i, child)| {
+                let section = if section.is_empty() {
+                    (i + 1).to_string()
+                } else {
+                    format!("{section}.{}", i + 1)
+                };
+                node(&child, section, related)
+            })
+            .collect();
+        Content::Multipart(children)
+    } else {
+        Content::Leaf(leaf(part, &mime_type))
+    };
+    Node {
+        section,
+        header: part.offset_header() as usize..part.offset_body() as usize,
+        body: part.offset_body() as usize..part.offset_end() as usize,
+        fields: part
+            .headers()
+            .iter()
+            .map(|header| field(&header, related))
+            .collect(),
+        mime_type,
+        smime_type,
+        attachment,
+        content,
+    }
+}
+
+/// The leaf body of `part`, of type `mime_type`.
+fn leaf(part: &MessagePart<'_>, mime_type: &str) -> Leaf {
+    let kind = match part.kind() {
+        // A forwarded message, in ASCII or UTF-8 (`message/global`), is a
+        // message whatever it is written in: under a transfer encoding the
+        // parser leaves it a binary leaf, which its filename must not name
+        // some other format for.
+        _ if matches!(mime_type, "message/rfc822" | "message/global") => LeafKind::Message,
+        PartKind::Text => LeafKind::Text,
+        PartKind::Html => LeafKind::Html,
+        PartKind::Message(_) => LeafKind::Message,
+        PartKind::Binary | PartKind::InlineBinary | PartKind::Multipart => LeafKind::Binary,
+    };
+    let transfer = match part
+        .content_transfer_encoding()
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("base64") => Transfer::Base64,
+        Some("quoted-printable") => Transfer::QuotedPrintable,
+        _ => Transfer::Identity,
+    };
+    Leaf {
+        kind,
+        transfer,
+        decoded: part.decoded().into_owned(),
+        charset: part
+            .content_type()
+            .and_then(|ct| ct.attribute("charset"))
+            .map(str::to_owned),
+        filename: part.attachment_name().map(str::to_owned),
+    }
+}
+
+/// The field of `header`, of a part that is `related` if it sits in a
+/// `multipart/related`.
+fn field(header: &mail_parser::Header<'_>, related: bool) -> Field {
+    let name = header.raw_name().to_owned();
+    let range = header.offset_field() as usize..header.offset_end() as usize;
+    Field {
+        role: FieldRole::of(&name, related),
+        name,
+        value: header.offset_start() as usize..range.end,
+        range,
+    }
+}
+
+#[cfg(test)]
+mod tests;

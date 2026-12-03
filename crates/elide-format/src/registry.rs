@@ -79,6 +79,10 @@ impl FormatRegistry {
         registry.add_format(elide_markup::html_format());
         #[cfg(feature = "xml")]
         registry.add_format(elide_markup::xml_format());
+        #[cfg(feature = "eml")]
+        registry.add_format(elide_mail::eml_format());
+        #[cfg(feature = "mbox")]
+        registry.add_format(elide_mail::mbox_format());
         #[cfg(feature = "wav")]
         registry.add_format(elide_audio::codec::wav_format());
         #[cfg(feature = "mp3")]

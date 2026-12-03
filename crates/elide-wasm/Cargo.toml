@@ -40,6 +40,7 @@ elide = { path = "../elide", version = "0.1.0", default-features = false, featur
     "operator-aes",
     "operator-datetime",
     "codec-text",
+    "codec-mbox",
     "codec-csv",
     "codec-xlsx",
     "codec-docx",

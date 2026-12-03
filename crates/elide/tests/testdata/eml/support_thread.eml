@@ -1,0 +1,52 @@
+Received: from mail.example.com (mail.example.com [203.0.113.7])
+	by mx.example.org with ESMTPS id abc123
+	for <support@example.org>; Mon, 2 Mar 2026 10:15:00 +0000
+DKIM-Signature: v=1; a=rsa-sha256; d=example.com; s=sel; b=dGVzdA==
+Message-ID: <CAF1234@mail.example.com>
+X-Mailer: Contoso Mail 4.2
+From: "Alice Johnson" <alice.johnson@example.com>
+To: Support <support@example.org>
+Subject: Refund request, call me at +1 (415) 555-0142
+Date: Mon, 2 Mar 2026 10:14:58 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer"
+
+This is a multi-part message in MIME format.
+--outer
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=us-ascii
+
+Hi team, Alice called from +1 (415) 555-0142. Card 4111 1111 1111 1111.
+--alt
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGJvZHk+PHA+SGkgdGVhbSw8L3A+CjxwPkFsaWNlIGNhbGxlZCBmcm9tICsxICg0MTUp
+IDU1NS0wMTQyIGFib3V0IGhlciByZWZ1bmQuIEhlciBjYXJkIGlzIDQxMTEgMTExMSAxMTExIDEx
+MTEKYW5kIHNoZSBhc2tlZCB1cyB0byByZXBseSB0byBhbGljZS5qb2huc29uQGV4YW1wbGUuY29t
+LjwvcD4KPHA+QmVzdCw8YnI+U3VwcG9ydDwvcD48L2JvZHk+PC9odG1sPgo=
+--alt--
+
+--outer
+Content-Type: text/plain; charset=us-ascii; name="customer_notes.txt"
+Content-Disposition: attachment; filename="customer_notes.txt"
+
+Customer notes
+IBAN on file: GB29 NWBK 6016 1331 9268 19
+Last login from 192.168.1.42
+--outer
+Content-Type: message/rfc822
+
+From: Billing <billing@example.com>
+To: alice.johnson@example.com
+Subject: Your account
+
+Your SSN 123-45-6789 is on file.
+--outer
+Content-Type: application/octet-stream; name="blob.bin"
+Content-Transfer-Encoding: base64
+
+AAECAwQ=
+--outer--

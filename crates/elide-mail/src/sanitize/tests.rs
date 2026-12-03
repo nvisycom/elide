@@ -1,0 +1,311 @@
+use elide_core::ErrorKind;
+use elide_core::redaction::Disposition;
+
+use super::*;
+
+fn sanitize(raw: &str) -> (String, Vec<(HiddenContent, usize)>) {
+    sanitize_under(raw, HiddenContentPolicy::default())
+}
+
+fn sanitize_under(raw: &str, policy: HiddenContentPolicy) -> (String, Vec<(HiddenContent, usize)>) {
+    let sanitizer = MailSanitizer::new(policy);
+    let (out, stripped) = sanitizer.sanitize(raw.as_bytes()).unwrap();
+    let out = out.bytes;
+    sanitizer.check(&out).unwrap();
+    let stripped = stripped
+        .iter()
+        .map(|entry| (entry.content, entry.count))
+        .collect();
+    (String::from_utf8(out).unwrap(), stripped)
+}
+
+#[test]
+fn hidden_fields_go_and_visible_ones_stay() {
+    let raw = include_str!("../../testdata/eml/hidden_fields.eml");
+    let (out, stripped) = sanitize(raw);
+    assert_eq!(
+        out,
+        include_str!("../../testdata/eml/hidden_fields.sanitized.eml")
+    );
+    assert_eq!(
+        stripped,
+        [
+            (HiddenContent::Routing, 1),
+            (HiddenContent::DocumentId, 1),
+            (HiddenContent::ApplicationData, 1),
+            (HiddenContent::Signature, 1),
+        ]
+    );
+}
+
+#[test]
+fn routing_stays_when_metadata_is_scanned() {
+    let raw =
+        "Received: from relay.example.com\r\nX-Mailer: Outlook\r\nSubject: Hi\r\n\r\nbody\r\n";
+    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let (out, stripped) = sanitize_under(raw, policy);
+    assert_eq!(out, raw);
+    assert!(stripped.is_empty());
+}
+
+#[test]
+fn only_the_html_alternative_stays() {
+    let raw = include_str!("../../testdata/eml/alternative.eml");
+    let (out, stripped) = sanitize(raw);
+    assert_eq!(
+        out,
+        include_str!("../../testdata/eml/alternative.sanitized.eml")
+    );
+    assert_eq!(stripped, [(HiddenContent::Undisplayed, 1)]);
+}
+
+#[test]
+fn an_html_version_inside_related_counts_and_later_parts_go() {
+    let raw = include_str!("../../testdata/eml/alternative_related.eml");
+    let (out, stripped) = sanitize(raw);
+    assert!(!out.contains("plain\r\n--"));
+    assert!(!out.contains("VCALENDAR"));
+    assert!(out.contains("<img src=\"cid:x\">"));
+    assert_eq!(stripped, [(HiddenContent::Undisplayed, 2)]);
+}
+
+#[test]
+fn alternatives_without_html_all_stay() {
+    let raw = "Content-Type: multipart/alternative; boundary=a\r\n\r\n--a\r\n\r\none\r\n--a\r\n\r\ntwo\r\n--a--\r\n";
+    let (out, stripped) = sanitize(raw);
+    assert_eq!(out, raw);
+    assert!(stripped.is_empty());
+}
+
+#[test]
+fn a_signed_root_is_unwrapped_to_what_it_signs() {
+    let raw = include_str!("../../testdata/eml/signed.eml");
+    let (out, stripped) = sanitize(raw);
+    assert_eq!(out, include_str!("../../testdata/eml/signed.sanitized.eml"));
+    assert_eq!(stripped, [(HiddenContent::Signature, 1)]);
+}
+
+#[test]
+fn a_signed_wrappers_preamble_is_recorded() {
+    let raw = "Content-Type: multipart/signed; boundary=s\r\n\r\n\
+This is a signed message.\r\n\
+--s\r\nContent-Type: text/plain\r\n\r\nSigned\r\n\
+--s\r\nContent-Type: application/pgp-signature\r\n\r\nc2ln\r\n--s--\r\n";
+    let (out, stripped) = sanitize(raw);
+    assert!(!out.contains("This is a signed message"), "{out}");
+    assert_eq!(
+        stripped,
+        [
+            (HiddenContent::Signature, 1),
+            (HiddenContent::Undisplayed, 1)
+        ]
+    );
+    // Space alone is no content.
+    let (_, stripped) = sanitize(&raw.replace("This is a signed message.", "  "));
+    assert_eq!(stripped, [(HiddenContent::Signature, 1)]);
+}
+
+#[test]
+fn an_html_attachment_is_no_rendition() {
+    let raw = "Content-Type: multipart/alternative; boundary=a\r\n\r\n\
+--a\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>\r\n\
+--a\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n\
+--m\r\nContent-Type: text/plain\r\n\r\nHi\r\n\
+--m\r\nContent-Type: text/html\r\nContent-Disposition: attachment; filename=report.html\r\n\r\n\
+<p>Report</p>\r\n--m--\r\n\
+--a--\r\n";
+    let (out, _) = sanitize(raw);
+    assert!(out.contains("<p>Hi</p>"), "{out}");
+    assert!(!out.contains("report.html"), "{out}");
+}
+
+#[test]
+fn a_signed_part_is_unwrapped_in_place() {
+    let raw = include_str!("../../testdata/eml/signed_part.eml");
+    let (out, _) = sanitize(raw);
+    assert_eq!(
+        out,
+        include_str!("../../testdata/eml/signed_part.sanitized.eml")
+    );
+}
+
+#[test]
+fn an_encrypted_message_is_refused() {
+    let raw = "Content-Type: application/pkcs7-mime; smime-type=enveloped-data\r\n\r\nMIIB\r\n";
+    let err = MailSanitizer::new(HiddenContentPolicy::default())
+        .sanitize(raw.as_bytes())
+        .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::CapabilityUnavailable);
+}
+
+#[test]
+fn check_refuses_what_sanitize_takes_out() {
+    let raw = b"Message-ID: <1@x>\r\n\r\nbody\r\n";
+    let err = MailSanitizer::new(HiddenContentPolicy::default())
+        .check(raw)
+        .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::Sanitization);
+}
+
+#[test]
+fn removing_a_middle_child_keeps_its_siblings() {
+    let raw = include_str!("../../testdata/eml/alternative_three.eml");
+    let (out, _) = sanitize(raw);
+    assert_eq!(
+        out,
+        include_str!("../../testdata/eml/alternative_three.sanitized.eml")
+    );
+}
+
+#[test]
+fn a_preamble_and_an_epilogue_are_taken_out() {
+    let raw = include_str!("../../testdata/eml/preamble_epilogue.eml");
+    let (out, stripped) = sanitize(raw);
+    assert_eq!(
+        out,
+        include_str!("../../testdata/eml/preamble_epilogue.sanitized.eml")
+    );
+    assert_eq!(stripped, [(HiddenContent::Undisplayed, 2)]);
+    let error = MailSanitizer::new(HiddenContentPolicy::default())
+        .check(raw.as_bytes())
+        .unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::Sanitization);
+}
+
+#[test]
+fn an_encrypted_alternative_is_refused() {
+    let raw = include_bytes!("../../testdata/eml/encrypted_alternative.eml");
+    let error = MailSanitizer::new(HiddenContentPolicy::default())
+        .sanitize(raw)
+        .unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::CapabilityUnavailable);
+}
+
+#[test]
+fn an_unwrapped_signed_attachment_keeps_its_name() {
+    let raw = include_str!("../../testdata/eml/signed_attachment.eml");
+    let (out, stripped) = sanitize(raw);
+    assert_eq!(
+        out,
+        include_str!("../../testdata/eml/signed_attachment.sanitized.eml")
+    );
+    assert_eq!(stripped, [(HiddenContent::Signature, 1)]);
+}
+
+#[test]
+fn an_unwrapped_signed_attachment_keeps_its_name_over_its_child_disposition() {
+    let raw = include_str!("../../testdata/eml/signed_attachment_inline.eml");
+    let (out, stripped) = sanitize(raw);
+    assert_eq!(
+        out,
+        include_str!("../../testdata/eml/signed_attachment_inline.sanitized.eml")
+    );
+    assert_eq!(stripped, [(HiddenContent::Signature, 1)]);
+}
+
+#[test]
+fn what_a_signature_wraps_is_sanitized_as_it_is_unwrapped() {
+    let raw = include_str!("../../testdata/eml/signed_nested.eml");
+    let (out, mut stripped) = sanitize(raw);
+    assert_eq!(
+        out,
+        include_str!("../../testdata/eml/signed_nested.sanitized.eml")
+    );
+    stripped.sort_by_key(|(content, _)| format!("{content:?}"));
+    assert_eq!(
+        stripped,
+        [
+            (HiddenContent::Properties, 1),
+            (HiddenContent::Signature, 1),
+            (HiddenContent::Undisplayed, 3),
+        ]
+    );
+}
+
+#[test]
+fn an_opaque_signature_is_refused_as_signed_not_encrypted() {
+    let raw = "Content-Type: application/pkcs7-mime; smime-type=signed-data\r\n\r\nMIIB\r\n";
+    let err = MailSanitizer::new(HiddenContentPolicy::default())
+        .sanitize(raw.as_bytes())
+        .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::CapabilityUnavailable);
+    assert!(err.to_string().contains("signed opaquely"), "{err}");
+    assert!(!err.to_string().contains("encrypted"), "{err}");
+}
+
+#[test]
+fn unwrapping_keeps_the_message_sender_and_subject() {
+    let raw = "From: Jane <jane@example.com>\r\nSubject: Outer\r\nContent-Type: multipart/signed; boundary=s\r\n\r\n--s\r\nFrom: Mallory <m@example.org>\r\nSubject: Inner\r\nContent-Type: text/plain\r\n\r\nSigned\r\n--s\r\nContent-Type: application/pgp-signature\r\n\r\nc2ln\r\n--s--\r\n";
+    let (out, stripped) = sanitize(raw);
+    assert_eq!(
+        out,
+        "From: Jane <jane@example.com>\r\nSubject: Outer\r\nContent-Type: text/plain\r\n\r\nSigned"
+    );
+    assert_eq!(
+        stripped,
+        [
+            (HiddenContent::Signature, 1),
+            (HiddenContent::Undisplayed, 2)
+        ]
+    );
+}
+
+/// A signed attachment wrapping a signature of its own, its payload's
+/// disposition `payload`.
+fn nested_signed_attachment(payload: &str) -> String {
+    format!(
+        "Content-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: multipart/signed; boundary=s\r\nContent-Disposition: attachment; filename=\"report.txt\"\r\n\r\n--s\r\nContent-Type: multipart/signed; boundary=t\r\nContent-Disposition: inline\r\n\r\n--t\r\nContent-Type: text/plain\r\n{payload}\r\nReport\r\n--t\r\nContent-Type: application/pgp-signature\r\n\r\nc2ln\r\n--t--\r\n--s\r\nContent-Type: application/pgp-signature\r\n\r\nc2ln\r\n--s--\r\n--m--\r\n"
+    )
+}
+
+#[test]
+fn a_nested_signed_attachment_keeps_only_its_own_disposition() {
+    let expected = "Content-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Disposition: attachment; filename=\"report.txt\"\r\nContent-Type: text/plain\r\n\r\nReport\r\n--m--\r\n";
+    for payload in [
+        "",
+        "Content-Disposition: inline; filename=\"inner.txt\"\r\n",
+    ] {
+        let (out, stripped) = sanitize(&nested_signed_attachment(payload));
+        assert_eq!(out, expected, "payload {payload:?}");
+        assert_eq!(stripped, [(HiddenContent::Signature, 2)]);
+    }
+}
+
+#[test]
+fn a_location_stays_only_where_a_related_part_is_placed_by_it() {
+    let related = "Content-Type: multipart/related; boundary=r\r\n\r\n--r\r\nContent-Type: text/html\r\n\r\n<img src=\"logo.png\">\r\n--r\r\nContent-Type: image/png\r\nContent-Location: logo.png\r\n\r\nPNG\r\n--r--\r\n";
+    let (out, stripped) = sanitize(related);
+    assert_eq!(out, related);
+    assert!(stripped.is_empty());
+
+    let mixed = related.replace("multipart/related", "multipart/mixed");
+    let (out, stripped) = sanitize(&mixed);
+    assert!(!out.contains("Content-Location"));
+    assert_eq!(stripped, [(HiddenContent::Link, 1)]);
+
+    // The related multipart's own location is the base the rest resolve
+    // against.
+    let based = related.replace(
+        "multipart/related; boundary=r\r\n",
+        "multipart/related; boundary=r\r\nContent-Location: https://example.org/mail/\r\n",
+    );
+    let (out, stripped) = sanitize(&based);
+    assert_eq!(out, based);
+    assert!(stripped.is_empty());
+}
+
+#[test]
+fn a_signed_parts_kept_metadata_dropped_in_unwrapping_is_recorded() {
+    let raw = "Content-Type: multipart/signed; boundary=s\r\n\r\n--s\r\nOrganization: Acme\r\nContent-Type: text/plain\r\n\r\nSigned\r\n--s\r\nContent-Type: application/pgp-signature\r\n\r\nc2ln\r\n--s--\r\n";
+    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let (out, mut stripped) = sanitize_under(raw, policy);
+    assert!(!out.contains("Acme"));
+    stripped.sort_by_key(|(content, _)| format!("{content:?}"));
+    assert_eq!(
+        stripped,
+        [
+            (HiddenContent::Properties, 1),
+            (HiddenContent::Signature, 1)
+        ]
+    );
+}

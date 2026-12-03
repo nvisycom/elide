@@ -1,0 +1,12 @@
+Content-Type: multipart/alternative; boundary=a
+
+--a
+Content-Type: application/pkcs7-mime; smime-type=enveloped-data
+Content-Transfer-Encoding: base64
+
+MIAGCSqGSIb3DQEHA6CAMIACAQAx
+--a
+Content-Type: text/html
+
+<p>Hi</p>
+--a--

@@ -327,6 +327,8 @@ mirror! {
         Properties,
         /// A custom data store bound into the document.
         CustomData,
+        /// The path a message took: its relays and delivery addresses.
+        Routing,
         /// A comment or reply.
         Comment,
         /// A tracked change or revision log.
