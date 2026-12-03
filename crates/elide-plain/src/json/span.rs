@@ -4,6 +4,7 @@
 
 use std::ops::Range;
 
+use elide_codec::content::Charset;
 use elide_codec::extract::{ExtractedItem, ItemEdit, OffsetMap, Rewrite, SourceAddresser, Splice};
 use elide_core::modality::text::SourceRef;
 
@@ -52,12 +53,12 @@ impl JsonSpan {
     /// escape outside it keeps its spelling. A scalar is rewritten whole: bare
     /// while it is still a JSON literal, and as a string once it is not
     /// (masking `42` with `XXX` must not leave a bare `XXX`).
-    pub(super) fn write_back(&self, value: &str) -> Option<Splice> {
+    pub(super) fn write_back(&self, value: &str, charset: &Charset) -> Option<Splice> {
         if !self.quoted {
             let text = if is_json_literal(value) {
                 value.to_owned()
             } else {
-                format!("\"{}\"", json_escape(value))
+                format!("\"{}\"", json_escape(value, charset))
             };
             return (value != self.read).then(|| Splice {
                 raw: self.range.clone(),
@@ -67,7 +68,7 @@ impl JsonSpan {
         let Rewrite { raw, text } = self.offsets.rewrite(&self.read, value)?;
         Some(Splice {
             raw,
-            text: json_escape(text),
+            text: json_escape(text, charset),
         })
     }
 }

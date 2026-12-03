@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use elide_core::modality::text::SourceRef;
 
-use super::{ExtractedItem, ItemEdit};
+use super::{ExtractedItem, ItemEdit, OffsetMap};
 
 /// The address-specific decoded↔raw mapping for an item stream.
 ///
@@ -54,5 +54,93 @@ pub trait SourceAddresser<A>: Send + Sync {
     /// range.
     fn locate_source(&self, _items: &[ExtractedItem<A>], _source: &[SourceRef]) -> Vec<ItemEdit> {
         Vec::new()
+    }
+}
+
+/// A [`SourceAddresser`] over text read from bytes in another charset: what
+/// `inner` addresses in the text, mapped onto the bytes through `offsets`
+/// ([`Charset::offsets`](crate::content::Charset::offsets)).
+///
+/// A reference into the bytes must cover whole characters: one taking only
+/// part of a character's bytes addresses nothing.
+pub struct ReadFrom<S> {
+    /// What addresses the text.
+    inner: S,
+    /// The map from the text onto the bytes it was read from.
+    offsets: OffsetMap,
+}
+
+impl<S> ReadFrom<S> {
+    /// `inner`, its text read from the bytes `offsets` maps it onto.
+    pub fn new(inner: S, offsets: OffsetMap) -> Self {
+        Self { inner, offsets }
+    }
+
+    /// The range of the text `reference` covers, its part kept: `None` for
+    /// one covering part of a character's bytes, or none of the text.
+    fn in_text(&self, reference: &SourceRef) -> Option<SourceRef> {
+        let decoded = self.offsets.decoded_ranges(reference.range.clone());
+        let decoded = decoded.first()?.start..decoded.last()?.end;
+        let raw = self.offsets.raw_ranges(decoded.clone());
+        let covered = raw.first()?.start..raw.last()?.end;
+        (covered == reference.range).then(|| SourceRef {
+            range: decoded,
+            ..reference.clone()
+        })
+    }
+}
+
+impl<A, S: SourceAddresser<A>> SourceAddresser<A> for ReadFrom<S> {
+    fn source_span(&self, item: &ExtractedItem<A>, local: Range<usize>) -> Vec<SourceRef> {
+        self.inner
+            .source_span(item, local)
+            .into_iter()
+            .flat_map(|reference| {
+                self.offsets
+                    .raw_ranges(reference.range.clone())
+                    .into_iter()
+                    .map(move |range| SourceRef {
+                        range,
+                        ..reference.clone()
+                    })
+            })
+            .collect()
+    }
+
+    /// Each reference is taken to the text it covers, or none resolves.
+    fn locate_source(&self, items: &[ExtractedItem<A>], source: &[SourceRef]) -> Vec<ItemEdit> {
+        source
+            .iter()
+            .map(|reference| self.in_text(reference))
+            .collect::<Option<Vec<_>>>()
+            .map(|source| self.inner.locate_source(items, &source))
+            .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::extract::OffsetRun;
+
+    /// `京` read from two bytes, then `x` from one.
+    fn read_from() -> ReadFrom<()> {
+        let offsets = OffsetMap::new(vec![
+            OffsetRun::entity(0..3, 0..2),
+            OffsetRun::identity(3..4, 2..3),
+        ]);
+        ReadFrom::new((), offsets)
+    }
+
+    #[test]
+    fn a_reference_covers_whole_characters_or_nothing() {
+        let read = read_from();
+        let in_text = |range| read.in_text(&SourceRef::new(range)).map(|r| r.range);
+        assert_eq!(in_text(0..2), Some(0..3));
+        assert_eq!(in_text(0..3), Some(0..4));
+        assert_eq!(in_text(2..3), Some(3..4));
+        assert_eq!(in_text(1..3), None);
+        assert_eq!(in_text(0..1), None);
+        assert_eq!(in_text(3..4), None);
     }
 }

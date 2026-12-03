@@ -24,7 +24,7 @@ use elide::primitive::LanguageTag;
 use elide::recognition::Scope;
 use elide::redaction::operators::{Mask, Remove, Replace};
 use elide::redaction::{Anonymizer, HiddenContentPolicy, Operator, Rule};
-use elide::report::Report;
+use elide::report::{CharsetItem, Report};
 use elide::schema::SerdeModality;
 use elide::{Error, ErrorKind, Orchestrator, PartId, Result};
 
@@ -48,13 +48,17 @@ pub struct PipelineOutcome<M: Modality> {
     /// its provenance. Empty when no pipeline ran for the document.
     pub audited: Vec<Entity<M>>,
     /// Re-encoded document after redaction, as raw bytes. For text
-    /// formats this is UTF-8, use [`redacted_text`];
+    /// formats this is in the charset the input was read in; for a UTF-8
+    /// one, use [`redacted_text`];
     /// for container formats (DOCX) it is the rebuilt package, use
     /// [`part`] to read one entry.
     ///
     /// [`redacted_text`]: Self::redacted_text
     /// [`part`]: Self::part
     pub redacted: Vec<u8>,
+    /// The charset each text part not in UTF-8 was read in, as the applied
+    /// report records it.
+    pub charsets: Vec<CharsetItem>,
 }
 
 impl<M: Modality> PipelineOutcome<M> {
@@ -267,6 +271,7 @@ impl Fixture {
             entities,
             audited,
             redacted,
+            charsets: applied.parts().charsets().collect(),
         })
     }
 
@@ -325,6 +330,7 @@ impl Fixture {
             entities,
             audited,
             redacted,
+            charsets: applied.parts().charsets().collect(),
         })
     }
 
@@ -419,6 +425,7 @@ impl Fixture {
             entities,
             audited,
             redacted,
+            charsets: applied.parts().charsets().collect(),
         })
     }
 

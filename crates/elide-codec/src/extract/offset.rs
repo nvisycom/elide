@@ -250,10 +250,11 @@ impl OffsetMap {
                 None => changed.start -= read[..changed.start].chars().next_back()?.len_utf8(),
             }
         }
-        let raw = self.raw_ranges(changed);
-        let raw = raw.first()?.start..raw.last()?.end;
-        let decoded = self.decoded_ranges(raw.clone());
-        let decoded = decoded.first()?.start..decoded.last()?.end;
+        // A character may map onto stretches out of source order (split
+        // between sections written out of order), so the extent is taken over
+        // all of them.
+        let raw = extent(&self.raw_ranges(changed))?;
+        let decoded = extent(&self.decoded_ranges(raw.clone()))?;
         let text = &value[decoded.start..value.len() - (read.len() - decoded.end)];
         Some(Rewrite { raw, text })
     }
@@ -312,6 +313,14 @@ impl OffsetMap {
         }
         ranges
     }
+}
+
+/// The range from the least start of `ranges` to the greatest end, in
+/// whatever order they come.
+fn extent(ranges: &[Range<usize>]) -> Option<Range<usize>> {
+    let start = ranges.iter().map(|range| range.start).min()?;
+    let end = ranges.iter().map(|range| range.end).max()?;
+    Some(start..end)
 }
 
 /// The byte length of the longest common prefix of `a` and `b`, on a character

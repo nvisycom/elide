@@ -1,0 +1,3 @@
+# Charset fixtures are byte-exact: each is in the charset it tests, which a
+# text conversion could rewrite.
+**/testdata/**/charset_* -text

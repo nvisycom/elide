@@ -15,7 +15,7 @@ use super::{Child, Fold, PartVisitor};
 use crate::Orchestrator;
 use crate::part_id::PartId;
 use crate::pipeline::{BoxFuture, PartAnalysis, Seeded};
-use crate::report::{Artifacts, Coverage, ModalityTag, Report, StrippedRecord};
+use crate::report::{Artifacts, CharsetRecord, Coverage, ModalityTag, Report, StrippedRecord};
 
 /// The analysis phase: batch each level's streams through the pipeline for
 /// their modality and scatter the findings and enrichment artifact into the
@@ -33,6 +33,8 @@ pub(crate) struct Analyze<'p> {
     pub(crate) artifacts: &'p mut Artifacts,
     /// The hidden content this run sees stripped.
     pub(crate) stripped: StrippedRecord,
+    /// The charsets this run reads text parts in.
+    pub(crate) charsets: CharsetRecord,
     /// How far this run reaches: what analyzed each modality, and the parts
     /// nothing analyzed.
     pub(crate) coverage: Coverage,
@@ -106,6 +108,10 @@ impl PartVisitor for Analyze<'_> {
     fn stripped(&mut self) -> &mut StrippedRecord {
         &mut self.stripped
     }
+
+    fn charsets(&mut self) -> &mut CharsetRecord {
+        &mut self.charsets
+    }
 }
 
 /// The redaction phase: redact each stream in place through its report
@@ -116,6 +122,8 @@ pub(crate) struct Redact<'p> {
     pub(crate) report: &'p mut Report,
     /// The hidden content this run sees stripped.
     pub(crate) stripped: StrippedRecord,
+    /// The charsets this run reads text parts in.
+    pub(crate) charsets: CharsetRecord,
     /// The report parts this run applied, so a part the walk never reached is
     /// caught rather than silently left unredacted.
     pub(crate) applied: HashSet<PartId>,
@@ -163,7 +171,7 @@ impl PartVisitor for Redact<'_> {
             Child::Decoded {
                 document,
                 changed: true,
-            } => Fold::Replace(document.encode()?.into_bytes()),
+            } => Fold::Replace(document.encode()?),
             Child::Decoded { changed: false, .. } => Fold::Keep,
             Child::Unredactable => Fold::Remove,
         })
@@ -171,6 +179,10 @@ impl PartVisitor for Redact<'_> {
 
     fn stripped(&mut self) -> &mut StrippedRecord {
         &mut self.stripped
+    }
+
+    fn charsets(&mut self) -> &mut CharsetRecord {
+        &mut self.charsets
     }
 }
 
@@ -185,6 +197,8 @@ pub(crate) struct Read<'r, M: Modality> {
     data: Vec<Option<Result<M::Data>>>,
     /// The hidden content the walk sees stripped, which a read does not report.
     stripped: StrippedRecord,
+    /// The charsets the walk reads text parts in, which a read does not report.
+    charsets: CharsetRecord,
 }
 
 impl<'r, M: Modality> Read<'r, M> {
@@ -199,6 +213,7 @@ impl<'r, M: Modality> Read<'r, M> {
             by_part,
             data: locations.iter().map(|_| None).collect(),
             stripped: StrippedRecord::default(),
+            charsets: CharsetRecord::default(),
         }
     }
 
@@ -256,6 +271,10 @@ impl<M: Modality> PartVisitor for Read<'_, M> {
 
     fn stripped(&mut self) -> &mut StrippedRecord {
         &mut self.stripped
+    }
+
+    fn charsets(&mut self) -> &mut CharsetRecord {
+        &mut self.charsets
     }
 
     fn enters(&self, part: &PartId) -> bool {

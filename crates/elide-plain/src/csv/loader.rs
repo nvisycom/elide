@@ -3,7 +3,7 @@
 //! cell ([`control`]).
 
 use csv::{ReaderBuilder, StringRecord};
-use elide_codec::content::ContentData;
+use elide_codec::content::{Charset, ContentData};
 use elide_codec::{Document, DocumentLoader};
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
@@ -36,7 +36,7 @@ impl CsvLoader {
     /// The handler over `content`'s rows, each cell without its terminal
     /// control sequences ([`control`](crate::control)).
     pub(crate) fn load(&self, content: ContentData) -> Result<Loaded<CsvHandler>> {
-        let text = content.decode()?;
+        let (text, charset) = Charset::read(&content, None)?;
         let trailing_newline = text.ends_with('\n');
         let delimiter = self.delimiter.unwrap_or_else(|| detect_delimiter(&text));
 
@@ -76,7 +76,7 @@ impl CsvLoader {
             crlf,
         };
         let removed = data.strip_controls();
-        Ok(Loaded::new(CsvHandler::new(data), removed))
+        Ok(Loaded::new(CsvHandler::new(data), removed, charset))
     }
 }
 

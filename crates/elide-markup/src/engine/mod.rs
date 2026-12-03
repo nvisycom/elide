@@ -11,6 +11,7 @@
 //! what an HTML `<meta>` tag is.
 
 pub(crate) mod address;
+pub(crate) mod charset;
 pub(crate) mod config;
 pub(crate) mod document;
 pub(crate) mod meta;

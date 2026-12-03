@@ -87,9 +87,11 @@ pub(crate) fn loader() -> MarkupLoader {
 mod tests {
     use elide_codec::content::ContentData;
     use elide_codec::{Document, DocumentLoader, TypedStream};
+    use elide_core::ErrorKind;
     use elide_core::entity::builtins;
     use elide_core::modality::text::{Text, TextReplacement};
     use elide_core::modality::{Chunk, ChunkReader, DataReader, DataWriter};
+    use elide_core::primitive::Color;
     use elide_core::redaction::{Disposition, HiddenContentKind, HiddenContentPolicy, Redactions};
 
     use super::*;
@@ -191,6 +193,40 @@ mod tests {
         assert!(vs.iter().any(|v| v == " secret 1 "), "comment: {vs:?}");
         assert!(vs.iter().any(|v| v == "hello"), "alt: {vs:?}");
         assert!(vs.iter().any(|v| v == "alt"), "title: {vs:?}");
+    }
+
+    /// A comment in a document whose charset lacks what a redaction writes
+    /// keeps the document in its charset: a cover's mark is drawn, and other
+    /// text is refused rather than written under a declaration it disagrees
+    /// with.
+    #[tokio::test]
+    async fn a_redacted_comment_keeps_the_declared_charset() {
+        let raw: &[u8] = b"<meta charset=\"windows-1252\"><!-- ask J\xF6rg --><p>caf\xE9</p>";
+        let content =
+            || ContentData::from(raw).with_content_type("text/html; charset=windows-1252");
+        let policy = HiddenContentPolicy::default().with_collaboration(Disposition::ScanAsContent);
+        let replace = |replacement| async move {
+            let mut doc = loader().decode(content(), policy).await.unwrap();
+            let location = chunk(&mut doc, " ask Jörg ").location;
+            body(&mut doc)
+                .write_at(Redactions::from([(location, replacement)]))
+                .await
+                .unwrap();
+            doc.encode()
+        };
+
+        let out = replace(TextReplacement::covered(Color::BLACK))
+            .await
+            .unwrap();
+        assert_eq!(out.content_type(), Some("text/html; charset=windows-1252"));
+        assert_eq!(
+            out.as_bytes(),
+            b"<meta charset=\"windows-1252\"><!--##########--><p>caf\xE9</p>"
+        );
+        let error = replace(TextReplacement::replaced(" ask 日本 "))
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::Redaction);
     }
 
     #[tokio::test]

@@ -1,7 +1,7 @@
 //! Plain-text loader: validates raw text, strips the terminal control
 //! sequences in it, and parses the rest into a [`TxtHandler`].
 
-use elide_codec::content::ContentData;
+use elide_codec::content::{Charset, ContentData};
 use elide_codec::{Document, DocumentLoader};
 use elide_core::Result;
 use elide_core::redaction::HiddenContentPolicy;
@@ -18,10 +18,14 @@ pub(crate) struct TxtLoader;
 
 impl TxtLoader {
     /// The handler over `content`'s text without its terminal control
-    /// sequences ([`control`]).
+    /// sequences ([`control`]), each stretch of it mapped back onto the bytes
+    /// it was read from.
     pub(crate) fn load(&self, content: ContentData) -> Result<Loaded<TxtHandler>> {
-        let Stripped { kept, removed } = control::strip_owned(content.decode()?);
-        Ok(Loaded::new(TxtHandler::new(kept), removed))
+        let (text, charset) = Charset::read(&content, None)?;
+        let source = charset.offsets(content.as_bytes());
+        let (Stripped { kept, removed }, stripped) = control::strip_mapped(text);
+        let handler = TxtHandler::new(kept, source.compose(&stripped), content.as_bytes().len());
+        Ok(Loaded::new(handler, removed, charset))
     }
 }
 
@@ -36,6 +40,9 @@ impl DocumentLoader for TxtLoader {
 #[cfg(test)]
 mod tests {
     use bytes::Bytes;
+    use elide_codec::Stream;
+    use elide_core::modality::DataReader;
+    use elide_core::modality::text::{SourceRef, TextLocation};
     use elide_core::redaction::HiddenContent;
     use elide_core::{Component, ErrorKind};
 
@@ -46,6 +53,7 @@ mod tests {
         let Loaded {
             handler: doc,
             stripped,
+            ..
         } = TxtLoader.load(ContentData::from_text("hello\nworld\n"))?;
         assert_eq!(doc.id().name, "elide.text.txt");
         // The source is held verbatim, blank lines and trailing newline included.
@@ -77,6 +85,7 @@ mod tests {
         let Loaded {
             handler: doc,
             stripped,
+            ..
         } = TxtLoader.load(ContentData::from_text(
             "call Ja\u{1b}[mne Roe\u{1b}]0;x\u{7}\n",
         ))?;
@@ -86,6 +95,20 @@ mod tests {
             .map(|entry| (entry.content, entry.count))
             .collect();
         assert_eq!(stripped, [(HiddenContent::Undisplayed, 2)]);
+        Ok(())
+    }
+
+    /// A source reference addresses the bytes as they came: past what their
+    /// charset reads as more than a byte, and the control sequences stripped.
+    #[tokio::test]
+    async fn a_mark_addresses_the_source_bytes() -> Result<()> {
+        let content = ContentData::new(Bytes::from_static(b"caf\xE9 \x1b[mjos\xE9@x.org"))
+            .with_content_type("text/plain; charset=iso-8859-1");
+        let doc = TxtLoader.load(content)?.handler;
+        let resolved = doc.resolve(TextLocation::marked_source(SourceRef::new(8..18)))?;
+        assert_eq!(doc.read_at(&resolved).await?.as_str(), "jos\u{e9}@x.org");
+        let past = TextLocation::marked_source(SourceRef::new(8..19));
+        assert!(doc.resolve(past).is_err());
         Ok(())
     }
 }

@@ -143,11 +143,7 @@ pub(crate) fn blobs(embeddings: Vec<Embedding>) -> Vec<Blob> {
         .map(|embedding| {
             let id = local_id(&embedding.part);
             let hint = id.extension().unwrap_or_default().to_owned();
-            Blob {
-                id,
-                bytes: embedding.bytes,
-                hint,
-            }
+            Blob::new(id, embedding.bytes, hint)
         })
         .collect()
 }
@@ -159,7 +155,7 @@ pub(crate) fn blobs(embeddings: Vec<Embedding>) -> Vec<Blob> {
 pub(crate) fn part_replacements(properties: &DocProps, blobs: &[Blob]) -> Vec<PartReplacement> {
     let blobs = blobs
         .iter()
-        .map(|blob| PartReplacement::new(part_path(&blob.id), blob.bytes.clone()));
+        .map(|blob| PartReplacement::new(part_path(&blob.id), blob.content.to_bytes()));
     properties.replacements().into_iter().chain(blobs).collect()
 }
 

@@ -151,6 +151,10 @@ lopdf = { version = "0.47", default-features = false }
 hayro-cmap = { version = "0.1", default-features = false }
 read-fonts = { version = "0.47", default-features = false }
 
+# Character encodings
+encoding_rs = { version = "0.8", features = [] }
+chardetng = { version = "1.0", features = [] }
+
 # File-type inference
 infer = { version = "0.22", default-features = false }
 

@@ -34,8 +34,8 @@ pub use self::detected::Report;
 pub(crate) use self::group::{ArtifactGroup, EntityGroup, ErasedGroup, GroupItem};
 pub use self::part::Part;
 pub use self::parts::{PartEntity, Parts};
-pub use self::walk::StrippedItem;
-pub(crate) use self::walk::{ENGINE, Kinded, StrippedRecord, WalkRecord};
+pub use self::walk::{CharsetItem, StrippedItem};
+pub(crate) use self::walk::{CharsetRecord, ENGINE, Kinded, StrippedRecord, WalkRecord};
 
 /// The result of an analysis: its findings and the enrichment behind them.
 ///

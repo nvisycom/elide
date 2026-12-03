@@ -7,7 +7,7 @@ use std::marker::PhantomData;
 use bytes::Bytes;
 use elide_codec::content::ContentData;
 use elide_codec::extract::ExtractStream;
-use elide_codec::{Blob, LocalId, Native, StreamMut};
+use elide_codec::{EncodeContext, LocalId, Native, StreamMut};
 use elide_core::Result;
 use elide_core::modality::text::Text;
 use elide_core::redaction::HiddenContentPolicy;
@@ -45,7 +45,8 @@ impl<C: OoxmlCodec> Native for OoxmlDocument<C> {
         iter::once(body).chain(self.properties.streams()).collect()
     }
 
-    fn encode(&self, blobs: &[Blob], removed: &[LocalId]) -> Result<ContentData> {
+    fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
+        let EncodeContext { blobs, removed, .. } = context;
         // Each body block's (current) value overwrites its source byte span in
         // its part's XML. Each property part and embedding is a zip entry named
         // by its id; its (possibly redacted) bytes replace the entry. An

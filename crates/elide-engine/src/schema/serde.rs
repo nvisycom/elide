@@ -50,8 +50,8 @@ use uuid::Uuid;
 use super::registry::{ModalityEntry, Parser, Schema};
 use crate::PartId;
 use crate::report::{
-    Analyzed, AppliedReport, ArtifactGroup, Artifacts, Coverage, EntityGroup, ModalityTag, Report,
-    StrippedItem, StrippedRecord, WalkRecord,
+    Analyzed, AppliedReport, ArtifactGroup, Artifacts, CharsetItem, CharsetRecord, Coverage,
+    EntityGroup, ModalityTag, Report, StrippedItem, StrippedRecord, WalkRecord,
 };
 use crate::review::{EditGroup, Review};
 
@@ -96,6 +96,9 @@ struct ReportWire<'a> {
     analyzed: &'a [Analyzed],
     parts: Vec<PartEntry<'a>>,
     stripped: Vec<StrippedItem>,
+    /// Left out when every text part was read in UTF-8.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    charsets: Vec<CharsetItem>,
     unanalyzed: Vec<UnanalyzedEntry>,
 }
 
@@ -123,7 +126,8 @@ impl Serialize for AppliedReport {
 
 impl Serialize for Report {
     /// Serialize to `{ id, source, policy, format, engine, in_scope, analyzed, parts: [
-    /// { id: [seg..], modality, entities } ], stripped, unanalyzed }`. Every
+    /// { id: [seg..], modality, entities } ], stripped, charsets, unanalyzed }`,
+    /// `charsets` left out when every text part was read in UTF-8. Every
     /// part, the document's own content (an empty path) and every nested
     /// container part, is one entry, keyed by its full path so no two collide,
     /// and in path order so identical reports serialize identically.
@@ -156,6 +160,7 @@ impl Serialize for Report {
             analyzed: &self.coverage.analyzed,
             parts,
             stripped,
+            charsets: self.parts().charsets().collect(),
             unanalyzed,
         }
         .serialize(serializer)
@@ -299,6 +304,7 @@ impl Leaf for EntityLeaf {
         "analyzed",
         "parts",
         "stripped",
+        "charsets",
         "unanalyzed",
     ];
     const SET_NAME: &'static str = "Report";
@@ -685,6 +691,7 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
         let mut analyzed: Option<Vec<Analyzed>> = None;
         let mut parts: Option<ReportParts> = None;
         let mut stripped: Option<Vec<StrippedItem>> = None;
+        let mut charsets: Option<Vec<CharsetItem>> = None;
         let mut unanalyzed: Option<Vec<UnanalyzedEntry>> = None;
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
@@ -716,6 +723,9 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
                 "stripped" => {
                     once(&mut map, &mut stripped, "stripped", PhantomData)?;
                 }
+                "charsets" => {
+                    once(&mut map, &mut charsets, "charsets", PhantomData)?;
+                }
                 "unanalyzed" => {
                     once(&mut map, &mut unanalyzed, "unanalyzed", PhantomData)?;
                 }
@@ -728,8 +738,11 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
         }
         let stripped =
             StrippedRecord::from_items(stripped.unwrap_or_default()).map_err(DeError::custom)?;
+        let charsets =
+            CharsetRecord::from_items(charsets.unwrap_or_default()).map_err(DeError::custom)?;
         let walk = WalkRecord {
             stripped,
+            charsets,
             policy: policy.unwrap_or_default(),
             format: format.unwrap_or_default(),
             engine: engine.unwrap_or_default(),

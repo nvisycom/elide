@@ -14,7 +14,7 @@
 mod phase;
 mod walk;
 
-use bytes::Bytes;
+use elide_codec::content::ContentData;
 use elide_codec::{Document, StreamMut};
 use elide_core::Result;
 use elide_core::redaction::HiddenContentPolicy;
@@ -24,7 +24,7 @@ pub(crate) use self::walk::Walk;
 use crate::Orchestrator;
 use crate::part_id::PartId;
 use crate::pipeline::BoxFuture;
-use crate::report::StrippedRecord;
+use crate::report::{CharsetRecord, StrippedRecord};
 
 /// How deep the walk descends into nested containers before erroring.
 ///
@@ -69,6 +69,10 @@ pub(crate) trait PartVisitor: Send {
     /// The record the walk adds each level's stripped hidden content to.
     fn stripped(&mut self) -> &mut StrippedRecord;
 
+    /// The record the walk adds the charset each text document was read in
+    /// to.
+    fn charsets(&mut self) -> &mut CharsetRecord;
+
     /// Whether the walk decodes and descends into the blob `part`. Analysis and
     /// redaction enter every blob; a read enters only those holding a part it
     /// reads, so an embedding it has no use for is not decoded.
@@ -97,8 +101,9 @@ pub(crate) enum Child<'a> {
 pub(crate) enum Fold {
     /// Leave the parent's blob bytes untouched.
     Keep,
-    /// Replace the parent's blob bytes with these.
-    Replace(Bytes),
+    /// Replace the parent's blob with this content, its bytes and the
+    /// content type it declares.
+    Replace(ContentData),
     /// Remove the blob from the parent: content no codec can read cannot be
     /// redacted, so it is dropped rather than shipped as-is.
     Remove,

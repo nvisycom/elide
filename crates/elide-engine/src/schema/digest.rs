@@ -11,7 +11,7 @@ use serde::Deserializer;
 
 use super::Schema;
 use crate::PartId;
-use crate::report::{Coverage, StrippedItem, WalkRecord};
+use crate::report::{CharsetItem, Coverage, StrippedItem, WalkRecord};
 
 /// The digest fields of `parts`, each a part's path, its modality, and what the
 /// digest covers of it: in path order, so the order the parts were held in does
@@ -53,14 +53,39 @@ pub(crate) fn stripped_fields(stripped: impl IntoIterator<Item = StrippedItem>) 
 }
 
 /// The digest fields of what a walk saw beside the stripped section: the
-/// policy, the format, and the engine.
+/// policy, the format, and the engine, then the charsets text parts were read
+/// in, none when every one was UTF-8.
 pub(crate) fn walk_fields(walk: &WalkRecord) -> Vec<Vec<u8>> {
-    vec![
+    let mut fields = vec![
         walk.policy.metadata.name().as_bytes().to_vec(),
         walk.policy.collaboration.name().as_bytes().to_vec(),
         walk.format.as_bytes().to_vec(),
         walk.engine.as_bytes().to_vec(),
-    ]
+    ];
+    fields.extend(charset_fields(walk.charsets.iter()));
+    fields
+}
+
+/// The digest fields of a charsets section: none when it is empty, so a report
+/// whose text was all UTF-8 digests as one without the section; else, after a
+/// marker, each part's path, charset, and how it was found.
+fn charset_fields(charsets: impl IntoIterator<Item = CharsetItem>) -> Vec<Vec<u8>> {
+    let mut fields = Vec::new();
+    for item in charsets {
+        if fields.is_empty() {
+            fields.push(b"charsets read".to_vec());
+        }
+        let segments: Vec<&str> = item.part.segments().collect();
+        fields.push((segments.len() as u64).to_le_bytes().to_vec());
+        fields.extend(segments.iter().map(|segment| segment.as_bytes().to_vec()));
+        fields.push(item.charset.into_bytes());
+        let source = match serde_value::to_value(item.source) {
+            Ok(serde_value::Value::String(name)) => name,
+            _ => unreachable!("a charset source serializes as its name"),
+        };
+        fields.push(source.into_bytes());
+    }
+    fields
 }
 
 /// The digest fields of how far an analysis reached: each label in scope, each

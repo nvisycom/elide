@@ -6,7 +6,7 @@ use std::iter;
 use bytes::Bytes;
 use elide_codec::content::ContentData;
 use elide_codec::extract::ExtractStream;
-use elide_codec::{Blob, LocalId, Native, StreamMut};
+use elide_codec::{EncodeContext, LocalId, Native, StreamMut};
 use elide_core::Result;
 use elide_core::modality::tabular::Tabular;
 use elide_core::modality::text::Text;
@@ -57,7 +57,8 @@ impl Native for XlsxDocument {
             .collect()
     }
 
-    fn encode(&self, blobs: &[Blob], removed: &[LocalId]) -> Result<ContentData> {
+    fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
+        let EncodeContext { blobs, removed, .. } = context;
         let edits = self.cells.state.cell_edits();
         let text = replacements(self.text.items());
         let parts = part_replacements(&self.properties, blobs);

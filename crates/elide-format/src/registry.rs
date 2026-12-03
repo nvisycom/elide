@@ -19,6 +19,14 @@ fn ascii_lower(s: Cow<'_, str>) -> Cow<'_, str> {
     }
 }
 
+/// The key a content type is registered and looked up by: its essence
+/// (`text/plain` of `text/plain; charset=utf-8`), lowercased.
+fn content_type_key(mime: &str) -> Cow<'_, str> {
+    ascii_lower(Cow::Borrowed(
+        mime.split(';').next().unwrap_or_default().trim(),
+    ))
+}
+
 /// Owns the registered [`Format`]s and resolves content to one of them.
 ///
 /// Resolves by file extension, MIME content type, or [`FormatId`], then
@@ -178,11 +186,12 @@ impl FormatRegistry {
             .map(|&i| &self.0.formats[i])
     }
 
-    /// The format registered for a MIME content type (case-insensitive).
+    /// The format registered for a MIME content type (case-insensitive), its
+    /// parameters (`; charset=…`) aside.
     pub fn by_content_type(&self, mime: &str) -> Option<&Format> {
         self.0
             .by_content_type
-            .get(ascii_lower(Cow::Borrowed(mime)).as_ref())
+            .get(content_type_key(mime).as_ref())
             .map(|&i| &self.0.formats[i])
     }
 
@@ -191,12 +200,13 @@ impl FormatRegistry {
         self.0.formats.iter()
     }
 
-    /// Decode `content` with the format registered for `extension`, handling
-    /// its hidden content under `policy`.
+    /// Decode `content` with the format registered for `extension`, else for
+    /// the content type `content` declares, handling its hidden content under
+    /// `policy`.
     ///
     /// # Errors
     ///
-    /// [`CapabilityUnavailable`] if no format is registered for `extension`;
+    /// [`CapabilityUnavailable`] if no format is registered for either;
     /// otherwise the loader's decode error.
     ///
     /// [`CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
@@ -206,12 +216,20 @@ impl FormatRegistry {
         extension: &str,
         policy: HiddenContentPolicy,
     ) -> Result<Document> {
-        let format = self.by_extension(extension).ok_or_else(|| {
-            Error::capability_unavailable(format!(
-                "no codec registered for extension `{extension}`"
-            ))
-        })?;
-        format.decode(content.into(), policy).await
+        let content = content.into();
+        let format = self
+            .by_extension(extension)
+            .or_else(|| {
+                content
+                    .content_type()
+                    .and_then(|ct| self.by_content_type(ct))
+            })
+            .ok_or_else(|| {
+                Error::capability_unavailable(format!(
+                    "no codec registered for extension `{extension}` or the content's type"
+                ))
+            })?;
+        format.decode(content, policy).await
     }
 
     /// Decode `content`, resolving the format from what it carries: its
@@ -292,7 +310,8 @@ impl FormatRegistryInner {
             self.by_extension.insert(ascii_lower(ext.clone()), index);
         }
         for ct in format.content_types() {
-            self.by_content_type.insert(ascii_lower(ct.clone()), index);
+            self.by_content_type
+                .insert(Cow::Owned(content_type_key(ct).into_owned()), index);
         }
         self.by_id.insert(id, index);
     }
@@ -358,5 +377,16 @@ mod tests {
         reg.replace_format(original());
         assert_eq!(reg.iter().count(), 1);
         assert!(reg.by_extension("mock").is_some());
+    }
+
+    #[test]
+    fn a_declared_content_type_matches_by_essence() {
+        let mut reg = FormatRegistry::new();
+        reg.add_format(
+            Format::with_document_loader(MOCK_FORMAT_ID, MockLoader)
+                .with_content_types(["Application/X-Mock; version=2"]),
+        );
+        let format = reg.by_content_type("application/x-mock; charset=utf-8");
+        assert_eq!(format.map(Format::id), Some(MOCK_FORMAT_ID));
     }
 }

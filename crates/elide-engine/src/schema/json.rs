@@ -37,6 +37,7 @@ use std::any::TypeId;
 use std::borrow::Cow;
 use std::marker::PhantomData;
 
+use elide_codec::content::CharsetSource;
 use elide_core::audit::AuditHash;
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::NoArtifact;
@@ -46,7 +47,7 @@ use serde_json::{Map, Value};
 
 use super::{Schema, SerdeModality};
 use crate::PartId;
-use crate::report::{Analyzed, AppliedReport, Artifacts, Report, StrippedItem};
+use crate::report::{Analyzed, AppliedReport, Artifacts, CharsetItem, Report, StrippedItem};
 use crate::review::{Edit, Review};
 
 /// How a registered modality describes its part arms, one per wire form.
@@ -194,7 +195,8 @@ pub(super) fn report(registry: &Schema, generator: &mut SchemaGenerator) -> Json
     // `id` is the report's identity, a UUID the digest covers, and `source`
     // its document's source, the digest of its bytes and decode policy. The
     // rest is what the last walk saw (the policy, the format, the engine, the
-    // hidden content stripped) and how far the analysis reached (the labels in
+    // hidden content stripped, the charset each text part not in UTF-8 was
+    // read in) and how far the analysis reached (the labels in
     // scope, what analyzed each modality, the parts nothing analyzed), which
     // the digest covers too.
     json_schema!({
@@ -209,6 +211,7 @@ pub(super) fn report(registry: &Schema, generator: &mut SchemaGenerator) -> Json
             "analyzed": { "type": "array", "items": generator.subschema_for::<Analyzed>() },
             "parts": { "type": "array", "items": part },
             "stripped": { "type": "array", "items": generator.subschema_for::<StrippedItem>() },
+            "charsets": { "type": "array", "items": generator.subschema_for::<CharsetItem>() },
             "unanalyzed": {
                 "type": "array",
                 "items": {
@@ -294,6 +297,28 @@ impl JsonSchema for StrippedItem {
                 "count": { "type": "integer", "minimum": 1 },
             },
             "required": ["id", "kind", "item", "count"],
+        })
+    }
+}
+
+impl JsonSchema for CharsetItem {
+    fn schema_name() -> Cow<'static, str> {
+        "CharsetItem".into()
+    }
+
+    fn schema_id() -> Cow<'static, str> {
+        concat!(module_path!(), "::CharsetItem").into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Json {
+        json_schema!({
+            "type": "object",
+            "properties": {
+                "id": generator.subschema_for::<PartId>(),
+                "charset": { "type": "string" },
+                "source": generator.subschema_for::<CharsetSource>(),
+            },
+            "required": ["id", "charset", "source"],
         })
     }
 }

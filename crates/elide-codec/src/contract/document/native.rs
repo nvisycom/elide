@@ -1,6 +1,7 @@
 //! [`Native`]: a format's decoded document, which owns its streams and writes
-//! itself back into native bytes; [`Encode`] and [`LeafDocument`], the native
-//! document of a format that is one self-encoding stream.
+//! itself back into native bytes with an [`EncodeContext`]; [`Encode`] and
+//! [`LeafDocument`], the native document of a format that is one
+//! self-encoding stream.
 
 use std::marker::PhantomData;
 
@@ -8,8 +9,39 @@ use elide_core::Result;
 use elide_core::modality::Modality;
 
 use super::{Blob, LocalId};
-use crate::content::ContentData;
+use crate::content::{Charset, ContentData};
 use crate::{Stream, StreamMut};
+
+/// What a document is written back with: its blobs' current content, the
+/// blobs dropped since decode, and the charset its text is written in.
+#[derive(Debug, Clone, Copy)]
+pub struct EncodeContext<'a> {
+    /// The blobs, each with its current content: redacted as a document of
+    /// its own and handed back.
+    pub blobs: &'a [Blob],
+    /// The blobs dropped since decode (an embedding no codec could read),
+    /// which the format removes from the output along with everything that
+    /// references it.
+    pub removed: &'a [LocalId],
+    /// The charset the text is written in: the one it was read in, UTF-8 for
+    /// a format read without one. A character it lacks
+    /// ([`Charset::has`]) is escaped by the format where it lands, as only
+    /// the format knows how.
+    pub charset: &'a Charset,
+}
+
+impl<'a> EncodeContext<'a> {
+    /// The context of a leaf document, which has no blobs, written in
+    /// `charset`.
+    #[must_use]
+    pub fn leaf(charset: &'a Charset) -> Self {
+        Self {
+            blobs: &[],
+            removed: &[],
+            charset,
+        }
+    }
+}
 
 /// A format's decoded document: owns its streams and writes itself back out.
 ///
@@ -25,17 +57,13 @@ pub trait Native: Send + Sync {
     /// document order.
     fn streams(&mut self) -> Vec<(LocalId, StreamMut<'_>)>;
 
-    /// Write the document, with its streams' current content and its `blobs`'
-    /// current bytes, into native bytes.
-    ///
-    /// `removed` names the blobs dropped since decode (an embedding no codec
-    /// could read); the format removes each from the output along with
-    /// everything that references it.
+    /// Write the document, with its streams' current content and its blobs'
+    /// current content, into native bytes, as `context` has it.
     ///
     /// # Errors
     ///
     /// The document cannot be written, or a removed blob cannot be dropped.
-    fn encode(&self, blobs: &[Blob], removed: &[LocalId]) -> Result<ContentData>;
+    fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData>;
 
     /// Check the written `output` before it is returned: it holds no hidden
     /// content decode would strip, no structure the format does not recognize,
@@ -57,12 +85,13 @@ pub trait Native: Send + Sync {
 /// A `.txt`, a JSON or CSV file: its redacted content is its output. A leaf
 /// [`Loader`](crate::Loader) produces one.
 pub trait Encode {
-    /// The stream's current content as the document's bytes.
+    /// The stream's current content as the document's bytes, as `context`
+    /// has it.
     ///
     /// # Errors
     ///
     /// The in-memory representation cannot be re-encoded.
-    fn encode(&self) -> Result<ContentData>;
+    fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData>;
 }
 
 /// The id of a leaf document's one stream.
@@ -95,8 +124,8 @@ impl<M: Modality, S: Stream<M> + Encode> Native for LeafDocument<M, S> {
         )]
     }
 
-    fn encode(&self, _blobs: &[Blob], _removed: &[LocalId]) -> Result<ContentData> {
-        self.stream.encode()
+    fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
+        self.stream.encode(context)
     }
 
     /// A leaf format carries no hidden content, so there is nothing to check.

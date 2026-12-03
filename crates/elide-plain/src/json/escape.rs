@@ -5,12 +5,15 @@
 //! lexer both walk escapes through it. [`json_escape`] is the inverse used
 //! when splicing a redaction back into a quoted value.
 
-/// Escape a string so it is safe to splice inside a JSON string value:
-/// `\` and `"` take their two-char escapes, and every C0 control character
-/// (`U+0000..=U+001F`), which is illegal raw inside a JSON string, takes
-/// its short escape (`\n`, `\t`, …) or `\uXXXX`. Used when a redaction
-/// replacement is spliced back into a quoted value.
-pub(super) fn json_escape(s: &str) -> String {
+use elide_codec::content::Charset;
+
+/// Escape a string so it is safe to splice inside a JSON string value in
+/// `charset`: `\` and `"` take their two-char escapes, every C0 control
+/// character (`U+0000..=U+001F`), which is illegal raw inside a JSON string,
+/// takes its short escape (`\n`, `\t`, …) or `\uXXXX`, and so does every
+/// character `charset` lacks. Used when a redaction replacement is spliced
+/// back into a quoted value.
+pub(super) fn json_escape(s: &str, charset: &Charset) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
@@ -22,6 +25,11 @@ pub(super) fn json_escape(s: &str) -> String {
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
             c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if !charset.has(c) => {
+                for unit in c.encode_utf16(&mut [0; 2]) {
+                    out.push_str(&format!("\\u{unit:04X}"));
+                }
+            }
             c => out.push(c),
         }
     }
@@ -103,6 +111,8 @@ fn hex4(bytes: &[u8]) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    use elide_codec::content::ContentData;
+
     use super::*;
 
     #[test]
@@ -121,13 +131,23 @@ mod tests {
 
     #[test]
     fn json_escape_covers_quotes_backslash_and_control_chars() {
-        assert_eq!(json_escape("a\\b\"c"), "a\\\\b\\\"c");
+        let utf8 = Charset::utf8();
+        assert_eq!(json_escape("a\\b\"c", &utf8), "a\\\\b\\\"c");
         // Short escapes for the common controls…
-        assert_eq!(json_escape("x\ny\tz"), "x\\ny\\tz");
+        assert_eq!(json_escape("x\ny\tz", &utf8), "x\\ny\\tz");
         // …and `\uXXXX` for other C0 controls, which are illegal raw in a
         // JSON string (a NUL or a bell must not be spliced in unescaped).
-        assert_eq!(json_escape("\u{0}\u{7}"), "\\u0000\\u0007");
+        assert_eq!(json_escape("\u{0}\u{7}", &utf8), "\\u0000\\u0007");
         // A plain string is unchanged.
-        assert_eq!(json_escape("hello"), "hello");
+        assert_eq!(json_escape("hello", &utf8), "hello");
+    }
+
+    #[test]
+    fn json_escape_covers_what_the_charset_lacks() {
+        let content =
+            ContentData::from_text("x").with_content_type("application/json; charset=shift_jis");
+        let (_, shift_jis) = Charset::read(&content, None).unwrap();
+        // Shift_JIS writes `¥` as the byte that reads `\`.
+        assert_eq!(json_escape("日¥😀", &shift_jis), "日\\u00A5\\uD83D\\uDE00");
     }
 }

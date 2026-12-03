@@ -29,11 +29,13 @@ rustdoc-args = ["--cfg", "docsrs"]
 default = []
 
 ## Forward `serde::{Serialize, Deserialize}` derives to `elide-core`, for
-## consumers who serialize the entities a codec reads.
-serde = ["elide-core/serde"]
+## consumers who serialize the entities a codec reads, and derive them for
+## `CharsetSource`.
+serde = ["elide-core/serde", "dep:serde"]
 
-## Forward `schemars::JsonSchema` derives to `elide-core`.
-schema = ["elide-core/schema"]
+## Forward `schemars::JsonSchema` derives to `elide-core`, and derive it for
+## `CharsetSource`.
+schema = ["serde", "elide-core/schema", "dep:schemars"]
 
 
 ## Compile the `extract` module: the shared text-extract-and-splice engine
@@ -58,6 +60,14 @@ hipstr = { workspace = true, features = [] }
 
 # Encoding & hashing
 hex = { workspace = true, optional = true, features = [] }
+
+# Character encodings
+encoding_rs = { workspace = true, features = [] }
+chardetng = { workspace = true, features = [] }
+
+# (De)serialization
+serde = { workspace = true, optional = true, features = [] }
+schemars = { workspace = true, optional = true, features = [] }
 
 # Async runtime & parallelism
 futures = { workspace = true, features = [] }

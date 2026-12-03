@@ -3,6 +3,7 @@
 //! proven by the TXT bench and not re-tested here.
 #![allow(dead_code)]
 
+mod charsets;
 mod column_header_context;
 mod delimiter_variants;
 mod locale_identifiers;

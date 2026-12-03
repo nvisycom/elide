@@ -56,7 +56,7 @@ impl PdfDocumentLoader {
     ) -> Document {
         let surfaced = blobs
             .iter()
-            .map(|blob| (blob.id.as_str().to_owned(), blob.bytes.clone()))
+            .map(|blob| (blob.id.as_str().to_owned(), blob.content.to_bytes()))
             .collect();
         let native = PdfDocument {
             body: PdfStream { state },
@@ -83,16 +83,20 @@ impl DocumentLoader for PdfDocumentLoader {
         let mut blobs: Vec<Blob> = pdf
             .read(Images)?
             .into_iter()
-            .map(|image| Blob {
-                id: LocalId::new(BlobId::Image(image.id).to_string()),
-                bytes: image.bytes,
-                hint: image.hint.to_owned(),
+            .map(|image| {
+                Blob::new(
+                    LocalId::new(BlobId::Image(image.id).to_string()),
+                    image.bytes,
+                    image.hint,
+                )
             })
             .collect();
-        blobs.extend(pdf.read(Attachments)?.into_iter().map(|attachment| Blob {
-            id: LocalId::new(BlobId::Attachment(attachment.id).to_string()),
-            hint: attachment_hint(&attachment.name),
-            bytes: attachment.bytes,
+        blobs.extend(pdf.read(Attachments)?.into_iter().map(|attachment| {
+            Blob::new(
+                LocalId::new(BlobId::Attachment(attachment.id).to_string()),
+                attachment.bytes,
+                attachment_hint(&attachment.name),
+            )
         }));
 
         #[cfg(feature = "render")]
@@ -608,11 +612,11 @@ mod tests {
             .read(Images)
             .unwrap()
             .remove(0);
-        let image = Blob {
-            id: LocalId::new(BlobId::Image(surfaced.id).to_string()),
-            bytes: surfaced.bytes,
-            hint: surfaced.hint.to_owned(),
-        };
+        let image = Blob::new(
+            LocalId::new(BlobId::Image(surfaced.id).to_string()),
+            surfaced.bytes,
+            surfaced.hint,
+        );
         (bytes, image)
     }
 

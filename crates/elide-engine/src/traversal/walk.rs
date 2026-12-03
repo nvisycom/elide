@@ -1,6 +1,6 @@
 //! [`Walk`]: the one recursive part-tree walk both phases drive.
 
-use bytes::Bytes;
+use elide_codec::content::ContentData;
 use elide_codec::{Document, LocalId};
 use elide_core::redaction::HiddenContent;
 use elide_core::{Error, ErrorKind, Result};
@@ -61,20 +61,23 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
                     .map_or_else(|| prefix.clone(), |at| prefix.child(at));
                 stripped.record(part, entry.content, entry.count);
             }
+            if let Some(charset) = document.charset() {
+                self.visitor.charsets().record(prefix.clone(), charset);
+            }
             // Every embedded document is decoded under its parent's policy, so
             // one policy governs the whole tree.
             let policy = document.hidden_content_policy();
             // The blobs are cloned out so no borrow is held across the recursion,
             // which needs a fresh `&mut document` to fold back; the streams are
             // then lent for the leaf action.
-            let blobs: Vec<(LocalId, PartId, Bytes, String)> = document
+            let blobs: Vec<(LocalId, PartId, ContentData, String)> = document
                 .blobs()
                 .iter()
                 .map(|blob| {
                     (
                         blob.id.clone(),
                         prefix.child(blob.id.clone()),
-                        blob.bytes.clone(),
+                        blob.content.clone(),
                         blob.hint.clone(),
                     )
                 })
@@ -105,7 +108,7 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
             // `replace_blob` needs a fresh `&mut document`, so the folds are staged
             // and applied after the recursion releases the borrow.
             let mut folds: Vec<(LocalId, Fold)> = Vec::new();
-            for (id, part_id, bytes, hint) in blobs {
+            for (id, part_id, content, hint) in blobs {
                 if !self.visitor.enters(&part_id) {
                     continue;
                 }
@@ -118,7 +121,7 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
                 let fold = match self
                     .orchestrator
                     .registry()
-                    .decode(bytes, &hint, policy)
+                    .decode(content, &hint, policy)
                     .await
                 {
                     Ok(mut child) => {
@@ -141,8 +144,8 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
             for (id, fold) in folds {
                 match fold {
                     Fold::Keep => {}
-                    Fold::Replace(bytes) => {
-                        document.replace_blob(&id, bytes)?;
+                    Fold::Replace(content) => {
+                        document.replace_blob(&id, content)?;
                         changed = true;
                     }
                     Fold::Remove => {

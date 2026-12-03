@@ -25,7 +25,7 @@ mod stream;
 mod test_support;
 
 pub use self::document::{
-    Blob, Document, Encode, LeafDocument, LocalId, Native, Stripped, StrippedContent,
+    Blob, Document, Encode, EncodeContext, LeafDocument, LocalId, Native, Stripped, StrippedContent,
 };
 pub use self::format::{Format, FormatId};
 pub use self::loader::{DocumentLoader, Loader};

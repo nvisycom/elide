@@ -13,7 +13,7 @@ use uuid::Uuid;
 use super::detected::Report;
 use super::group::EntityGroup;
 use super::part::Part;
-use super::walk::StrippedItem;
+use super::walk::{CharsetItem, StrippedItem};
 use crate::PartId;
 
 /// Every part of a report, keyed by its [`PartId`], with its entities to read.
@@ -137,6 +137,20 @@ impl<'r> Parts<'r> {
     /// The items of hidden content stripped from the part `id` itself.
     pub fn stripped_from(self, id: &PartId) -> impl Iterator<Item = StrippedItem> + use<'r, '_> {
         self.stripped().filter(move |item| &item.part == id)
+    }
+
+    /// The charset each text part was read in when it was not UTF-8, with how
+    /// it was found, ordered by part.
+    ///
+    /// Like the [stripped](Self::stripped) section, a record of what a walk
+    /// saw, filled by [`analyze`] and replaced by [`anonymize_with`]: a
+    /// charset [guessed](elide_codec::content::CharsetSource::Guessed) from
+    /// the bytes tells a reviewer the text was read on a guess.
+    ///
+    /// [`analyze`]: crate::Orchestrator::analyze
+    /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
+    pub fn charsets(self) -> impl Iterator<Item = CharsetItem> + 'r {
+        self.report.walk.charsets.iter()
     }
 
     /// Each part no registered pipeline analyzed, in path order, with its

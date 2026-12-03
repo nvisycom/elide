@@ -16,17 +16,16 @@ mod stripped;
 
 use std::fmt;
 
-use bytes::Bytes;
 use elide_core::audit::AuditHash;
 use elide_core::modality::Modality;
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
 
 pub use self::local_id::LocalId;
-pub use self::native::{Encode, LeafDocument, Native};
+pub use self::native::{Encode, EncodeContext, LeafDocument, Native};
 pub use self::stripped::{Stripped, StrippedContent};
 use super::{FormatId, Stream, StreamMut, TypedStream};
-use crate::content::ContentData;
+use crate::content::{Charset, ContentData};
 
 /// A decoded document: its format's [`Native`] document and the blobs embedded
 /// in it.
@@ -42,6 +41,8 @@ pub struct Document {
     policy: HiddenContentPolicy,
     /// The digest of the bytes and policy it was decoded from.
     source: Option<AuditHash>,
+    /// The charset its text was read in, for a text format.
+    charset: Option<Charset>,
 }
 
 /// A file embedded in a document, decoded and redacted as one of its own.
@@ -53,12 +54,26 @@ pub struct Document {
 pub struct Blob {
     /// The blob's document-local id.
     pub id: LocalId,
-    /// The blob's current bytes: the original, or the redacted bytes
-    /// [`Document::replace_blob`] staged.
-    pub bytes: Bytes,
+    /// The blob's current content: the original, or the redacted content
+    /// [`Document::replace_blob`] staged. Its content type is the one the
+    /// container declares the blob as, when it declares one (a text blob's
+    /// `charset` is read from it), and then the one its encoded output
+    /// declares.
+    pub content: ContentData,
     /// A hint at the blob's format (a filename extension); empty when the
     /// container can't say.
     pub hint: String,
+}
+
+impl Blob {
+    /// The blob `id` of `content`, hinted to be `hint`.
+    pub fn new(id: LocalId, content: impl Into<ContentData>, hint: impl Into<String>) -> Self {
+        Self {
+            id,
+            content: content.into(),
+            hint: hint.into(),
+        }
+    }
 }
 
 impl Document {
@@ -73,6 +88,7 @@ impl Document {
             stripped: StrippedContent::new(),
             policy: HiddenContentPolicy::default(),
             source: None,
+            charset: None,
         }
     }
 
@@ -90,6 +106,21 @@ impl Document {
     pub fn with_stripped(mut self, stripped: StrippedContent) -> Self {
         self.stripped = stripped;
         self
+    }
+
+    /// This document, of a text format, with the charset its text was read
+    /// in: its native document writes UTF-8, each character `charset` lacks
+    /// escaped as its format escapes it ([`Charset::has`]), and
+    /// [`encode`](Self::encode) writes that back in `charset`.
+    #[must_use]
+    pub fn with_charset(mut self, charset: Charset) -> Self {
+        self.charset = Some(charset);
+        self
+    }
+
+    /// The charset the document's text was read in, for a text format.
+    pub fn charset(&self) -> Option<&Charset> {
+        self.charset.as_ref()
     }
 
     /// What decode stripped from the content.
@@ -161,8 +192,9 @@ impl Document {
         &self.blobs
     }
 
-    /// Stage the redacted `bytes` for the blob `id`, to be folded in on
-    /// [`encode`](Self::encode).
+    /// Stage the redacted `content` for the blob `id`, to be folded in on
+    /// [`encode`](Self::encode). A content type or filename `content` does not
+    /// declare is kept from the blob's.
     ///
     /// The orchestrator decodes a blob into its own child document, redacts it,
     /// re-encodes it, and hands the result back here.
@@ -171,13 +203,20 @@ impl Document {
     ///
     /// [`ErrorKind::NotFound`](elide_core::ErrorKind::NotFound) for an id that
     /// names no blob, so a caller can't silently lose a redaction.
-    pub fn replace_blob(&mut self, id: &LocalId, bytes: Bytes) -> Result<()> {
+    pub fn replace_blob(&mut self, id: &LocalId, content: impl Into<ContentData>) -> Result<()> {
         let blob = self
             .blobs
             .iter_mut()
             .find(|blob| blob.id == *id)
             .ok_or_else(|| Error::not_found(format!("`{id}` is not a blob of this document")))?;
-        blob.bytes = bytes;
+        let mut content = content.into();
+        if let (None, Some(content_type)) = (content.content_type(), blob.content.content_type()) {
+            content = content.with_content_type(content_type.to_owned());
+        }
+        if let (None, Some(filename)) = (content.filename(), blob.content.filename()) {
+            content = content.with_filename(filename.to_owned());
+        }
+        blob.content = content;
         Ok(())
     }
 
@@ -209,7 +248,8 @@ impl Document {
     /// blob's current bytes (its staged redaction if
     /// [`replace_blob`](Self::replace_blob) set one, else the original); each
     /// [removed](Self::remove_blob) blob is dropped. It then
-    /// [validates](Native::validate) the output.
+    /// [validates](Native::validate) the output, and for a text format writes
+    /// it in the charset its text was read in.
     ///
     /// A blob's *own* redaction is folded in before this is called (the
     /// orchestrator re-encodes each blob's child document first — post-order),
@@ -219,9 +259,18 @@ impl Document {
     ///
     /// Propagates the native document's encode error or its validation error.
     pub fn encode(&self) -> Result<ContentData> {
-        let output = self.native.encode(&self.blobs, &self.removed)?;
+        let utf8 = Charset::utf8();
+        let context = EncodeContext {
+            blobs: &self.blobs,
+            removed: &self.removed,
+            charset: self.charset.as_ref().unwrap_or(&utf8),
+        };
+        let output = self.native.encode(context)?;
         self.native.validate(&output)?;
-        Ok(output)
+        match &self.charset {
+            Some(charset) => charset.write(&output.decode()?),
+            None => Ok(output),
+        }
     }
 }
 
@@ -238,14 +287,16 @@ impl fmt::Debug for Blob {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Blob")
             .field("id", &self.id)
-            .field("bytes", &self.bytes.len())
+            .field("bytes", &self.content.as_bytes().len())
             .field("hint", &self.hint)
+            .field("content_type", &self.content.content_type())
             .finish()
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use bytes::Bytes;
     use elide_core::ErrorKind;
     use elide_core::modality::tabular::Tabular;
     use elide_core::modality::text::Text;
@@ -254,11 +305,7 @@ mod tests {
     use crate::contract::test_support::{JoinBlobs, StrStream};
 
     fn blob(id: &'static str, bytes: &'static [u8]) -> Blob {
-        Blob {
-            id: LocalId::new(id),
-            bytes: Bytes::from_static(bytes),
-            hint: "bin".to_owned(),
-        }
+        Blob::new(LocalId::new(id), Bytes::from_static(bytes), "bin")
     }
 
     #[test]

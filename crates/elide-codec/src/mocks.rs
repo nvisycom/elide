@@ -26,7 +26,10 @@ use elide_core::{Component, Error, Result};
 
 use crate::content::ContentData;
 use crate::string::RedactRange;
-use crate::{Blob, Document, DocumentLoader, Format, FormatId, LocalId, Native, Stream, StreamMut};
+use crate::{
+    Blob, Document, DocumentLoader, EncodeContext, Format, FormatId, LocalId, Native, Stream,
+    StreamMut,
+};
 
 /// The stable [`FormatId`] of the mock format, `elide.test.mock`.
 pub const MOCK_FORMAT_ID: FormatId = FormatId::new("elide.test.mock");
@@ -161,13 +164,14 @@ impl Native for MockDocument {
         )]
     }
 
-    fn encode(&self, blobs: &[Blob], _removed: &[LocalId]) -> Result<ContentData> {
-        let parts: Vec<MockPart> = blobs
+    fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
+        let parts: Vec<MockPart> = context
+            .blobs
             .iter()
             .map(|blob| MockPart {
                 id: blob.id.as_str().to_owned(),
                 hint: blob.hint.clone(),
-                bytes: blob.bytes.clone(),
+                bytes: blob.content.to_bytes(),
             })
             .collect();
         Ok(ContentData::new(encode_mock(&self.body.body, &parts)))
@@ -191,11 +195,7 @@ impl DocumentLoader for MockLoader {
         let (body, parts) = decode_mock(content.as_bytes());
         let blobs = parts
             .into_iter()
-            .map(|part| Blob {
-                id: LocalId::new(part.id),
-                bytes: part.bytes,
-                hint: part.hint,
-            })
+            .map(|part| Blob::new(LocalId::new(part.id), part.bytes, part.hint))
             .collect();
         let native = MockDocument {
             body: MockStream { body },

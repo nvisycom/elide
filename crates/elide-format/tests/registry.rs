@@ -34,6 +34,17 @@ async fn decode_content_resolves_from_filename() {
 }
 
 #[tokio::test]
+async fn decode_falls_back_to_the_content_type() {
+    let reg = FormatRegistry::with_builtin();
+    let content = ContentData::from_text("plain").with_content_type("Text/Plain; charset=utf-8");
+    let document = reg
+        .decode(content, "dat", HiddenContentPolicy::default())
+        .await
+        .expect("resolved by content type");
+    assert_eq!(document.format_id().as_str(), "elide.text.txt");
+}
+
+#[tokio::test]
 async fn decode_content_resolves_from_content_type() {
     let reg = FormatRegistry::with_builtin();
     let content = ContentData::from_text("plain").with_content_type("text/plain");

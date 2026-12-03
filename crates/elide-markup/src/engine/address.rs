@@ -4,10 +4,10 @@
 
 use std::ops::Range;
 
-use elide_codec::extract::{
-    ExtractedItem, ItemEdit, OffsetMap, Passage, Rewrite, SourceAddresser, Splice,
-};
+use elide_codec::content::Charset;
+use elide_codec::extract::{ExtractedItem, ItemEdit, OffsetMap, Rewrite, SourceAddresser, Splice};
 use elide_core::modality::text::SourceRef;
+use elide_core::{Error, Result};
 use quick_xml::escape::{escape, partial_escape};
 
 use super::percent::decode_percent;
@@ -51,8 +51,13 @@ pub(crate) enum SpanKind {
     /// An attribute value: quotes are escaped too, so the value cannot end
     /// early.
     Attribute,
-    /// A comment body or CDATA payload, written as it is.
-    Verbatim,
+    /// A comment body, written as it is: no reference is read in it.
+    Comment,
+    /// A CDATA payload, written as it is: no reference is read in it either,
+    /// so one is written outside the section.
+    Cdata,
+    /// A separator, which stands for markup and is never written back.
+    Separator,
 }
 
 impl MarkupSpan {
@@ -68,16 +73,17 @@ impl MarkupSpan {
         let read = decode_references(&raw[range.clone()], range.start, references);
         let read = match kind {
             SpanKind::Attribute => decode_percent(read),
-            SpanKind::Text | SpanKind::Verbatim => read,
+            _ => read,
         };
         Self::new(range, read.offsets, kind, read.text)
     }
 
-    /// The span of the verbatim text at `range` of `raw`.
-    pub(crate) fn verbatim(raw: &str, range: Range<usize>) -> Self {
+    /// The span of the verbatim `kind` text (a comment body, a CDATA
+    /// payload) at `range` of `raw`.
+    pub(crate) fn verbatim(raw: &str, range: Range<usize>, kind: SpanKind) -> Self {
         let read = raw[range.clone()].to_owned();
         let offsets = OffsetMap::identity(range.start, range.len());
-        Self::new(range, offsets, SpanKind::Verbatim, read)
+        Self::new(range, offsets, kind, read)
     }
 
     /// The span of a separator reading as `value`, which stands for the markup
@@ -86,7 +92,7 @@ impl MarkupSpan {
         Self::new(
             range,
             OffsetMap::default(),
-            SpanKind::Verbatim,
+            SpanKind::Separator,
             value.to_owned(),
         )
     }
@@ -101,20 +107,58 @@ impl MarkupSpan {
     }
 
     /// The [`Splice`] that writes `value` back over this span; `None` while
-    /// `value` is as read.
+    /// `value` is as read, and for a separator, which stands for its markup.
     ///
     /// Only the stretch between the longest unchanged start and end is
     /// rewritten, widened to whole character references, so a reference the
     /// redaction did not touch keeps its spelling.
-    pub(crate) fn write_back(&self, value: &str) -> Option<Splice> {
-        let Rewrite { raw, text } = self.offsets.rewrite(&self.read, value)?;
-        let text = match self.kind {
-            SpanKind::Text => partial_escape(text),
-            SpanKind::Attribute => escape(text),
-            SpanKind::Verbatim => text.into(),
+    ///
+    /// A character `charset` lacks is written as a character reference, in a
+    /// CDATA payload outside the section. A comment has no escape: a cover's
+    /// mark is drawn as one the charset has, and any other character it lacks
+    /// is refused, as the output could only hold it in another charset than
+    /// the document declares.
+    ///
+    /// # Errors
+    ///
+    /// [`Redaction`](elide_core::ErrorKind::Redaction) for a character
+    /// `charset` lacks written into a comment.
+    pub(crate) fn write_back(&self, value: &str, charset: &Charset) -> Result<Option<Splice>> {
+        let Some(Rewrite { raw, text }) = self.offsets.rewrite(&self.read, value) else {
+            return Ok(None);
         };
-        Some(Splice::new(raw, text))
+        let text = match self.kind {
+            SpanKind::Text => referenced(&partial_escape(text), charset, false),
+            SpanKind::Attribute => referenced(&escape(text), charset, false),
+            SpanKind::Cdata => referenced(text, charset, true),
+            SpanKind::Comment => {
+                let text = charset.drawn(text);
+                if let Some(c) = text.chars().find(|&c| !charset.has(c)) {
+                    return Err(Error::redaction(format!(
+                        "a comment cannot hold `{c}`, which the document's charset {} lacks",
+                        charset.name()
+                    )));
+                }
+                text.into_owned()
+            }
+            SpanKind::Separator => return Ok(None),
+        };
+        Ok(Some(Splice::new(raw, text)))
     }
+}
+
+/// `text` with each character `charset` lacks written as a numeric character
+/// reference, closing and reopening the CDATA section around it when `cdata`.
+fn referenced(text: &str, charset: &Charset, cdata: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match (charset.has(c), cdata) {
+            (true, _) => out.push(c),
+            (false, false) => out.push_str(&format!("&#{};", u32::from(c))),
+            (false, true) => out.push_str(&format!("]]>&#{};<![CDATA[", u32::from(c))),
+        }
+    }
+    out
 }
 
 /// Maps a markup item's decoded value range to/from its raw source bytes
@@ -140,7 +184,7 @@ impl SourceAddresser<MarkupSpan> for MarkupAddresser {
         for reference in source {
             let raw = &reference.range;
             let item = items.iter().enumerate().find(|(_, item)| {
-                item.passage != Passage::Separator
+                item.address.kind != SpanKind::Separator
                     && item.address.range.start <= raw.start
                     && raw.end <= item.address.range.end
             });
@@ -162,18 +206,53 @@ impl SourceAddresser<MarkupSpan> for MarkupAddresser {
 
 #[cfg(test)]
 mod tests {
+    use elide_codec::content::ContentData;
+    use elide_core::ErrorKind;
+
     use super::*;
+
+    /// The charset windows-1252, which has `é` but not `日`.
+    fn windows_1252() -> Charset {
+        let content =
+            ContentData::from_text("x").with_content_type("text/html; charset=windows-1252");
+        Charset::read(&content, None).unwrap().1
+    }
+
+    #[test]
+    fn a_character_the_charset_lacks_is_a_reference() {
+        let raw = "<p>x</p>";
+        let text = MarkupSpan::escaped(raw, 3..4, SpanKind::Text, CharacterReferences::Xml);
+        let splice = text.write_back("é<日", &windows_1252()).unwrap().unwrap();
+        assert_eq!(splice.text, "é&lt;&#26085;");
+        let cdata = MarkupSpan::verbatim(raw, 3..4, SpanKind::Cdata);
+        let splice = cdata.write_back("a日b", &windows_1252()).unwrap().unwrap();
+        assert_eq!(splice.text, "a]]>&#26085;<![CDATA[b");
+        let comment = MarkupSpan::verbatim(raw, 3..4, SpanKind::Comment);
+        let splice = comment.write_back("é██", &windows_1252()).unwrap().unwrap();
+        assert_eq!(splice.text, "é##");
+        let error = comment.write_back("日", &windows_1252()).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::Redaction);
+    }
 
     #[test]
     fn a_write_back_rewrites_only_the_changed_stretch_widened_to_whole_references() {
         let raw = "a&amp;b&amp;c";
         let span = MarkupSpan::escaped(raw, 0..raw.len(), SpanKind::Text, CharacterReferences::Xml);
         // "a&b&c" → "a&X&c": the middle `b` alone.
-        assert_eq!(span.write_back("a&X&c"), Some(Splice::new(6..7, "X")));
+        assert_eq!(
+            span.write_back("a&X&c", &Charset::utf8()).unwrap(),
+            Some(Splice::new(6..7, "X"))
+        );
         // "a&b&c" → "a?b&c": the first reference, whole.
-        assert_eq!(span.write_back("a?b&c"), Some(Splice::new(1..6, "?")));
+        assert_eq!(
+            span.write_back("a?b&c", &Charset::utf8()).unwrap(),
+            Some(Splice::new(1..6, "?"))
+        );
         // An insertion lands on the character after it.
-        assert_eq!(span.write_back("a&b&cd"), Some(Splice::new(12..13, "cd")));
-        assert_eq!(span.write_back("a&b&c"), None);
+        assert_eq!(
+            span.write_back("a&b&cd", &Charset::utf8()).unwrap(),
+            Some(Splice::new(12..13, "cd"))
+        );
+        assert_eq!(span.write_back("a&b&c", &Charset::utf8()).unwrap(), None);
     }
 }

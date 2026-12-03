@@ -12,9 +12,9 @@ use std::mem;
 use std::ops::Range;
 
 use csv::Terminator;
-use elide_codec::content::ContentData;
+use elide_codec::content::{Charset, ContentData};
 use elide_codec::string::{DisjointSpans, RedactRange};
-use elide_codec::{Encode, Format, FormatId, Stream};
+use elide_codec::{Encode, EncodeContext, Format, FormatId, Stream};
 use elide_core::modality::tabular::{Tabular, TabularLocation, TabularReplacement};
 use elide_core::modality::text::{TextData, TextReplacement};
 use elide_core::modality::{Chunk, DataReader, DataWriter, ResolvedHint};
@@ -163,8 +163,10 @@ impl CsvHandler {
     }
 
     /// Re-serialize the rows to CSV bytes with the original delimiter, line
-    /// endings and trailing newline.
-    fn serialize(&self) -> Result<Vec<u8>> {
+    /// endings and trailing newline, each cover mark drawn as `charset`
+    /// writes it ([`Charset::drawn`]) in its cell, before the cell is quoted:
+    /// a `#` may be the delimiter.
+    fn serialize(&self, charset: &Charset) -> Result<Vec<u8>> {
         let terminator = if self.data.crlf {
             Terminator::CRLF
         } else {
@@ -178,11 +180,16 @@ impl CsvHandler {
             .flexible(true)
             .from_writer(Vec::new());
         let write_error = |e: csv::Error| Error::processing(format!("CSV write: {e}"));
+        let drawn = |row: &[String]| -> Vec<String> {
+            row.iter()
+                .map(|cell| charset.drawn(cell).into_owned())
+                .collect()
+        };
         if let Some(headers) = &self.data.headers {
-            writer.write_record(headers).map_err(write_error)?;
+            writer.write_record(drawn(headers)).map_err(write_error)?;
         }
         for row in &self.data.rows {
-            writer.write_record(row).map_err(write_error)?;
+            writer.write_record(drawn(row)).map_err(write_error)?;
         }
         let mut bytes = writer
             .into_inner()
@@ -368,8 +375,10 @@ impl Stream<Tabular> for CsvHandler {
 }
 
 impl Encode for CsvHandler {
-    fn encode(&self) -> Result<ContentData> {
-        Ok(ContentData::from(self.serialize()?))
+    fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
+        let text = String::from_utf8(self.serialize(context.charset)?)
+            .map_err(|e| Error::processing(format!("CSV output is not UTF-8: {e}")))?;
+        Ok(ContentData::from_text(text))
     }
 }
 
@@ -430,6 +439,11 @@ mod tests {
 
     use super::super::loader::CsvLoader;
     use super::*;
+
+    /// The handler's content as its leaf document encodes it, in UTF-8.
+    fn encode(handler: &impl Encode) -> Result<ContentData> {
+        handler.encode(EncodeContext::leaf(&Charset::utf8()))
+    }
     use crate::loaded::Loaded;
 
     async fn load(text: &str) -> CsvHandler {
@@ -495,7 +509,7 @@ mod tests {
         )]))
         .await
         .unwrap();
-        let out = h.encode().unwrap();
+        let out = encode(&h).unwrap();
         assert_eq!(out.decode().unwrap(), "name,email\nAlice,[EMAIL]\n");
     }
 
@@ -509,8 +523,32 @@ mod tests {
         )]))
         .await
         .unwrap();
-        let out = h.encode().unwrap();
+        let out = encode(&h).unwrap();
         assert_eq!(out.decode().unwrap(), "name,email\nAlice,████████████\n");
+    }
+
+    /// In a charset without `█`, a covered cell is drawn in `#` before it is
+    /// quoted, so a `#` delimiter still separates its cells.
+    #[tokio::test]
+    async fn a_cover_drawn_in_the_delimiter_is_quoted() {
+        let content = ContentData::from_text("name#email\nAlice#alice@x.test\n")
+            .with_content_type("text/csv; charset=iso-8859-1".to_owned());
+        let (text, charset) = Charset::read(&content, None).unwrap();
+        let mut h = CsvLoader::new(true, Some(b'#'))
+            .load(ContentData::from_text(text))
+            .unwrap()
+            .handler;
+        h.write_at(Redactions::from([(
+            TabularLocation::new(1, 1),
+            TabularReplacement::CellRedacted(TextReplacement::covered(Color::BLACK)),
+        )]))
+        .await
+        .unwrap();
+        let out = h.encode(EncodeContext::leaf(&charset)).unwrap();
+        assert_eq!(
+            out.decode().unwrap(),
+            "name#email\nAlice#\"############\"\n"
+        );
     }
 
     #[tokio::test]
@@ -523,7 +561,7 @@ mod tests {
         )]))
         .await
         .unwrap();
-        let out = h.encode().unwrap();
+        let out = encode(&h).unwrap();
         assert_eq!(out.decode().unwrap(), "name,city\nAlice,NYC\n");
     }
 
@@ -537,7 +575,7 @@ mod tests {
         ]))
         .await
         .unwrap();
-        assert_eq!(h.encode().unwrap().decode().unwrap(), "n\nB\nD\n");
+        assert_eq!(encode(&h).unwrap().decode().unwrap(), "n\nB\nD\n");
     }
 
     #[tokio::test]
@@ -549,7 +587,7 @@ mod tests {
         ]))
         .await
         .unwrap();
-        assert_eq!(h.encode().unwrap().decode().unwrap(), "Alice,NYC\n");
+        assert_eq!(encode(&h).unwrap().decode().unwrap(), "Alice,NYC\n");
     }
 
     #[tokio::test]
@@ -563,7 +601,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(
-            h.encode().unwrap().decode().unwrap(),
+            encode(&h).unwrap().decode().unwrap(),
             "name,city\nAlice,NYC\nBob,LA\n"
         );
     }
@@ -583,7 +621,7 @@ mod tests {
         assert_eq!(first.data.as_str(), "a");
         // No header row, so a cell carries no column name.
         assert!(first.location.column_name.is_none());
-        assert_eq!(handler.encode().unwrap().decode().unwrap(), "a,b\nc,d\n");
+        assert_eq!(encode(&handler).unwrap().decode().unwrap(), "a,b\nc,d\n");
     }
 
     #[tokio::test]
@@ -603,7 +641,7 @@ mod tests {
             )]))
             .await
             .unwrap();
-        assert_eq!(handler.encode().unwrap().decode().unwrap(), "c,d\n");
+        assert_eq!(encode(&handler).unwrap().decode().unwrap(), "c,d\n");
     }
 
     #[tokio::test]
@@ -622,10 +660,11 @@ mod tests {
     #[test]
     fn terminal_control_sequences_are_stripped() -> Result<()> {
         let src = "name,note\nJa\u{1b}[mne Roe,=SUM(1;2)\n";
-        let Loaded { handler, stripped } =
-            CsvLoader::default().load(ContentData::from_text(src))?;
+        let Loaded {
+            handler, stripped, ..
+        } = CsvLoader::default().load(ContentData::from_text(src))?;
         assert_eq!(
-            handler.encode()?.decode()?,
+            encode(&handler)?.decode()?,
             "name,note\nJane Roe,=SUM(1;2)\n"
         );
         let stripped: Vec<_> = stripped
@@ -643,7 +682,7 @@ mod tests {
         let handler = CsvLoader::default()
             .load(ContentData::from_text(src))?
             .handler;
-        assert_eq!(handler.encode()?.decode()?, "a,b,c\nJane\nx,y\n");
+        assert_eq!(encode(&handler)?.decode()?, "a,b,c\nJane\nx,y\n");
         Ok(())
     }
 
@@ -651,7 +690,7 @@ mod tests {
     async fn crlf_line_endings_round_trip() {
         let src = "name,email\r\nAlice,a@x.test\r\n";
         let h = load(src).await;
-        assert_eq!(h.encode().unwrap().as_bytes(), src.as_bytes());
+        assert_eq!(encode(&h).unwrap().as_bytes(), src.as_bytes());
     }
 
     /// The line ending is the one closing the first record, not a line break
@@ -663,7 +702,7 @@ mod tests {
             "\"first\r\nname\",email\nAlice,a@x.test\n",
         ] {
             let h = load(src).await;
-            assert_eq!(h.encode().unwrap().as_bytes(), src.as_bytes(), "{src:?}");
+            assert_eq!(encode(&h).unwrap().as_bytes(), src.as_bytes(), "{src:?}");
         }
     }
 
@@ -673,13 +712,13 @@ mod tests {
         let src = "name,note\nAlice,\"line one\r\nline two\"\n";
         let h = load(src).await;
         assert_eq!(h.cell_at(1, 1), Some("line one\r\nline two"));
-        assert_eq!(h.encode().unwrap().as_bytes(), src.as_bytes());
+        assert_eq!(encode(&h).unwrap().as_bytes(), src.as_bytes());
     }
 
     #[tokio::test]
     async fn no_trailing_newline_round_trips() {
         let h = load("a,b\r\nc,d").await;
-        assert_eq!(h.encode().unwrap().as_bytes(), b"a,b\r\nc,d");
+        assert_eq!(encode(&h).unwrap().as_bytes(), b"a,b\r\nc,d");
     }
 
     /// A cell, span, row or column the table doesn't have fails the batch
@@ -714,7 +753,7 @@ mod tests {
                 .expect_err("an unwritable location must fail");
             assert_eq!(error.kind(), ErrorKind::MalformedInput, "{location:?}");
             assert_eq!(
-                h.encode().unwrap().as_bytes(),
+                encode(&h).unwrap().as_bytes(),
                 src.as_bytes(),
                 "{location:?}"
             );
@@ -738,7 +777,7 @@ mod tests {
             .await
             .expect_err("overlapping edits of one cell must fail");
         assert_eq!(error.kind(), ErrorKind::MalformedInput);
-        assert_eq!(h.encode().unwrap().as_bytes(), src.as_bytes());
+        assert_eq!(encode(&h).unwrap().as_bytes(), src.as_bytes());
 
         // A whole-cell edit overlaps any span of the cell; touching spans apply.
         let error = h
@@ -755,7 +794,7 @@ mod tests {
         ]))
         .await
         .unwrap();
-        assert_eq!(h.encode().unwrap().as_bytes(), b"id\n[A][B]\n");
+        assert_eq!(encode(&h).unwrap().as_bytes(), b"id\n[A][B]\n");
     }
 
     /// A CSV file is one table: a location naming a sheet addresses another.
@@ -776,7 +815,7 @@ mod tests {
             .await
             .expect_err("a sheet-qualified location must fail");
         assert_eq!(error.kind(), ErrorKind::MalformedInput);
-        assert_eq!(h.encode().unwrap().as_bytes(), src.as_bytes());
+        assert_eq!(encode(&h).unwrap().as_bytes(), src.as_bytes());
     }
 
     #[tokio::test]

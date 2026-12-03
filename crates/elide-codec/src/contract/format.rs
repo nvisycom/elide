@@ -130,7 +130,8 @@ impl Format {
 
     /// Declare the MIME content types that resolve to this format.
     ///
-    /// Lowercased. Extends any previously-declared list.
+    /// Matched by essence, case aside: a declared `text/plain; charset=utf-8`
+    /// resolves any `text/plain`. Extends any previously-declared list.
     #[must_use]
     pub fn with_content_types<I, S>(mut self, content_types: I) -> Self
     where
@@ -153,7 +154,8 @@ impl Format {
         &self.extensions
     }
 
-    /// MIME content types (lowercased) that resolve to this format.
+    /// MIME content types that resolve to this format, as declared.
+    /// The registry matches them by essence, ignoring case.
     pub fn content_types(&self) -> &[Cow<'static, str>] {
         &self.content_types
     }

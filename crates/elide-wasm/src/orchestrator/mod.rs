@@ -13,8 +13,8 @@ use wasm_bindgen::prelude::*;
 
 use self::entities::{read_matched, to_entities};
 pub use self::report::{
-    Entity, HiddenContent, HiddenContentKind, LeakProfile, Location, Modality, Rect, Redaction,
-    Rendered, Report, Source, Span, Stripped,
+    CharsetRead, CharsetSource, Entity, HiddenContent, HiddenContentKind, LeakProfile, Location,
+    Modality, Rect, Redaction, Rendered, Report, Source, Span, Stripped,
 };
 use crate::analyzer::{Analyzer, StageModality};
 use crate::anonymizer::Anonymizer;
@@ -214,10 +214,21 @@ async fn run(pipeline: &Orchestrator, bytes: Vec<u8>, hint: Option<String>) -> R
         })
         .collect();
 
+    let charsets = report
+        .parts()
+        .charsets()
+        .map(|item| CharsetRead {
+            part: item.part.segments().map(str::to_owned).collect(),
+            charset: item.charset,
+            source: item.source.into(),
+        })
+        .collect();
+
     let encoded = document.encode()?;
     Ok(Report {
         redacted: encoded.as_bytes().to_vec(),
         entities,
         stripped,
+        charsets,
     })
 }

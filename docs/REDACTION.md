@@ -335,8 +335,8 @@ adjacent concerns to the engine that embeds it.
   read, named as such, skips that check, for a report that never left the
   side reading it. The toolkit does not persist that record or hold any key;
   a deployment that needs a durable compliance log keeps the report and its
-  digest. The digest covers the report's entities and their trails, not its
-  record of stripped hidden content.
+  digest. The digest covers the report's entities and their trails, its
+  record of stripped hidden content, and the charsets its text was read in.
 - **The review interface.** The toolkit records a reviewer's corrections on the
   report between detection and redaction (see the Detection paper), and its
   picks show what redaction will do. Presenting them to a person and
