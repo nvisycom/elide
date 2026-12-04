@@ -55,6 +55,14 @@ pub trait SourceAddresser<A>: Send + Sync {
     fn locate_source(&self, _items: &[ExtractedItem<A>], _source: &[SourceRef]) -> Vec<ItemEdit> {
         Vec::new()
     }
+
+    /// The raw source references `reference` addresses: a range of the
+    /// source the items were parsed from, where a format places a hint (the
+    /// key or element name that labels a value). By default that source is
+    /// the raw one, and `reference` is returned as it is.
+    fn in_source(&self, reference: SourceRef) -> Vec<SourceRef> {
+        vec![reference]
+    }
 }
 
 /// A [`SourceAddresser`] over text read from bytes in another charset: what
@@ -76,6 +84,18 @@ impl<S> ReadFrom<S> {
         Self { inner, offsets }
     }
 
+    /// The bytes `reference`, into the text, was read from, with the
+    /// reference's other fields kept.
+    fn in_bytes(&self, reference: SourceRef) -> impl Iterator<Item = SourceRef> {
+        self.offsets
+            .raw_ranges(reference.range.clone())
+            .into_iter()
+            .map(move |range| SourceRef {
+                range,
+                ..reference.clone()
+            })
+    }
+
     /// The range of the text `reference` covers, with the reference's other
     /// fields kept: `None` for one covering part of a character's bytes, or
     /// none of the text.
@@ -92,15 +112,7 @@ impl<A, S: SourceAddresser<A>> SourceAddresser<A> for ReadFrom<S> {
         self.inner
             .source_span(item, local)
             .into_iter()
-            .flat_map(|reference| {
-                self.offsets
-                    .raw_ranges(reference.range.clone())
-                    .into_iter()
-                    .map(move |range| SourceRef {
-                        range,
-                        ..reference.clone()
-                    })
-            })
+            .flat_map(|reference| self.in_bytes(reference))
             .collect()
     }
 
@@ -112,6 +124,14 @@ impl<A, S: SourceAddresser<A>> SourceAddresser<A> for ReadFrom<S> {
             .collect::<Option<Vec<_>>>()
             .map(|source| self.inner.locate_source(items, &source))
             .unwrap_or_default()
+    }
+
+    fn in_source(&self, reference: SourceRef) -> Vec<SourceRef> {
+        self.inner
+            .in_source(reference)
+            .into_iter()
+            .flat_map(|reference| self.in_bytes(reference))
+            .collect()
     }
 }
 

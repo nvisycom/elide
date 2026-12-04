@@ -21,8 +21,7 @@ impl JsonLoader {
     /// and each mapped back onto the bytes it was read from.
     pub(crate) fn load(&self, content: ContentData) -> Result<Loaded<JsonHandler>> {
         let read = ReadText::of(&content)?;
-        let stripped =
-            JsonHandler::parse(read.text, read.offsets)?.strip_controls(&read.charset)?;
+        let stripped = JsonHandler::parse(read.text, read.offsets)?.strip_controls()?;
         Ok(Loaded::new(stripped.kept, stripped.removed, read.charset))
     }
 }
@@ -103,7 +102,7 @@ mod tests {
         } = JsonLoader.load(ContentData::from_text(src))?;
         assert_eq!(
             doc.encode(EncodeContext::leaf(&charset))?.decode()?,
-            "{\n  \"name\": \"Jane \u{e9}\",\n  \"n\": 1, \"t\": \"x\"\n}"
+            "{\n  \"name\": \"Jane \\u00e9\",\n  \"n\": 1, \"t\": \"x\"\n}"
         );
         let stripped: Vec<_> = stripped
             .iter()
@@ -113,23 +112,37 @@ mod tests {
         Ok(())
     }
 
-    /// A string written again after a stripped sequence is escaped for the
-    /// charset the source is in, so a character it lacks stays escaped.
+    /// A string a sequence is stripped from keeps the rest as written, each
+    /// escape spelled as it was.
     #[test]
-    fn a_stripped_string_is_escaped_for_its_charset() -> Result<()> {
+    fn a_stripped_string_keeps_its_escapes() -> Result<()> {
         let content = ContentData::from_text(r#"{"a": "\u001b[m\uD83D\uDE00"}"#)
             .with_content_type("application/json; charset=windows-1252");
         let loaded = JsonLoader.load(content)?;
         let out = loaded
             .handler
             .encode(EncodeContext::leaf(&loaded.charset))?;
-        assert_eq!(out.as_bytes(), br#"{"a": "\ud83d\ude00"}"#);
+        assert_eq!(out.as_bytes(), br#"{"a": "\uD83D\uDE00"}"#);
+        Ok(())
+    }
+
+    /// A reference to text beside a stripped sequence finds it: only the
+    /// sequence's bytes went.
+    #[tokio::test]
+    async fn text_beside_a_stripped_sequence_is_addressed() -> Result<()> {
+        let src = r#"{"a": "\u001b[msecret"}"#;
+        let at = src.find("secret").unwrap();
+        let doc = JsonLoader.load(ContentData::from_text(src))?.handler;
+        let lifted = lift(&doc, "secret", "secret");
+        assert_eq!(lifted.source_refs(), [SourceRef::new(at..at + 6)]);
+        let mark = TextLocation::marked_source(SourceRef::new(at + 2..at + 6));
+        assert_eq!(doc.read_at(&doc.resolve(mark)?).await?.as_str(), "cret");
         Ok(())
     }
 
     /// A finding lifts onto the bytes as they came, and a reference into
     /// them finds it: past what the charset reads as more than a byte, and a
-    /// string written again without its control sequences.
+    /// string its control sequences were cut from.
     #[tokio::test]
     async fn a_value_addresses_the_source_bytes() -> Result<()> {
         let bytes: &'static [u8] = b"{\"a\": \"\\u001b[m\xE9\", \"b\": \"jos\xE9@x.org\"}";

@@ -268,7 +268,8 @@ impl Charset {
     ///
     /// [`Redaction`](elide_core::ErrorKind::Redaction) for a character the
     /// charset lacks when the content came with no content type, as nothing
-    /// could tell a reader the charset changed.
+    /// could tell a reader the charset changed; and, the charset guessed, for
+    /// text a reader would not guess back.
     pub fn write(&self, text: &str) -> Result<ContentData> {
         let (bytes, utf8) = match self.encoded(text) {
             Ok(bytes) => (bytes, false),
@@ -290,6 +291,19 @@ impl Charset {
             ));
         }
         let content = ContentData::new(Bytes::from(bytes));
+        // A guessed charset is guessed again from what is written, which no
+        // content type is there to settle: a redaction can leave bytes a
+        // reader takes for UTF-8, or guesses another charset from.
+        if self.content_type.is_none()
+            && self.source == CharsetSource::Guessed
+            && !Self::read(&content, None).is_ok_and(|(read, _)| read == text)
+        {
+            return Err(Error::redaction(format!(
+                "the redacted text would not be read back in {}, and no content type can \
+                 declare it",
+                self.name()
+            )));
+        }
         Ok(match &self.content_type {
             Some(content_type) if utf8 => {
                 content.with_content_type(with_charset_param(content_type, UTF_8.name()))
@@ -580,6 +594,23 @@ mod tests {
         assert_eq!(out.content_type(), Some("text/plain; charset=UTF-8"));
         let (_, guessed) = read(b"Gr\xFC\xDFe aus K\xF6ln", None);
         assert!(guessed.write("日").is_err());
+    }
+
+    /// Written undeclared, a guessed charset is guessed again: what would not
+    /// be read back as written is refused, and what would is written.
+    #[test]
+    fn a_guessed_charset_writes_only_what_is_guessed_back() {
+        let (text, guessed) = read(b"Gr\xFC\xDFe aus K\xF6ln", None);
+        assert_eq!(
+            guessed.write(&text).unwrap().as_bytes(),
+            b"Gr\xFC\xDFe aus K\xF6ln"
+        );
+        assert_eq!(
+            guessed.write("Gr[X] aus K[X]").unwrap().as_bytes(),
+            b"Gr[X] aus K[X]"
+        );
+        // Windows-1252 writes `Ã©` as the bytes UTF-8 reads as `é`.
+        assert!(guessed.write("Gr\u{c3}\u{a9}e").is_err());
     }
 
     #[test]

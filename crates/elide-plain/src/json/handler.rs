@@ -9,10 +9,9 @@
 //! redaction changed, so formatting (indentation, key order, whitespace) and
 //! every byte outside a redacted stretch, escapes included, stay as written.
 
-use std::borrow::Cow;
 use std::fmt;
 
-use elide_codec::content::{Charset, ContentData};
+use elide_codec::content::ContentData;
 use elide_codec::extract::{ExtractStream, OffsetMap, ReadFrom, Splice, splice, splice_mapped};
 use elide_codec::{Encode, EncodeContext, Format, FormatId, Stream};
 use elide_core::modality::text::{Text, TextData, TextLocation};
@@ -21,7 +20,6 @@ use elide_core::redaction::Redactions;
 use elide_core::{Component, Result};
 
 use super::JsonLoader;
-use super::escape::json_escape;
 use super::parser::parse_items;
 use super::span::{JsonAddresser, JsonSpan};
 use crate::control::{self, Stripped};
@@ -77,20 +75,20 @@ impl JsonHandler {
     }
 
     /// This handler with the terminal control sequences each key and string
-    /// value decodes to stripped ([`control`]). A changed string is written
-    /// again, escaped for `charset`, the one the source is written back in;
-    /// the rest of the source stays as written.
-    pub(super) fn strip_controls(self, charset: &Charset) -> Result<Stripped<Self>> {
+    /// value decodes to stripped ([`control`]): the bytes each was read from
+    /// cut, so the rest of the source, escapes included, stays as written and
+    /// maps onto where it was.
+    pub(super) fn strip_controls(self) -> Result<Stripped<Self>> {
         let mut removed = 0;
         let mut splices = Vec::new();
         for item in self.body.items().iter().filter(|item| item.address.quoted) {
-            let stripped = control::strip(&item.value);
-            removed += stripped.removed;
-            if let Cow::Owned(value) = stripped.kept {
-                splices.push(Splice {
-                    raw: item.address.range.clone(),
-                    text: json_escape(&value, charset),
-                });
+            let controls = control::controls(&item.value);
+            removed += controls.runs;
+            for decoded in controls.ranges {
+                let raw = item.address.offsets.raw_ranges(decoded);
+                if let (Some(first), Some(last)) = (raw.first(), raw.last()) {
+                    splices.push(Splice::new(first.start..last.end, ""));
+                }
             }
         }
         let kept = if splices.is_empty() {
@@ -143,6 +141,7 @@ impl DataWriter<Text> for JsonHandler {
 
 #[cfg(test)]
 mod tests {
+    use elide_codec::content::Charset;
     use elide_core::ErrorKind;
     use elide_core::modality::ModalityLocation;
     use elide_core::modality::text::{SourceRef, TextReplacement};

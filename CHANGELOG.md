@@ -105,12 +105,15 @@ and this project adheres to
   (`Charset::drawn`). Plain text or CSV still holding a character the
   charset lacks moves to UTF-8 when a content type can declare it, and is
   refused otherwise; a markup comment holding one is refused, as its
-  document's own declaration would disagree with the bytes. Bytes invalid in
-  their charset, or a charset no decoder reads, are refused. A source
-  reference (a finding's, or a reviewer's mark) addresses the bytes as they
-  came, not the UTF-8 the format reads: past the byte-order mark, a character
-  read from several bytes addressed whole (`Charset::offsets`,
-  `extract::ReadFrom`)
+  document's own declaration would disagree with the bytes. Text in a
+  guessed charset, with no content type, is refused when what a redaction
+  leaves would be guessed as another (UTF-8 its bytes are now valid as).
+  Bytes invalid in their charset, or a charset no decoder reads, are refused.
+  A source reference (a finding's, a reviewer's mark, or the key or element
+  name a boost points at) addresses the bytes as they came, not the UTF-8
+  the format reads: past the byte-order mark, a character read from several
+  bytes addressed whole (`Charset::offsets`, `extract::ReadFrom`,
+  `SourceAddresser::in_source`)
 
 #### Detection
 

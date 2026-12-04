@@ -30,7 +30,7 @@
 //! starting a sequence: a terminal reading UTF-8 does not start one there, and
 //! one is what Windows-1252 text read as Latin-1 leaves for `ž` or `Ÿ`.
 
-#[cfg(any(feature = "json", test))]
+#[cfg(test)]
 use std::borrow::Cow;
 use std::ops::Range;
 
@@ -61,7 +61,7 @@ pub(crate) struct Mapped {
 
 /// `text` without its terminal control sequences and control characters;
 /// borrowed when there are none.
-#[cfg(any(feature = "json", test))]
+#[cfg(test)]
 pub(crate) fn strip(text: &str) -> Stripped<Cow<'_, str>> {
     match kept(text) {
         Some(kept) => Stripped {
@@ -113,6 +113,38 @@ pub(crate) fn strip_mapped(text: String) -> Stripped<Mapped> {
     }
 }
 
+/// The stretches of a text a terminal obeys rather than prints.
+#[cfg(feature = "json")]
+pub(crate) struct Controls {
+    /// The stretches, in order.
+    pub(crate) ranges: Vec<Range<usize>>,
+    /// How many runs of control sequences and characters they hold.
+    pub(crate) runs: usize,
+}
+
+/// The [`Controls`] of `text`: none when it holds no control.
+#[cfg(feature = "json")]
+pub(crate) fn controls(text: &str) -> Controls {
+    let Some(kept) = kept(text) else {
+        return Controls {
+            ranges: Vec::new(),
+            runs: 0,
+        };
+    };
+    let mut at = 0;
+    let mut ranges = Vec::new();
+    for range in kept.ranges.iter().chain([&(text.len()..text.len())]) {
+        if at < range.start {
+            ranges.push(at..range.start);
+        }
+        at = range.end;
+    }
+    Controls {
+        ranges,
+        runs: kept.removed,
+    }
+}
+
 /// The stretches of a text a terminal prints, and how many runs of control
 /// sequences and characters it obeys instead.
 struct Kept {
@@ -124,6 +156,7 @@ struct Kept {
 
 impl Kept {
     /// The stretches of `text` kept, joined.
+    #[cfg(any(feature = "csv", feature = "txt", test))]
     fn text(&self, text: &str) -> String {
         self.ranges
             .iter()
