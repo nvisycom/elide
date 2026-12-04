@@ -9,4 +9,4 @@ mod layer;
 pub mod decorator;
 
 pub use self::analyzer::{Analysis, Analyzer};
-pub use self::layer::{Layer, LayerOutput, filter, overlap};
+pub use self::layer::{Layer, LayerOutput, Next, Outcome, filter, overlap};

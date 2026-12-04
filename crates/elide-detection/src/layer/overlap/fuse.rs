@@ -9,7 +9,7 @@ use elide_core::recognition::Context;
 use super::group::{GroupPredicate, SameLabel};
 use super::scoring::{MaxConfidence, NoisyOrConfidence, Scoring};
 use super::{Cluster, cluster};
-use crate::layer::{Layer, LayerOutput};
+use crate::layer::{Layer, Next, Outcome};
 
 /// The fusion stage: each cluster of the same finding becomes one entity.
 ///
@@ -76,7 +76,7 @@ where
     G: GroupPredicate<M>,
     S: Scoring,
 {
-    fn apply(&self, entities: Vec<Entity<M>>, _ctx: &Context<'_>) -> LayerOutput<M> {
+    fn apply(&self, entities: Vec<Entity<M>>, _ctx: &Context<'_>, next: Next<'_, M>) -> Outcome<M> {
         let clusters = cluster(&self.group, &entities);
         let mut slots: Vec<Option<Entity<M>>> = entities.into_iter().map(Some).collect();
         for members in clusters {
@@ -88,11 +88,8 @@ where
                 remaining = self.fuse(&mut slots, &remaining);
             }
         }
-        let mut output = LayerOutput::new();
-        for entity in slots.into_iter().flatten() {
-            output.keep(entity);
-        }
-        output
+        let fused: Vec<_> = slots.into_iter().flatten().collect();
+        next.run(fused.into())
     }
 }
 

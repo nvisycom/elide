@@ -105,13 +105,19 @@ and this project adheres to
 - An `Analyzer` per modality that runs enrichers, then recognizers, then the
   layers that fuse, arbitrate, and threshold their findings, then restricts
   them to the request's catalog; every entity it drops stays in the analysis
-  and the report, suppressed, its trail holding a `Dropped` event naming
-  the component that dropped it and the entity it lost to, which records the
+  and the report, suppressed, its trail holding a `Dropped` event naming the
+  component that dropped it and the entity it lost to, which records the
   loser's id in turn, so a reviewer can read why a finding is missing and
-  confirm it (`Analyzer::discard_dropped` leaves drops out); recognizer
-  decorators `resilient`, `chunked`, `escalating`, and `calibrated`, the last
-  scaling a recognizer's confidence by a multiplier for it and per label,
-  each applied by method through `RecognizerExt`
+  confirm it. A layer is a middleware over the layers added after it, the
+  catalog innermost: it records its decisions in a `LayerOutput` and hands
+  them to `Next`, which runs the rest and returns their `Outcome`. A `Discard`
+  layer leaves drops out: everything the layers inside it drop
+  (`Discard::all()`, first to cover them all), or one layer's (`Discard::of`),
+  such as what the catalog drops (`Discard::out_of_scope()`), but for an
+  entity a retained drop lost an overlap to, which stays so the loser's
+  trail resolves; recognizer decorators `resilient`, `chunked`, `escalating`, and
+  `calibrated`, the last scaling a recognizer's confidence by a multiplier for
+  it and per label, each applied by method through `RecognizerExt`
 - A caller's `Scope` names the entity types to detect (an empty catalog
   detects nothing), the asserted languages and jurisdictions, and free-form
   document tags, purpose, and audience

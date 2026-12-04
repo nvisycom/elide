@@ -9,14 +9,17 @@ use elide_core::modality::Modality;
 #[derive(Debug, Clone)]
 pub struct Analysis<M: Modality> {
     /// The entities, in the caller's coordinate system, chunk by chunk: each
-    /// chunk's findings, then what the reduction dropped from it, in the order
+    /// chunk's findings, then what the layers dropped from it, in the order
     /// dropped.
     ///
     /// A dropped entity is [suppressed](Entity::is_suppressed), so redaction
     /// leaves it alone; its trail holds a [`Dropped`] event naming the layer
     /// that dropped it and, for a lost overlap, the entity that won, which may
-    /// be dropped too. An analyzer that [discards its
-    /// drops](crate::Analyzer::discard_dropped) returns only the findings.
+    /// be dropped too. A [`Discard`](crate::filter::Discard) layer leaves
+    /// some of them out, such as what the request's catalog drops, but for an
+    /// entity a drop kept lost to, so a loser's winner is always here. With
+    /// [`Discard::all`](crate::filter::Discard::all) as the first layer,
+    /// only the findings are here.
     ///
     /// [`Dropped`]: elide_core::audit::detection::Dropped
     pub entities: Vec<Entity<M>>,
