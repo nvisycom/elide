@@ -109,8 +109,13 @@ pub struct OffsetMap {
 }
 
 impl OffsetMap {
-    /// Build a map from an explicit list of runs.
+    /// Build a map from an explicit list of runs, in decoded order.
     pub fn new(runs: Vec<OffsetRun>) -> Self {
+        debug_assert!(
+            runs.windows(2)
+                .all(|pair| pair[0].decoded.end <= pair[1].decoded.start),
+            "offset runs lie in decoded order"
+        );
         Self { runs }
     }
 
@@ -206,7 +211,18 @@ impl OffsetMap {
     /// embedded entity gives one uninterrupted raw range. Returns empty for an
     /// empty range or one outside the mapped text.
     pub fn raw_ranges(&self, decoded: Range<usize>) -> Vec<Range<usize>> {
-        self.translate(decoded, |run| &run.decoded, |run| &run.raw)
+        // Runs lie in decoded order, so those under `decoded` are one stretch
+        // of them, found without reading the rest.
+        let first = self
+            .runs
+            .partition_point(|run| run.decoded.end <= decoded.start);
+        let len = self.runs[first..].partition_point(|run| run.decoded.start < decoded.end);
+        translate(
+            &self.runs[first..first + len],
+            decoded,
+            |run| &run.decoded,
+            |run| &run.raw,
+        )
     }
 
     /// This map once the stretch `replaced` of its decoded text, `len` bytes
@@ -283,7 +299,8 @@ impl OffsetMap {
     /// several ranges; contiguous decoded ranges coalesce. Returns empty for an
     /// empty range or one outside the mapped raw text.
     pub fn decoded_ranges(&self, raw: Range<usize>) -> Vec<Range<usize>> {
-        self.translate(raw, |run| &run.raw, |run| &run.decoded)
+        // Runs may lie out of raw order, so every one is read.
+        translate(&self.runs, raw, |run| &run.raw, |run| &run.decoded)
     }
 
     /// The decoded range the raw bytes `raw` read as, when they cover the
@@ -297,46 +314,46 @@ impl OffsetMap {
         let read_from = extent(&self.raw_ranges(decoded.clone()))?;
         (raw.start <= read_from.start && read_from.end <= raw.end).then_some(decoded)
     }
+}
 
-    /// Translate `range`, expressed in the dimension `from` reads off a run,
-    /// into the dimension `to` reads, coalescing contiguous results.
-    fn translate(
-        &self,
-        range: Range<usize>,
-        from: impl Fn(&OffsetRun) -> &Range<usize>,
-        to: impl Fn(&OffsetRun) -> &Range<usize>,
-    ) -> Vec<Range<usize>> {
-        if range.start >= range.end {
-            return Vec::new();
-        }
-        let mut ranges: Vec<Range<usize>> = Vec::new();
-        for run in &self.runs {
-            let (source, target) = (from(run), to(run));
-            let start = range.start.max(source.start);
-            let end = range.end.min(source.end);
-            if start >= end {
-                continue;
-            }
-            let mapped = match run.kind {
-                // Offsets within an identity run advance one-for-one, so the
-                // target slice is the run's target start shifted by the overlap.
-                RunKind::Identity => {
-                    let target_start = target.start + (start - source.start);
-                    target_start..target_start + (end - start)
-                }
-                // An entity is indivisible in both directions: any overlap
-                // yields its whole range on the other side.
-                RunKind::Entity => target.clone(),
-            };
-            match ranges.last_mut() {
-                // Coalesce a range contiguous with the previous one so a
-                // continuous span reads back as one uninterrupted range.
-                Some(prev) if prev.end == mapped.start => prev.end = mapped.end,
-                _ => ranges.push(mapped),
-            }
-        }
-        ranges
+/// Translate `range`, expressed in the dimension `from` reads off each of
+/// `runs`, into the dimension `to` reads, coalescing contiguous results.
+fn translate(
+    runs: &[OffsetRun],
+    range: Range<usize>,
+    from: impl Fn(&OffsetRun) -> &Range<usize>,
+    to: impl Fn(&OffsetRun) -> &Range<usize>,
+) -> Vec<Range<usize>> {
+    if range.start >= range.end {
+        return Vec::new();
     }
+    let mut ranges: Vec<Range<usize>> = Vec::new();
+    for run in runs {
+        let (source, target) = (from(run), to(run));
+        let start = range.start.max(source.start);
+        let end = range.end.min(source.end);
+        if start >= end {
+            continue;
+        }
+        let mapped = match run.kind {
+            // Offsets within an identity run advance one-for-one, so the
+            // target slice is the run's target start shifted by the overlap.
+            RunKind::Identity => {
+                let target_start = target.start + (start - source.start);
+                target_start..target_start + (end - start)
+            }
+            // An entity is indivisible in both directions: any overlap
+            // yields its whole range on the other side.
+            RunKind::Entity => target.clone(),
+        };
+        match ranges.last_mut() {
+            // Coalesce a range contiguous with the previous one so a
+            // continuous span reads back as one uninterrupted range.
+            Some(prev) if prev.end == mapped.start => prev.end = mapped.end,
+            _ => ranges.push(mapped),
+        }
+    }
+    ranges
 }
 
 /// The range from the least start of `ranges` to the greatest end, in
