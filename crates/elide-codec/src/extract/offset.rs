@@ -109,11 +109,15 @@ pub struct OffsetMap {
 }
 
 impl OffsetMap {
-    /// Build a map from an explicit list of runs, in decoded order.
+    /// Build a map from an explicit list of runs, in decoded order: none
+    /// starts or ends before the one before it, though runs may share a
+    /// decoded range (a character whose bytes are split between sections).
     pub fn new(runs: Vec<OffsetRun>) -> Self {
         debug_assert!(
-            runs.windows(2)
-                .all(|pair| pair[0].decoded.end <= pair[1].decoded.start),
+            runs.windows(2).all(|pair| {
+                pair[0].decoded.start <= pair[1].decoded.start
+                    && pair[0].decoded.end <= pair[1].decoded.end
+            }),
             "offset runs lie in decoded order"
         );
         Self { runs }
@@ -639,5 +643,20 @@ mod tests {
         let map = OffsetMap::identity(100, 5);
         assert!(map.decoded_ranges(102..102).is_empty());
         assert!(map.decoded_ranges(200..212).is_empty());
+    }
+
+    /// A character whose bytes are split between two sections is two runs
+    /// over one decoded range: a range over it finds both, and one past it
+    /// neither.
+    #[test]
+    fn runs_sharing_a_character_are_both_found() {
+        let map = OffsetMap::new(vec![
+            OffsetRun::entity(0..2, 10..13),
+            OffsetRun::entity(0..2, 0..3),
+            OffsetRun::identity(2..3, 20..21),
+        ]);
+        assert_eq!(map.raw_ranges(0..1), vec![10..13, 0..3]);
+        assert_eq!(map.raw_ranges(2..3), vec![20..21]);
+        assert_eq!(map.raw_ranges(0..3), vec![10..13, 0..3, 20..21]);
     }
 }
