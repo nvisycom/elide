@@ -16,6 +16,7 @@ use rig::providers::openai::{OpenAI, OpenAIConfig};
 use rig_reqwest::ReqwestMiddlewareClient;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 
 /// Provider that requires an API key (OpenAI, Anthropic, Gemini).
 ///
@@ -27,8 +28,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AuthenticatedProvider {
-    /// API key for the provider.
-    pub api_key: String,
+    /// API key for the provider, wiped from memory on drop.
+    #[schemars(with = "String")]
+    pub api_key: Zeroizing<String>,
     /// Model name (e.g. `gpt-4o`, `claude-3-5-sonnet-20241022`).
     pub model: String,
     /// Optional base URL override. `None` uses the provider's default.
@@ -50,7 +52,7 @@ impl AuthenticatedProvider {
     #[cfg(feature = "openai-gpt")]
     #[cfg_attr(docsrs, doc(cfg(feature = "openai-gpt")))]
     pub(crate) fn openai_client(&self, http: ReqwestMiddlewareClient) -> OpenAI {
-        let mut config = OpenAIConfig::new(&self.api_key);
+        let mut config = OpenAIConfig::new(self.api_key.as_str());
         if let Some(url) = &self.base_url {
             config = config.with_base_url(url);
         }
@@ -61,7 +63,7 @@ impl AuthenticatedProvider {
     #[cfg(feature = "google-gemini")]
     #[cfg_attr(docsrs, doc(cfg(feature = "google-gemini")))]
     pub(crate) fn gemini_client(&self, http: ReqwestMiddlewareClient) -> Gemini {
-        let mut config = GeminiConfig::new(&self.api_key);
+        let mut config = GeminiConfig::new(self.api_key.as_str());
         if let Some(url) = &self.base_url {
             config = config.with_base_url(url);
         }
@@ -72,7 +74,7 @@ impl AuthenticatedProvider {
     #[cfg(feature = "anthropic-claude")]
     #[cfg_attr(docsrs, doc(cfg(feature = "anthropic-claude")))]
     pub(crate) fn anthropic_client(&self, http: ReqwestMiddlewareClient) -> Anthropic {
-        let mut config = AnthropicConfig::new(&self.api_key);
+        let mut config = AnthropicConfig::new(self.api_key.as_str());
         if let Some(url) = &self.base_url {
             config = config.with_base_url(url);
         }

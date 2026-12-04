@@ -4,7 +4,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use aes_gcm::aead::{Aead, Generate, Nonce};
-use aes_gcm::{Aes256Gcm, Key, KeyInit};
+use aes_gcm::{Aes256Gcm, KeyInit};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use elide_core::entity::{Entity, LabelRef};
@@ -16,9 +16,6 @@ use elide_core::{Component, Error, Result};
 use serde::Serialize;
 
 use crate::operators::{KeyProvider, StaticKey};
-
-/// Length of an AES-256 key, in bytes.
-const KEY_LEN: usize = 32;
 
 /// AES-GCM nonce length, in bytes (96 bits, the standard).
 const NONCE_LEN: usize = 12;
@@ -78,12 +75,11 @@ impl AesEncrypt {
     /// error if the provider returns a key that isn't 32 bytes.
     fn cipher(&self, label: &LabelRef) -> Result<Aes256Gcm> {
         let key = self.keys.key(label)?;
-        let key: [u8; KEY_LEN] = key.as_slice().try_into().map_err(|_| {
+        Aes256Gcm::new_from_slice(&key).map_err(|_| {
             Error::redaction(
                 "AES-256 requires a 32-byte key; the provider returned a different length",
             )
-        })?;
-        Ok(Aes256Gcm::new(&Key::<Aes256Gcm>::from(key)))
+        })
     }
 
     /// Encrypt `plaintext` to a base64 `nonce ++ ciphertext` blob under
@@ -181,9 +177,17 @@ mod tests {
     use elide_core::ErrorKind;
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::redaction::OperatorFixture;
-    use zeroize::Zeroizing;
+    use zeroize::{ZeroizeOnDrop, Zeroizing};
 
     use super::*;
+
+    /// The expanded key and the authenticator state are wiped when the cipher
+    /// drops.
+    #[test]
+    fn the_cipher_is_wiped_on_drop() {
+        fn wiped<T: ZeroizeOnDrop>() {}
+        wiped::<Aes256Gcm>();
+    }
 
     fn encryptor() -> AesEncrypt {
         AesEncrypt::with_key([7u8; 32].to_vec())

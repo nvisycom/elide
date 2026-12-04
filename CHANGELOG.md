@@ -266,6 +266,10 @@ and this project adheres to
   in an image, silence in audio), the box drawn in a color of the rule's choosing,
   black by default, and `Keep` writes nothing, so a kept entity is left
   exactly as it was in every format and is recorded as selected, not redacted
+- Secret keys are wiped from memory when dropped: the keys a `KeyProvider`
+  supplies, the HMAC and AES-GCM state derived from them, the keys the wasm
+  `hmac` and `encrypt` constructors take (a rejected one too), and an LLM
+  provider's API key
 - Each operator declares a `LeakProfile`, what its output leaves of the value:
   `Irrecoverable`, `Partial`, `Recoverable` (given a key, a vault, or a
   candidate list against a hash), or `Exposed`, the value as it was, which

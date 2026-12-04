@@ -74,6 +74,9 @@ thiserror = { workspace = true, features = [], optional = true }
 hipstr = { workspace = true, features = [] }
 uuid = { workspace = true, features = ["v7"] }
 
+# Cryptography
+zeroize = { workspace = true, features = ["serde"] }
+
 # Observability
 tracing = { workspace = true, features = [] }
 

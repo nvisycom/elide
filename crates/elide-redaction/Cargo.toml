@@ -76,13 +76,13 @@ hipstr = { workspace = true, features = [] }
 jiff = { workspace = true, features = [], optional = true }
 
 # Encoding & hashing
-sha2 = { workspace = true, features = [], optional = true }
-hmac = { workspace = true, features = [], optional = true }
+sha2 = { workspace = true, features = ["zeroize"], optional = true }
+hmac = { workspace = true, features = ["zeroize"], optional = true }
 hex = { workspace = true, features = [], optional = true }
 base64 = { workspace = true, features = ["std"], optional = true }
 
 # Cryptography
-aes-gcm = { workspace = true, features = ["aes", "getrandom"], optional = true }
+aes-gcm = { workspace = true, features = ["aes", "getrandom", "zeroize"], optional = true }
 zeroize = { workspace = true, features = [], optional = true }
 
 # Observability
