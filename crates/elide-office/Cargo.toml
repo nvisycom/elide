@@ -39,6 +39,7 @@ elide-markup = { workspace = true, features = [] }
 
 # Primitive datatypes
 hipstr = { workspace = true, features = [] }
+jiff = { workspace = true, features = [] }
 bytes = { workspace = true, features = [] }
 
 # Markup parsing

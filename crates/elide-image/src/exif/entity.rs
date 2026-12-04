@@ -10,6 +10,7 @@ use elide_core::entity::{LabelRef, builtins};
 use elide_core::modality::metadata::MetadataData;
 
 use super::Source;
+use super::tags::surfaced;
 
 /// What the EXIF field `key` is, or `None` when the tag is not one this crate
 /// surfaces.
@@ -29,6 +30,7 @@ fn label_for(key: &str) -> Option<LabelRef> {
 impl Source<'_> {
     /// Each surfaced EXIF field the image carries, as a [`MetadataData`]
     /// labelled with what it is, for a caller (the codec) that streams fields.
+    /// A timestamp is surfaced in ISO 8601.
     ///
     /// # Errors
     ///
@@ -39,7 +41,12 @@ impl Source<'_> {
             .values()?
             .into_iter()
             .filter_map(|(key, value)| {
-                label_for(key).map(|label| MetadataData::new(key.to_owned(), value, label))
+                let label = label_for(key)?;
+                Some(MetadataData::new(
+                    key.to_owned(),
+                    surfaced(key, value),
+                    label,
+                ))
             })
             .collect())
     }
@@ -107,6 +114,16 @@ mod tests {
             Some(LabelRef::from(&*builtins::DATE_TIME))
         );
         assert_eq!(label("Make"), Some(LabelRef::from(&*builtins::DEVICE_ID)));
+        let value = |key: &str| {
+            fields
+                .iter()
+                .find(|field| field.key == key)
+                .map(|field| field.value.to_string())
+        };
+        assert_eq!(
+            value("DateTimeOriginal").as_deref(),
+            Some("2024-01-02T03:04:05")
+        );
     }
 
     #[test]
