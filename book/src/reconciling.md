@@ -90,6 +90,12 @@ the report like any other, so a reviewer can read why it is missing and
 candidates a noisy recognizer drops would swamp the report,
 `Analyzer::discard_dropped` keeps the analysis to its findings.
 
+What the catalog drops is different: its label is one no policy in the
+request declares, so confirming it would do nothing, and it is left out. The
+one exception is an out-of-catalog entity a weaker in-catalog one lost an
+overlap to, which the catalog's running last allows: it stays, suppressed by
+the catalog, so the loser's trail names an entity in the analysis.
+
 A custom layer derives `Component`, like a recognizer, and implements
 `Layer<M>`: for each entity it calls `keep`, `reject`, or `supersede` on its
 `LayerOutput`. The analyzer names whatever it drops with its name and version.

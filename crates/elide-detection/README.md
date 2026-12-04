@@ -38,7 +38,9 @@ fate: keep it, reject it, or drop it in favor of another. A layer is a
 `Component`, and the analyzer records a `Dropped` event naming the layer's id,
 and the id of the finding it lost to, if any, on everything it drops. Dropped
 entities stay in `Analysis::entities`, suppressed so redaction leaves them
-alone, unless the analyzer is built with `discard_dropped`.
+alone, unless the analyzer is built with `discard_dropped`. What the catalog
+drops is out of scope and left out, but for an entity a kept drop lost an
+overlap to.
 
 - **overlap** — decide what happens to overlapping entities. A
   `GroupPredicate` chooses *which* entities cluster (`SameLabel` same-label,

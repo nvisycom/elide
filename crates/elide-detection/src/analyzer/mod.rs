@@ -4,8 +4,8 @@
 //! Presidio-style entry point. Enrichers, recognizers, and [`Layer`]s are added
 //! with the `with_*` builders; the `analyze*` entries run three phases in order:
 //! enrich (sequential), recognize (concurrent), reduce (the layers, then the
-//! catalog), returning the findings, with everything the reduction dropped
-//! kept beside them, suppressed, so their trails say why.
+//! catalog), returning the findings, with what the layers dropped kept beside
+//! them, suppressed, so their trails say why.
 //!
 //! Streamed sources, one or many, run through one engine, [`analyze_streams`]:
 //! it drains each source's chunks into subjects, enriches the whole flat batch
@@ -24,7 +24,7 @@
 
 mod analysis;
 
-use std::iter;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use elide_core::audit::AuditEvent;
@@ -36,6 +36,7 @@ use elide_core::primitive::ComponentId;
 use elide_core::recognition::{Context, DynRecognizer, Recognizer, Scope, Subject};
 use elide_core::{Component, Error, Result};
 use futures::future;
+use uuid::Uuid;
 
 pub use self::analysis::Analysis;
 use crate::batch::expect_one_per_input;
@@ -48,8 +49,10 @@ use crate::layer::filter::CatalogFilter;
 /// layers are added with [`with_enricher`], [`with_recognizer`], and
 /// [`with_layer`], each in the order it should run. [`analyze`] runs the three
 /// phases and returns an [`Analysis`] carrying the reconciled entities, and
-/// every entity a layer or the request's catalog dropped, suppressed by a
-/// [`Dropped`] event on its trail (or discarded, see [`discard_dropped`]).
+/// every entity a layer dropped, suppressed by a [`Dropped`] event on its
+/// trail (or discarded, see [`discard_dropped`]). What the request's catalog
+/// drops is out of scope, and is discarded unless a kept drop names it as the
+/// entity that won over it.
 ///
 /// [`discard_dropped`]: Analyzer::discard_dropped
 ///
@@ -124,14 +127,16 @@ impl<M: Modality> Analyzer<M> {
         self.enrichers.iter().map(|enricher| enricher.id())
     }
 
-    /// Discard what the reduction drops instead of keeping it.
+    /// Discard everything the reduction drops instead of keeping it.
     ///
-    /// By default every dropped entity stays in the [`Analysis`], its trail
-    /// holding a [`Dropped`] event that names the layer and, for a lost
+    /// By default every entity a layer drops stays in the [`Analysis`], its
+    /// trail holding a [`Dropped`] event that names the layer and, for a lost
     /// overlap, the winner: redaction leaves it alone, and a reviewer can read
-    /// why it is missing or confirm it. A low threshold over a noisy
-    /// recognizer can drop many more candidates than it keeps; discarding
-    /// them keeps the analysis to its findings.
+    /// why it is missing or confirm it. So does an entity the catalog drops
+    /// that won such an overlap, so the loser's winner is in the analysis; any
+    /// other the catalog drops is out of scope, and discarded either way. A
+    /// low threshold over a noisy recognizer can drop many more candidates
+    /// than it keeps; discarding them keeps the analysis to its findings.
     #[must_use]
     pub fn discard_dropped(mut self) -> Self {
         self.retain_dropped = false;
@@ -340,40 +345,53 @@ impl<M: Modality> Analyzer<M> {
 
     /// Run every layer in order over `entities`, then the [`CatalogFilter`],
     /// threading each one's kept entities into the next: the survivors, then
-    /// everything dropped, in the order dropped, each with a [`Dropped`] event
-    /// naming the layer that dropped it (unless the analyzer discards them).
+    /// what the layers dropped, in the order dropped, each with a [`Dropped`]
+    /// event naming the layer that dropped it (unless the analyzer discards
+    /// them).
     ///
     /// The layer is named here, not by the layer itself, so no layer can
     /// misname what it drops.
     ///
     /// The catalog runs last, so a strong out-of-catalog detection can subsume
-    /// a weak in-catalog one nested inside it before being culled itself.
+    /// a weak in-catalog one nested inside it before being culled itself. What
+    /// it drops is out of scope, so confirming it does nothing: it is kept,
+    /// with its own [`Dropped`] event, only when a kept drop names it as its
+    /// winner, so the loser's trail resolves to an entity in the analysis.
     fn reduce(&self, mut entities: Vec<Entity<M>>, ctx: &Context<'_>) -> Vec<Entity<M>> {
         let before = entities.len();
         let mut dropped = 0usize;
-        let mut dropped_entities = Vec::new();
-        let layers = self
-            .layers
-            .iter()
-            .map(|layer| &**layer)
-            .chain(iter::once(&CatalogFilter as &dyn Layer<M>));
-        for layer in layers {
+        let mut kept_drops = Vec::new();
+        for layer in &self.layers {
             let output = layer.apply(entities, ctx);
             dropped += output.dropped.len();
             if self.retain_dropped {
                 let by = layer.id();
-                for (mut entity, superseded_by) in output.dropped {
-                    let reason = Dropped {
-                        by: by.clone(),
-                        superseded_by,
-                    };
-                    let confidence = entity.confidence();
-                    entity.record(AuditEvent::new(confidence, reason));
-                    dropped_entities.push(entity);
-                }
+                kept_drops.extend(
+                    output
+                        .dropped
+                        .into_iter()
+                        .map(|(entity, winner)| recorded(entity, &by, winner)),
+                );
             }
             entities = output.kept;
         }
+        let output = Layer::<M>::apply(&CatalogFilter, entities, ctx);
+        dropped += output.dropped.len();
+        if self.retain_dropped {
+            let winners: HashSet<Uuid> = kept_drops
+                .iter()
+                .filter_map(|entity| entity.audit().dropped()?.superseded_by)
+                .collect();
+            let by = CatalogFilter.id();
+            kept_drops.extend(
+                output
+                    .dropped
+                    .into_iter()
+                    .filter(|(entity, _)| winners.contains(&entity.id()))
+                    .map(|(entity, winner)| recorded(entity, &by, winner)),
+            );
+        }
+        let mut entities = output.kept;
         tracing::debug!(
             modality = M::NAME,
             before,
@@ -381,9 +399,25 @@ impl<M: Modality> Analyzer<M> {
             dropped,
             "layers complete"
         );
-        entities.extend(dropped_entities);
+        entities.extend(kept_drops);
         entities
     }
+}
+
+/// `entity`, dropped by `by` (in favor of `winner`, if it lost an overlap),
+/// with the [`Dropped`] event saying so on its trail.
+fn recorded<M: Modality>(
+    mut entity: Entity<M>,
+    by: &ComponentId,
+    winner: Option<Uuid>,
+) -> Entity<M> {
+    let reason = Dropped {
+        by: by.clone(),
+        superseded_by: winner,
+    };
+    let confidence = entity.confidence();
+    entity.record(AuditEvent::new(confidence, reason));
+    entity
 }
 
 impl<M: Modality> Default for Analyzer<M> {
@@ -409,6 +443,7 @@ mod tests {
 
     use super::*;
     use crate::layer::filter::ThresholdLayer;
+    use crate::layer::overlap::ReconcileLayer;
 
     /// A [`Text`] source over a fixed list of chunks, with the identity lift (a
     /// chunk's decoded range already addresses the source), for driving the engine
@@ -549,9 +584,10 @@ mod tests {
         assert!(ranges.contains(&(3..6)));
     }
 
-    /// What the layers and the catalog drop comes back with the analysis after
-    /// each chunk's findings, suppressed, each trail naming its dropper, and
-    /// lifted to its source's coordinates like the findings.
+    /// What the layers drop comes back with the analysis after each chunk's
+    /// findings, suppressed, each trail naming its dropper, and lifted to its
+    /// source's coordinates like the findings; what the catalog drops, which
+    /// nothing names as its winner, does not.
     #[tokio::test]
     async fn analyze_streams_carries_drops_in_source_coordinates() {
         let analysis = dropping_analyzer()
@@ -584,10 +620,8 @@ mod tests {
             [
                 ("EMAIL", 0..3, None),
                 ("PHONE", 1..2, Some("threshold")),
-                ("IBAN", 0..3, Some("catalog")),
                 ("EMAIL", 3..6, None),
                 ("PHONE", 4..5, Some("threshold")),
-                ("IBAN", 3..6, Some("catalog")),
             ]
         );
         for entity in &analysis.entities {
@@ -614,22 +648,55 @@ mod tests {
         assert!(analysis.entities.iter().all(|entity| !entity.is_dropped()));
     }
 
+    /// An out-of-catalog entity that won an overlap stays, suppressed by the
+    /// catalog, so the loser's trail names an entity in the analysis.
+    #[tokio::test]
+    async fn an_out_of_catalog_winner_stays_beside_what_it_superseded() {
+        let iban = detected("IBAN", (0, 6));
+        let analysis = Analyzer::<Text>::new()
+            .with_recognizer(MockRecognizer::new(vec![
+                iban.clone(),
+                weakened(detected("PHONE", (1, 3)), 0.2),
+                detected("SSN", (7, 9)),
+            ]))
+            .with_layer(ReconcileLayer::structural())
+            .analyze(TextData::new("x".repeat(9)), &scope_for(&["PHONE"]))
+            .await
+            .unwrap();
+
+        let [phone, winner] = &analysis.entities[..] else {
+            panic!("the loser and its winner: {:?}", analysis.entities);
+        };
+        let lost = phone.audit().dropped().expect("PHONE was dropped");
+        assert_eq!(phone.label().as_str(), "PHONE");
+        assert_eq!(lost.superseded_by, Some(winner.id()));
+        assert_eq!(winner.id(), iban.id());
+        assert!(winner.is_suppressed());
+        let culled = winner.audit().dropped().expect("IBAN was dropped");
+        assert_eq!(culled.by.name.as_str(), "catalog");
+        assert_eq!(culled.superseded_by, None);
+        for entity in &analysis.entities {
+            assert!(entity.audit().verify().is_ok());
+        }
+    }
+
+    /// `entity`, recalibrated to `confidence`.
+    fn weakened(mut entity: Entity<Text>, confidence: f32) -> Entity<Text> {
+        entity.record(AuditEvent::new(
+            Confidence::new(confidence).unwrap(),
+            Calibrated::new(ComponentId::new("calibration", "1"), f64::from(confidence)),
+        ));
+        entity
+    }
+
     /// An analyzer that finds an EMAIL, an out-of-catalog IBAN over it, and a
     /// weak PHONE the threshold drops, on every chunk.
     fn dropping_analyzer() -> Analyzer<Text> {
-        let weak = {
-            let mut weak = detected("PHONE", (1, 2));
-            weak.record(AuditEvent::new(
-                Confidence::new(0.2).unwrap(),
-                Calibrated::new(ComponentId::new("calibration", "1"), 0.2),
-            ));
-            weak
-        };
         Analyzer::<Text>::new()
             .with_recognizer(MockRecognizer::new(vec![
                 detected("EMAIL", (0, 3)),
                 detected("IBAN", (0, 3)),
-                weak,
+                weakened(detected("PHONE", (1, 2)), 0.2),
             ]))
             .with_layer(ThresholdLayer::default())
     }
