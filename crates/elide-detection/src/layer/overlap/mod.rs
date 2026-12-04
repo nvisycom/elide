@@ -37,7 +37,7 @@ use self::group::{CrossLabel, GroupPredicate};
 pub use self::reconciler::{
     Disposition, Exclusive, OnConflict, Permissive, Reconciler, Structural, Winner,
 };
-use super::{Layer, LayerOutput};
+use super::{Layer, Next, Outcome};
 
 /// One cluster: the indices (into the working `entities`) of entities that
 /// single-linkage-grouped together, e.g. three overlapping `EMAIL`s become
@@ -154,9 +154,9 @@ where
     G: GroupPredicate<M>,
     R: Reconciler<M>,
 {
-    fn apply(&self, entities: Vec<Entity<M>>, _ctx: &Context<'_>) -> LayerOutput<M> {
+    fn apply(&self, entities: Vec<Entity<M>>, _ctx: &Context<'_>, next: Next<'_, M>) -> Outcome<M> {
         let clusters = cluster(&self.group, &entities);
-        fold(&self.reconciler, entities, clusters)
+        next.run(fold(&self.reconciler, entities, clusters))
     }
 }
 
@@ -248,11 +248,11 @@ mod tests {
                 && c.resolved_by == layer.id()
         )));
 
-        let [(loser, winner)] = out.dropped() else {
+        let [loser] = out.dropped() else {
             panic!("one drop: {:?}", out.dropped());
         };
         assert_eq!(loser.id(), org_id);
-        assert_eq!(*winner, Some(person_id));
+        assert_eq!(crate::layer::winner(loser), Some(person_id));
     }
 
     /// A winner that later loses to a third entity still records its own win:
@@ -273,12 +273,12 @@ mod tests {
         let dropped = |id| {
             out.dropped()
                 .iter()
-                .find(|(entity, _)| entity.id() == id)
+                .find(|entity| entity.id() == id)
                 .expect("dropped")
         };
-        assert_eq!(dropped(ids.1).1, Some(ids.0));
-        assert_eq!(dropped(ids.2).1, Some(ids.1));
-        assert!(has_kind(&dropped(ids.1).0, |k| matches!(
+        assert_eq!(crate::layer::winner(dropped(ids.1)), Some(ids.0));
+        assert_eq!(crate::layer::winner(dropped(ids.2)), Some(ids.1));
+        assert!(has_kind(dropped(ids.1), |k| matches!(
             k,
             AuditKind::Resolved(c) if c.competing_id == ids.2
         )));

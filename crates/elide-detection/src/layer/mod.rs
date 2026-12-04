@@ -14,9 +14,11 @@
 //! A recognizer whose scores run differently from the others' is calibrated
 //! before any layer, by wrapping it in a [`Calibrated`].
 //!
-//! Each stage implements [`Layer`], returning a [`LayerOutput`]. Stages are
-//! pure and synchronous, reached through their submodules (e.g.
-//! [`overlap::ReconcileLayer`]).
+//! Each stage implements [`Layer`], a middleware over the rest of the stack:
+//! it records its decisions in a [`LayerOutput`], hands them to [`Next`],
+//! which runs the layers after it on what it kept, and returns the
+//! [`Outcome`] that comes back. Stages are pure and synchronous, reached
+//! through their submodules (e.g. [`overlap::ReconcileLayer`]).
 //!
 //! [`Analyzer`]: crate::Analyzer
 //! [`GroupPredicate`]: overlap::group::GroupPredicate
@@ -24,6 +26,7 @@
 //! [`Reconciler`]: overlap::Reconciler
 //! [`Calibrated`]: crate::decorator::calibrated::Calibrated
 
+mod chain;
 pub mod filter;
 pub mod overlap;
 
@@ -33,11 +36,15 @@ use elide_core::modality::Modality;
 use elide_core::recognition::Context;
 use uuid::Uuid;
 
+pub(crate) use self::chain::run_stack;
+pub use self::chain::{Next, Outcome};
+
 /// What one [`Layer`] decided per entity: kept, rejected, or superseded.
 ///
-/// A layer records each decision with [`keep`], [`reject`], or [`supersede`];
-/// the analyzer threads the kept entities into the next layer and records a
-/// [`Dropped`] event naming the layer on each of the rest.
+/// A layer records each decision with [`keep`], [`reject`], or [`supersede`],
+/// and hands the output to [`Next::run`], which threads the kept entities
+/// into the next layer and records a [`Dropped`] event naming the layer on
+/// each of the rest.
 ///
 /// [`Dropped`]: elide_core::audit::detection::Dropped
 /// [`keep`]: Self::keep
@@ -94,31 +101,61 @@ impl<M: Modality> Default for LayerOutput<M> {
     }
 }
 
-/// One stage of the layer pipeline: takes entities, keeps or drops them.
+impl<M: Modality> From<Vec<Entity<M>>> for LayerOutput<M> {
+    /// Every one of `entities` kept, as a layer that decides nothing passes
+    /// them on.
+    fn from(entities: Vec<Entity<M>>) -> Self {
+        Self {
+            kept: entities,
+            dropped: Vec::new(),
+        }
+    }
+}
+
+/// One stage of the layer pipeline: a middleware over the layers after it.
 ///
 /// A layer takes the working set of entities and decides each one's fate in a
-/// [`LayerOutput`]. Stages are **pure and synchronous**, they operate over a
-/// `Vec<Entity<M>>` in memory with no I/O, so unlike recognition there is no
-/// async here. They see the request's [`Context`], as recognizers do.
+/// [`LayerOutput`], then hands it to [`Next::run`], which runs the rest of the
+/// stack on what it kept and returns their [`Outcome`]; a layer that only
+/// acts on that outcome passes the entities on as they are. Stages are
+/// **pure and synchronous**, they operate over a `Vec<Entity<M>>` in memory
+/// with no I/O, so unlike recognition there is no async here. They see the
+/// request's [`Context`], as recognizers do.
+///
 /// Concrete layers: [`FuseLayer`] (fuse each cluster of the same finding),
 /// [`ReconcileLayer`] (keep, contest, or resolve each overlapping pair),
-/// [`ThresholdLayer`] (drop by confidence), and [`CatalogFilter`] (drop what
-/// the request did not ask for), which the analyzer runs after every other.
+/// [`ThresholdLayer`] (drop by confidence), [`Discard`] (leave drops out of
+/// the analysis), and [`CatalogFilter`] (drop what the request did not ask
+/// for), which the analyzer runs innermost, after every other.
 ///
 /// A layer is a [`Component`]: its [`id`](Component::id) names it on
 /// everything it drops.
+///
+/// ```ignore
+/// impl<M: Modality> Layer<M> for MinLength {
+///     fn apply(&self, entities: Vec<Entity<M>>, _ctx: &Context<'_>, next: Next<'_, M>) -> Outcome<M> {
+///         let mut output = LayerOutput::new();
+///         for entity in entities {
+///             if self.long_enough(&entity) { output.keep(entity) } else { output.reject(entity) }
+///         }
+///         next.run(output)
+///     }
+/// }
+/// ```
 ///
 /// [`FuseLayer`]: overlap::FuseLayer
 /// [`ReconcileLayer`]: overlap::ReconcileLayer
 /// [`ThresholdLayer`]: filter::ThresholdLayer
 /// [`CatalogFilter`]: filter::CatalogFilter
+/// [`Discard`]: filter::Discard
 pub trait Layer<M: Modality>: Component + Send + Sync {
-    /// Decide the fate of each of `entities` in the request `ctx`.
-    fn apply(&self, entities: Vec<Entity<M>>, ctx: &Context<'_>) -> LayerOutput<M>;
+    /// Decide the fate of each of `entities` in the request `ctx`, and run
+    /// the layers after it, `next`, on what it keeps.
+    fn apply(&self, entities: Vec<Entity<M>>, ctx: &Context<'_>, next: Next<'_, M>) -> Outcome<M>;
 }
 
 #[cfg(test)]
-pub(crate) use self::testing::Run;
+pub(crate) use self::testing::{Run, winner};
 
 /// Running a layer outside an analyzer, for the layers' unit tests.
 #[cfg(test)]
@@ -127,17 +164,30 @@ mod testing {
     use elide_core::modality::Modality;
     use elide_core::recognition::{Context, Scope};
 
-    use super::{Layer, LayerOutput};
+    use super::{Layer, Outcome, run_stack};
 
     /// A layer run outside an analyzer.
     pub(crate) trait Run<M: Modality> {
-        /// Apply the layer to `entities` under an empty request.
-        fn run(&self, entities: Vec<Entity<M>>) -> LayerOutput<M>;
+        /// Apply the layer, alone in its stack, to `entities` under an empty
+        /// request.
+        fn run(&self, entities: Vec<Entity<M>>) -> Outcome<M> {
+            self.run_in(entities, &Scope::new())
+        }
+
+        /// Apply the layer, alone in its stack, to `entities` in `scope`.
+        fn run_in(&self, entities: Vec<Entity<M>>, scope: &Scope) -> Outcome<M>;
     }
 
     impl<M: Modality, L: Layer<M>> Run<M> for L {
-        fn run(&self, entities: Vec<Entity<M>>) -> LayerOutput<M> {
-            self.apply(entities, &Context::new(&Scope::new()))
+        fn run_in(&self, entities: Vec<Entity<M>>, scope: &Scope) -> Outcome<M> {
+            run_stack(&[self as &dyn Layer<M>], entities, &Context::new(scope))
         }
+    }
+
+    /// The entity `dropped` lost to, read off its [`Dropped`] event.
+    ///
+    /// [`Dropped`]: elide_core::audit::detection::Dropped
+    pub(crate) fn winner<M: Modality>(dropped: &Entity<M>) -> Option<uuid::Uuid> {
+        dropped.audit().dropped().expect("a drop").superseded_by
     }
 }

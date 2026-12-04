@@ -87,15 +87,41 @@ and the reconciler that decided.
 A dropped entity is suppressed: redaction leaves it alone, and it travels in
 the report like any other, so a reviewer can read why it is missing and
 [confirm](review.md) it, which puts it back in front of redaction. Where the
-candidates a noisy recognizer drops would swamp the report,
-`Analyzer::discard_dropped` keeps the analysis to its findings.
+candidates a noisy recognizer drops would swamp the report, a
+`Discard::all()` layer, added first, keeps the analysis to its findings.
 
-What the catalog drops is different: its label is one no policy in the
-request declares, so confirming it would do nothing, and it is left out. The
-one exception is an out-of-catalog entity a weaker in-catalog one lost an
-overlap to, which the catalog's running last allows: it stays, suppressed by
-the catalog, so the loser's trail names an entity in the analysis.
+What the catalog drops carries a label the request does not declare: a
+confirmed one is redacted only if the anonymizer has a rule for it, such as a
+fallback. Where none does, a `Discard::out_of_scope()` layer leaves these out
+and keeps what the other layers drop (`Discard::all()` and
+`Discard::of(&layer)` pick others). Like any layer, a `Discard` wraps only the
+layers added after it, so `Discard::all()` leaves out every drop only as the
+first layer; the catalog runs innermost, so `Discard::out_of_scope()` works
+from anywhere. An out-of-catalog entity a weaker in-catalog one lost an
+overlap to, which the catalog's running last allows, stays regardless,
+suppressed by the catalog, so the loser's trail names an entity in the
+analysis.
 
-A custom layer derives `Component`, like a recognizer, and implements
-`Layer<M>`: for each entity it calls `keep`, `reject`, or `supersede` on its
-`LayerOutput`. The analyzer names whatever it drops with its name and version.
+A layer is a middleware over the layers added after it, the catalog innermost.
+A custom one derives `Component`, like a recognizer, and implements
+`Layer<M>`: for each entity it calls `keep`, `reject`, or `supersede` on a
+`LayerOutput`, then hands it to `next.run`, which runs the rest of the stack on
+what it kept and returns their `Outcome`. The analyzer names whatever it drops
+with its name and version.
+
+```rust,ignore
+impl<M: Modality> Layer<M> for MinLength {
+    fn apply(&self, entities: Vec<Entity<M>>, _ctx: &Context<'_>, next: Next<'_, M>) -> Outcome<M> {
+        let mut output = LayerOutput::new();
+        for entity in entities {
+            if self.long_enough(&entity) { output.keep(entity) } else { output.reject(entity) }
+        }
+        next.run(output)
+    }
+}
+```
+
+A layer that acts on what the rest settled passes the entities on as they are
+and works on the `Outcome`, which it can read but not add to: what it keeps
+went through every layer after it. It can only mark drops to leave out, as
+`Discard` does.

@@ -51,7 +51,6 @@ pub struct Analyzer {
     enrichers: Vec<Enricher>,
     recognizers: Vec<Recognizer>,
     layers: Vec<Layer>,
-    discard_dropped: bool,
 }
 
 #[wasm_bindgen]
@@ -96,19 +95,12 @@ impl Analyzer {
 
     /// Add a layer, in the order it should run; consumes the handle.
     ///
-    /// With no layers added, the stage uses the default reconcile-and-filter
-    /// stack.
+    /// Each layer runs around the ones added after it. With no layers added,
+    /// or only discard layers, the stage uses the default reconcile-and-filter
+    /// stack, inside the discard layers.
     #[wasm_bindgen(js_name = layer)]
     pub fn layer(mut self, layer: Layer) -> Analyzer {
         self.layers.push(layer);
-        self
-    }
-
-    /// Discard what the layers drop instead of returning it, unredacted, with
-    /// a `dropped` reason beside the findings. Consumes the handle.
-    #[wasm_bindgen(js_name = discardDropped)]
-    pub fn discard_dropped(mut self) -> Analyzer {
-        self.discard_dropped = true;
         self
     }
 }
@@ -120,7 +112,6 @@ impl Analyzer {
             enrichers: Vec::new(),
             recognizers: Vec::new(),
             layers: Vec::new(),
-            discard_dropped: false,
         }
     }
 
@@ -142,7 +133,7 @@ impl Analyzer {
         for recognizer in self.recognizers {
             analyzer = analyzer.with_recognizer(recognizer.into_recognizer::<Text>()?);
         }
-        Ok(with_layers(analyzer, self.layers, self.discard_dropped))
+        Ok(with_layers(analyzer, self.layers))
     }
 
     /// Build the Rust [`Analyzer<Tabular>`](elide::detection::Analyzer).
@@ -158,7 +149,7 @@ impl Analyzer {
         for recognizer in self.recognizers {
             analyzer = analyzer.with_recognizer(recognizer.into_recognizer::<Tabular>()?);
         }
-        Ok(with_layers(analyzer, self.layers, self.discard_dropped))
+        Ok(with_layers(analyzer, self.layers))
     }
 
     /// Build the Rust [`Analyzer<Image>`](elide::detection::Analyzer).
@@ -174,7 +165,7 @@ impl Analyzer {
         for recognizer in self.recognizers {
             analyzer = analyzer.with_recognizer(recognizer.into_recognizer::<Image>()?);
         }
-        Ok(with_layers(analyzer, self.layers, self.discard_dropped))
+        Ok(with_layers(analyzer, self.layers))
     }
 
     /// Build the Rust [`Analyzer<Audio>`](elide::detection::Analyzer).
@@ -190,29 +181,23 @@ impl Analyzer {
         for recognizer in self.recognizers {
             analyzer = analyzer.with_recognizer(recognizer.into_recognizer::<Audio>()?);
         }
-        Ok(with_layers(analyzer, self.layers, self.discard_dropped))
+        Ok(with_layers(analyzer, self.layers))
     }
 }
 
-/// Fold the configured `layers` into `analyzer`, or the default reconcile-and-
-/// filter stack when none were configured, discarding what they drop when
-/// `discard_dropped`.
-fn with_layers<M: Modality>(
-    mut analyzer: RustAnalyzer<M>,
-    layers: Vec<Layer>,
-    discard_dropped: bool,
-) -> RustAnalyzer<M> {
-    if discard_dropped {
-        analyzer = analyzer.discard_dropped();
+/// Fold the configured `layers` into `analyzer`, the default reconcile-and-
+/// filter stack after them when they decide on no finding: none were
+/// configured, or only discard layers, which then wrap it.
+fn with_layers<M: Modality>(mut analyzer: RustAnalyzer<M>, layers: Vec<Layer>) -> RustAnalyzer<M> {
+    let defaults = layers.iter().all(Layer::is_discard);
+    for layer in layers {
+        analyzer = layer.apply(analyzer);
     }
-    if layers.is_empty() {
-        return analyzer
+    if defaults {
+        analyzer = analyzer
             .with_layer(FuseLayer::max())
             .with_layer(ReconcileLayer::structural())
             .with_layer(ThresholdLayer::default());
-    }
-    for layer in layers {
-        analyzer = layer.apply(analyzer);
     }
     analyzer
 }

@@ -11,7 +11,7 @@
 //! recognizer handles.
 
 use elide::detection::Analyzer;
-use elide::detection::filter::ThresholdLayer;
+use elide::detection::filter::{Discard, ThresholdLayer};
 use elide::detection::overlap::{Exclusive, FuseLayer, Permissive, ReconcileLayer, Structural};
 use elide::modality::Modality;
 use elide::primitive::ConfidenceThreshold;
@@ -86,12 +86,24 @@ enum LayerKind {
     SameLabel(SameLabelKind),
     /// Arbitrate overlapping different-label findings.
     CrossLabel(CrossLabelKind),
+    /// Leave what the layers after it drop out of the analysis.
+    Discard(DiscardKind),
 }
 
-/// A detection layer: a threshold, fusion, or reconcile stage, for an analyzer.
+/// Which drops a discard layer leaves out, in the shape [`LayerKind`] stores.
+enum DiscardKind {
+    /// Every one.
+    All,
+    /// What the request's catalog drops.
+    OutOfScope,
+}
+
+/// A detection layer: a threshold, fusion, reconcile, or discard stage, for an
+/// analyzer.
 ///
-/// Built with [`Layer::filter`], [`Layer::reconcile_same_label`], or
-/// [`Layer::reconcile_cross_label`], and consumed by
+/// Built with [`Layer::filter`], [`Layer::reconcile_same_label`],
+/// [`Layer::reconcile_cross_label`], [`Layer::discard_all`], or
+/// [`Layer::discard_out_of_scope`], and consumed by
 /// [`Analyzer::layer`](crate::analyzer::Analyzer::layer). One class wraps every
 /// layer kind; a layer applies to any modality, so the handle is unbranded.
 #[wasm_bindgen]
@@ -148,9 +160,33 @@ impl Layer {
         };
         Ok(Self(LayerKind::CrossLabel(kind)))
     }
+
+    /// Build a layer that leaves everything the layers after it drop out of
+    /// the analysis, instead of returning it, unredacted, with a `dropped`
+    /// reason beside the findings. Like any layer, it wraps only the layers
+    /// added after it: add it first to cover every layer.
+    #[wasm_bindgen(js_name = discardAll)]
+    pub fn discard_all() -> Layer {
+        Self(LayerKind::Discard(DiscardKind::All))
+    }
+
+    /// Build a layer that leaves out what the request's catalog drops (a label
+    /// it does not declare), keeping what the other layers drop. The catalog
+    /// runs innermost, so it works wherever it is added. An entity another
+    /// lost an overlap to stays, so that drop's `supersededBy` names an
+    /// entity in the analysis.
+    #[wasm_bindgen(js_name = discardOutOfScope)]
+    pub fn discard_out_of_scope() -> Layer {
+        Self(LayerKind::Discard(DiscardKind::OutOfScope))
+    }
 }
 
 impl Layer {
+    /// Whether it is a discard layer, which decides on no finding.
+    pub(crate) fn is_discard(&self) -> bool {
+        matches!(self.0, LayerKind::Discard(_))
+    }
+
     /// Fold this layer into `analyzer` for its modality `M`.
     ///
     /// The analyzer stores each layer by concrete type (there is no boxed
@@ -182,6 +218,10 @@ impl Layer {
             }
             LayerKind::CrossLabel(CrossLabelKind::Permissive { contesting: true }) => {
                 analyzer.with_layer(ReconcileLayer::new(Permissive::contesting()))
+            }
+            LayerKind::Discard(DiscardKind::All) => analyzer.with_layer(Discard::all()),
+            LayerKind::Discard(DiscardKind::OutOfScope) => {
+                analyzer.with_layer(Discard::out_of_scope())
             }
         }
     }

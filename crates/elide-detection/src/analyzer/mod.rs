@@ -4,8 +4,9 @@
 //! Presidio-style entry point. Enrichers, recognizers, and [`Layer`]s are added
 //! with the `with_*` builders; the `analyze*` entries run three phases in order:
 //! enrich (sequential), recognize (concurrent), reduce (the layers, then the
-//! catalog), returning the findings, with what the layers dropped kept beside
-//! them, suppressed, so their trails say why.
+//! catalog), returning the findings, with what the reduction dropped kept
+//! beside them, suppressed, so their trails say why, but what a [`Discard`]
+//! layer leaves out.
 //!
 //! Streamed sources, one or many, run through one engine, [`analyze_streams`]:
 //! it drains each source's chunks into subjects, enriches the whole flat batch
@@ -18,16 +19,17 @@
 //! lives in [`analysis`].
 //!
 //! [`Layer`]: crate::layer::Layer
+//! [`Discard`]: crate::filter::Discard
 //! [`analyze_streams`]: Analyzer::analyze_streams
 //! [`analyze_stream`]: Analyzer::analyze_stream
 //! [`analyze`]: Analyzer::analyze
 
 mod analysis;
 
-use std::collections::HashSet;
+use std::iter;
 use std::sync::Arc;
 
-use elide_core::audit::AuditEvent;
+#[cfg(doc)]
 use elide_core::audit::detection::Dropped;
 use elide_core::enrichment::{DynEnricher, Enricher};
 use elide_core::entity::Entity;
@@ -36,12 +38,11 @@ use elide_core::primitive::ComponentId;
 use elide_core::recognition::{Context, DynRecognizer, Recognizer, Scope, Subject};
 use elide_core::{Component, Error, Result};
 use futures::future;
-use uuid::Uuid;
 
 pub use self::analysis::Analysis;
 use crate::batch::expect_one_per_input;
-use crate::layer::Layer;
 use crate::layer::filter::CatalogFilter;
+use crate::layer::{self, Layer};
 
 /// The find engine: enrichers, recognizers, and layers, in one call.
 ///
@@ -49,12 +50,10 @@ use crate::layer::filter::CatalogFilter;
 /// layers are added with [`with_enricher`], [`with_recognizer`], and
 /// [`with_layer`], each in the order it should run. [`analyze`] runs the three
 /// phases and returns an [`Analysis`] carrying the reconciled entities, and
-/// every entity a layer dropped, suppressed by a [`Dropped`] event on its
-/// trail (or discarded, see [`discard_dropped`]). What the request's catalog
-/// drops is out of scope, and is discarded unless a kept drop names it as the
-/// entity that won over it.
+/// every entity a layer or the request's catalog dropped, suppressed by a
+/// [`Dropped`] event on its trail, but what a [`Discard`] layer leaves out.
 ///
-/// [`discard_dropped`]: Analyzer::discard_dropped
+/// [`Discard`]: crate::filter::Discard
 ///
 /// ```ignore
 /// let analysis = Analyzer::new()
@@ -77,7 +76,6 @@ pub struct Analyzer<M: Modality> {
     enrichers: Vec<Arc<dyn DynEnricher<M>>>,
     recognizers: Vec<Arc<dyn DynRecognizer<M>>>,
     layers: Vec<Arc<dyn Layer<M>>>,
-    retain_dropped: bool,
 }
 
 impl<M: Modality> Analyzer<M> {
@@ -87,7 +85,6 @@ impl<M: Modality> Analyzer<M> {
             enrichers: Vec::new(),
             recognizers: Vec::new(),
             layers: Vec::new(),
-            retain_dropped: true,
         }
     }
 
@@ -109,8 +106,8 @@ impl<M: Modality> Analyzer<M> {
         self
     }
 
-    /// Append a layer. Layers run in the order added, after
-    /// detection.
+    /// Append a layer. Layers run in the order added, after detection, each
+    /// around the ones added after it.
     #[must_use]
     pub fn with_layer<L: Layer<M> + 'static>(mut self, layer: L) -> Self {
         self.layers.push(Arc::new(layer));
@@ -125,22 +122,6 @@ impl<M: Modality> Analyzer<M> {
     /// The identity of each enricher, in the order they run.
     pub fn enrichers(&self) -> impl Iterator<Item = ComponentId> + '_ {
         self.enrichers.iter().map(|enricher| enricher.id())
-    }
-
-    /// Discard everything the reduction drops instead of keeping it.
-    ///
-    /// By default every entity a layer drops stays in the [`Analysis`], its
-    /// trail holding a [`Dropped`] event that names the layer and, for a lost
-    /// overlap, the winner: redaction leaves it alone, and a reviewer can read
-    /// why it is missing or confirm it. So does an entity the catalog drops
-    /// that won such an overlap, so the loser's winner is in the analysis; any
-    /// other the catalog drops is out of scope, and discarded either way. A
-    /// low threshold over a noisy recognizer can drop many more candidates
-    /// than it keeps; discarding them keeps the analysis to its findings.
-    #[must_use]
-    pub fn discard_dropped(mut self) -> Self {
-        self.retain_dropped = false;
-        self
     }
 
     /// Analyze a single in-memory payload in the given scope.
@@ -343,81 +324,31 @@ impl<M: Modality> Analyzer<M> {
         Analysis::new(entities).with_artifact(subject.artifact().cloned())
     }
 
-    /// Run every layer in order over `entities`, then the [`CatalogFilter`],
-    /// threading each one's kept entities into the next: the survivors, then
-    /// what the layers dropped, in the order dropped, each with a [`Dropped`]
-    /// event naming the layer that dropped it (unless the analyzer discards
-    /// them).
-    ///
-    /// The layer is named here, not by the layer itself, so no layer can
-    /// misname what it drops.
+    /// Run the layers over `entities`, then the [`CatalogFilter`], innermost:
+    /// the survivors, then everything dropped, the outermost layer's first,
+    /// each with a [`Dropped`] event naming the layer that dropped it, but
+    /// what a [`Discard`](crate::filter::Discard) layer leaves out.
     ///
     /// The catalog runs last, so a strong out-of-catalog detection can subsume
-    /// a weak in-catalog one nested inside it before being culled itself. What
-    /// it drops is out of scope, so confirming it does nothing: it is kept,
-    /// with its own [`Dropped`] event, only when a kept drop names it as its
-    /// winner, so the loser's trail resolves to an entity in the analysis.
-    fn reduce(&self, mut entities: Vec<Entity<M>>, ctx: &Context<'_>) -> Vec<Entity<M>> {
+    /// a weak in-catalog one nested inside it before being culled itself.
+    fn reduce(&self, entities: Vec<Entity<M>>, ctx: &Context<'_>) -> Vec<Entity<M>> {
         let before = entities.len();
-        let mut dropped = 0usize;
-        let mut kept_drops = Vec::new();
-        for layer in &self.layers {
-            let output = layer.apply(entities, ctx);
-            dropped += output.dropped.len();
-            if self.retain_dropped {
-                let by = layer.id();
-                kept_drops.extend(
-                    output
-                        .dropped
-                        .into_iter()
-                        .map(|(entity, winner)| recorded(entity, &by, winner)),
-                );
-            }
-            entities = output.kept;
-        }
-        let output = Layer::<M>::apply(&CatalogFilter, entities, ctx);
-        dropped += output.dropped.len();
-        if self.retain_dropped {
-            let winners: HashSet<Uuid> = kept_drops
-                .iter()
-                .filter_map(|entity| entity.audit().dropped()?.superseded_by)
-                .collect();
-            let by = CatalogFilter.id();
-            kept_drops.extend(
-                output
-                    .dropped
-                    .into_iter()
-                    .filter(|(entity, _)| winners.contains(&entity.id()))
-                    .map(|(entity, winner)| recorded(entity, &by, winner)),
-            );
-        }
-        let mut entities = output.kept;
+        let stack: Vec<&dyn Layer<M>> = self
+            .layers
+            .iter()
+            .map(|layer| &**layer)
+            .chain(iter::once(&CatalogFilter as &dyn Layer<M>))
+            .collect();
+        let outcome = layer::run_stack(&stack, entities, ctx);
         tracing::debug!(
             modality = M::NAME,
             before,
-            after = entities.len(),
-            dropped,
+            after = outcome.kept().len(),
+            dropped = outcome.dropped().len(),
             "layers complete"
         );
-        entities.extend(kept_drops);
-        entities
+        outcome.into_entities()
     }
-}
-
-/// `entity`, dropped by `by` (in favor of `winner`, if it lost an overlap),
-/// with the [`Dropped`] event saying so on its trail.
-fn recorded<M: Modality>(
-    mut entity: Entity<M>,
-    by: &ComponentId,
-    winner: Option<Uuid>,
-) -> Entity<M> {
-    let reason = Dropped {
-        by: by.clone(),
-        superseded_by: winner,
-    };
-    let confidence = entity.confidence();
-    entity.record(AuditEvent::new(confidence, reason));
-    entity
 }
 
 impl<M: Modality> Default for Analyzer<M> {
@@ -442,7 +373,7 @@ mod tests {
     use elide_core::{Component, ErrorKind};
 
     use super::*;
-    use crate::layer::filter::ThresholdLayer;
+    use crate::layer::filter::{Discard, ThresholdLayer};
     use crate::layer::overlap::ReconcileLayer;
 
     /// A [`Text`] source over a fixed list of chunks, with the identity lift (a
@@ -584,10 +515,9 @@ mod tests {
         assert!(ranges.contains(&(3..6)));
     }
 
-    /// What the layers drop comes back with the analysis after each chunk's
-    /// findings, suppressed, each trail naming its dropper, and lifted to its
-    /// source's coordinates like the findings; what the catalog drops, which
-    /// nothing names as its winner, does not.
+    /// What the layers and the catalog drop comes back with the analysis after
+    /// each chunk's findings, suppressed, each trail naming its dropper, and
+    /// lifted to its source's coordinates like the findings.
     #[tokio::test]
     async fn analyze_streams_carries_drops_in_source_coordinates() {
         let analysis = dropping_analyzer()
@@ -620,8 +550,10 @@ mod tests {
             [
                 ("EMAIL", 0..3, None),
                 ("PHONE", 1..2, Some("threshold")),
+                ("IBAN", 0..3, Some("catalog")),
                 ("EMAIL", 3..6, None),
                 ("PHONE", 4..5, Some("threshold")),
+                ("IBAN", 3..6, Some("catalog")),
             ]
         );
         for entity in &analysis.entities {
@@ -630,11 +562,14 @@ mod tests {
         }
     }
 
-    /// An analyzer that discards its drops returns only the findings.
+    /// An analyzer whose outermost layer discards every drop returns only the
+    /// findings.
     #[tokio::test]
     async fn a_discarding_analyzer_returns_only_the_findings() {
-        let analysis = dropping_analyzer()
-            .discard_dropped()
+        let analysis = Analyzer::<Text>::new()
+            .with_layer(Discard::all())
+            .with_recognizer(recognizing())
+            .with_layer(ThresholdLayer::default())
             .analyze_streams(
                 &mut [&mut two_chunks()],
                 &scope_for(&["EMAIL", "PHONE"]),
@@ -648,35 +583,91 @@ mod tests {
         assert!(analysis.entities.iter().all(|entity| !entity.is_dropped()));
     }
 
-    /// An out-of-catalog entity that won an overlap stays, suppressed by the
-    /// catalog, so the loser's trail names an entity in the analysis.
+    /// An analyzer that discards what is out of scope leaves out what the
+    /// catalog drops, and keeps what the threshold drops.
+    #[tokio::test]
+    async fn an_out_of_scope_drop_is_discarded_on_request() {
+        let analysis = Analyzer::<Text>::new()
+            .with_layer(Discard::out_of_scope())
+            .with_recognizer(recognizing())
+            .with_layer(ThresholdLayer::default())
+            .analyze_streams(
+                &mut [&mut two_chunks()],
+                &scope_for(&["EMAIL", "PHONE"]),
+                vec![None],
+            )
+            .await
+            .unwrap()
+            .pop()
+            .unwrap();
+        let entities: Vec<_> = analysis
+            .entities
+            .iter()
+            .map(|entity| {
+                (
+                    entity.label().as_str(),
+                    entity
+                        .audit()
+                        .dropped()
+                        .map(|dropped| dropped.by.name.as_str()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            entities,
+            [
+                ("EMAIL", None),
+                ("PHONE", Some("threshold")),
+                ("EMAIL", None),
+                ("PHONE", Some("threshold")),
+            ]
+        );
+    }
+
+    /// Discarding what is out of scope keeps an out-of-catalog entity that won
+    /// an overlap, suppressed by the catalog, so the loser's trail names an
+    /// entity in the analysis.
     #[tokio::test]
     async fn an_out_of_catalog_winner_stays_beside_what_it_superseded() {
         let iban = detected("IBAN", (0, 6));
-        let analysis = Analyzer::<Text>::new()
-            .with_recognizer(MockRecognizer::new(vec![
+        let recognizer = || {
+            MockRecognizer::new(vec![
                 iban.clone(),
                 weakened(detected("PHONE", (1, 3)), 0.2),
                 detected("SSN", (7, 9)),
-            ]))
-            .with_layer(ReconcileLayer::structural())
-            .analyze(TextData::new("x".repeat(9)), &scope_for(&["PHONE"]))
-            .await
-            .unwrap();
-
-        let [phone, winner] = &analysis.entities[..] else {
-            panic!("the loser and its winner: {:?}", analysis.entities);
+            ])
         };
-        let lost = phone.audit().dropped().expect("PHONE was dropped");
-        assert_eq!(phone.label().as_str(), "PHONE");
-        assert_eq!(lost.superseded_by, Some(winner.id()));
-        assert_eq!(winner.id(), iban.id());
-        assert!(winner.is_suppressed());
-        let culled = winner.audit().dropped().expect("IBAN was dropped");
-        assert_eq!(culled.by.name.as_str(), "catalog");
-        assert_eq!(culled.superseded_by, None);
-        for entity in &analysis.entities {
-            assert!(entity.audit().verify().is_ok());
+        // Around the reconcile layer, which has dropped the PHONE by the time
+        // the discard sees the IBAN, and inside it, which drops the PHONE
+        // only after.
+        let around = Analyzer::<Text>::new()
+            .with_recognizer(recognizer())
+            .with_layer(Discard::out_of_scope())
+            .with_layer(ReconcileLayer::structural());
+        let inside = Analyzer::<Text>::new()
+            .with_recognizer(recognizer())
+            .with_layer(ReconcileLayer::structural())
+            .with_layer(Discard::out_of_scope());
+        for analyzer in [around, inside] {
+            let analysis = analyzer
+                .analyze(TextData::new("x".repeat(9)), &scope_for(&["PHONE"]))
+                .await
+                .unwrap();
+
+            let [phone, winner] = &analysis.entities[..] else {
+                panic!("the loser and its winner: {:?}", analysis.entities);
+            };
+            let lost = phone.audit().dropped().expect("PHONE was dropped");
+            assert_eq!(phone.label().as_str(), "PHONE");
+            assert_eq!(lost.superseded_by, Some(winner.id()));
+            assert_eq!(winner.id(), iban.id());
+            assert!(winner.is_suppressed());
+            let culled = winner.audit().dropped().expect("IBAN was dropped");
+            assert_eq!(culled.by.name.as_str(), "catalog");
+            assert_eq!(culled.superseded_by, None);
+            for entity in &analysis.entities {
+                assert!(entity.audit().verify().is_ok());
+            }
         }
     }
 
@@ -693,12 +684,18 @@ mod tests {
     /// weak PHONE the threshold drops, on every chunk.
     fn dropping_analyzer() -> Analyzer<Text> {
         Analyzer::<Text>::new()
-            .with_recognizer(MockRecognizer::new(vec![
-                detected("EMAIL", (0, 3)),
-                detected("IBAN", (0, 3)),
-                weakened(detected("PHONE", (1, 2)), 0.2),
-            ]))
+            .with_recognizer(recognizing())
             .with_layer(ThresholdLayer::default())
+    }
+
+    /// A recognizer finding an EMAIL, an out-of-catalog IBAN over it, and a
+    /// weak PHONE, on every chunk.
+    fn recognizing() -> MockRecognizer<Text> {
+        MockRecognizer::new(vec![
+            detected("EMAIL", (0, 3)),
+            detected("IBAN", (0, 3)),
+            weakened(detected("PHONE", (1, 2)), 0.2),
+        ])
     }
 
     /// A source of two three-byte chunks.

@@ -19,4 +19,4 @@
 //! [`filter`]: elide_detection::filter
 
 #[doc(inline)]
-pub use elide_detection::{Analysis, Analyzer, Layer, LayerOutput, filter, overlap};
+pub use elide_detection::{Analysis, Analyzer, Layer, LayerOutput, Next, Outcome, filter, overlap};

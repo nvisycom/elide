@@ -269,9 +269,13 @@ recognizers; spans frequently overlap rather than coincide; class labels
 sometimes disagree; and the families do not even share a confidence scale. A
 layered pipeline reduces this to a clean, reconciled set.
 
-Each stage is a pure, synchronous transform over the candidate set that returns
-the entities it kept and the entities it dropped. The stages are composed onto
-the analyzer in the order they should run. In their usual order, they are:
+Each stage is a pure, synchronous middleware over the stages after it: it
+decides which of the candidates it keeps and which it drops, hands what it
+kept to the rest of the pipeline, and gets back what the rest settled on, the
+entities every later stage kept and those any of them dropped. The stages are
+composed onto the analyzer in the order they should run, each around the ones
+after it, and the request's catalog runs innermost. In their usual order, they
+are:
 
 Before any stage, a recognizer whose scores run differently from the others'
 is **calibrated**: wrapped so that each finding's confidence is scaled by a
@@ -306,10 +310,19 @@ stage, so it always precedes them and names no recognizer by string.
     span; the permissive alternative keeps every overlap for downstream
     handling.
 
-- **Filter.** Drops entities below a confidence threshold; which labels are
-  detected at all is the request's catalog. This is not noise rejection in the signal-processing
-  sense; it is a tunable decision about the precision-recall tradeoff
-  appropriate for the deployment.
+- **Filter.** Drops entities below a confidence threshold. This is not noise
+  rejection in the signal-processing sense; it is a tunable decision about the
+  precision-recall tradeoff appropriate for the deployment.
+
+- **Catalog.** Drops entities of a label the request does not declare. It runs
+  innermost, after every other stage, so a strong out-of-catalog finding can
+  still subsume a weak in-catalog one before it is culled itself.
+
+What a stage drops is kept beside the findings, suppressed, so its trail says
+why it is missing. A stage can also act on what the stages inside it settled
+on: a _discard_ stage leaves some of those drops out of the result (all of
+them, or one stage's, such as the catalog's), but never one that a kept drop
+names as the entity it lost to.
 
 ```
   calibrated candidate set
@@ -327,16 +340,22 @@ stage, so it always precedes them and names no recognizer by string.
 +------------------+
          |
          v
-  surviving entities
++------------------+
+|     catalog      |  drop labels the request did not declare
++------------------+
+         |
+         v
+  surviving entities, and the drops beside them
 ```
 
 Order matters. Calibration before every stage makes the subsequent
 comparisons commensurable. Fusing same-label findings before arbitrating
 cross-label overlaps keeps concurring same-label evidence from being mistaken
-for a conflict. Filtering last means a low-confidence finding never displaces a
-high-confidence one on its way out. The pipeline is deterministic given the same
-inputs. What reaches redaction after it is the caller's to correct, on the
-report (section 7).
+for a conflict. Filtering after both means a low-confidence finding never
+displaces a high-confidence one on its way out, and the catalog innermost lets
+an out-of-catalog finding settle its overlaps before it is culled. The
+pipeline is deterministic given the same inputs. What reaches redaction after
+it is the caller's to correct, on the report (section 7).
 
 ## 9. The Reconciled Entity Set
 

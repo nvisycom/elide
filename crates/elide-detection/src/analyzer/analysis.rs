@@ -15,10 +15,11 @@ pub struct Analysis<M: Modality> {
     /// A dropped entity is [suppressed](Entity::is_suppressed), so redaction
     /// leaves it alone; its trail holds a [`Dropped`] event naming the layer
     /// that dropped it and, for a lost overlap, the entity that won, which may
-    /// be dropped too. What the request's catalog drops is out of scope and
-    /// left out, but for an entity that won such an overlap, which stays so
-    /// the loser's winner is here. An analyzer that [discards its
-    /// drops](crate::Analyzer::discard_dropped) returns only the findings.
+    /// be dropped too. A [`Discard`](crate::filter::Discard) layer leaves
+    /// some of them out, such as what the request's catalog drops, but for an
+    /// entity a drop kept lost to, so a loser's winner is always here. With
+    /// [`Discard::all`](crate::filter::Discard::all) as the first layer,
+    /// only the findings are here.
     ///
     /// [`Dropped`]: elide_core::audit::detection::Dropped
     pub entities: Vec<Entity<M>>,

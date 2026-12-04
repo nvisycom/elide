@@ -38,9 +38,13 @@ fate: keep it, reject it, or drop it in favor of another. A layer is a
 `Component`, and the analyzer records a `Dropped` event naming the layer's id,
 and the id of the finding it lost to, if any, on everything it drops. Dropped
 entities stay in `Analysis::entities`, suppressed so redaction leaves them
-alone, unless the analyzer is built with `discard_dropped`. What the catalog
-drops is out of scope and left out, but for an entity a kept drop lost an
-overlap to.
+alone, but what a `Discard` layer leaves out: all of them (`Discard::all()`),
+or one layer's (`Discard::out_of_scope()`, what the catalog drops), but for an
+entity a kept drop lost an overlap to.
+
+A layer is a middleware over the layers added after it, the catalog innermost:
+it records its decisions in a `LayerOutput` and hands them to `Next::run`,
+which runs the rest on what it kept and returns their `Outcome`.
 
 - **overlap** — decide what happens to overlapping entities. A
   `GroupPredicate` chooses *which* entities cluster (`SameLabel` same-label,
@@ -57,7 +61,8 @@ overlap to.
       overlap (Presidio-style), deferring to the edit step.
 - **filter** — drop entities below a confidence threshold (`ThresholdLayer`),
   and the labels the request's catalog does not declare (`CatalogFilter`),
-  which the analyzer runs after every other layer.
+  which the analyzer runs innermost, after every other layer; and leave drops
+  out of the analysis (`Discard`).
 
 The engine is modality-generic: the same `Analyzer<M>` drives text, tabular,
 image, and audio detection.

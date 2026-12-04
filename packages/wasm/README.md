@@ -51,8 +51,10 @@ entities[0].redaction; // -> { operator: "replace", leakProfile: "irrecoverable"
 What detection dropped comes back too, unredacted, with a `dropped` reason
 (`{ by: "threshold" }`, or `{ by: "structural", supersededBy }` for a lost
 overlap) so a caller can show why a finding is missing; filter on
-`!entity.dropped` for the findings, or build the analyzer with
-`discardDropped()` to leave them out.
+`!entity.dropped` for the findings, or add `Layer.discardAll()` as the
+analyzer's first layer to leave them out: a layer wraps only those added after
+it. `Layer.discardOutOfScope()` leaves out only what the request's catalog
+drops, from any position.
 
 An `Orchestrator` pairs a detect side (an `Analyzer`) with an optional redact
 side (an `Anonymizer`) per modality, then runs the pipeline over a blob with
