@@ -17,9 +17,9 @@ use super::decoded_attribute;
 use super::serial::Epoch;
 
 /// The built-in number formats that show a date or a time: the standard
-/// ones (14 to 22, 45 to 47) and the East Asian locale ones (27 to 36, 50 to
-/// 58).
-const DATE_FORMATS: [RangeInclusive<u32>; 4] = [14..=22, 27..=36, 45..=47, 50..=58];
+/// ones (14 to 22, 45, 47) and the East Asian locale ones (27 to 36, 50 to
+/// 58). Format 46, `[h]:mm:ss`, is an elapsed time, not a date.
+const DATE_FORMATS: [RangeInclusive<u32>; 5] = [14..=22, 27..=36, 45..=45, 47..=47, 50..=58];
 
 /// The cell styles of a workbook that show their number as a date.
 #[derive(Debug, Default)]
@@ -103,11 +103,12 @@ pub(crate) fn epoch(xml: &str) -> Epoch {
 /// characters, bracketed colours and locales) are set aside. An elapsed time
 /// (`[h]:mm`) is a duration, not a date.
 fn is_date_code(code: &str) -> bool {
-    let section = code.split(';').next().unwrap_or_default();
     let mut parts = String::new();
-    let mut chars = section.chars();
+    let mut chars = code.chars();
     while let Some(c) = chars.next() {
         match c {
+            // The first section ends at a `;` outside a literal.
+            ';' => break,
             '"' => {
                 for c in chars.by_ref() {
                     if c == '"' {
@@ -157,6 +158,8 @@ mod tests {
             "h:mm AM/PM",
             "[$-409]dd mmm",
             "dd\"th\"",
+            "\"as of; \"yyyy-mm-dd",
+            "yyyy\\;0",
         ] {
             assert!(is_date_code(code), "{code}");
         }
@@ -168,6 +171,7 @@ mod tests {
             "[Red]0.0",
             "@",
             "General",
+            "0;\"yyyy\"",
         ] {
             assert!(!is_date_code(code), "{code}");
         }
@@ -179,14 +183,14 @@ mod tests {
             r#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
                 <numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts>
                 <cellStyleXfs count="1"><xf numFmtId="14"/></cellStyleXfs>
-                <cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs>
+                <cellXfs count="5"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="46"/></cellXfs>
             </styleSheet>"#,
         );
         assert_eq!(
-            (0..5)
+            (0..6)
                 .map(|index| styles.is_date(index))
                 .collect::<Vec<_>>(),
-            [false, true, true, false, false]
+            [false, true, true, false, false, false]
         );
     }
 

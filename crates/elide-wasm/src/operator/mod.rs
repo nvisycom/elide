@@ -101,6 +101,8 @@ pub enum DateGranularity {
     Hour,
     /// The date, hour, and minute.
     Minute,
+    /// The date and time to the second, without a fraction.
+    Second,
 }
 
 impl From<DateGranularity> for RustDateGranularity {
@@ -111,6 +113,7 @@ impl From<DateGranularity> for RustDateGranularity {
             DateGranularity::Day => Self::Day,
             DateGranularity::Hour => Self::Hour,
             DateGranularity::Minute => Self::Minute,
+            DateGranularity::Second => Self::Second,
         }
     }
 }

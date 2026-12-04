@@ -281,7 +281,8 @@ impl Xlsx {
                     // Inline and formula cells carry their already-decoded text.
                     CellValue::Inline(text) => (CellKind::Text, text),
                     CellValue::Number(number) => {
-                        let dated = cell.style.is_some_and(|style| dates.is_date(style));
+                        // A cell without `s` has the workbook's first style.
+                        let dated = dates.is_date(cell.style.unwrap_or(0));
                         match dated.then(|| epoch.iso(&number)).flatten() {
                             Some(date) => (CellKind::Date(epoch), date),
                             None => (CellKind::Number, number),
@@ -582,12 +583,16 @@ fn splice_sheet(part: &str, raw: &str, edits: &HashMap<CellCoord, &CellEdit>) ->
     // which Excel refuses to open. They keep their cached values instead: each
     // loses its `<f>`, unless it is rewritten whole itself.
     if !stranded.is_empty() {
-        let rewritten: Vec<_> = splices.iter().map(|cut| cut.range.clone()).collect();
+        // The rewritten cells are disjoint, so by start the one that could
+        // hold a formula is the last that starts at or before it.
+        let mut rewritten: Vec<_> = splices.iter().map(|cut| cut.range.clone()).collect();
+        rewritten.sort_unstable_by_key(|cell| cell.start);
         for formula in shared_formula_uses(raw, &stranded)? {
-            if !rewritten
-                .iter()
-                .any(|cell| cell.start <= formula.start && formula.end <= cell.end)
-            {
+            let before = rewritten.partition_point(|cell| cell.start <= formula.start);
+            let inside = before
+                .checked_sub(1)
+                .is_some_and(|index| formula.end <= rewritten[index].end);
+            if !inside {
                 splices.push(Cut::new(formula, String::new()));
             }
         }
