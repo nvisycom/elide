@@ -1,0 +1,546 @@
+use bytes::Bytes;
+use elide_codec::Stream;
+use elide_codec::content::Charset;
+use elide_core::modality::DataWriter;
+use elide_core::modality::text::{SourceRef, TextLocation, TextReplacement};
+use elide_core::redaction::{HiddenContent, Redactions};
+
+use super::*;
+
+/// A decoded message, with its blobs as the engine holds them.
+struct Doc {
+    doc: EmlDocument,
+    blobs: Vec<Blob>,
+    removed: Vec<LocalId>,
+}
+
+impl Doc {
+    fn load(raw: &str) -> Self {
+        let sanitizer = MailSanitizer::new(HiddenContentPolicy::default());
+        let (raw, _) = sanitizer.sanitize(raw.as_bytes()).unwrap();
+        let (doc, blobs) = EmlDocument::read(raw, sanitizer).unwrap();
+        Self {
+            doc,
+            blobs,
+            removed: Vec::new(),
+        }
+    }
+
+    /// Redact each of `needles` where it reads in the header stream.
+    async fn redact(&mut self, needles: &[(&str, &str)]) {
+        let mut redactions = Redactions::new();
+        for (needle, replacement) in needles {
+            let chunk = self
+                .doc
+                .stream
+                .chunks()
+                .unwrap()
+                .into_iter()
+                .find(|chunk| chunk.data.as_str().contains(needle))
+                .expect("a chunk");
+            let at = chunk.data.as_str().find(needle).unwrap();
+            let location = self
+                .doc
+                .stream
+                .lift(&chunk, TextLocation::inline(at..at + needle.len()))
+                .expect("lifts");
+            redactions.push(location, TextReplacement::replaced(*replacement));
+        }
+        self.doc.stream.write_at(redactions).await.unwrap();
+    }
+
+    fn ids(&self) -> Vec<&str> {
+        self.blobs.iter().map(|blob| blob.id.as_str()).collect()
+    }
+
+    /// Replace the blob `id` with `bytes`, as a format writes it back in
+    /// its own charset.
+    fn replace(&mut self, id: &str, bytes: impl AsRef<[u8]>) {
+        let blob = self.blobs.iter_mut().find(|blob| blob.id == id).unwrap();
+        let mut content = ContentData::new(Bytes::copy_from_slice(bytes.as_ref()));
+        if let Some(content_type) = blob.content.content_type() {
+            content = content.with_content_type(content_type.to_owned());
+        }
+        blob.content = content;
+    }
+
+    /// Replace the blob `id` with `bytes`, as a format writes it back after
+    /// moving it to the charset `content_type` declares.
+    fn replace_as(&mut self, id: &str, bytes: &str, content_type: &str) {
+        self.replace(id, bytes);
+        let blob = self.blobs.iter_mut().find(|blob| blob.id == id).unwrap();
+        blob.content = blob
+            .content
+            .clone()
+            .with_content_type(content_type.to_owned());
+    }
+
+    fn remove(&mut self, id: &str) {
+        self.blobs.retain(|blob| blob.id != id);
+        self.removed.push(LocalId::new(id.to_owned()));
+    }
+
+    fn encoded(&self) -> String {
+        let utf8 = Charset::utf8();
+        let context = EncodeContext {
+            blobs: &self.blobs,
+            removed: &self.removed,
+            charset: utf8,
+        };
+        let out = self.doc.encode(context).unwrap();
+        self.doc.validate(&out).unwrap();
+        String::from_utf8(out.as_bytes().to_vec()).unwrap()
+    }
+}
+
+const MIXED: &str = include_str!("../../../testdata/eml/message_with_attachments.eml");
+
+#[test]
+fn every_leaf_body_is_a_blob_hinted_by_what_it_is() {
+    let doc = Doc::load(MIXED);
+    assert_eq!(
+        doc.ids(),
+        ["part-1.txt", "part-2.html", "part-3.pdf", "part-4"]
+    );
+    let hints: Vec<_> = doc.blobs.iter().map(|blob| blob.hint.as_str()).collect();
+    assert_eq!(hints, ["txt", "html", "pdf", ""]);
+    assert_eq!(doc.blobs[1].content.to_bytes(), "<p>Hi Jane</p>");
+    assert_eq!(doc.blobs[2].content.to_bytes(), "%PDF-");
+}
+
+#[test]
+fn an_unchanged_message_is_written_as_read() {
+    let doc = Doc::load(MIXED);
+    assert_eq!(doc.encoded(), MIXED);
+}
+
+#[tokio::test]
+async fn only_the_changed_stretch_of_a_field_is_written() {
+    let mut doc = Doc::load(MIXED);
+    doc.redact(&[("Jane Doe", "[PERSON_NAME]")]).await;
+    let out = doc.encoded();
+    assert!(out.starts_with(
+        "From: \"[PERSON_NAME]\" <jane@example.com>\r\n\
+To: bob@example.com\r\n\
+Subject: Notes for Jane Doe\r\n"
+    ));
+}
+
+#[tokio::test]
+async fn an_unreadable_address_becomes_a_stand_in() {
+    let mut doc = Doc::load(MIXED);
+    doc.redact(&[("jane@example.com", "[EMAIL_ADDRESS]")]).await;
+    assert!(
+        doc.encoded()
+            .starts_with("From: \"Jane Doe\" <EMAIL_ADDRESS@redacted.invalid>\r\n")
+    );
+}
+
+#[tokio::test]
+async fn a_filename_is_redacted_in_its_parameter() {
+    let mut doc = Doc::load(MIXED);
+    doc.redact(&[("Jane Doe.pdf", "[PERSON_NAME].pdf")]).await;
+    assert!(
+        doc.encoded()
+            .contains("Content-Disposition: attachment; filename=\"[PERSON_NAME].pdf\"\r\n")
+    );
+}
+
+#[test]
+fn a_text_moved_to_utf8_declares_it() {
+    let mut doc = Doc::load(MIXED);
+    doc.replace_as("part-1.txt", "Hi Zoë", "text/plain; charset=UTF-8");
+    let out = doc.encoded();
+    assert!(out.contains(
+        "--b\r\n\
+Content-Type: text/plain; charset=UTF-8\r\n\
+Content-Transfer-Encoding: quoted-printable\r\n\
+\r\n\
+Hi Zo=C3=AB\r\n\
+--b\r\n"
+    ));
+}
+
+#[test]
+fn a_changed_base64_body_stays_base64() {
+    let mut doc = Doc::load(MIXED);
+    doc.replace("part-2.html", "<p>Hi [NAME]</p>");
+    let out = doc.encoded();
+    assert!(out.contains(
+        "Content-Transfer-Encoding: base64\r\n\
+\r\n\
+PHA+SGkgW05BTUVdPC9wPg==\r\n\
+--b\r\n"
+    ));
+}
+
+#[test]
+fn a_removed_part_goes_with_its_delimiter() {
+    let mut doc = Doc::load(MIXED);
+    doc.remove("part-4");
+    doc.remove("part-3.pdf");
+    let out = doc.encoded();
+    assert!(out.ends_with("PHA+SGkgSmFuZTwvcD4=\r\n--b--\r\n"));
+    assert!(!out.contains("Jane Doe.pdf"));
+}
+
+#[test]
+fn removing_leading_parts_keeps_the_rest_readable() {
+    let mut doc = Doc::load(MIXED);
+    doc.remove("part-1.txt");
+    doc.remove("part-2.html");
+    let out = doc.encoded();
+    assert!(out.contains("\r\n\r\n--b\r\nContent-Type: application/pdf\r\n"));
+    assert!(!out.contains("Hi Jane"));
+}
+
+#[test]
+fn removing_every_part_leaves_one_empty() {
+    let mut doc = Doc::load(MIXED);
+    for id in ["part-1.txt", "part-2.html", "part-3.pdf", "part-4"] {
+        doc.remove(id);
+    }
+    assert!(
+        doc.encoded()
+            .ends_with("boundary=b\r\n\r\n--b\r\n\r\n--b--\r\n")
+    );
+}
+
+#[test]
+fn a_headerless_part_after_a_removed_one_keeps_its_new_fields() {
+    let mut doc = Doc::load(
+        "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>\r\n\
+--b\r\n\r\nHi Jane\r\n\
+--b--\r\n",
+    );
+    assert_eq!(doc.ids(), ["part-1.html", "part-2.txt"]);
+    doc.remove("part-1.html");
+    doc.replace_as("part-2.txt", "Hi Zoë", "text/plain; charset=UTF-8");
+    assert_eq!(
+        doc.encoded(),
+        "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\n\
+Content-Type: text/plain; charset=UTF-8\r\n\
+Content-Transfer-Encoding: quoted-printable\r\n\
+\r\nHi Zo=C3=AB\r\n\
+--b--\r\n"
+    );
+}
+
+#[test]
+fn a_single_part_body_without_a_type_gains_one() {
+    let mut doc = Doc::load("Subject: hi\r\n\r\nHi Jane\r\n");
+    assert_eq!(doc.ids(), ["part-1.txt"]);
+    doc.replace_as("part-1.txt", "Hi Zoë\r\n", "text/plain; charset=UTF-8");
+    assert_eq!(
+        doc.encoded(),
+        "Subject: hi\r\n\
+MIME-Version: 1.0\r\n\
+Content-Type: text/plain; charset=UTF-8\r\n\
+Content-Transfer-Encoding: quoted-printable\r\n\
+\r\n\
+Hi Zo=C3=AB\r\n"
+    );
+}
+
+#[test]
+fn a_forwarded_message_is_its_own_blob() {
+    let doc = Doc::load(include_str!("../../../testdata/eml/forwarded.eml"));
+    assert_eq!(doc.ids(), ["part-1.eml"]);
+    assert_eq!(
+        doc.blobs[0].content.to_bytes(),
+        "From: Jane <jane@example.com>\r\nSubject: inner\r\n\r\ninner body"
+    );
+}
+
+#[test]
+fn an_encoded_forwarded_message_is_read_as_a_message_whatever_its_name() {
+    let mut doc = Doc::load(
+        "Content-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\n\
+Content-Type: message/rfc822\r\n\
+Content-Disposition: attachment; filename=\"forward.txt\"\r\n\
+Content-Transfer-Encoding: base64\r\n\r\n\
+U3ViamVjdDogaW5uZXINCg0KaW5uZXIgYm9keQ==\r\n\
+--b--\r\n",
+    );
+    assert_eq!(doc.ids(), ["part-1.eml"]);
+    assert_eq!(doc.blobs[0].hint, "eml");
+    assert_eq!(
+        doc.blobs[0].content.to_bytes(),
+        "Subject: inner\r\n\r\ninner body"
+    );
+    doc.replace("part-1.eml", "Subject: [REDACTED]\r\n\r\ninner body");
+    assert!(
+        doc.encoded()
+            .contains("Content-Transfer-Encoding: base64\r\n\r\nU3ViamVj")
+    );
+}
+
+#[tokio::test]
+async fn a_header_item_is_addressed_in_the_message_as_given() {
+    let raw = "Message-ID: <x@y>\r\nSubject: Jane\r\n\r\nbody\r\n";
+    let jane = raw.find("Jane").unwrap();
+    let mut doc = Doc::load(raw);
+    let chunk = doc
+        .doc
+        .stream
+        .chunks()
+        .unwrap()
+        .into_iter()
+        .find(|chunk| chunk.data.as_str() == "Jane")
+        .unwrap();
+    let lifted = doc
+        .doc
+        .stream
+        .lift(&chunk, TextLocation::inline(0..4))
+        .unwrap();
+    assert_eq!(lifted.source_refs(), [SourceRef::new(jane..jane + 4)]);
+    let mut redactions = Redactions::new();
+    redactions.push(
+        TextLocation::marked_source(SourceRef::new(jane..jane + 4)),
+        TextReplacement::replaced("[NAME]"),
+    );
+    doc.doc.stream.write_at(redactions).await.unwrap();
+    assert_eq!(doc.encoded(), "Subject: [NAME]\r\n\r\nbody\r\n");
+}
+
+#[test]
+fn an_encoded_utf8_forwarded_message_is_read_as_a_message() {
+    let doc = Doc::load(
+        "Content-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\n\
+Content-Type: message/global\r\n\
+Content-Disposition: attachment; filename=\"forward.txt\"\r\n\
+Content-Transfer-Encoding: base64\r\n\r\n\
+U3ViamVjdDogaW5uZXINCg0KaW5uZXIgYm9keQ==\r\n\
+--b--\r\n",
+    );
+    assert_eq!(doc.ids(), ["part-1.eml"]);
+}
+
+#[tokio::test]
+async fn the_loader_records_what_it_stripped() {
+    let content = ContentData::from_text("Message-ID: <1@x>\r\nSubject: hi\r\n\r\nbody\r\n");
+    let document = EmlLoader
+        .decode(content, HiddenContentPolicy::default())
+        .await
+        .unwrap();
+    let stripped: Vec<_> = document
+        .stripped()
+        .iter()
+        .map(|entry| (entry.content, entry.count))
+        .collect();
+    assert_eq!(stripped, [(HiddenContent::DocumentId, 1)]);
+    assert_eq!(document.blobs().len(), 1);
+}
+
+#[test]
+fn a_text_attachment_is_read_as_text_whatever_its_name() {
+    let doc = Doc::load(include_str!("../../../testdata/eml/text_attachments.eml"));
+    assert_eq!(doc.ids(), ["part-1.txt", "part-2.csv", "part-3.png"]);
+}
+
+const CHARSETS: &str = include_str!("../../../testdata/eml/charsets.eml");
+
+#[test]
+fn a_text_body_is_handed_over_in_its_charset() {
+    let doc = Doc::load(CHARSETS);
+    assert_eq!(doc.blobs[0].content.to_bytes(), b"Gr\xFC\xDFe Jane"[..]);
+    assert_eq!(
+        doc.blobs[0].content.content_type(),
+        Some("text/plain; charset=iso-8859-1")
+    );
+    assert_eq!(
+        doc.blobs[2].content.content_type(),
+        Some("text/html; charset=iso-8859-1")
+    );
+}
+
+#[test]
+fn a_text_body_in_its_own_charset_keeps_its_fields() {
+    let mut doc = Doc::load(CHARSETS);
+    doc.replace("part-1.txt", b"Gr\xFC\xDFe [NAME]");
+    doc.replace("part-2.txt", b"\x1b$B$3$s$K$A$O\x1b(B [NAME]");
+    let out = doc.encoded();
+    assert!(out.contains(
+        "Content-Type: text/plain; charset=iso-8859-1\r\n\
+Content-Transfer-Encoding: quoted-printable\r\n\
+\r\n\
+Gr=FC=DFe [NAME]\r\n"
+    ));
+    assert!(out.contains(
+        "Content-Type: text/plain; charset=iso-2022-jp\r\n\
+Content-Transfer-Encoding: 7bit\r\n\
+\r\n\
+\x1b$B$3$s$K$A$O\x1b(B [NAME]\r\n"
+    ));
+}
+
+#[test]
+fn a_seven_bit_body_stays_as_written() {
+    let mut doc = Doc::load(MIXED);
+    doc.replace("part-1.txt", "Hi [NAME]");
+    assert!(
+        doc.encoded()
+            .contains("Content-Type: text/plain; charset=us-ascii\r\n\r\nHi [NAME]\r\n--b\r\n")
+    );
+}
+
+#[test]
+fn a_line_that_could_read_as_a_delimiter_is_escaped() {
+    let mut doc = Doc::load(MIXED);
+    doc.replace("part-1.txt", "Hi\r\n--b\r\nthere");
+    let out = doc.encoded();
+    assert!(
+        out.contains("Content-Transfer-Encoding: quoted-printable\r\n"),
+        "{out}"
+    );
+    assert!(out.contains("Hi\r\n=2D-b\r\nthere"), "{out}");
+}
+
+#[test]
+fn a_wide_charset_body_is_written_in_base64() {
+    let mut doc = Doc::load(MIXED);
+    doc.replace_as("part-1.txt", "\n\u{1}", "text/plain; charset=UTF-16LE");
+    let out = doc.encoded();
+    assert!(
+        out.contains("charset=UTF-16LE\r\nContent-Transfer-Encoding: base64\r\n\r\nCgE=\r\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_charset_change_alone_is_declared() {
+    let mut doc = Doc::load(MIXED);
+    let bytes = doc.blobs[0].content.to_bytes().clone();
+    doc.replace_as(
+        "part-1.txt",
+        str::from_utf8(&bytes).unwrap(),
+        "text/plain; charset=UTF-8",
+    );
+    let out = doc.encoded();
+    assert!(
+        out.contains("Content-Type: text/plain; charset=UTF-8\r\n\r\nHi Jane\r\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_wide_charset_is_known_by_any_label() {
+    for wide in ["UTF-16LE", "csUnicode", "unicodeFFFE", "ucs-2", "utf-32be"] {
+        assert!(is_wide(wide), "{wide}");
+    }
+    for narrow in ["utf-8", "iso-8859-1", "x-unknown"] {
+        assert!(!is_wide(narrow), "{narrow}");
+    }
+}
+
+#[test]
+fn a_type_naming_a_format_outranks_the_filename() {
+    let doc = Doc::load(
+        "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\nContent-Type: application/pdf\r\n\
+Content-Disposition: attachment; filename=report.txt\r\n\r\n%PDF-\r\n\
+--b\r\nContent-Type: application/octet-stream; name=scan.PNG\r\n\r\nx\r\n\
+--b\r\nContent-Type: text/plain\r\n\
+Content-Disposition: attachment; filename=data.csv\r\n\r\na,b\r\n\
+--b--\r\n",
+    );
+    assert_eq!(doc.ids(), ["part-1.pdf", "part-2.png", "part-3.csv"]);
+}
+
+#[test]
+fn a_body_with_a_wide_byte_order_mark_is_written_in_base64() {
+    let mut doc = Doc::load("MIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nHi\r\n");
+    doc.replace("part-1.txt", b"\xFF\xFE\n\0");
+    let out = doc.encoded();
+    assert!(
+        out.contains("Content-Transfer-Encoding: base64\r\n\r\n//4KAA=="),
+        "{out}"
+    );
+}
+
+#[test]
+fn an_empty_body_is_written_before_a_removed_sibling() {
+    let mut doc = Doc::load(
+        "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\nContent-Type: text/plain\r\n\r\n\
+--b\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>\r\n\
+--b--\r\n",
+    );
+    assert_eq!(doc.ids(), ["part-1.txt", "part-2.html"]);
+    doc.remove("part-2.html");
+    doc.replace("part-1.txt", "Hi");
+    let out = doc.encoded();
+    assert!(
+        out.contains("Content-Type: text/plain\r\n\r\nHi\r\n--b--"),
+        "{out}"
+    );
+}
+
+#[tokio::test]
+async fn a_related_start_follows_its_roots_redacted_id() {
+    let mut doc = Doc::load(
+        "MIME-Version: 1.0\r\n\
+Content-Type: multipart/related; boundary=r; start=\"<jane@example.com>\"\r\n\r\n\
+--r\r\nContent-Type: image/png\r\nContent-ID: <logo@x.org>\r\n\r\nPNG\r\n\
+--r\r\nContent-Type: text/html\r\nContent-ID: <jane@example.com>\r\n\r\n<p>Hi</p>\r\n\
+--r--\r\n",
+    );
+    doc.redact(&[("jane@example.com", "[EMAIL_ADDRESS]")]).await;
+    let out = doc.encoded();
+    assert!(!out.contains("jane@example.com"), "{out}");
+    assert!(
+        out.contains("start=\"<EMAIL_ADDRESS@redacted.invalid>\""),
+        "{out}"
+    );
+    assert!(
+        out.contains("Content-ID: <EMAIL_ADDRESS@redacted.invalid>"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_forwarded_message_may_not_write_a_delimiter_around_it() {
+    let mut doc = Doc::load(
+        "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\nContent-Type: message/rfc822\r\n\r\nSubject: inner\r\n\r\nbefore\r\n\
+--b--\r\n",
+    );
+    assert_eq!(doc.ids(), ["part-1.eml"]);
+    doc.replace(
+        "part-1.eml",
+        "Subject: inner\r\n\r\nbefore\r\n--b\r\nafter\r\n",
+    );
+    let utf8 = Charset::utf8();
+    let context = EncodeContext {
+        blobs: &doc.blobs,
+        removed: &doc.removed,
+        charset: utf8,
+    };
+    let error = doc.doc.encode(context).expect_err("a delimiter is refused");
+    assert_eq!(error.kind(), elide_core::ErrorKind::Redaction);
+    // Its own multipart's delimiters are not those around it.
+    doc.replace("part-1.eml", "Subject: inner\r\n\r\nbefore\r\n--inner\r\n");
+    assert!(doc.encoded().contains("--inner\r\n"));
+}
+
+/// A forward sent quoted-printable, as some mailers do, has a line opening
+/// `--` escaped, so it cannot end the part and is written.
+#[test]
+fn a_quoted_printable_forward_writes_its_delimiter_escaped() {
+    let mut doc = Doc::load(
+        "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n\
+Subject: inner\r\n\r\nbefore\r\n\
+--b--\r\n",
+    );
+    doc.replace(
+        "part-1.eml",
+        "Subject: inner\r\n\r\nbefore\r\n--b\r\nafter\r\n",
+    );
+    let out = doc.encoded();
+    assert!(out.contains("\r\n=2D-b\r\nafter"), "{out}");
+}

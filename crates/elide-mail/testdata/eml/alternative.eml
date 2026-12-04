@@ -1,0 +1,12 @@
+Subject: Hi
+Content-Type: multipart/alternative; boundary=a
+
+--a
+Content-Type: text/plain
+
+Hi Jane
+--a
+Content-Type: text/html
+
+<p>Hi Jane</p>
+--a--

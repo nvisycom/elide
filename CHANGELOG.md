@@ -73,11 +73,12 @@ and this project adheres to
 
 #### Formats
 
-- Codecs for TXT, JSON, CSV, HTML, XML, DOCX, XLSX, PPTX, PDF, PNG, JPEG, TIFF,
-  WAV, and MP3, registered in a `FormatRegistry` resolved by extension, MIME
-  type (matched by its essence, its parameters aside), or content sniffing;
-  `FormatRegistry::decode` falls back to the content type when no format is
-  registered for the extension
+- Codecs for TXT, JSON, CSV, HTML, XML, DOCX, XLSX, PPTX, PDF, EML, mbox, PNG,
+  JPEG, TIFF, WAV, and MP3, each behind its `codec-*` feature (`codec-eml`,
+  `codec-mbox`, and so on), registered in a `FormatRegistry` resolved by
+  extension, MIME type (matched by its essence, its parameters aside), or
+  content sniffing; `FormatRegistry::decode` falls back to the content type
+  when no format is registered for the extension
 - Embedded documents (an image in a DOCX, a file in a PDF) are decoded as
   parts of their container, under their parent's policy, and analyzed and
   redacted through the pipeline registered for their modality; an embedded
@@ -114,6 +115,27 @@ and this project adheres to
   the format reads: past the byte-order mark, a character read from several
   bytes addressed whole (`Charset::offsets`, `extract::ReadFrom`,
   `SourceAddresser::in_source`)
+- Email (EML and mbox): a message's header fields a reader shows are text, each
+  body and attachment is an embedded document redacted by its format, and a
+  forwarded message is read as a message again. Header items are read from the
+  field's raw bytes and mapped back onto them, and a redaction writes over only
+  the stretch it changed. A redacted address is written as a stand-in that stays
+  a valid address. A text body is handed to its format in the charset it
+  declares, multi-byte ones (Shift_JIS, ISO-2022-JP, GBK, Big5, EUC-KR)
+  included, and its `Content-Type` follows the charset it comes back in.
+  Encrypted mail is refused, and so is an opaque S/MIME signature, which
+  cannot be unwrapped; a signed part is unwrapped to what it signs, a
+  multipart's preamble and epilogue are taken out, and of a
+  `multipart/alternative` only the HTML version a reader shows is kept (every
+  version is kept when none holds HTML). The transport trace
+  (`HiddenContent::Routing`), the mailer, and the organization are metadata,
+  kept when the policy keeps it. Message
+  identifiers, signatures, and every other header field no reader shows are
+  always stripped, but for those MIME needs: a part's type and transfer
+  encoding, the `Content-ID` its `cid:` links resolve to, and in a
+  `multipart/related` the `Content-Location` its HTML places a part by, and
+  a `start` naming its root (one naming none is stripped). Each mbox message
+  is read as an EML, its envelope written neutral unless metadata is kept.
 
 #### Detection
 
@@ -418,6 +440,7 @@ and this project adheres to
 - **elide-plain:** TXT, JSON, and CSV handlers
 - **elide-markup:** HTML and XML handlers, the markup sanitizer, and character
   reference decoding
+- **elide-mail:** EML and mbox handlers and the email sanitizer
 - **elide-office:** DOCX, XLSX, and PPTX extraction and byte-faithful redaction
 - **elide-pdf:** PDF glyph-deletion and raster redaction of text, images, and
   attachments
