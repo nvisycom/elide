@@ -97,10 +97,11 @@ and keeps what the other layers drop (`Discard::all()` and
 `Discard::of(&layer)` pick others). Like any layer, a `Discard` wraps only the
 layers added after it, so `Discard::all()` leaves out every drop only as the
 first layer; the catalog runs innermost, so `Discard::out_of_scope()` works
-from anywhere. An out-of-catalog entity a weaker in-catalog one lost an
-overlap to, which the catalog's running last allows, stays regardless,
-suppressed by the catalog, so the loser's trail names an entity in the
-analysis.
+from anywhere. A discarded entity stays all the same when a loser the
+analysis keeps names it as the entity it lost an overlap to, suppressed, so
+the loser's trail names an entity in the analysis: with
+`Discard::out_of_scope()`, an out-of-catalog entity a weaker in-catalog one
+lost to, which the catalog's running last allows.
 
 A layer is a middleware over the layers added after it, the catalog innermost.
 A custom one derives `Component`, like a recognizer, and implements

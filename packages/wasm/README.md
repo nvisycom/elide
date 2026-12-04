@@ -54,7 +54,8 @@ overlap) so a caller can show why a finding is missing; filter on
 `!entity.dropped` for the findings, or add `Layer.discardAll()` as the
 analyzer's first layer to leave them out: a layer wraps only those added after
 it. `Layer.discardOutOfScope()` leaves out only what the request's catalog
-drops, from any position.
+drops, from any position, but for an entity a retained drop lost an overlap
+to, which stays, suppressed, so that drop's `supersededBy` resolves.
 
 An `Orchestrator` pairs a detect side (an `Analyzer`) with an optional redact
 side (an `Anonymizer`) per modality, then runs the pipeline over a blob with

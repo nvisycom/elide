@@ -114,8 +114,8 @@ and this project adheres to
   layer leaves drops out: everything the layers inside it drop
   (`Discard::all()`, first to cover them all), or one layer's (`Discard::of`),
   such as what the catalog drops (`Discard::out_of_scope()`), but for an
-  entity another lost an overlap to, which stays so the loser's trail
-  resolves; recognizer decorators `resilient`, `chunked`, `escalating`, and
+  entity a retained drop lost an overlap to, which stays so the loser's
+  trail resolves; recognizer decorators `resilient`, `chunked`, `escalating`, and
   `calibrated`, the last scaling a recognizer's confidence by a multiplier for
   it and per label, each applied by method through `RecognizerExt`
 - A caller's `Scope` names the entity types to detect (an empty catalog
