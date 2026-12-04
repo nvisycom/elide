@@ -4,7 +4,7 @@
 use std::iter;
 
 use elide_codec::content::ContentData;
-use elide_codec::{Blob, LocalId, Native, StreamMut};
+use elide_codec::{EncodeContext, LocalId, Native, StreamMut};
 use elide_core::Result;
 use elide_core::modality::metadata::Metadata;
 use elide_core::redaction::Disposition;
@@ -51,7 +51,7 @@ impl Native for ImageDocument {
         iter::once(pixels).chain(exif).collect()
     }
 
-    fn encode(&self, _blobs: &[Blob], _removed: &[LocalId]) -> Result<ContentData> {
+    fn encode(&self, _context: EncodeContext<'_>) -> Result<ContentData> {
         Ok(ContentData::new(self.pixels.state.encode()?))
     }
 

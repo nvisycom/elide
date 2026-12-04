@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use bytes::Bytes;
 use elide_codec::content::ContentData;
-use elide_codec::{Blob, LocalId, Native, StreamMut};
+use elide_codec::{EncodeContext, LocalId, Native, StreamMut};
 use elide_core::Result;
 use elide_core::modality::text::Text;
 #[cfg(feature = "render")]
@@ -56,7 +56,7 @@ impl Native for PdfDocument {
         streams
     }
 
-    fn encode(&self, blobs: &[Blob], removed: &[LocalId]) -> Result<ContentData> {
+    fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
         let mut plan = Plan::default();
         #[cfg(feature = "render")]
         {
@@ -65,12 +65,12 @@ impl Native for PdfDocument {
                 plan.scanned.extend(page.scanned()?);
             }
         }
-        for part in blobs {
+        for part in context.blobs {
             let surfaced = self.surfaced.get(part.id.as_str());
-            if surfaced == Some(&part.bytes) {
+            if surfaced.is_some_and(|surfaced| surfaced.as_ref() == part.content.as_bytes()) {
                 continue;
             }
-            let bytes = part.bytes.to_vec();
+            let bytes = part.content.as_bytes().to_vec();
             match BlobId::parse(part.id.as_str())? {
                 BlobId::Image(id) => {
                     plan.images.push(ImageReplacement { id, image: bytes });
@@ -82,7 +82,7 @@ impl Native for PdfDocument {
         }
         // A removed blob is content no codec could read: an attachment is
         // dropped and an image removed, so it never ships unredacted.
-        for id in removed {
+        for id in context.removed {
             match BlobId::parse(id.as_str())? {
                 BlobId::Image(id) => plan.removed_images.push(id),
                 BlobId::Attachment(id) => plan.removed_attachments.push(id),

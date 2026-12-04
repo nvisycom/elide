@@ -230,9 +230,8 @@ impl<'a> MarkupParser<'a> {
 
     /// Push a comment body, flagged as what a collaborator wrote.
     fn comment(&mut self, inner: Range<usize>) {
-        let index = self
-            .items
-            .push(MarkupSpan::verbatim(self.raw, inner), Passage::Start);
+        let span = MarkupSpan::comment(self.raw, inner);
+        let index = self.items.push(span, Passage::Start);
         let flag = ItemFlag::new(
             builtins::COMMUNICATIONS_CONTENT.to_ref(),
             HiddenContentKind::Collaboration,
@@ -359,9 +358,8 @@ impl<'a> MarkupParser<'a> {
     fn cdata(&mut self, span: Range<usize>) {
         self.end_passage();
         if let Some(inner) = strip(span, "<![CDATA[", "]]>") {
-            let idx = self
-                .items
-                .push(MarkupSpan::verbatim(self.raw, inner), Passage::Start);
+            let span = MarkupSpan::cdata(self.raw, inner);
+            let idx = self.items.push(span, Passage::Start);
             if let Some(hint) = self.enclosing_hint() {
                 self.items.hint(idx, hint);
             }

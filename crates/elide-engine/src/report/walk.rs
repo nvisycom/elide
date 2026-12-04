@@ -1,8 +1,10 @@
 //! What one walk over a document saw: the hidden content stripped, the
-//! policy, the format, and the engine.
+//! charsets its text was read in, the policy, the format, and the engine.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
+use elide_codec::content::{Charset, CharsetSource};
 use elide_core::redaction::{HiddenContent, HiddenContentKind, HiddenContentPolicy};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -18,6 +20,8 @@ pub(crate) const ENGINE: &str = env!("CARGO_PKG_VERSION");
 pub(crate) struct WalkRecord {
     /// The hidden content stripped.
     pub(crate) stripped: StrippedRecord,
+    /// The charsets text parts were read in, when not UTF-8.
+    pub(crate) charsets: CharsetRecord,
     /// The policy the document's hidden content was handled under.
     pub(crate) policy: HiddenContentPolicy,
     /// The document's format, as its [`FormatId`](elide_codec::FormatId)
@@ -25,6 +29,31 @@ pub(crate) struct WalkRecord {
     pub(crate) format: String,
     /// The version of the engine that walked it; empty until a walk.
     pub(crate) engine: String,
+}
+
+/// What a walk saw of each document it decoded: the hidden content its
+/// decode stripped, and the charset its text was read in. Each visitor keeps
+/// one, which [`WalkRecord::new`] takes whole.
+#[derive(Debug, Default)]
+pub(crate) struct Seen {
+    /// The hidden content stripped.
+    pub(crate) stripped: StrippedRecord,
+    /// The charsets text parts were read in, when not UTF-8.
+    pub(crate) charsets: CharsetRecord,
+}
+
+impl WalkRecord {
+    /// What a walk over `document` saw: what its decodes did (`seen`), and
+    /// the document's policy and format, under this engine.
+    pub(crate) fn new(document: &elide_codec::Document, seen: Seen) -> Self {
+        Self {
+            stripped: seen.stripped,
+            charsets: seen.charsets,
+            policy: document.hidden_content_policy(),
+            format: document.format_id().as_str().to_owned(),
+            engine: ENGINE.to_owned(),
+        }
+    }
 }
 
 /// The hidden content a walk saw stripped, keyed by part and item, with how
@@ -130,6 +159,85 @@ impl<'de> Deserialize<'de> for StrippedItem {
             count: wire.count,
         })
     }
+}
+
+/// The charsets a walk read text parts in, keyed by part: each part whose text
+/// was not UTF-8, with how its charset was found. A guessed one is how a
+/// reviewer learns the text was read on a guess.
+#[derive(Debug, Default)]
+pub(crate) struct CharsetRecord(BTreeMap<PartId, (String, CharsetSource)>);
+
+impl CharsetRecord {
+    /// Record that `part` was read in `charset`, unless that is UTF-8.
+    pub(crate) fn record(&mut self, part: PartId, charset: &Charset) {
+        if !charset.is_utf8() {
+            self.0
+                .insert(part, (charset.name().to_owned(), charset.source()));
+        }
+    }
+
+    /// The record a charsets section lists, as it was written: one entry per
+    /// part.
+    ///
+    /// # Errors
+    ///
+    /// A message naming a part listed twice, or one listed as read in UTF-8,
+    /// which the record leaves out.
+    pub(crate) fn from_items(items: Vec<CharsetItem>) -> Result<Self, String> {
+        let mut record = Self::default();
+        for item in items {
+            if Charset::names_utf8(&item.charset) {
+                return Err(format!(
+                    "part `{}` is listed as read in UTF-8, which no charset record holds",
+                    item.part
+                ));
+            }
+            if !Charset::reads(&item.charset) {
+                return Err(format!(
+                    "part `{}` is listed as read in `{}`, which is no charset text is read in",
+                    item.part, item.charset
+                ));
+            }
+            match record.0.entry(item.part) {
+                Entry::Occupied(entry) => {
+                    return Err(format!(
+                        "the charset of part `{}` is listed twice",
+                        entry.key()
+                    ));
+                }
+                Entry::Vacant(entry) => {
+                    entry.insert((item.charset, item.source));
+                }
+            }
+        }
+        Ok(record)
+    }
+
+    /// Every record, ordered by part.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = CharsetItem> + '_ {
+        self.0.iter().map(|(part, (charset, source))| CharsetItem {
+            part: part.clone(),
+            charset: charset.clone(),
+            source: *source,
+        })
+    }
+}
+
+/// The charset a text part was read in, when it was not UTF-8: where, which,
+/// and how it was found.
+///
+/// As a [`Report`](super::Report) records it. It serializes as
+/// `{ id, charset, source }`, its part's path as `id`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CharsetItem {
+    /// The part read in it.
+    #[serde(rename = "id")]
+    pub part: PartId,
+    /// The charset's name (`windows-1252`, `Shift_JIS`).
+    pub charset: String,
+    /// How it was found: declared, or guessed from the bytes.
+    pub source: CharsetSource,
 }
 
 /// A [`HiddenContent`] item written beside its [kind](HiddenContent::kind),

@@ -13,7 +13,7 @@ fn attachment(doc: &Document) -> Option<(Bytes, String)> {
     doc.blobs()
         .iter()
         .find(|blob| blob.id.as_str().starts_with("att-"))
-        .map(|blob| (blob.bytes.clone(), blob.hint.clone()))
+        .map(|blob| (blob.content.to_bytes(), blob.hint.clone()))
 }
 
 /// Whether `haystack` contains `needle`.

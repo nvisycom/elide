@@ -50,8 +50,8 @@ use uuid::Uuid;
 use super::registry::{ModalityEntry, Parser, Schema};
 use crate::PartId;
 use crate::report::{
-    Analyzed, AppliedReport, ArtifactGroup, Artifacts, Coverage, EntityGroup, ModalityTag, Report,
-    StrippedItem, StrippedRecord, WalkRecord,
+    Analyzed, AppliedReport, ArtifactGroup, Artifacts, CharsetItem, CharsetRecord, Coverage,
+    EntityGroup, ModalityTag, Report, StrippedItem, StrippedRecord, WalkRecord,
 };
 use crate::review::{EditGroup, Review};
 
@@ -96,6 +96,9 @@ struct ReportWire<'a> {
     analyzed: &'a [Analyzed],
     parts: Vec<PartEntry<'a>>,
     stripped: Vec<StrippedItem>,
+    /// Left out when every text part was read in UTF-8.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    charsets: Vec<CharsetItem>,
     unanalyzed: Vec<UnanalyzedEntry>,
 }
 
@@ -123,7 +126,8 @@ impl Serialize for AppliedReport {
 
 impl Serialize for Report {
     /// Serialize to `{ id, source, policy, format, engine, in_scope, analyzed, parts: [
-    /// { id: [seg..], modality, entities } ], stripped, unanalyzed }`. Every
+    /// { id: [seg..], modality, entities } ], stripped, charsets, unanalyzed }`,
+    /// `charsets` left out when every text part was read in UTF-8. Every
     /// part, the document's own content (an empty path) and every nested
     /// container part, is one entry, keyed by its full path so no two collide,
     /// and in path order so identical reports serialize identically.
@@ -156,6 +160,7 @@ impl Serialize for Report {
             analyzed: &self.coverage.analyzed,
             parts,
             stripped,
+            charsets: self.parts().charsets().collect(),
             unanalyzed,
         }
         .serialize(serializer)
@@ -299,6 +304,7 @@ impl Leaf for EntityLeaf {
         "analyzed",
         "parts",
         "stripped",
+        "charsets",
         "unanalyzed",
     ];
     const SET_NAME: &'static str = "Report";
@@ -685,6 +691,7 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
         let mut analyzed: Option<Vec<Analyzed>> = None;
         let mut parts: Option<ReportParts> = None;
         let mut stripped: Option<Vec<StrippedItem>> = None;
+        let mut charsets: Option<Vec<CharsetItem>> = None;
         let mut unanalyzed: Option<Vec<UnanalyzedEntry>> = None;
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
@@ -716,6 +723,9 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
                 "stripped" => {
                     once(&mut map, &mut stripped, "stripped", PhantomData)?;
                 }
+                "charsets" => {
+                    once(&mut map, &mut charsets, "charsets", PhantomData)?;
+                }
                 "unanalyzed" => {
                     once(&mut map, &mut unanalyzed, "unanalyzed", PhantomData)?;
                 }
@@ -728,8 +738,11 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
         }
         let stripped =
             StrippedRecord::from_items(stripped.unwrap_or_default()).map_err(DeError::custom)?;
+        let charsets =
+            CharsetRecord::from_items(charsets.unwrap_or_default()).map_err(DeError::custom)?;
         let walk = WalkRecord {
             stripped,
+            charsets,
             policy: policy.unwrap_or_default(),
             format: format.unwrap_or_default(),
             engine: engine.unwrap_or_default(),
@@ -809,6 +822,7 @@ impl<'de> Visitor<'de> for ReviewSeed<'_> {
 
 #[cfg(test)]
 mod tests {
+    use elide_codec::content::CharsetSource;
     use elide_core::ErrorKind;
     use elide_core::audit::review::{Manual, ManualIntent};
     use elide_core::entity::{Entity, LabelRef};
@@ -829,7 +843,9 @@ mod tests {
     #[cfg(feature = "schema")]
     use crate::report::test_support::source_only_entity;
     use crate::report::test_support::{SOURCE, doc};
-    use crate::report::{Analyzed, Coverage, StrippedRecord, WalkRecord};
+    use crate::report::{
+        Analyzed, CharsetItem, CharsetRecord, Coverage, StrippedRecord, WalkRecord,
+    };
 
     /// A registry with `Text` registered, the unit under test needs only the
     /// group parsers, not a full orchestrator.
@@ -1052,6 +1068,78 @@ mod tests {
             report.digest(),
             "the walk and coverage are covered"
         );
+    }
+
+    /// The charsets section is written by part, read back under the digest,
+    /// and refused when it lists a part twice, one read in UTF-8, or a
+    /// charset no text is read in.
+    #[test]
+    fn the_charsets_section_is_read_back_under_its_digest() {
+        let item = CharsetItem {
+            part: PartId::leaf("notes.txt"),
+            charset: "windows-1252".to_owned(),
+            source: CharsetSource::Guessed,
+        };
+        let mut report = Report::new(SOURCE);
+        report.walk = WalkRecord {
+            charsets: CharsetRecord::from_items(vec![item.clone()]).unwrap(),
+            ..WalkRecord::default()
+        };
+        let registry = text_registry();
+        let json = serde_json::to_string(&report).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            value["charsets"],
+            serde_json::json!([{
+                "id": ["notes.txt"],
+                "charset": "windows-1252",
+                "source": "guessed",
+            }])
+        );
+
+        let back: Report = registry
+            .read(
+                &report.digest(),
+                &mut serde_json::Deserializer::from_str(&json),
+            )
+            .unwrap();
+        assert_eq!(back.parts().charsets().collect::<Vec<_>>(), [item]);
+
+        let tampered = json.replace("\"guessed\"", "\"content_type\"");
+        let refused = registry.read::<Report, _>(
+            &report.digest(),
+            &mut serde_json::Deserializer::from_str(&tampered),
+        );
+        assert!(refused.is_err(), "a changed charsets section is refused");
+
+        let with = |charsets: serde_json::Value| {
+            let mut value = value.clone();
+            value["charsets"] = charsets;
+            registry
+                .read_unchecked::<Report, _>(value)
+                .err()
+                .map(|error| error.to_string())
+        };
+        let item = &value["charsets"][0];
+        let refused = with(serde_json::json!([item, item])).expect("a part listed twice");
+        assert!(refused.contains("listed twice"), "{refused}");
+        let mut utf8 = item.clone();
+        utf8["charset"] = "utf-8".into();
+        let refused = with(serde_json::json!([utf8])).expect("a part read in UTF-8");
+        assert!(refused.contains("UTF-8"), "{refused}");
+        let mut unread = item.clone();
+        unread["charset"] = "no-such-charset".into();
+        let refused = with(serde_json::json!([unread])).expect("a charset no text is read in");
+        assert!(refused.contains("no-such-charset"), "{refused}");
+    }
+
+    /// A report whose text was all read in UTF-8 has no charsets section,
+    /// and digests as one without it.
+    #[test]
+    fn a_report_read_all_in_utf8_has_no_charsets_section() {
+        let report = Report::new(SOURCE);
+        let value = serde_json::to_value(&report).unwrap();
+        assert!(value.get("charsets").is_none());
     }
 
     #[test]

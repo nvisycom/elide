@@ -66,8 +66,31 @@ caller-supplied descriptors and may be wrong, by accident or otherwise: they are
 hints used to choose a decoder, not facts the codec layer trusts about the
 content. Keeping the descriptors beside the bytes, rather than fused into them,
 keeps the trust boundary legible: a decoder can tell a fact that came from the
-caller's claim from one read off the bytes themselves. Textual formats read the
-bytes as UTF-8.
+caller's claim from one read off the bytes themselves.
+
+Textual formats read the bytes in their charset, found in a fixed order: a
+byte-order mark, the `charset` the content type declares, the declaration the
+document makes of itself (an HTML `<meta>` found as the HTML standard's prescan
+finds it, an XML declaration), UTF-8 when the bytes are valid UTF-8, and else a
+guess from the bytes. Formats work on the text in UTF-8, and encode writes it
+back in the charset it was read in, under the content type it came with. A
+source reference still addresses the bytes as they came: the format maps its
+UTF-8 text back onto them, past the byte-order mark, a character read from
+several bytes addressed whole, so a reference taking part of one addresses
+nothing. A content type's `charset` that a byte-order mark overrides is set to
+the charset the mark names. Content that came with no content type gets no
+charset declaration from encode, so a reader of the output must know its charset
+another way, as it did for the input. A format escapes a character a redaction
+wrote that the charset lacks where it lands (a character reference in markup, a
+`\u` escape in JSON). Where there is no escape (plain text, CSV, a markup
+comment), a cover's mark is drawn as `#` when the charset has no `█`. Other
+replacement text with a character the charset lacks moves plain text and CSV to
+UTF-8 when a content type came with them, which the output's content type then
+declares, and is refused without one; in a markup comment it is always refused,
+as the document's own declaration would disagree with the bytes. A charset other
+than UTF-8 is recorded on the report with how it was found, so a text read on a
+guess is visible to review. Bytes not valid in their charset, or a charset no
+decoder reads, are refused rather than read as something else.
 
 ## 3. Format Resolution
 
@@ -83,10 +106,13 @@ filename extension  ->  content type  ->  leading bytes
 A registry can be built pre-populated with every enabled built-in format, and a
 caller can register its own formats or replace a built-in one with a
 differently configured instance (a CSV dialect, say). Decoding by an explicit
-extension resolves the decoder registered for that extension. Decoding from the
-bundle consults its extension first and its content type second; each format
+extension resolves the decoder registered for that extension, else the one
+registered for the content type the bundle declares. Decoding from the bundle
+consults its extension first and its content type second; each format
 advertises the extensions and content types it answers to, and the registry
-indexes them so resolution is a lookup rather than a scan.
+indexes them so resolution is a lookup rather than a scan. A content type
+matches by its essence, case aside: `text/plain; charset=utf-8` is
+`text/plain`.
 
 Only a bundle that asserts neither falls through to the third signal, the
 magic number its leading bytes carry, and only when sniffing is enabled. Binary

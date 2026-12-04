@@ -75,7 +75,9 @@ and this project adheres to
 
 - Codecs for TXT, JSON, CSV, HTML, XML, DOCX, XLSX, PPTX, PDF, PNG, JPEG, TIFF,
   WAV, and MP3, registered in a `FormatRegistry` resolved by extension, MIME
-  type, or content sniffing
+  type (matched by its essence, its parameters aside), or content sniffing;
+  `FormatRegistry::decode` falls back to the content type when no format is
+  registered for the extension
 - Embedded documents (an image in a DOCX, a file in a PDF) are decoded as
   parts of their container, under their parent's policy, and analyzed and
   redacted through the pipeline registered for their modality; an embedded
@@ -91,6 +93,27 @@ and this project adheres to
   its configured DPI, never reading the text layer. A page replaced by its
   render that no image pipeline read is refused rather than shipped
   unredacted
+- Text formats (TXT, CSV, JSON, HTML, XML) read any charset a decoder supports
+  and write it back as read, byte-order mark included: the charset is taken from a byte-order
+  mark, the content type's `charset`, the document's own declaration (HTML's
+  `<meta>`, the XML declaration), UTF-8, or else a guess from the bytes, which
+  the report records. A character a redaction writes that the charset lacks
+  is escaped by its format where it lands: a character reference in HTML and
+  XML text and attributes (closing a CDATA section around it), a `\u` escape
+  in a JSON string. Where there is no escape (plain text, CSV, a markup
+  comment), a cover's mark is drawn as `#` when the charset has no `█`
+  (`Charset::drawn`). Plain text or CSV still holding a character the
+  charset lacks moves to UTF-8 when a content type can declare it, and is
+  refused otherwise; a markup comment holding one is refused, as its
+  document's own declaration would disagree with the bytes. Text in a
+  guessed charset, with no content type, is refused when what a redaction
+  leaves would be guessed as another (UTF-8 its bytes are now valid as).
+  Bytes invalid in their charset, or a charset no decoder reads, are refused.
+  A source reference (a finding's, a reviewer's mark, or the key or element
+  name a boost points at) addresses the bytes as they came, not the UTF-8
+  the format reads: past the byte-order mark, a character read from several
+  bytes addressed whole (`Charset::offsets`, `extract::ReadFrom`,
+  `SourceAddresser::in_source`)
 
 #### Detection
 
@@ -136,8 +159,9 @@ and this project adheres to
   matched, a reviewer's decision, confidence, timestamp, and attribution, read
   as walked, over the whole trail or along the entity's line), `reviewers`
   names every reviewer who included an entity or decided about one, `stripped`
-  and `stripped_from` read the hidden content stripped, and `unanalyzed` each
-  part no pipeline analyzed, with its modality, passed through as it was. A
+  and `stripped_from` read the hidden content stripped, `charsets` the charset
+  each text part not in UTF-8 was read in, and `unanalyzed` each part no
+  pipeline analyzed, with its modality, passed through as it was. A
   report records what its last walk saw (`policy`, `format`, and the engine's
   version, `engine`) and how far its analysis reached: the labels the request
   put in scope (`in_scope`, its vocabulary, not what anything could find),
@@ -226,7 +250,8 @@ and this project adheres to
   the `digest` it had when it was written, kept where its carrier cannot
   change it. A digest names the kind of value it covers; a report's covers its
   id, its source, every entity's fields and audit trail, by part and entity
-  id, and the hidden content stripped, which is read back with it; a review's
+  id, and the hidden content stripped and the charsets text was read in, which
+  are read back with it; a review's
   the report version it was made against and every edit; an artifact set's its
   source and every artifact as serialized. `Schema::read` checks it, and
   `read_unchecked` skips the check by name. A downstream value is read the

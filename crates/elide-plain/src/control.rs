@@ -30,9 +30,13 @@
 //! starting a sequence: a terminal reading UTF-8 does not start one there, and
 //! one is what Windows-1252 text read as Latin-1 leaves for `ž` or `Ÿ`.
 
+#[cfg(test)]
 use std::borrow::Cow;
+use std::ops::Range;
 
 use anstream::adapter::strip_str;
+#[cfg(feature = "txt")]
+use elide_codec::extract::{OffsetMap, OffsetRun};
 
 /// What stayed once terminal control sequences were stripped, and how many
 /// runs of them went.
@@ -44,17 +48,153 @@ pub(crate) struct Stripped<T> {
     pub(crate) removed: usize,
 }
 
+/// A text stripped of its terminal control sequences, and the map from it
+/// back onto the text as it was: each kept stretch one-for-one onto where it
+/// was.
+#[cfg(feature = "txt")]
+pub(crate) struct Mapped {
+    /// The text kept.
+    pub(crate) text: String,
+    /// Where each stretch of it was.
+    pub(crate) offsets: OffsetMap,
+}
+
 /// `text` without its terminal control sequences and control characters;
 /// borrowed when there are none.
+#[cfg(test)]
 pub(crate) fn strip(text: &str) -> Stripped<Cow<'_, str>> {
-    if !text.chars().any(is_control) {
-        return Stripped {
+    match kept(text) {
+        Some(kept) => Stripped {
+            kept: Cow::Owned(kept.text(text)),
+            removed: kept.removed,
+        },
+        None => Stripped {
             kept: Cow::Borrowed(text),
             removed: 0,
-        };
+        },
     }
-    let mut out = String::with_capacity(text.len());
+}
+
+/// [`strip`] over an owned `text`, handed back unchanged when it holds no
+/// control.
+#[cfg(feature = "csv")]
+pub(crate) fn strip_owned(text: String) -> Stripped<String> {
+    match kept(&text) {
+        Some(kept) => Stripped {
+            kept: kept.text(&text),
+            removed: kept.removed,
+        },
+        None => Stripped {
+            kept: text,
+            removed: 0,
+        },
+    }
+}
+
+/// [`strip`] over an owned `text`, with the map from what stayed back onto
+/// it.
+#[cfg(feature = "txt")]
+pub(crate) fn strip_mapped(text: String) -> Stripped<Mapped> {
+    match kept(&text) {
+        Some(kept) => Stripped {
+            kept: Mapped {
+                text: kept.text(&text),
+                offsets: kept.offsets(),
+            },
+            removed: kept.removed,
+        },
+        None => Stripped {
+            kept: Mapped {
+                offsets: OffsetMap::identity(0, text.len()),
+                text,
+            },
+            removed: 0,
+        },
+    }
+}
+
+/// The stretches of a text a terminal obeys rather than prints.
+#[cfg(feature = "json")]
+pub(crate) struct Controls {
+    /// The stretches, in order.
+    pub(crate) ranges: Vec<Range<usize>>,
+    /// How many runs of control sequences and characters they hold.
+    pub(crate) runs: usize,
+}
+
+/// The [`Controls`] of `text`: none when it holds no control.
+#[cfg(feature = "json")]
+pub(crate) fn controls(text: &str) -> Controls {
+    let Some(kept) = kept(text) else {
+        return Controls {
+            ranges: Vec::new(),
+            runs: 0,
+        };
+    };
+    let mut at = 0;
+    let mut ranges = Vec::new();
+    for range in kept.ranges.iter().chain([&(text.len()..text.len())]) {
+        if at < range.start {
+            ranges.push(at..range.start);
+        }
+        at = range.end;
+    }
+    Controls {
+        ranges,
+        runs: kept.removed,
+    }
+}
+
+/// The stretches of a text a terminal prints, and how many runs of control
+/// sequences and characters it obeys instead.
+struct Kept {
+    /// The stretches kept, in order.
+    ranges: Vec<Range<usize>>,
+    /// How many runs went.
+    removed: usize,
+}
+
+impl Kept {
+    /// The stretches of `text` kept, joined.
+    #[cfg(any(feature = "csv", feature = "txt", test))]
+    fn text(&self, text: &str) -> String {
+        self.ranges
+            .iter()
+            .map(|range| &text[range.clone()])
+            .collect()
+    }
+
+    /// The map from the text kept back onto the text it was kept from.
+    #[cfg(feature = "txt")]
+    fn offsets(&self) -> OffsetMap {
+        let mut at = 0;
+        OffsetMap::new(
+            self.ranges
+                .iter()
+                .map(|range| {
+                    let run = OffsetRun::identity(at..at + range.len(), range.clone());
+                    at += range.len();
+                    run
+                })
+                .collect(),
+        )
+    }
+}
+
+/// What of `text` a terminal prints, read line by line; `None` when it
+/// holds no control, so all of it is kept.
+fn kept(text: &str) -> Option<Kept> {
+    if !text.chars().any(is_control) {
+        return None;
+    }
+    let mut ranges: Vec<Range<usize>> = Vec::new();
+    let mut keep = |range: Range<usize>| match ranges.last_mut() {
+        Some(last) if last.end == range.start => last.end = range.end,
+        _ if range.is_empty() => {}
+        _ => ranges.push(range),
+    };
     let mut removed = 0;
+    let mut start = 0;
     for line in text.split_inclusive(['\n', '\r']) {
         let body = line.trim_end_matches(['\n', '\r']);
         // Where the last kept piece ended, in `body`.
@@ -63,33 +203,20 @@ pub(crate) fn strip(text: &str) -> Stripped<Cow<'_, str>> {
             let at = piece.as_ptr() as usize - body.as_ptr() as usize;
             removed += usize::from(at > kept);
             kept = at + piece.len();
-            for c in piece.chars() {
+            for (offset, c) in piece.char_indices() {
+                let from = start + at + offset;
                 if is_c1(c) {
                     removed += 1;
                 } else {
-                    out.push(c);
+                    keep(from..from + c.len_utf8());
                 }
             }
         }
         removed += usize::from(kept < body.len());
-        out.push_str(&line[body.len()..]);
+        keep(start + body.len()..start + line.len());
+        start += line.len();
     }
-    Stripped {
-        kept: Cow::Owned(out),
-        removed,
-    }
-}
-
-/// [`strip`] over an owned `text`, handed back unchanged when it holds no
-/// control.
-#[cfg(any(feature = "txt", feature = "csv"))]
-pub(crate) fn strip_owned(text: String) -> Stripped<String> {
-    let Stripped { kept, removed } = strip(&text);
-    let kept = match kept {
-        Cow::Owned(kept) => kept,
-        Cow::Borrowed(_) => text,
-    };
-    Stripped { kept, removed }
+    Some(Kept { ranges, removed })
 }
 
 /// Whether `c` is a control a terminal obeys: a C0 control but tab, line
@@ -199,5 +326,17 @@ mod tests {
             stripped("a\tb\r\nc\n\u{c}d"),
             ("a\tb\r\nc\n\u{c}d".into(), 0)
         );
+    }
+
+    /// What stayed maps back onto where it was, the sequences between
+    /// mapping onto nothing.
+    #[cfg(feature = "txt")]
+    #[test]
+    fn what_stays_maps_onto_where_it_was() {
+        let Stripped { kept, removed } = strip_mapped("Ja\u{1b}[mne".to_owned());
+        assert_eq!((kept.text.as_str(), removed), ("Jane", 1));
+        assert_eq!(kept.offsets.raw_ranges(0..4), vec![0..2, 5..7]);
+        let Stripped { kept, .. } = strip_mapped("Jane".to_owned());
+        assert_eq!(kept.offsets.raw_ranges(0..4), vec![0..4]);
     }
 }

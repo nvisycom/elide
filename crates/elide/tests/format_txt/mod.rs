@@ -6,6 +6,7 @@
 
 mod asserted_language_filter;
 mod boundaries_and_whitespace;
+mod charsets;
 mod checksum_valid_vs_invalid;
 mod context_boundary;
 mod coreference_repeated;

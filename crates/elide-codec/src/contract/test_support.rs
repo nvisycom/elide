@@ -8,7 +8,7 @@ use elide_core::modality::{Chunk, DataReader, DataWriter};
 use elide_core::redaction::Redactions;
 use elide_core::{Component, Error, Result};
 
-use super::{Blob, Encode, LocalId, Native, Stream, StreamMut};
+use super::{Encode, EncodeContext, LocalId, Native, Stream, StreamMut};
 use crate::content::ContentData;
 
 /// A minimal text stream holding one editable string, which it encodes as the
@@ -37,7 +37,7 @@ impl DataWriter<Text> for StrStream {
 }
 
 impl Encode for StrStream {
-    fn encode(&self) -> Result<ContentData> {
+    fn encode(&self, _context: EncodeContext<'_>) -> Result<ContentData> {
         Ok(ContentData::from_text(self.0.clone()))
     }
 }
@@ -51,10 +51,10 @@ impl Native for JoinBlobs {
         Vec::new()
     }
 
-    fn encode(&self, blobs: &[Blob], _removed: &[LocalId]) -> Result<ContentData> {
+    fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
         let mut out = Vec::new();
-        for blob in blobs {
-            out.extend_from_slice(&blob.bytes);
+        for blob in context.blobs {
+            out.extend_from_slice(blob.content.as_bytes());
         }
         Ok(ContentData::from(out))
     }

@@ -40,9 +40,9 @@ use elide_core::modality::ResolvedHint;
 use elide_core::modality::text::Text;
 use elide_core::redaction::HiddenContentKind;
 
-pub use self::addresser::SourceAddresser;
+pub use self::addresser::{ReadFrom, SourceAddresser};
 pub use self::offset::{OffsetMap, OffsetRun, Rewrite, RunKind};
-pub use self::splice::{Splice, splice};
+pub use self::splice::{Splice, splice, splice_mapped};
 use self::state::SpliceState;
 pub use self::stream::ExtractStream;
 

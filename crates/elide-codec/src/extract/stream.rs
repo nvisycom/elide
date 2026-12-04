@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use elide_core::modality::text::{Marked, SourceRef, Text, TextData, TextLocation};
-use elide_core::modality::{Chunk, DataReader, DataWriter};
+use elide_core::modality::{Chunk, DataReader, DataWriter, ResolvedHint};
 use elide_core::redaction::Redactions;
 use elide_core::{Component, Error, Result};
 
@@ -75,6 +75,23 @@ impl<A: Send + Sync + 'static> ExtractStream<A> {
             .flatten()
             .collect();
         TextLocation::source(range, source)
+    }
+
+    /// `hint`, located in the source the items were parsed from, located in
+    /// the raw source instead ([`SourceAddresser::in_source`]), so a boost it
+    /// causes records where its context is. A hint inline in the text, or one
+    /// that maps onto nothing, keeps its location.
+    fn hint_in_source(&self, hint: &ResolvedHint<Text>) -> ResolvedHint<Text> {
+        let TextLocation::Marked(Marked::Source { refs }) = &hint.hint.location else {
+            return hint.clone();
+        };
+        let refs = refs
+            .iter()
+            .flat_map(|reference| self.addresser.in_source(reference.clone()));
+        match TextLocation::marked_sources(refs) {
+            Some(location) => ResolvedHint::new(location, hint.data.clone()),
+            None => hint.clone(),
+        }
     }
 
     /// The decoded span `location` addresses, checked against the text.
@@ -160,7 +177,7 @@ impl<A: Send + Sync + 'static> Stream<Text> for ExtractStream<A> {
                     ),
                     hints: items
                         .iter()
-                        .flat_map(|item| item.hints.iter().cloned())
+                        .flat_map(|item| item.hints.iter().map(|hint| self.hint_in_source(hint)))
                         .collect(),
                 }
             })
@@ -257,7 +274,7 @@ mod tests {
     use elide_core::primitive::Color;
 
     use super::*;
-    use crate::extract::ItemEdit;
+    use crate::extract::{ItemEdit, OffsetMap, OffsetRun, ReadFrom};
 
     /// Addresses nothing: the items carry no source pre-image.
     struct Unaddressed;
@@ -332,6 +349,38 @@ mod tests {
         let texts: Vec<&str> = chunks.iter().map(|chunk| chunk.data.as_str()).collect();
         assert_eq!(texts, ["Jane Roe\njane.roe@example.com", "Next"]);
         assert_eq!(chunks[1].location.range(), Some(&(29..33)));
+    }
+
+    /// A hint placed in the text a charset read is placed in its bytes; one
+    /// inline in the stream stays.
+    #[test]
+    fn a_hint_in_the_source_is_placed_in_its_bytes() {
+        // `Zoë <n>`: `ë` two bytes in the text, one in the bytes.
+        let offsets = OffsetMap::new(vec![
+            OffsetRun::identity(0..2, 0..2),
+            OffsetRun::entity(2..4, 2..3),
+            OffsetRun::identity(4..8, 3..7),
+        ]);
+        let hint = |location| ResolvedHint::new(location, TextData::new("n"));
+        let mut value = item("Zoë", Passage::Start);
+        value.hints = vec![
+            hint(TextLocation::marked_source(SourceRef::new(6..7))),
+            hint(TextLocation::inline(0..2)),
+        ];
+        let stream = ExtractStream::new(
+            FormatId::new("test"),
+            vec![value],
+            ReadFrom::new(Unaddressed, offsets),
+        );
+        let chunks = stream.chunks().unwrap();
+        let locations: Vec<_> = chunks[0].hints.iter().map(|h| &h.hint.location).collect();
+        assert_eq!(
+            locations,
+            [
+                &TextLocation::marked_source(SourceRef::new(5..6)),
+                &TextLocation::inline(0..2),
+            ]
+        );
     }
 
     #[tokio::test]

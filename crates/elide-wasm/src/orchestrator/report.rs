@@ -4,6 +4,7 @@
 
 use std::ops::Range;
 
+use elide::codec::CharsetSource as RustCharsetSource;
 use elide::primitive::UnitBoundingBox;
 use elide::redaction::{
     HiddenContent as RustHiddenContent, HiddenContentKind as RustHiddenContentKind,
@@ -397,11 +398,42 @@ pub struct Stripped {
     pub count: usize,
 }
 
+mirror! {
+    /// How the charset a text part was read in was found.
+    CharsetSource from RustCharsetSource {
+        /// The content's byte-order mark.
+        ByteOrderMark,
+        /// The `charset` its content type declares.
+        ContentType,
+        /// The declaration the document makes of itself.
+        Document,
+        /// Nothing declared it, and the bytes are valid UTF-8.
+        Utf8,
+        /// Nothing declared it, and the bytes are not UTF-8: guessed from them.
+        Guessed,
+    }
+}
+
+/// The charset a text part not in UTF-8 was read in, and how it was found.
+///
+/// It mirrors the toolkit's `CharsetItem`. A guessed one means the part's text
+/// was read on a guess.
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct CharsetRead {
+    /// The path of the part, outermost segment first.
+    pub part: Vec<String>,
+    /// The charset's name (`windows-1252`, `Shift_JIS`).
+    pub charset: String,
+    /// How it was found.
+    pub source: CharsetSource,
+}
+
 /// The outcome of a run: the redacted blob, its findings, and what was
 /// stripped.
 ///
-/// It mirrors the toolkit's own `Report`: every entity it detected, and the
-/// hidden content it stripped.
+/// It mirrors the toolkit's own `Report`: every entity it detected, the
+/// hidden content it stripped, and the charsets its text parts were read in.
 ///
 /// `redacted` is the re-encoded document in the same format as the input, as raw
 /// bytes; the caller decodes it however it consumed the input (a `Blob`, a data
@@ -420,4 +452,6 @@ pub struct Report {
     pub entities: Vec<Entity>,
     /// Every item of hidden content stripped from the document.
     pub stripped: Vec<Stripped>,
+    /// The charset each text part not in UTF-8 was read in.
+    pub charsets: Vec<CharsetRead>,
 }

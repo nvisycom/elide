@@ -1,7 +1,7 @@
 //! [`AudioDocument`]: a decoded clip, encoded as itself and checked for tags.
 
 use elide_codec::content::ContentData;
-use elide_codec::{Blob, LocalId, Native, StreamMut};
+use elide_codec::{EncodeContext, LocalId, Native, StreamMut};
 use elide_core::{Error, Result};
 
 use super::audio_loader::BODY_PART_ID;
@@ -26,7 +26,7 @@ impl Native for AudioDocument {
         )]
     }
 
-    fn encode(&self, _blobs: &[Blob], _removed: &[LocalId]) -> Result<ContentData> {
+    fn encode(&self, _context: EncodeContext<'_>) -> Result<ContentData> {
         Ok(ContentData::new(self.clip.clip.encode()?))
     }
 

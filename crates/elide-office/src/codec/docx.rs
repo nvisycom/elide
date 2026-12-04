@@ -35,9 +35,9 @@ pub fn format() -> Format {
 
 #[cfg(test)]
 mod tests {
-    use elide_codec::content::ContentData;
+    use elide_codec::content::{Charset, ContentData};
     use elide_codec::extract::ExtractStream;
-    use elide_codec::{Native, Stream};
+    use elide_codec::{EncodeContext, Native, Stream};
     use elide_core::modality::Chunk;
     use elide_core::modality::text::{SourceRef, Text, TextLocation};
     use elide_core::redaction::HiddenContentPolicy;
@@ -178,7 +178,7 @@ mod tests {
             .unwrap();
 
         // The rebuilt part has "Bob" replaced, "Alice" untouched.
-        let out = Native::encode(&doc, &[], &[]).unwrap();
+        let out = Native::encode(&doc, EncodeContext::leaf(Charset::utf8())).unwrap();
         // The output is an OPC package; the body part contains the replacement.
         let body_bytes = fixtures::read_part(out.as_bytes(), BODY_PART).expect("body part present");
         let body = String::from_utf8(body_bytes).expect("body part is UTF-8");

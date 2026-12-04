@@ -8,8 +8,8 @@ use elide_core::redaction::HiddenContentPolicy;
 
 use super::TxtHandler;
 use super::handler::FORMAT_ID;
-use crate::control::{self, Stripped};
-use crate::loaded::Loaded;
+use crate::control;
+use crate::loaded::{Loaded, ReadText};
 
 /// Loader that validates and parses plain-text files. Produces one leaf
 /// [`Document`] per input.
@@ -18,10 +18,14 @@ pub(crate) struct TxtLoader;
 
 impl TxtLoader {
     /// The handler over `content`'s text without its terminal control
-    /// sequences ([`control`]).
+    /// sequences ([`control`]), each stretch of it mapped back onto the bytes
+    /// it was read from.
     pub(crate) fn load(&self, content: ContentData) -> Result<Loaded<TxtHandler>> {
-        let Stripped { kept, removed } = control::strip_owned(content.decode()?);
-        Ok(Loaded::new(TxtHandler::new(kept), removed))
+        let read = ReadText::of(&content)?;
+        let stripped = control::strip_mapped(read.text);
+        let read_from = read.offsets.compose(&stripped.kept.offsets);
+        let handler = TxtHandler::new(stripped.kept.text, read_from, content.as_bytes().len());
+        Ok(Loaded::new(handler, stripped.removed, read.charset))
     }
 }
 
@@ -36,6 +40,9 @@ impl DocumentLoader for TxtLoader {
 #[cfg(test)]
 mod tests {
     use bytes::Bytes;
+    use elide_codec::Stream;
+    use elide_core::modality::DataReader;
+    use elide_core::modality::text::{SourceRef, TextLocation};
     use elide_core::redaction::HiddenContent;
     use elide_core::{Component, ErrorKind};
 
@@ -46,6 +53,7 @@ mod tests {
         let Loaded {
             handler: doc,
             stripped,
+            ..
         } = TxtLoader.load(ContentData::from_text("hello\nworld\n"))?;
         assert_eq!(doc.id().name, "elide.text.txt");
         // The source is held verbatim, blank lines and trailing newline included.
@@ -77,6 +85,7 @@ mod tests {
         let Loaded {
             handler: doc,
             stripped,
+            ..
         } = TxtLoader.load(ContentData::from_text(
             "call Ja\u{1b}[mne Roe\u{1b}]0;x\u{7}\n",
         ))?;
@@ -86,6 +95,32 @@ mod tests {
             .map(|entry| (entry.content, entry.count))
             .collect();
         assert_eq!(stripped, [(HiddenContent::Undisplayed, 2)]);
+        Ok(())
+    }
+
+    /// A source reference addresses the bytes as they came: past what their
+    /// charset reads as more than a byte, and the control sequences stripped.
+    #[tokio::test]
+    async fn a_mark_addresses_the_source_bytes() -> Result<()> {
+        let content = ContentData::new(Bytes::from_static(b"caf\xE9 \x1b[mjos\xE9@x.org"))
+            .with_content_type("text/plain; charset=iso-8859-1");
+        let doc = TxtLoader.load(content)?.handler;
+        let resolved = doc.resolve(TextLocation::marked_source(SourceRef::new(8..18)))?;
+        assert_eq!(doc.read_at(&resolved).await?.as_str(), "jos\u{e9}@x.org");
+        let past = TextLocation::marked_source(SourceRef::new(8..19));
+        assert!(doc.resolve(past).is_err());
+        // A mark whose edge takes in a stripped control sequence is the text
+        // it covers.
+        let resolved = doc.resolve(TextLocation::marked_source(SourceRef::new(5..18)))?;
+        assert_eq!(doc.read_at(&resolved).await?.as_str(), "jos\u{e9}@x.org");
+        // Half of the two bytes a UTF-8 `é` is addresses nothing.
+        let utf8 = TxtLoader.load(ContentData::from_text("caf\u{e9}"))?.handler;
+        assert!(
+            utf8.resolve(TextLocation::marked_source(SourceRef::new(4..5)))
+                .is_err()
+        );
+        let whole = utf8.resolve(TextLocation::marked_source(SourceRef::new(3..5)))?;
+        assert_eq!(utf8.read_at(&whole).await?.as_str(), "\u{e9}");
         Ok(())
     }
 }

@@ -8,14 +8,15 @@
 //! stretches byte-identical. Splices apply right-to-left so an earlier edit's
 //! length delta never shifts a later span.
 
-use elide_codec::content::ContentData;
-use elide_codec::extract::{self, ExtractStream, Passage};
-use elide_codec::{Blob, Document, DocumentLoader, FormatId, LocalId, Native, StreamMut};
+use elide_codec::content::{Charset, ContentData};
+use elide_codec::extract::{self, ExtractStream, ReadFrom};
+use elide_codec::{Document, DocumentLoader, EncodeContext, FormatId, LocalId, Native, StreamMut};
 use elide_core::Result;
 use elide_core::modality::text::Text;
 use elide_core::redaction::HiddenContentPolicy;
 
 use super::address::{MarkupAddresser, MarkupItem, MarkupSpan};
+use super::charset;
 use super::config::MarkupConfig;
 use super::parser::build_items;
 use crate::sanitize::MarkupSanitizer;
@@ -43,8 +44,8 @@ impl Native for MarkupDocument {
         )]
     }
 
-    fn encode(&self, _blobs: &[Blob], _removed: &[LocalId]) -> Result<ContentData> {
-        let out = splice(&self.raw, self.body.items())?;
+    fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
+        let out = splice(&self.raw, self.body.items(), context.charset)?;
         Ok(ContentData::new(out.into_bytes().into()))
     }
 
@@ -63,35 +64,48 @@ pub(crate) struct MarkupLoader {
 }
 
 impl DocumentLoader for MarkupLoader {
-    /// Decode `content` as a markup [`Document`]: rebuilt by the sanitizer of
-    /// its dialect under `policy`, then parsed into its body items over the
-    /// rebuilt source, which the output is checked against on encode.
+    /// Decode `content` as a markup [`Document`]: read in its charset,
+    /// rebuilt by the sanitizer of its dialect under `policy`, its surviving
+    /// charset declaration made to name the charset it is read in, then parsed
+    /// into its body items over the rebuilt source, which the output is
+    /// checked against on encode, and written back in the same charset, a
+    /// character it lacks as a character reference.
     async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document> {
+        let declared = charset::declared(content.as_bytes(), self.config.dialect);
+        let (text, charset) = Charset::read(&content, declared.as_deref())?;
         let sanitizer = MarkupSanitizer::new(self.config.dialect, policy);
-        let (raw, stripped) = sanitizer.sanitize(content.decode()?)?;
-        let items = build_items(&raw, self.config)?;
+        let mut rebuilt = sanitizer.sanitize(text)?;
+        let reconciled = charset::reconcile(&mut rebuilt.text, &charset, self.config.dialect);
+        // The text items are read from maps onto the rebuilt text, that onto
+        // the text as read, and that onto the bytes.
+        let offsets = charset
+            .offsets(content.as_bytes())
+            .compose(&rebuilt.offsets)
+            .compose(&reconciled);
+        let items = build_items(&rebuilt.text, self.config)?;
+        let addresser = ReadFrom::new(MarkupAddresser, offsets);
         let native = MarkupDocument {
-            body: ExtractStream::new(self.format_id, items, MarkupAddresser),
-            raw,
+            body: ExtractStream::new(self.format_id, items, addresser),
+            raw: rebuilt.text,
             sanitizer,
         };
-        Ok(Document::new(self.format_id, native, Vec::new()).with_stripped(stripped))
+        Ok(Document::new(self.format_id, native, Vec::new())
+            .with_stripped(rebuilt.stripped)
+            .with_charset(charset))
     }
 }
 
 /// Write each item's current value back into `raw`, returning the rebuilt
 /// string: only the stretch of each item a redaction changed, escaped for
-/// where it lands.
+/// where it lands in `charset`.
 ///
 /// Item spans come from disjoint quick-xml events over this same `raw`, so
-/// they never overlap. A separator stands for its markup and is never written
-/// back.
-fn splice(raw: &str, items: &[MarkupItem]) -> Result<String> {
-    let splices = items
-        .iter()
-        .filter(|item| item.passage != Passage::Separator)
-        .filter_map(|item| item.address.write_back(&item.value))
-        .collect();
+/// they never overlap.
+fn splice(raw: &str, items: &[MarkupItem], charset: &Charset) -> Result<String> {
+    let mut splices = Vec::new();
+    for item in items {
+        splices.extend(item.address.write_back(&item.value, charset)?);
+    }
     extract::splice(raw, splices)
 }
 
@@ -124,7 +138,7 @@ mod tests {
         }
 
         fn encoded(&self) -> String {
-            splice(&self.raw, self.stream.items()).unwrap()
+            splice(&self.raw, self.stream.items(), Charset::utf8()).unwrap()
         }
     }
 

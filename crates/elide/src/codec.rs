@@ -22,7 +22,7 @@
 // (`string`, `extract`) and test doubles (`mocks`) are deliberately not
 // re-exported here.
 #[doc(inline)]
-pub use elide_codec::content::ContentData;
+pub use elide_codec::content::{Charset, CharsetSource, ContentData};
 #[doc(inline)]
 pub use elide_codec::{
     Blob, Document, DocumentLoader, Encode, Format, FormatId, LeafDocument, Loader, LocalId,

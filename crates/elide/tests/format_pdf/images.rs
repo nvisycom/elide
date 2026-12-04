@@ -17,7 +17,7 @@ fn image_blobs(doc: &Document) -> Vec<(LocalId, Bytes)> {
     doc.blobs()
         .iter()
         .filter(|blob| blob.id.as_str().starts_with("img-"))
-        .map(|blob| (blob.id.clone(), blob.bytes.clone()))
+        .map(|blob| (blob.id.clone(), blob.content.to_bytes()))
         .collect()
 }
 

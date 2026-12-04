@@ -19,7 +19,7 @@ use std::ops::Range;
 use elide_codec::content::ContentData;
 use elide_codec::extract::OffsetMap;
 use elide_codec::string::{ContiguousSpan, DisjointSpans, RedactRange};
-use elide_codec::{Encode, Format, FormatId, Stream};
+use elide_codec::{Encode, EncodeContext, Format, FormatId, Stream};
 use elide_core::modality::text::{Marked, Text, TextData, TextLocation};
 use elide_core::modality::{Chunk, DataReader, DataWriter};
 use elide_core::redaction::Redactions;
@@ -48,11 +48,14 @@ pub fn format() -> Format {
 pub(crate) struct TxtHandler {
     text: String,
     blocks: Vec<Range<usize>>,
-    /// The map from `text` back to the text as read, which every source
-    /// reference addresses: the identity until a redaction, then one atomic
-    /// run per stretch a redaction replaced.
+    /// The map from `text` back onto the source bytes, which every source
+    /// reference addresses: where the text was read from until a redaction,
+    /// then with one atomic run per stretch a redaction replaced.
     reads: OffsetMap,
-    /// The length of the text as read.
+    /// The map from the text as read onto the source bytes, which says what a
+    /// reference covers whole.
+    read_from: OffsetMap,
+    /// The length of the source.
     read_len: usize,
 }
 
@@ -112,8 +115,8 @@ impl Stream<Text> for TxtHandler {
 }
 
 impl Encode for TxtHandler {
-    fn encode(&self) -> Result<ContentData> {
-        Ok(ContentData::from_text(self.text.clone()))
+    fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
+        Ok(ContentData::from_text(context.charset.drawn(&self.text)))
     }
 }
 
@@ -155,14 +158,16 @@ impl DataWriter<Text> for TxtHandler {
 }
 
 impl TxtHandler {
-    /// A handler over the document's raw text.
-    pub(crate) fn new(text: String) -> Self {
+    /// A handler over the document's text, `read_from` mapping it onto the
+    /// `read_len` source bytes it was read from.
+    pub(crate) fn new(text: String, read_from: OffsetMap, read_len: usize) -> Self {
         let blocks = paragraph_blocks(&text);
         Self {
-            reads: OffsetMap::identity(0, text.len()),
-            read_len: text.len(),
             text,
             blocks,
+            reads: read_from.clone(),
+            read_from,
+            read_len,
         }
     }
 
@@ -170,18 +175,27 @@ impl TxtHandler {
     ///
     /// # Errors
     ///
-    /// [`MalformedInput`] for a range the text as read does not hold.
+    /// [`MalformedInput`] for a range the text as read does not hold, or
+    /// one taking part of what a character was read from.
     ///
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn current_range(&self, read: &Range<usize>) -> Result<Range<usize>> {
         let ranges = self.reads.decoded_ranges(read.clone());
-        match (ranges.first(), ranges.last()) {
-            (Some(first), Some(last)) if read.end <= self.read_len => Ok(first.start..last.end),
-            _ => Err(Error::malformed(format!(
-                "source range {}..{} is outside the text ({} bytes as read)",
+        let (Some(first), Some(last), true) =
+            (ranges.first(), ranges.last(), read.end <= self.read_len)
+        else {
+            return Err(Error::malformed(format!(
+                "source range {}..{} addresses no text ({} bytes as read)",
                 read.start, read.end, self.read_len
-            ))),
+            )));
+        };
+        if self.read_from.whole(read.clone()).is_none() {
+            return Err(Error::malformed(format!(
+                "source range {}..{} takes part of a character",
+                read.start, read.end
+            )));
         }
+        Ok(first.start..last.end)
     }
 
     /// The document text. Test-only inspection helper.
@@ -231,15 +245,19 @@ fn paragraph_blocks(text: &str) -> Vec<Range<usize>> {
 
 #[cfg(test)]
 mod tests {
+    use elide_codec::content::Charset;
     use elide_core::ErrorKind;
     use elide_core::modality::text::{SourceRef, TextReplacement};
     use elide_core::primitive::Color;
     use elide_core::redaction::HiddenContentPolicy;
 
     use super::*;
+    use crate::loaded::encode;
 
+    /// A handler over UTF-8 `text`, read as it stands.
     fn handler(text: &str) -> TxtHandler {
-        TxtHandler::new(text.to_string())
+        let read_from = Charset::utf8().offsets(text.as_bytes());
+        TxtHandler::new(text.to_owned(), read_from, text.len())
     }
 
     fn collect_chunks(text: &str) -> Vec<(usize, usize, String)> {
@@ -351,6 +369,25 @@ mod tests {
         )]))
         .await?;
         assert_eq!(h.text(), "Call ████ now");
+        Ok(())
+    }
+
+    /// Covered text in a charset without `█`, read with no content type to
+    /// move to UTF-8 under, is drawn with a mark the charset has.
+    #[tokio::test]
+    async fn a_cover_in_a_charset_without_the_mark_is_drawn_in_it() -> Result<()> {
+        let content = ContentData::from(&b"Gr\xFC\xDFe an J\xF6rg Gr\xFC\xDFe"[..]);
+        let (text, charset) = Charset::read(&content, None)?;
+        let mut h = handler(&text);
+        let start = text.find("Jörg").unwrap();
+        h.write_at(Redactions::from([(
+            TextLocation::inline(start..start + "Jörg".len()),
+            TextReplacement::covered(Color::BLACK),
+        )]))
+        .await?;
+        let encoded = h.encode(EncodeContext::leaf(&charset))?;
+        let out = charset.write(str::from_utf8(encoded.as_bytes()).unwrap())?;
+        assert_eq!(out.as_bytes(), b"Gr\xFC\xDFe an #### Gr\xFC\xDFe");
         Ok(())
     }
 
@@ -506,14 +543,14 @@ mod tests {
     #[test]
     fn encode_round_trips_with_trailing_newline() -> Result<()> {
         let h = handler("hello\nworld\n");
-        assert_eq!(h.encode()?.as_bytes(), b"hello\nworld\n");
+        assert_eq!(encode(&h)?.as_bytes(), b"hello\nworld\n");
         Ok(())
     }
 
     #[test]
     fn encode_round_trips_without_trailing_newline() -> Result<()> {
         let h = handler("no newline");
-        assert_eq!(h.encode()?.as_bytes(), b"no newline");
+        assert_eq!(encode(&h)?.as_bytes(), b"no newline");
         Ok(())
     }
 
@@ -521,7 +558,7 @@ mod tests {
     fn encode_preserves_blank_line_gaps() -> Result<()> {
         // Blank lines are not chunks but must survive in the output verbatim.
         let h = handler("a\n\n\n\nb\n");
-        assert_eq!(h.encode()?.as_bytes(), b"a\n\n\n\nb\n");
+        assert_eq!(encode(&h)?.as_bytes(), b"a\n\n\n\nb\n");
         Ok(())
     }
 

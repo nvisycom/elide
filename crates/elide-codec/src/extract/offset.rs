@@ -109,8 +109,17 @@ pub struct OffsetMap {
 }
 
 impl OffsetMap {
-    /// Build a map from an explicit list of runs.
+    /// Build a map from an explicit list of runs, in decoded order: none
+    /// starts or ends before the one before it, though runs may share a
+    /// decoded range (a character whose bytes are split between sections).
     pub fn new(runs: Vec<OffsetRun>) -> Self {
+        debug_assert!(
+            runs.windows(2).all(|pair| {
+                pair[0].decoded.start <= pair[1].decoded.start
+                    && pair[0].decoded.end <= pair[1].decoded.end
+            }),
+            "offset runs lie in decoded order"
+        );
         Self { runs }
     }
 
@@ -206,7 +215,18 @@ impl OffsetMap {
     /// embedded entity gives one uninterrupted raw range. Returns empty for an
     /// empty range or one outside the mapped text.
     pub fn raw_ranges(&self, decoded: Range<usize>) -> Vec<Range<usize>> {
-        self.translate(decoded, |run| &run.decoded, |run| &run.raw)
+        // Runs lie in decoded order, so those under `decoded` are one stretch
+        // of them, found without reading the rest.
+        let first = self
+            .runs
+            .partition_point(|run| run.decoded.end <= decoded.start);
+        let len = self.runs[first..].partition_point(|run| run.decoded.start < decoded.end);
+        translate(
+            &self.runs[first..first + len],
+            decoded,
+            |run| &run.decoded,
+            |run| &run.raw,
+        )
     }
 
     /// This map once the stretch `replaced` of its decoded text, `len` bytes
@@ -250,10 +270,23 @@ impl OffsetMap {
                 None => changed.start -= read[..changed.start].chars().next_back()?.len_utf8(),
             }
         }
-        let raw = self.raw_ranges(changed);
-        let raw = raw.first()?.start..raw.last()?.end;
-        let decoded = self.decoded_ranges(raw.clone());
-        let decoded = decoded.first()?.start..decoded.last()?.end;
+        // Runs may lie out of source order (a value split between sections
+        // written out of order), so the raw extent of a stretch can take in
+        // the bytes of characters outside it: widen both until the text
+        // rewritten and the bytes it is written over are the same characters,
+        // so none is written twice. Bytes in that extent no character maps
+        // onto (another parameter between sections) are written over too; a
+        // caller whose map has such gaps checks the extent before splicing.
+        let mut decoded = changed;
+        let raw = loop {
+            let raw = extent(&self.raw_ranges(decoded.clone()))?;
+            let wider = extent(&self.decoded_ranges(raw.clone()))?;
+            let merged = decoded.start.min(wider.start)..decoded.end.max(wider.end);
+            if merged == decoded {
+                break raw;
+            }
+            decoded = merged;
+        };
         let text = &value[decoded.start..value.len() - (read.len() - decoded.end)];
         Some(Rewrite { raw, text })
     }
@@ -270,48 +303,69 @@ impl OffsetMap {
     /// several ranges; contiguous decoded ranges coalesce. Returns empty for an
     /// empty range or one outside the mapped raw text.
     pub fn decoded_ranges(&self, raw: Range<usize>) -> Vec<Range<usize>> {
-        self.translate(raw, |run| &run.raw, |run| &run.decoded)
+        // Runs may lie out of raw order, so every one is read.
+        translate(&self.runs, raw, |run| &run.raw, |run| &run.decoded)
     }
 
-    /// Translate `range`, expressed in the dimension `from` reads off a run,
-    /// into the dimension `to` reads, coalescing contiguous results.
-    fn translate(
-        &self,
-        range: Range<usize>,
-        from: impl Fn(&OffsetRun) -> &Range<usize>,
-        to: impl Fn(&OffsetRun) -> &Range<usize>,
-    ) -> Vec<Range<usize>> {
-        if range.start >= range.end {
-            return Vec::new();
-        }
-        let mut ranges: Vec<Range<usize>> = Vec::new();
-        for run in &self.runs {
-            let (source, target) = (from(run), to(run));
-            let start = range.start.max(source.start);
-            let end = range.end.min(source.end);
-            if start >= end {
-                continue;
-            }
-            let mapped = match run.kind {
-                // Offsets within an identity run advance one-for-one, so the
-                // target slice is the run's target start shifted by the overlap.
-                RunKind::Identity => {
-                    let target_start = target.start + (start - source.start);
-                    target_start..target_start + (end - start)
-                }
-                // An entity is indivisible in both directions: any overlap
-                // yields its whole range on the other side.
-                RunKind::Entity => target.clone(),
-            };
-            match ranges.last_mut() {
-                // Coalesce a range contiguous with the previous one so a
-                // continuous span reads back as one uninterrupted range.
-                Some(prev) if prev.end == mapped.start => prev.end = mapped.end,
-                _ => ranges.push(mapped),
-            }
-        }
-        ranges
+    /// The decoded range the raw bytes `raw` read as, when they cover the
+    /// whole of what each character in it was read from: `None` for a range
+    /// taking part of an entity's bytes (half of what a character or a
+    /// reference was read from), or mapping onto no decoded text. Bytes at
+    /// its edges no text maps onto (a stripped control sequence) are no part
+    /// of a character, so they are passed over.
+    pub fn whole(&self, raw: Range<usize>) -> Option<Range<usize>> {
+        let decoded = extent(&self.decoded_ranges(raw.clone()))?;
+        let read_from = extent(&self.raw_ranges(decoded.clone()))?;
+        (raw.start <= read_from.start && read_from.end <= raw.end).then_some(decoded)
     }
+}
+
+/// Translate `range`, expressed in the dimension `from` reads off each of
+/// `runs`, into the dimension `to` reads, coalescing contiguous results.
+fn translate(
+    runs: &[OffsetRun],
+    range: Range<usize>,
+    from: impl Fn(&OffsetRun) -> &Range<usize>,
+    to: impl Fn(&OffsetRun) -> &Range<usize>,
+) -> Vec<Range<usize>> {
+    if range.start >= range.end {
+        return Vec::new();
+    }
+    let mut ranges: Vec<Range<usize>> = Vec::new();
+    for run in runs {
+        let (source, target) = (from(run), to(run));
+        let start = range.start.max(source.start);
+        let end = range.end.min(source.end);
+        if start >= end {
+            continue;
+        }
+        let mapped = match run.kind {
+            // Offsets within an identity run advance one-for-one, so the
+            // target slice is the run's target start shifted by the overlap.
+            RunKind::Identity => {
+                let target_start = target.start + (start - source.start);
+                target_start..target_start + (end - start)
+            }
+            // An entity is indivisible in both directions: any overlap
+            // yields its whole range on the other side.
+            RunKind::Entity => target.clone(),
+        };
+        match ranges.last_mut() {
+            // Coalesce a range contiguous with the previous one so a
+            // continuous span reads back as one uninterrupted range.
+            Some(prev) if prev.end == mapped.start => prev.end = mapped.end,
+            _ => ranges.push(mapped),
+        }
+    }
+    ranges
+}
+
+/// The range from the least start of `ranges` to the greatest end, in
+/// whatever order they come.
+fn extent(ranges: &[Range<usize>]) -> Option<Range<usize>> {
+    let start = ranges.iter().map(|range| range.start).min()?;
+    let end = ranges.iter().map(|range| range.end).max()?;
+    Some(start..end)
 }
 
 /// The byte length of the longest common prefix of `a` and `b`, on a character
@@ -478,6 +532,17 @@ mod tests {
         let rewrite = map.rewrite(read, "Alice & Bobby").unwrap();
         assert_eq!((rewrite.raw, rewrite.text), (114..115, "bby"));
         assert_eq!(map.rewrite(read, read), None);
+
+        // Out of source order, the stretch widens until the text written and
+        // the bytes it is written over are the same characters.
+        let scattered = OffsetMap::new(vec![
+            OffsetRun::identity(0..1, 0..1),
+            OffsetRun::identity(1..2, 10..11),
+            OffsetRun::identity(2..3, 20..21),
+            OffsetRun::identity(3..4, 5..6),
+        ]);
+        let rewrite = scattered.rewrite("abcd", "XYcd").unwrap();
+        assert_eq!((rewrite.raw, rewrite.text), (0..21, "XYcd"));
     }
 
     #[test]
@@ -578,5 +643,20 @@ mod tests {
         let map = OffsetMap::identity(100, 5);
         assert!(map.decoded_ranges(102..102).is_empty());
         assert!(map.decoded_ranges(200..212).is_empty());
+    }
+
+    /// A character whose bytes are split between two sections is two runs
+    /// over one decoded range: a range over it finds both, and one past it
+    /// neither.
+    #[test]
+    fn runs_sharing_a_character_are_both_found() {
+        let map = OffsetMap::new(vec![
+            OffsetRun::entity(0..2, 10..13),
+            OffsetRun::entity(0..2, 0..3),
+            OffsetRun::identity(2..3, 20..21),
+        ]);
+        assert_eq!(map.raw_ranges(0..1), vec![10..13, 0..3]);
+        assert_eq!(map.raw_ranges(2..3), vec![20..21]);
+        assert_eq!(map.raw_ranges(0..3), vec![10..13, 0..3, 20..21]);
     }
 }

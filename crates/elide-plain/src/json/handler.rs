@@ -9,19 +9,17 @@
 //! redaction changed, so formatting (indentation, key order, whitespace) and
 //! every byte outside a redacted stretch, escapes included, stay as written.
 
-use std::borrow::Cow;
 use std::fmt;
 
 use elide_codec::content::ContentData;
-use elide_codec::extract::{ExtractStream, Splice, splice};
-use elide_codec::{Encode, Format, FormatId, Stream};
+use elide_codec::extract::{ExtractStream, OffsetMap, ReadFrom, Splice, splice, splice_mapped};
+use elide_codec::{Encode, EncodeContext, Format, FormatId, Stream};
 use elide_core::modality::text::{Text, TextData, TextLocation};
 use elide_core::modality::{Chunk, DataReader, DataWriter};
 use elide_core::redaction::Redactions;
 use elide_core::{Component, Result};
 
 use super::JsonLoader;
-use super::escape::json_escape;
 use super::parser::parse_items;
 use super::span::{JsonAddresser, JsonSpan};
 use crate::control::{self, Stripped};
@@ -42,9 +40,11 @@ pub fn format() -> Format {
 pub(crate) struct JsonHandler {
     /// The keys, string values, and scalars.
     body: ExtractStream<JsonSpan>,
-    /// The source the items were read from, which encode splices them into
-    /// and every source reference addresses.
+    /// The source the items were read from, which encode splices them into.
     source: String,
+    /// The map from `source` onto the bytes it was read from, which every
+    /// source reference addresses.
+    offsets: OffsetMap,
 }
 
 impl fmt::Debug for JsonHandler {
@@ -56,41 +56,46 @@ impl fmt::Debug for JsonHandler {
 }
 
 impl JsonHandler {
-    /// Lex JSON source into a handler, preserving its formatting verbatim.
+    /// Lex JSON source into a handler, preserving its formatting verbatim,
+    /// `offsets` mapping the source onto the bytes it was read from.
     ///
     /// # Errors
     ///
     /// [`MalformedInput`] if the source is not well-formed JSON.
     ///
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
-    pub(super) fn parse(source: &str) -> Result<Self> {
-        let items = parse_items(source)?;
+    pub(super) fn parse(source: String, offsets: OffsetMap) -> Result<Self> {
+        let items = parse_items(&source)?;
+        let addresser = ReadFrom::new(JsonAddresser, offsets.clone());
         Ok(Self {
-            body: ExtractStream::new(FORMAT_ID, items, JsonAddresser),
-            source: source.to_owned(),
+            body: ExtractStream::new(FORMAT_ID, items, addresser),
+            source,
+            offsets,
         })
     }
 
     /// This handler with the terminal control sequences each key and string
-    /// value decodes to stripped ([`control`]). A changed string is written
-    /// again, escaped; the rest of the source stays as written.
+    /// value decodes to stripped ([`control`]): the bytes each was read from
+    /// cut, so the rest of the source, escapes included, stays as written and
+    /// maps onto where it was.
     pub(super) fn strip_controls(self) -> Result<Stripped<Self>> {
         let mut removed = 0;
         let mut splices = Vec::new();
         for item in self.body.items().iter().filter(|item| item.address.quoted) {
-            let stripped = control::strip(&item.value);
-            removed += stripped.removed;
-            if let Cow::Owned(value) = stripped.kept {
-                splices.push(Splice {
-                    raw: item.address.range.clone(),
-                    text: json_escape(&value),
-                });
+            let controls = control::controls(&item.value);
+            removed += controls.runs;
+            for decoded in controls.ranges {
+                let raw = item.address.offsets.raw_ranges(decoded);
+                if let (Some(first), Some(last)) = (raw.first(), raw.last()) {
+                    splices.push(Splice::new(first.start..last.end, ""));
+                }
             }
         }
         let kept = if splices.is_empty() {
             self
         } else {
-            Self::parse(&splice(&self.source, splices)?)?
+            let (source, spliced) = splice_mapped(&self.source, splices)?;
+            Self::parse(source, self.offsets.compose(&spliced))?
         };
         Ok(Stripped { kept, removed })
     }
@@ -111,12 +116,12 @@ impl Stream<Text> for JsonHandler {
 }
 
 impl Encode for JsonHandler {
-    fn encode(&self) -> Result<ContentData> {
+    fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
         let splices = self
             .body
             .items()
             .iter()
-            .filter_map(|item| item.address.write_back(&item.value))
+            .filter_map(|item| item.address.write_back(&item.value, context.charset))
             .collect();
         Ok(ContentData::from_text(splice(&self.source, splices)?))
     }
@@ -136,15 +141,18 @@ impl DataWriter<Text> for JsonHandler {
 
 #[cfg(test)]
 mod tests {
+    use elide_codec::content::Charset;
     use elide_core::ErrorKind;
     use elide_core::modality::ModalityLocation;
     use elide_core::modality::text::{SourceRef, TextReplacement};
     use elide_core::primitive::Color;
 
     use super::*;
+    use crate::loaded::encode;
 
     fn handler(src: &str) -> JsonHandler {
-        JsonHandler::parse(src).expect("valid JSON")
+        let offsets = Charset::utf8().offsets(src.as_bytes());
+        JsonHandler::parse(src.to_owned(), offsets).expect("valid JSON")
     }
 
     /// The first chunk whose decoded value equals `value`.
@@ -157,7 +165,7 @@ mod tests {
     }
 
     fn encoded(h: &JsonHandler) -> String {
-        h.encode().unwrap().decode().unwrap()
+        encode(h).unwrap().decode().unwrap()
     }
 
     #[tokio::test]
