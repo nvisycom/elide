@@ -68,6 +68,9 @@ console_error_panic_hook = { workspace = true, features = [] }
 # thread; no `unsafe` in this crate.
 send_wrapper = { workspace = true, features = ["futures"] }
 
+# Cryptography
+zeroize = { workspace = true, features = [] }
+
 [dev-dependencies]
 # WebAssembly / browser bindings
 wasm-bindgen-test = { workspace = true, features = [] }

@@ -17,6 +17,7 @@ mod unauthenticated;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 
 pub use self::authenticated::AuthenticatedProvider;
 pub use self::unauthenticated::UnauthenticatedProvider;
@@ -48,7 +49,7 @@ impl Provider {
     #[cfg_attr(docsrs, doc(cfg(feature = "openai-gpt")))]
     pub fn openai(api_key: impl Into<String>, model: impl Into<String>) -> Self {
         Self::OpenAi(AuthenticatedProvider {
-            api_key: api_key.into(),
+            api_key: Zeroizing::new(api_key.into()),
             model: model.into(),
             base_url: None,
         })
@@ -59,7 +60,7 @@ impl Provider {
     #[cfg_attr(docsrs, doc(cfg(feature = "anthropic-claude")))]
     pub fn anthropic(api_key: impl Into<String>, model: impl Into<String>) -> Self {
         Self::Anthropic(AuthenticatedProvider {
-            api_key: api_key.into(),
+            api_key: Zeroizing::new(api_key.into()),
             model: model.into(),
             base_url: None,
         })
@@ -70,7 +71,7 @@ impl Provider {
     #[cfg_attr(docsrs, doc(cfg(feature = "google-gemini")))]
     pub fn gemini(api_key: impl Into<String>, model: impl Into<String>) -> Self {
         Self::Gemini(AuthenticatedProvider {
-            api_key: api_key.into(),
+            api_key: Zeroizing::new(api_key.into()),
             model: model.into(),
             base_url: None,
         })

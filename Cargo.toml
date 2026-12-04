@@ -109,7 +109,7 @@ hex = { version = "0.4", features = [] }
 blake3 = { version = "1.8", features = [] }
 
 # Cryptography
-aes-gcm = { version = "0.11", features = [] }
+aes-gcm = { version = "0.11.1", features = [] }
 zeroize = { version = "1.9", features = [] }
 
 # Procedural macros

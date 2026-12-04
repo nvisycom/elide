@@ -118,9 +118,19 @@ impl<M: TextRedactable> Operator<M> for HmacHash {
 mod tests {
 
     use elide_core::modality::text::TextData;
-    use zeroize::Zeroizing;
+    use hmac::digest::block_api::EagerHash;
+    use zeroize::{ZeroizeOnDrop, Zeroizing};
 
     use super::*;
+
+    /// The MAC's state, the inner and outer hashes primed with the key, is
+    /// wiped when it drops.
+    #[test]
+    fn the_keyed_state_is_wiped_on_drop() {
+        fn wiped<T: ZeroizeOnDrop>() {}
+        wiped::<<Sha256 as EagerHash>::Core>();
+        wiped::<<Sha512 as EagerHash>::Core>();
+    }
 
     #[tokio::test]
     async fn digest_is_stable_for_a_fixed_key() {

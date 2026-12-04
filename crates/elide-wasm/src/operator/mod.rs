@@ -26,6 +26,7 @@ use elide::redaction::{DynOperator, Operator as RustOperator, Rule as RustRule};
 use serde::Deserialize;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
+use zeroize::Zeroizing;
 
 use crate::error::{ElideError, from_js, from_js_or_default, language_tag};
 
@@ -482,13 +483,14 @@ impl Operator {
     /// configuration.
     #[wasm_bindgen(js_name = hmac)]
     pub fn hmac(key: Vec<u8>, config: Option<Ts<HmacConfig>>) -> Result<Operator, ElideError> {
+        let key = Zeroizing::new(key);
         if key.is_empty() {
             return Err(ElideError::configuration("an HMAC key must not be empty"));
         }
         let config = from_js_or_default(config.as_ref(), "HMAC config")?;
         let hmac = match config.algorithm {
-            Sha2Algorithm::Sha256 => HmacHash::sha256(key),
-            Sha2Algorithm::Sha512 => HmacHash::sha512(key),
+            Sha2Algorithm::Sha256 => HmacHash::sha256(key.as_slice()),
+            Sha2Algorithm::Sha512 => HmacHash::sha512(key.as_slice()),
         };
         Ok(Self(OperatorKind::Hmac(hmac)))
     }
@@ -501,13 +503,16 @@ impl Operator {
     /// Rejects a `key` that is not 32 bytes.
     #[wasm_bindgen(js_name = encrypt)]
     pub fn encrypt(key: Vec<u8>) -> Result<Operator, ElideError> {
+        let key = Zeroizing::new(key);
         if key.len() != AES_KEY_LEN {
             return Err(ElideError::configuration(format!(
                 "an AES-256 key is {AES_KEY_LEN} bytes, not {}",
                 key.len()
             )));
         }
-        Ok(Self(OperatorKind::Encrypt(AesEncrypt::with_key(key))))
+        Ok(Self(OperatorKind::Encrypt(AesEncrypt::with_key(
+            key.as_slice(),
+        ))))
     }
 
     /// Remove the matched value entirely (text, tabular, audio).
