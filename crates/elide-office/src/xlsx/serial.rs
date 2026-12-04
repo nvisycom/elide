@@ -31,7 +31,7 @@ impl Epoch {
             Self::Y1904 if days < 0 => return None,
             Self::Y1904 => date(1904, 1, 1),
         };
-        start.checked_add(Span::new().days(days)).ok()
+        start.checked_add(Span::new().try_days(days).ok()?).ok()
     }
 
     /// The serial day `on` is, or `None` before the epoch.
@@ -99,6 +99,14 @@ mod tests {
         assert_eq!(Epoch::Y1900.iso("31850").as_deref(), Some("1987-03-14"));
         assert_eq!(Epoch::Y1900.number("1987-03-14").as_deref(), Some("31850"));
         assert_eq!(Epoch::Y1904.iso("0").as_deref(), Some("1904-01-01"));
+    }
+
+    #[test]
+    fn a_number_past_every_date_names_none() {
+        for epoch in [Epoch::Y1900, Epoch::Y1904] {
+            assert_eq!(epoch.iso("1000000000"), None);
+            assert_eq!(epoch.iso("1e300"), None);
+        }
     }
 
     #[test]
