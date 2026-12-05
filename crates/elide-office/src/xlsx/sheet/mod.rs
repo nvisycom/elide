@@ -47,7 +47,7 @@ pub(crate) struct SheetCell {
     /// The group (`si`) of the shared formula the cell defines, when it is
     /// one's master: the cells that share it name the group and hold no
     /// formula of their own, so rewriting the master strands them.
-    pub(crate) shared_formula: Option<String>,
+    pub(crate) shared_formula: Option<u32>,
 }
 
 /// The text a [`SheetCell`] carries.
@@ -194,7 +194,7 @@ struct OpenCell {
     /// The cell's style index (`s`), when it has one.
     style: Option<u32>,
     /// The group of the shared formula the cell is the master of.
-    shared_formula: Option<String>,
+    shared_formula: Option<u32>,
     /// Attributes other than `t`, verbatim (values `"`-escaped), for the rewrite.
     attributes: String,
     /// Byte offset just past a `<t>` open, while inside it.
@@ -351,22 +351,20 @@ impl OpenCell {
 
 /// The `si` group of the shared formula `f` defines, when it is a master
 /// (`t="shared"` with the `ref` range it fills).
-fn shared_master(f: &quick_xml::events::BytesStart<'_>) -> Result<Option<String>> {
+fn shared_master(f: &quick_xml::events::BytesStart<'_>) -> Result<Option<u32>> {
     let (shared, group, master) = formula_attributes(f)?;
     Ok(group.filter(|_| shared && master))
 }
 
 /// Whether `f` is `t="shared"`, its `si` group, and whether it names the
-/// `ref` range a master fills.
-fn formula_attributes(
-    f: &quick_xml::events::BytesStart<'_>,
-) -> Result<(bool, Option<String>, bool)> {
+/// `ref` range a master fills. A group is a number, so `0` and `00` are one.
+fn formula_attributes(f: &quick_xml::events::BytesStart<'_>) -> Result<(bool, Option<u32>, bool)> {
     let (mut shared, mut group, mut master) = (false, None, false);
     for attr in f.attributes() {
         let attr = attr.map_err(|err| Error::malformed(format!("formula attribute: {err}")))?;
         match attr.key.local_name().as_ref() {
             "t" => shared = decoded_attribute(&attr.value)? == "shared",
-            "si" => group = Some(decoded_attribute(&attr.value)?.trim().to_owned()),
+            "si" => group = decoded_attribute(&attr.value)?.trim().parse().ok(),
             "ref" => master = true,
             _ => {}
         }
@@ -375,7 +373,7 @@ fn formula_attributes(
 }
 
 /// Whether `f` uses, and does not define, a shared formula of one of `groups`.
-fn uses_group(f: &quick_xml::events::BytesStart<'_>, groups: &HashSet<String>) -> Result<bool> {
+fn uses_group(f: &quick_xml::events::BytesStart<'_>, groups: &HashSet<u32>) -> Result<bool> {
     let (shared, group, master) = formula_attributes(f)?;
     Ok(shared && !master && group.is_some_and(|group| groups.contains(&group)))
 }
@@ -383,10 +381,7 @@ fn uses_group(f: &quick_xml::events::BytesStart<'_>, groups: &HashSet<String>) -
 /// The byte ranges of every `<f>` in the sheet `raw` that uses (and does not
 /// define) a shared formula of one of `groups`: what to remove so the cells
 /// sharing a rewritten master keep their cached values as plain values.
-pub(crate) fn shared_formula_uses(
-    raw: &str,
-    groups: &HashSet<String>,
-) -> Result<Vec<Range<usize>>> {
+pub(crate) fn shared_formula_uses(raw: &str, groups: &HashSet<u32>) -> Result<Vec<Range<usize>>> {
     let mut reader = SpannedReader::new(raw);
     let mut uses = Vec::new();
     let mut open: Option<usize> = None;
