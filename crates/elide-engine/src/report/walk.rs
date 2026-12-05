@@ -230,6 +230,13 @@ impl CharsetRecord {
 /// source }`, its part's path as `id`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The charset a text part was read in, when it was not UTF-8: the part's path \
+        as `id`, the `charset`, and how it was found, as `source`."
+    )
+)]
 pub struct CharsetItem {
     /// The part read in it.
     #[serde(rename = "id")]

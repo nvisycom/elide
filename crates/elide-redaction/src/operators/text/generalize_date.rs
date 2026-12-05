@@ -22,6 +22,13 @@ use crate::operators::{Attempt, TryOperator};
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "How coarse a generalized date becomes. Every rendering is numeric and keeps \
+        the input's own layout (ISO dashes or US slashes)."
+    )
+)]
 pub enum DateGranularity {
     /// Year only: `1987-03-14` → `1987`. The HIPAA Safe Harbor default,
     /// §164.514(b)(2)(i)(C) keeps year but drops finer date elements.

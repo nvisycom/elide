@@ -46,6 +46,13 @@ pub struct ScopeMetadata {
     /// [`LabelRef`]: crate::entity::LabelRef
     /// [`LabelCatalog`]: crate::entity::LabelCatalog
     #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "Classifications of the document (`\"medical\"`, `\"gdpr-request\"`). Named \
+            tags rather than labels, which name the kinds of entity to detect."
+        )
+    )]
     pub tags: Vec<HipStr<'static>>,
     /// The caller-asserted business purpose driving this request (e.g.
     /// `"fraud_detection"`, `"gdpr_erasure_request"`). A scope-aware operator

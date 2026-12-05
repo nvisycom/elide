@@ -69,6 +69,13 @@ pub enum Disclosure {
     /// [decisions](super::Certificate::decisions) says who, why, and when.
     Suppressed,
     /// The policy chose an operator that leaves it as it was, such as `Keep`.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "The policy chose a treatment that leaves the finding as it was, such as \
+            `keep`."
+        )
+    )]
     Kept {
         /// The policy's decision.
         selection: Selected,

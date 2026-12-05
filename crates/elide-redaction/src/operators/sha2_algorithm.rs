@@ -16,6 +16,13 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Which SHA-2 width a hashing operator uses: SHA-256 or SHA-512, for the plain \
+        SHA-2 hash and the HMAC hash alike."
+    )
+)]
 pub enum Sha2Algorithm {
     /// SHA-256, 32-byte digest, 64-char hex.
     #[default]
