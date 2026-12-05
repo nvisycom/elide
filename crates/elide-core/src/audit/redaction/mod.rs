@@ -41,6 +41,13 @@ pub struct Selected {
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
     )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "The policy's rationale, when the matched rule carried one. Absent or \
+            `null` otherwise."
+        )
+    )]
     pub attribution: Option<Attribution>,
 }
 
@@ -76,17 +83,17 @@ impl Selected {
 }
 
 /// The redaction *execution*: the entity was hidden as a [`Selected`] event
-/// decided.
+/// decided it would be.
 ///
 /// It records how much what the operator wrote leaks, and where it wrote.
 ///
-/// It names that selection event by its hash, so which operator ran and why
-/// are read from the decision itself, see [`AuditLog::applied_selection`]. Its
-/// own leak profile is the treatment that ran, which can leak less than the
-/// decision's when the operator has a fallback. [`AuditLog::verify`] checks the link names
-/// an earlier selection event on the same trail. `location` is where the
-/// operator wrote: the entity's location, with a mark resolved to the span it
-/// covers.
+/// It names that selection event by its hash, so which operator ran and why are
+/// read from the decision itself, see [`AuditLog::applied_selection`]. Its own
+/// leak profile is the treatment that ran, which can leak less than the
+/// decision's when the operator has a fallback. [`AuditLog::verify`] checks
+/// that the link names an earlier selection event on the same trail.
+/// `location` is where the operator wrote: the entity's location, with a mark
+/// resolved to the span it covers.
 ///
 /// [`AuditLog::applied_selection`]: crate::audit::AuditLog::applied_selection
 /// [`AuditLog::verify`]: crate::audit::AuditLog::verify
@@ -102,6 +109,19 @@ impl Selected {
     schemars(
         bound = "M: schemars::JsonSchema, M::Location: schemars::JsonSchema",
         rename = "{M}Redacted"
+    )
+)]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The redaction as executed: how much what the operator wrote leaks, and where \
+        it wrote.\n\
+        \n\
+        It names the selection event it carried out by that event's hash, so which \
+        operator ran and why are read from the selection. Its leak profile is the \
+        treatment that ran, which can leak less than the selection's when the \
+        operator fell back. `location` is where the operator wrote: the entity's \
+        location, with a mark resolved to the span it covers."
     )
 )]
 pub struct Redacted<M: Modality> {

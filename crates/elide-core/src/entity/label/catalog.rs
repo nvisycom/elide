@@ -11,11 +11,10 @@ use super::{Label, LabelRef};
 
 /// A registry of [`Label`]s keyed by id: the entity types a call detects.
 ///
-/// Holds the authoritative definitions (localized names + descriptions)
-/// for a run, and iterates them in id order, so a prompt or request built
-/// from it is the same on every run.
-/// A [`LabelRef`] carried on a detection or entity is resolved back to
-/// its full [`Label`] with [`get`].
+/// Holds the authoritative definitions (localized names + descriptions) for a
+/// run, and iterates them in id order, so a prompt or request built from it is
+/// the same on every run. A [`LabelRef`] carried on a detection or entity is
+/// resolved back to its full [`Label`] with [`get`].
 ///
 /// [`get`]: LabelCatalog::get
 #[derive(Debug, Clone, Default)]
@@ -23,6 +22,10 @@ use super::{Label, LabelRef};
 #[cfg_attr(feature = "serde", serde(transparent))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(transparent))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "A set of labels, keyed by id.")
+)]
 pub struct LabelCatalog(
     #[cfg_attr(
         feature = "schema",

@@ -24,34 +24,112 @@ use crate::redaction::Attribution;
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[non_exhaustive]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The kind of an audit event, by the tag it is written under, without its \
+        detail."
+    )
+)]
 pub enum AuditKindTag {
-    /// [`AuditKind::Pattern`].
+    /// A pattern or dictionary recognizer matched: [`AuditKind::Pattern`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "A pattern or dictionary recognizer matched.")
+    )]
     Pattern,
-    /// [`AuditKind::Model`].
+    /// A model recognizer matched: [`AuditKind::Model`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "A model recognizer matched.")
+    )]
     Model,
-    /// [`AuditKind::Flagged`].
+    /// An item of hidden content its format labels was flagged as a redaction
+    /// subject: [`AuditKind::Flagged`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "An item of hidden content its format labels was flagged as a redaction \
+            subject."
+        )
+    )]
     Flagged,
-    /// [`AuditKind::Fused`].
+    /// Several detections were fused into one entity: [`AuditKind::Fused`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "Several detections were fused into one entity.")
+    )]
     Fused,
-    /// [`AuditKind::Resolved`].
+    /// A competing detection of another label over the same span was resolved in
+    /// this entity's favor: [`AuditKind::Resolved`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "A competing detection of another label over the same span was resolved \
+            in this entity's favor."
+        )
+    )]
     Resolved,
-    /// [`AuditKind::Contested`].
+    /// A competing detection of another label over the same span was left
+    /// unresolved, for a person to settle: [`AuditKind::Contested`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "A competing detection of another label over the same span was left \
+            unresolved, for a person to settle."
+        )
+    )]
     Contested,
+    /// The entity's confidence was rescaled by a per-recognizer factor:
     /// [`AuditKind::Calibrated`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "The entity's confidence was rescaled by a per-recognizer factor.")
+    )]
     Calibrated,
-    /// [`AuditKind::Dropped`].
+    /// Detection left the entity out: [`AuditKind::Dropped`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "Detection left the entity out.")
+    )]
     Dropped,
+    /// A context keyword near the entity raised its confidence:
     /// [`AuditKind::Refined`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "A context keyword near the entity raised its confidence.")
+    )]
     Refined,
-    /// [`AuditKind::Redacted`].
+    /// An operator hid the entity: [`AuditKind::Redacted`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "An operator hid the entity.")
+    )]
     Redacted,
-    /// [`AuditKind::Selected`].
+    /// An operator was picked to hide the entity: [`AuditKind::Selected`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "An operator was picked to hide the entity.")
+    )]
     Selected,
-    /// [`AuditKind::Included`].
+    /// A reviewer included an entity detection missed: [`AuditKind::Included`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "A reviewer included an entity detection missed.")
+    )]
     Included,
-    /// [`AuditKind::Manual`].
+    /// A reviewer decided about the entity: [`AuditKind::Manual`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "A reviewer decided about the entity.")
+    )]
     Manual,
+    /// Something became known about the entity besides a decision:
     /// [`AuditKind::Annotated`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "Something became known about the entity besides a decision.")
+    )]
     Annotated,
 }
 

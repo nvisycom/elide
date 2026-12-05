@@ -41,6 +41,13 @@ const REGION_SEPARATOR: &str = " ";
 #[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The text an OCR engine read from an image: its regions in reading order, and \
+        their text joined by a space, which is what recognizers read."
+    )
+)]
 pub struct Layout {
     /// Regions in reading order.
     regions: Vec<LayoutRegion>,

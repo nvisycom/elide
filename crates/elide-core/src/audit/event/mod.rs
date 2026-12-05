@@ -67,6 +67,23 @@ use crate::primitive::{ComponentId, Confidence};
         rename = "{M}AuditEvent"
     )
 )]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "One event in an entity's audit trail: something that happened to it.\n\
+        \n\
+        The trail records each recognizer that found the entity, the fusion that \
+        joined them, any score calibration, and the redaction that hid it. `kind` \
+        carries the event's own detail and why it happened.\n\
+        \n\
+        Events form a directed acyclic graph. Each event names the events it follows \
+        in `parents` (none for an origin event, several for a fusion), and its \
+        `hash` covers its payload and its parents' hashes, so altering an event \
+        breaks the hash of every event descended from it. `confidence` is the \
+        entity's score after this event; the entity's own confidence is that of its \
+        latest event."
+    )
+)]
 pub struct AuditEvent<M: Modality> {
     /// Confidence after this event: the entity's effective confidence once it
     /// has happened.
@@ -77,9 +94,10 @@ pub struct AuditEvent<M: Modality> {
     /// Kind of event, with its event-specific detail, who acted, and its
     /// rationale.
     pub kind: AuditKind<M>,
-    /// The events this one follows, by their hash. Empty for an origin event, one
-    /// entry for a normal step, several for a fusion. Assigned by [`AuditLog`]
-    /// when the event is recorded; read it through [`parents`](Self::parents).
+    /// The events this one follows, by their hash. Empty for an origin event,
+    /// one entry for a normal step, several for a fusion. Assigned by
+    /// [`AuditLog`] when the event is recorded; read it through
+    /// [`parents`](Self::parents).
     ///
     /// Not publicly settable: the links are the tamper-evident structure, so
     /// only [`AuditLog::record`] / [`AuditLog::record_fusion`] assign them.
@@ -87,6 +105,13 @@ pub struct AuditEvent<M: Modality> {
     /// [`AuditLog`]: crate::audit::AuditLog
     /// [`AuditLog::record`]: crate::audit::AuditLog::record
     /// [`AuditLog::record_fusion`]: crate::audit::AuditLog::record_fusion
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "The hashes of the events this one follows: none for an origin event, one \
+            for a normal step, several for a fusion. Set when the event is recorded."
+        )
+    )]
     pub(super) parents: Vec<AuditHash>,
     /// This event's hash, over its payload and its parents' hashes. Assigned by
     /// [`AuditLog`] when the event is recorded; read it through
@@ -96,6 +121,14 @@ pub struct AuditEvent<M: Modality> {
     /// forge a self-consistent event outside the recording path.
     ///
     /// [`AuditLog`]: crate::audit::AuditLog
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "This event's hash, over its payload and its parents' hashes, in \
+            lowercase hex. Set when the event is recorded; recomputing it verifies \
+            the trail."
+        )
+    )]
     pub(super) hash: AuditHash,
 }
 

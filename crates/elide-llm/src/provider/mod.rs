@@ -17,6 +17,11 @@ mod unauthenticated;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+#[cfg(any(
+    feature = "openai-gpt",
+    feature = "anthropic-claude",
+    feature = "google-gemini"
+))]
 use zeroize::Zeroizing;
 
 pub use self::authenticated::AuthenticatedProvider;

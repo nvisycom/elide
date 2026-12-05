@@ -18,17 +18,19 @@ use serde::{Deserialize, Serialize};
 ///   entity is not part of a resolved cluster.
 ///
 /// The `{coref}` placeholder threads coreference through redaction: every
-/// mention sharing an [`EntityCoRef`] expands to the same token, so a
-/// template like `[{label}:{coref}]` renders `Alice`, `she`, and
-/// `Ms. Smith` as one token while a distinct cluster stays distinct. The
-/// substitution is pure: the identifier comes straight off the entity, so no
-/// cross-call state is needed and the output is independent of the order
-/// entities are processed.
+/// mention sharing an [`EntityCoRef`] expands to the same token, so a template
+/// like `[{coref}]` renders `Alice`, `she`, and `Ms. Smith` as one token while
+/// a distinct cluster stays distinct. With `{label}` too, as in
+/// `[{label}:{coref}]`, mentions that carry different labels render
+/// differently. The substitution is pure: the identifier comes straight off the
+/// entity, so no cross-call state is needed and the output is independent of
+/// the order entities are processed.
 ///
-/// A template with `{value}` writes the original back, and a coreference id
-/// can embed the recognizer's handle for the cluster, which may echo a
-/// mention, so a template with either reports [`LeakProfile::Recoverable`];
-/// without them the profile is [`LeakProfile::Partial`].
+/// A template with `{value}` writes the original back, so it reports
+/// [`LeakProfile::Exposed`]. Without it, a coreference id can embed the
+/// recognizer's handle for the cluster, which may echo a mention, so a template
+/// with `{coref}` reports [`LeakProfile::Recoverable`]; with neither, the
+/// profile is [`LeakProfile::Partial`].
 ///
 /// The default template is `[{label}]`.
 ///
@@ -37,6 +39,28 @@ use serde::{Deserialize, Serialize};
 #[component(name = "replace", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Replaces an entity's text with a template string, like `[EMAIL]`.\n\
+        \n\
+        Templates support three placeholders:\n\
+        \n\
+        - `{label}`, the entity's label (`PHONE_NUMBER`).\n\
+        - `{value}`, the original matched text.\n\
+        - `{coref}`, the entity's coreference id, or empty when it is in no cluster.\n\
+        \n\
+        With `{coref}`, every mention of one person or thing expands to the same \
+        token, so `[{coref}]` renders a name, `she`, and a title as one token while \
+        another cluster stays distinct. With `{label}` too, mentions that carry \
+        different labels render differently.\n\
+        \n\
+        A template with `{value}` writes the original back, so the treatment is \
+        exposed. Without it, a coreference id may echo a mention, so `{coref}` \
+        makes it recoverable; with neither, it is partial. The default template is \
+        `[{label}]`."
+    )
+)]
 pub struct Replace {
     template: String,
 }

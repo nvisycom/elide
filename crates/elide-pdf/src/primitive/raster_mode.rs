@@ -19,10 +19,12 @@ use super::Dpi;
 /// by deleting glyphs) and render the other pages, for OCR. [`Always`]
 /// replaces every page by a redacted image of it, detected on what it shows,
 /// whatever its text layer holds, so nothing drawn on a page survives
-/// underneath. [`Never`] relies on the text layer only.
+/// underneath. [`Never`] renders no page: it deletes glyphs from the text
+/// layer, and leaves a page without one to the redaction of its embedded
+/// images.
 ///
-/// Serializes with an internal `kind` tag (`{"kind": "auto"}`,
-/// `{"kind": "always", "dpi": 300}`, `{"kind": "never"}`).
+/// Serializes with an internal `kind` tag (`{"kind": "auto"}`, `{"kind":
+/// "always", "dpi": 300}`, `{"kind": "never"}`).
 ///
 /// [`Auto`]: RasterMode::Auto
 /// [`Always`]: RasterMode::Always
@@ -31,6 +33,19 @@ use super::Dpi;
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Whether to render a document's pages to images, by `kind`.\n\
+        \n\
+        `auto`, the default, uses the text layer where it can be placed (redacting \
+        by deleting glyphs) and renders the other pages for OCR. `always` replaces \
+        every page by a redacted image of it, detected on what it shows, so nothing \
+        drawn on a page survives underneath. `never` renders no page: it deletes \
+        glyphs from the text layer, and leaves a page without one to the redaction \
+        of its embedded images."
+    )
+)]
 pub enum RasterMode {
     /// Delete the detected glyphs from the text layer, and render each page
     /// without one at [`Dpi::OCR`] for OCR, replacing it by its redacted
@@ -40,6 +55,17 @@ pub enum RasterMode {
     /// page of [`Always`](Self::Always), it needs an image pipeline to read it.
     /// The default.
     #[default]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "Delete the detected glyphs from the text layer, and render each page \
+            without one at 300 DPI for OCR, replacing it by its redacted image where \
+            something on it is redacted. A page that draws text whose glyphs can't \
+            be placed (in a font whose widths can't be known, or written vertically) \
+            is rendered and replaced too, and needs an image pipeline to read it. \
+            The default."
+        )
+    )]
     Auto,
     /// Render every page at the given [`Dpi`], detect on what it shows (OCR),
     /// and replace it by its render with the detected regions painted over,
@@ -50,6 +76,10 @@ pub enum RasterMode {
     /// refused on encode rather than shipped unredacted.
     Always {
         /// Resolution to render pages at; [`Dpi::OCR`] (300) is typical.
+        #[cfg_attr(
+            feature = "schema",
+            schemars(description = "Resolution to render pages at; 300 is typical for OCR.")
+        )]
         dpi: Dpi,
     },
     /// Never render: delete glyphs from the text layer only, leaving a page

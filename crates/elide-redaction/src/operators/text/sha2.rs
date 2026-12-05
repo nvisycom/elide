@@ -15,10 +15,9 @@ use crate::operators::Sha2Algorithm;
 
 /// Replaces an entity's text with its one-way SHA-2 hash, in hex.
 ///
-/// Replaces the value with the lowercase hex of its digest. An optional
-/// salt is prepended before hashing, which blocks precomputed rainbow
-/// attacks and makes equal plaintext hash differently across
-/// deployments.
+/// Replaces the value with the lowercase hex of its digest. An optional salt is
+/// prepended before hashing, which blocks precomputed rainbow attacks and makes
+/// equal plaintext hash differently across deployments.
 #[derive(Debug, Clone, Default, Component)]
 #[component(name = "hash", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

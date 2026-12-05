@@ -21,6 +21,16 @@ use crate::modality::text::TextReplacement;
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "What a tabular operator produces: a cell treatment, or a dropped row or \
+        column.\n\
+        \n\
+        A cell holds text, so most treatments are a text replacement applied to the \
+        cell (`cell_redacted`); dropping a whole row or column is its own variant."
+    )
+)]
 pub enum TabularReplacement {
     /// The cell's text is redacted by this treatment.
     CellRedacted(TextReplacement),

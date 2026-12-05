@@ -36,6 +36,17 @@ use crate::primitive::{LanguageTag, LocalizedText};
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A label's text in one language: a display name, and optionally a fuller \
+        description.\n\
+        \n\
+        The `name` is a short phrase (`\"phone number\"`), what a zero-shot NER \
+        model matches on and an LLM prompt shows. The `description` is extra \
+        guidance for backends that use it; leave it out when the name is clear."
+    )
+)]
 pub struct LabelLocale {
     /// Short natural-language display name (e.g. `"phone number"`). What a
     /// zero-shot NER model matches on and an LLM prompt surfaces.
@@ -48,6 +59,13 @@ pub struct LabelLocale {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "Optional fuller description, for backends that use one (GLiNER-2.0, an \
+            LLM). Absent or `null` when the name suffices."
+        )
+    )]
     pub description: Option<HipStr<'static>>,
 }
 
@@ -79,11 +97,11 @@ impl LabelLocale {
 ///
 /// # Identity
 ///
-/// Labels are identified by [`id`], a stable lowercase `snake_case`
-/// string (`"phone_number"`), never localized, and the catalog key that a
-/// [`LabelRef`] resolves through. Selectors match by id. Derived equality
-/// is *structural*: two labels with the same id but different
-/// localizations or tags are not `==`; compare [`id`] for identity.
+/// Labels are identified by [`id`], a stable lowercase `snake_case` string
+/// (`"phone_number"`), never localized, and the catalog key that a [`LabelRef`]
+/// resolves through. Selectors match by id. Derived equality is *structural*:
+/// two labels with the same id but different localizations or tags are not
+/// `==`; compare [`id`] for identity.
 ///
 /// # Localization
 ///
@@ -114,6 +132,20 @@ impl LabelLocale {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A kind of sensitive information: its id, names, category, and tags.\n\
+        \n\
+        A label is identified by its `id`, a stable lowercase string \
+        (`\"phone_number\"`), never localized; selectors match by id. Its display \
+        name and description are given per language tag, and English (`\"en\"`) is \
+        the fallback when a requested language is absent. \
+        `category` is the one coarse group a label belongs to (`\"financial\"`, \
+        `\"health\"`, `\"identity\"`), and `tags` are free-form cross-cutting \
+        markers a policy can select on (`\"pii\"`, `\"phi\"`, `\"pci\"`)."
+    )
+)]
 pub struct Label {
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     id: HipStr<'static>,

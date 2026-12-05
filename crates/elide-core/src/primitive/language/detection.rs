@@ -24,6 +24,14 @@ use crate::primitive::Confidence;
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Where a language claim came from, and how much to trust it. An `asserted` \
+        language is ground truth, at full confidence, so it outranks any detector's \
+        guess; a `detected` one carries the detector's score."
+    )
+)]
 pub enum LanguageSource {
     /// Asserted by the caller: authoritative, full confidence.
     Asserted,
@@ -55,6 +63,16 @@ impl LanguageSource {
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A claim that some text, or a span of it, is in a `language`.\n\
+        \n\
+        `source` says whether the caller asserted it or a detector found it (with a \
+        score). `span` is the byte range it covers, for either source; without one, \
+        the claim covers the whole text."
+    )
+)]
 pub struct LanguageClaim {
     /// The claimed language.
     pub language: LanguageTag,
@@ -67,6 +85,13 @@ pub struct LanguageClaim {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Option<Range<usize>>"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "Byte range the claim applies to, when known. Absent or `null` means the \
+            whole text."
+        )
+    )]
     pub span: Option<Range<usize>>,
 }
 

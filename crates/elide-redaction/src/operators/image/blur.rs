@@ -20,6 +20,16 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "BlurConfig"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Hides an image region under a Gaussian blur, which keeps its rough shape.\n\
+        \n\
+        The soft treatment: the region is smeared but its rough shape and \
+        surroundings stay legible. Common for faces and license plates in low-stakes \
+        contexts. Unlike `cover`, which hides the region behind a solid color."
+    )
+)]
 pub struct Blur {
     /// Standard deviation of the Gaussian kernel, in pixels. Larger is
     /// blurrier (and harder to reverse).

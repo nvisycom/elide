@@ -90,12 +90,19 @@ impl Token {
 ///
 /// Tokens are sorted by `offset.start` (producers should emit them in order;
 /// consumer-side code assumes this). A context enhancer borrows the underlying
-/// slice via [`as_slice`](Tokens::as_slice) and walks it by count when scoring an
-/// entity's neighbourhood. Empty ([`Default`]) until a tokenizing enricher fills
-/// it, the enhancer then tokenizes on demand instead.
+/// slice via [`as_slice`](Tokens::as_slice) and walks it by count when scoring
+/// an entity's neighbourhood. Empty ([`Default`]) until a tokenizing enricher
+/// fills it; the enhancer then tokenizes on demand instead.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The tokens of a text, the text modality's artifact: what a tokenizing \
+        enricher produced, sorted by start offset. Empty until one runs."
+    )
+)]
 pub struct Tokens(Vec<Token>);
 
 impl ModalityArtifact for Tokens {}

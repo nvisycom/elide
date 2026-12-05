@@ -11,12 +11,12 @@ use serde::{Deserialize, Serialize};
 
 /// Masks an entity's text by replacing its characters, like `****1234`.
 ///
-/// Configurable along three axes: the `mask_char` substituted in
-/// (default `'*'`), a `keep_prefix` of leading characters left visible,
-/// and a `keep_suffix` of trailing ones. Counts are character-based, so
-/// multi-byte codepoints stay intact, and the output length equals the
-/// input length. When `keep_prefix + keep_suffix` covers the whole
-/// value, every character is masked: keeping them would reveal it all.
+/// Configurable along three axes: the `mask_char` substituted in (default
+/// `'*'`), a `keep_prefix` of leading characters left visible, and a
+/// `keep_suffix` of trailing ones. Counts are character-based, so multi-byte
+/// codepoints stay intact, and the output length equals the input length. When
+/// `keep_prefix + keep_suffix` covers the whole value, every character is
+/// masked: keeping them would reveal it all.
 ///
 /// Common patterns: mask everything ([`Mask::stars`]); show the last 4
 /// of a card (`Mask::stars().with_keep_suffix(4)`).
@@ -24,6 +24,17 @@ use serde::{Deserialize, Serialize};
 #[component(name = "mask", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Masks an entity's text by replacing its characters, like `****1234`.\n\
+        \n\
+        `mask_char` is the character substituted in (`*` by default); `keep_prefix` \
+        leading and `keep_suffix` trailing characters stay visible. Counts are in \
+        characters, and the output keeps the input's length. When the kept \
+        characters would cover the whole value, every character is masked."
+    )
+)]
 pub struct Mask {
     mask_char: char,
     keep_prefix: usize,

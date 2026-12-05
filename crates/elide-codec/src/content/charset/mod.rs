@@ -73,6 +73,10 @@ pub struct Charset {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "How a text part's charset was found.")
+)]
 pub enum CharsetSource {
     /// The content's byte-order mark.
     ByteOrderMark,

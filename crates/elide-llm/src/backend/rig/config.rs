@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// [`RigBackend`]: super::RigBackend
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(description = "Sampling, retry, and preamble settings for an LLM backend.")]
 pub struct RigConfig {
     /// Sampling temperature (default: 0.1).
     pub temperature: f64,

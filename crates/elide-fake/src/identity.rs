@@ -1,7 +1,7 @@
 //! [`Identity`]: stable per-entity key used to seed the
 //! generator RNG.
 //!
-//! Two-mention coreference (same real-world entity recognised
+//! Two-mention coreference (same real-world entity recognized
 //! more than once in a document) must collapse to the same fake
 //! value so a reader can follow it through the redacted text.
 //! The RNG seed therefore keys on the entity's coreference id
@@ -20,7 +20,7 @@ pub(crate) enum Identity<'a> {
     /// Coreference cluster id, every mention of the same
     /// real-world entity shares this.
     Coref(&'a str),
-    /// Per-entity UUID bytes, distinct per recognised mention
+    /// Per-entity UUID bytes, distinct per recognized mention
     /// when no coref is set.
     Uuid([u8; 16]),
 }

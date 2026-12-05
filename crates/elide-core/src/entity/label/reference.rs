@@ -22,6 +22,10 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "serde", serde(transparent))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(transparent))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "A reference to a label by its id.")
+)]
 pub struct LabelRef(#[cfg_attr(feature = "schema", schemars(with = "String"))] HipStr<'static>);
 
 impl LabelRef {

@@ -26,6 +26,14 @@ use super::policy::Decision;
         rename = "{M}Edit"
     )
 )]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "One reviewer decision about one part of a report: what it changes, and why. \
+        Applying the review records an include as the event that starts its entity, \
+        and every other edit as a `manual` event."
+    )
+)]
 pub struct Edit<M: Modality> {
     /// What the edit changes.
     #[serde(flatten)]
@@ -58,6 +66,18 @@ pub struct Edit<M: Modality> {
         rename_all = "snake_case",
         bound = "M: schemars::JsonSchema, M::Location: schemars::JsonSchema",
         rename = "{M}Change"
+    )
+)]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "What an edit changes: include, suppress, confirm, relabel, or relocate.\n\
+        \n\
+        An include or a confirm only adds to what redaction hides. The others can \
+        leave content unredacted that would have been hidden: a suppression, a \
+        relabel (another label may get a weaker operator), and a relocation (a rule \
+        may choose its operator by where an entity sits). The review policy sees \
+        every edit and can refuse any of them."
     )
 )]
 pub enum Change<M: Modality> {

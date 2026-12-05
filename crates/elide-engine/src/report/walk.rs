@@ -226,8 +226,8 @@ impl CharsetRecord {
 /// The charset a text part was read in, when it was not UTF-8: where, which,
 /// and how it was found.
 ///
-/// As a [`Report`](super::Report) records it. It serializes as
-/// `{ id, charset, source }`, its part's path as `id`.
+/// As a [`Report`](super::Report) records it. It serializes as `{ id, charset,
+/// source }`, its part's path as `id`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CharsetItem {
@@ -235,6 +235,10 @@ pub struct CharsetItem {
     #[serde(rename = "id")]
     pub part: PartId,
     /// The charset's name (`windows-1252`, `Shift_JIS`).
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "The charset's name, such as `windows-1252` or `Shift_JIS`.")
+    )]
     pub charset: String,
     /// How it was found: declared, or guessed from the bytes.
     pub source: CharsetSource,

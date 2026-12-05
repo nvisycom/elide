@@ -230,6 +230,13 @@ pub trait ModalityArtifact: Clone + fmt::Debug + PartialEq + Send + Sync + 'stat
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The artifact of a medium with nothing to enrich, such as metadata. It has no \
+        values, so no such artifact is ever present."
+    )
+)]
 pub enum NoArtifact {}
 
 impl ModalityArtifact for NoArtifact {}

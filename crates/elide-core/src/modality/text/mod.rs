@@ -29,6 +29,10 @@ use crate::entity::Entity;
 /// replacements are [`TextReplacement`]s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "The text modality: runs of text located by byte span.")
+)]
 pub struct Text;
 
 impl Entity<Text> {

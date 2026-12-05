@@ -11,16 +11,15 @@ use crate::modality::{ModalityLocation, Overlap};
 
 /// A cell in tabular content by row and column, optionally a byte range in it.
 ///
-/// Identifies a cell by zero-based [`row_index`] and
-/// [`column_index`], optionally narrowed to a byte
-/// range within the cell text for an entity that spans only part of the
-/// cell. [`sheet_name`] scopes the cell to one sheet of
-/// a multi-sheet workbook; [`column_name`] is a
-/// human-readable header carried for provenance.
+/// Identifies a cell by zero-based [`row_index`] and [`column_index`],
+/// optionally narrowed to a byte range within the cell text for an entity that
+/// spans only part of the cell. [`sheet_name`] scopes the cell to one sheet of
+/// a multi-sheet workbook; [`column_name`] is a human-readable header carried
+/// for provenance.
 ///
-/// Overlap and ordering treat the sheet, cell, and byte range as
-/// coordinates. The column name is redundant with the column index, so it
-/// is carried but excluded from comparison.
+/// Overlap and ordering treat the sheet, cell, and byte range as coordinates.
+/// The column name is redundant with the column index, so it is carried but
+/// excluded from overlap and ordering; equality still compares it.
 ///
 /// [`row_index`]: Self::row_index
 /// [`column_index`]: Self::column_index

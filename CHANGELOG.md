@@ -270,7 +270,9 @@ and this project adheres to
   downstream `StoredSchema` value with an arm per registered modality, each a
   named schema (`TextReportPart`) that an OpenAPI `discriminator` on
   `modality` maps to. The `JsonSchema` impls describe `Schema::builtin`, every
-  modality compiled in
+  modality compiled in. A schema's descriptions are written for API clients:
+  where a type's, field's, or variant's rustdoc is written for Rust, it
+  carries its own description, in wire names
 - An `Artifacts` holds only parts that were enriched or restored. A
   modality with nothing to enrich (metadata) has `NoArtifact`, a type with no
   values, so it never has an entry. `Artifacts::is_empty` tells whether a

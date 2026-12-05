@@ -33,6 +33,14 @@ pub use self::threshold::ConfidenceThreshold;
 #[cfg_attr(feature = "serde", serde(try_from = "f32", into = "f32"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(with = "f32"))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "How sure a detection is: a score from 0 to 1.\n\
+        \n\
+        Every audit event carries the entity's score after it, and an entity carries \
+        its effective score. A score is produced by detection, unlike a threshold, \
+        which is a configured cutoff that scores are compared to.")
+)]
 pub struct Confidence(f32);
 
 impl Confidence {

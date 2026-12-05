@@ -23,6 +23,14 @@ use crate::operators::{Attempt, TryOperator};
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The text a clamped value collapses to: `Explicit` text, given per language \
+        if needed, or text `Derived` from the threshold by a template (`\"{n}+\"` \
+        renders `\"90+\"` for a ceiling of 90)."
+    )
+)]
 enum Bucket {
     /// A caller-provided, localizable label.
     Explicit(
@@ -83,13 +91,12 @@ fn format_threshold(n: f64) -> String {
 /// Collapse out-of-range numeric values into a bucket label.
 ///
 /// Parses the entity value as a finite number; if it is at or above the
-/// `ceiling` it becomes the ceiling bucket, at or below the `floor` it
-/// becomes the floor bucket, and otherwise passes through unchanged. This
-/// is the shape HIPAA Safe Harbor §164.514(b)(2)(i)(C) requires for ages:
-/// everyone over 89 aggregates into `"90 or older"`, while a 73-year-old
-/// stays `"73"`. The ceiling is tested before the floor, so if a
-/// misconfigured pair overlaps (`floor >= ceiling`) a matching value takes
-/// the ceiling bucket.
+/// `ceiling` it becomes the ceiling bucket, at or below the `floor` it becomes
+/// the floor bucket, and otherwise passes through unchanged. This is the shape
+/// HIPAA Safe Harbor §164.514(b)(2)(i)(C) requires for ages: everyone over 89
+/// aggregates into `"90 or older"`, while a 73-year-old stays `"73"`. The
+/// ceiling is tested before the floor, so if a misconfigured pair overlaps
+/// (`floor >= ceiling`) a matching value takes the ceiling bucket.
 ///
 /// A bucket label is either **explicit**, text the caller writes, which
 /// can be a [`LocalizedText`] so the same policy emits `"90 or older"` for
@@ -124,6 +131,24 @@ fn format_threshold(n: f64) -> String {
 #[component(name = "clamp", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Collapse out-of-range numeric values into a bucket label.\n\
+        \n\
+        The value is read as a number: at or above `ceiling` it becomes the ceiling \
+        bucket, at or below `floor` the floor bucket, and otherwise it passes \
+        through. This is the shape HIPAA Safe Harbor §164.514(b)(2)(i)(C) requires \
+        for ages: everyone over 89 becomes `\"90 or older\"`, while a 73-year-old \
+        stays `\"73\"`. The ceiling is tested first, so if the two overlap a \
+        matching value takes the ceiling bucket.\n\
+        \n\
+        A bucket label is either written out, per language if needed, or derived \
+        from the threshold by a template, so `\"{n}+\"` renders `\"90+\"`. A value \
+        that is not a number is declined, and erased unless a fallback says \
+        otherwise."
+    )
+)]
 pub struct Clamp {
     ceiling: Option<(f64, Bucket)>,
     floor: Option<(f64, Bucket)>,

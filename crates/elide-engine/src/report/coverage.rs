@@ -18,6 +18,16 @@ use crate::PartId;
 /// comment under `FlagEverything`) is still found, as the policy says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A modality analyzed, with the recognizers and enrichers that ran over it.\n\
+        \n\
+        A modality with no recognizer had nothing search its parts for the labels in \
+        scope; what its format labels as hidden content (a metadata field, a comment \
+        under `flag_everything`) is still found, as the policy says."
+    )
+)]
 pub struct Analyzed {
     /// The modality's [name](elide_core::modality::Modality::NAME) (`text`,
     /// `image`).

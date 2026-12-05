@@ -27,18 +27,25 @@ const SEGMENT_SEPARATOR: &str = " ";
 
 /// A timestamped transcript of an audio clip, its text keyed by time span.
 ///
-/// An ordered set of [`TranscriptSegment`]s. The flat
-/// [`text`], the segments joined, is what a recognizer
-/// inspects; [`resolve`] maps a byte range of that text back
-/// to the [`TimeSpan`] it occupies, using the segments' (and their words')
-/// timings. Empty when the backend produced nothing (silence, or a no-op
-/// backend).
+/// An ordered set of [`TranscriptSegment`]s. The flat [`text`], the segments
+/// joined, is what a recognizer inspects; [`resolve`] maps a byte range of that
+/// text back to the [`TimeSpan`] it occupies, using the segments' (and their
+/// words') timings. Empty when the backend produced nothing (silence, or a
+/// no-op backend).
 ///
 /// [`text`]: Self::text
 /// [`resolve`]: Self::resolve
 #[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A timestamped transcript of an audio clip: its segments in order, and their \
+        text joined. Empty when the backend produced nothing (silence, or a no-op \
+        backend)."
+    )
+)]
 pub struct Transcription {
     /// Segments in stream order.
     segments: Vec<TranscriptSegment>,
@@ -48,6 +55,10 @@ pub struct Transcription {
     /// [`segment_offsets`]).
     ///
     /// [`segment_offsets`]: Self::segment_offsets
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "The segments' text joined by a space: the text recognizers read.")
+    )]
     text: String,
 }
 
@@ -55,11 +66,11 @@ pub struct Transcription {
 ///
 /// It may also carry diarization, language, confidence, and per-word timings.
 ///
-/// `speaker_id` is populated only by backends with diarization;
-/// `language` by backends that emit per-segment language detection;
-/// `confidence` when the backend reports one; `words` when it emits a
-/// word-level breakdown (which is what lets a sub-segment range resolve to
-/// a tighter span than the whole segment).
+/// `speaker_id` is populated only by backends with diarization; `language` by
+/// backends that emit per-segment language detection; `confidence` when the
+/// backend reports one; `words` when it emits a word-level breakdown (which is
+/// what lets a sub-segment range resolve to a tighter span than the whole
+/// segment).
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

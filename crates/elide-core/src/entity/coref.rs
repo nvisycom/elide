@@ -6,8 +6,8 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-/// Coreference identifier shared by entities that denote the same
-/// real-world thing.
+/// Coreference identifier shared by entities that denote the same real-world
+/// thing.
 ///
 /// Assigned by a recognizer that performs coreference resolution: an
 /// NER model or LLM that recognises "Alice", "she", and "Ms. Smith" as
