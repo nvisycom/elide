@@ -631,14 +631,26 @@ fn rewrite_overwrites_a_text_field_and_clears_a_timestamp() {
 #[test]
 fn rewrite_keeps_a_timestamp_only_in_w3cdtf() {
     let xml = br#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dcterms:created xsi:type="dcterms:W3CDTF">2024-01-02T03:04:05Z</dcterms:created></cp:coreProperties>"#;
-    for value in ["2024", "2024-01", "2024-01-02", "2024-01-02T03:04Z"] {
+    for value in [
+        "2024",
+        "2024-01",
+        "2024-01-02",
+        "2024-01-02T03:04Z",
+        "2024-01-02T03:04+01:00",
+    ] {
         let out = rewrite(xml, &[("created", value)]);
         let out = std::str::from_utf8(&out).unwrap();
         let element =
             format!(r#"<dcterms:created xsi:type="dcterms:W3CDTF">{value}</dcterms:created>"#);
         assert!(out.contains(&element), "{value}: {out}");
     }
-    for value in ["2024-01-02T03Z", "never", "2024-02-30"] {
+    for value in [
+        "2024-01-02T03Z",
+        "never",
+        "2024-02-30",
+        "2024-1-2",
+        "2024-01-02T3:04Z",
+    ] {
         let out = rewrite(xml, &[("created", value)]);
         assert!(
             !std::str::from_utf8(&out).unwrap().contains("created"),

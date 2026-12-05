@@ -573,14 +573,14 @@ fn a_cell_keeps_its_number_while_the_text_written_is_one() {
 }
 
 /// A workbook whose `B1` is the master of a shared formula `B2` and `B3`
-/// reuse, each holding its cached value.
+/// reuse, each holding its cached value, `B3` naming the group `00`.
 fn shared_formula_workbook() -> Vec<u8> {
     let workbook = format!(
         r#"<?xml version="1.0"?><workbook xmlns="{X}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"#
     );
     let rels = r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#;
     let sheet = format!(
-        r#"<?xml version="1.0"?><worksheet xmlns="{X}"><sheetData><row r="1"><c r="B1"><f t="shared" ref="B1:B3" si="0">A1*2</f><v>2</v></c></row><row r="2"><c r="B2"><f t="shared" si="0"/><v>4</v></c></row><row r="3"><c r="B3"><f t="shared" si="0"></f><v>6</v></c></row></sheetData></worksheet>"#
+        r#"<?xml version="1.0"?><worksheet xmlns="{X}"><sheetData><row r="1"><c r="B1"><f t="shared" ref="B1:B3" si="0">A1*2</f><v>2</v></c></row><row r="2"><c r="B2"><f t="shared" si="0"/><v>4</v></c></row><row r="3"><c r="B3"><f t="shared" si="00"></f><v>6</v></c></row></sheetData></worksheet>"#
     );
     pack_typed(&[
         ("_rels/.rels", "", br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>"#),

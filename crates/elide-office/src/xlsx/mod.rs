@@ -282,7 +282,11 @@ impl Xlsx {
                     CellValue::Inline(text) => (CellKind::Text, text),
                     CellValue::Number(number) => {
                         // A cell without `s` has the workbook's first style.
-                        let dated = dates.is_date(cell.style.unwrap_or(0));
+                        let style = cell.style.unwrap_or(0);
+                        let dated = number
+                            .trim()
+                            .parse()
+                            .is_ok_and(|value| dates.is_date(style, value));
                         match dated.then(|| epoch.iso(&number)).flatten() {
                             Some(date) => (CellKind::Date(epoch), date),
                             None => (CellKind::Number, number),
@@ -568,7 +572,7 @@ fn splice_sheet(part: &str, raw: &str, edits: &HashMap<CellCoord, &CellEdit>) ->
             continue;
         };
         matched.insert(cell.coord);
-        stranded.extend(cell.shared_formula.clone());
+        stranded.extend(cell.shared_formula);
         // The whole `<c>` element is rewritten rather than one `<t>`, so no run
         // of a multi-run value is left behind: a text cell becomes a
         // single-run inline string (a shared one is de-shared), and a number
