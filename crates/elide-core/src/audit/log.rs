@@ -24,10 +24,10 @@ use crate::modality::Modality;
 ///
 /// The events form a **directed acyclic graph**, not a flat list. A recognizer
 /// records an origin event (no parents); each later step links to the event it
-/// follows; and a [fusion](crate::entity::Entity::fuse) links to *several* parents at
-/// once: the heads of the trails it combines. This is the true shape of a
-/// deduplicated entity: two recognizers are siblings, then a fusion joins them.
-/// The events are stored in the order they were recorded, which is a
+/// follows; and a [fusion](crate::entity::Entity::fuse) links to *several*
+/// parents at once: the heads of the trails it combines. This is the true shape
+/// of a deduplicated entity: two recognizers are siblings, then a fusion joins
+/// them. The events are stored in the order they were recorded, which is a
 /// topological order of the DAG (a parent is always recorded before its
 /// children).
 ///
@@ -62,6 +62,23 @@ use crate::modality::Modality;
         transparent,
         bound = "M: schemars::JsonSchema, M::Location: schemars::JsonSchema",
         rename = "{M}AuditLog"
+    )
+)]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "An entity's full audit trail: every event in its life, as a tamper-evident \
+        graph.\n\
+        \n\
+        It records each recognizer that found the entity, the fusion that joined \
+        them, any confidence calibration, and the redaction that hid it. Nothing is \
+        collapsed: every recognizer keeps its own event with its location and score.\n\
+        \n\
+        The events form a directed acyclic graph, stored in the order they were \
+        recorded (a parent always before its children). Each event's `confidence` is \
+        the entity's score after it, and each event's `hash` covers its payload and \
+        its parents' hashes, so any edit, reorder, insertion, or deletion breaks \
+        every hash after it."
     )
 )]
 pub struct AuditLog<M: Modality> {

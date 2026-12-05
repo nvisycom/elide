@@ -22,6 +22,12 @@ pub use self::replacement::ImageReplacement;
 /// replacements are [`ImageReplacement`]s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The image modality: regions located by box, redacted by a visual treatment."
+    )
+)]
 pub struct Image;
 
 impl Modality for Image {

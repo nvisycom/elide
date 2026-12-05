@@ -38,6 +38,20 @@ use super::Multiplier;
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A recognizer's confidence multipliers: a `scale` for every label, and \
+        overrides per label in `labels`.\n\
+        \n\
+        Recognizers score on different scales, so their findings compare fairly only \
+        once calibrated: a regex that always scores 1.0 and a NER model that scores \
+        0.3 to 0.9 can be brought into one range (0.8 on the regex). A model whose \
+        scores run differently per label (confident on names, overconfident on \
+        organizations) takes a multiplier per label on top. A label without an \
+        override takes the `scale`."
+    )
+)]
 pub struct Calibration {
     /// The multiplier for a label with none of its own.
     #[cfg_attr(feature = "serde", serde(default))]

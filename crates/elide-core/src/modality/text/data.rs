@@ -19,6 +19,13 @@ use crate::modality::ModalityData;
 #[cfg_attr(feature = "serde", serde(transparent))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(transparent))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A run of text: the payload a text recognizer inspects, or the value at an \
+        entity's location."
+    )
+)]
 pub struct TextData {
     /// Text content.
     #[cfg_attr(feature = "schema", schemars(with = "String"))]

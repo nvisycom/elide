@@ -15,10 +15,22 @@
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[non_exhaustive]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "The audio container format of a clip, which it is re-encoded to.")
+)]
 pub enum AudioFormat {
     /// WAV (RIFF), decoded and re-written sample-for-sample by `hound`.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "WAV (RIFF), re-written sample for sample.")
+    )]
     Wav,
     /// MP3, decoded to PCM by `symphonia` and re-encoded by LAME.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "MP3, decoded to PCM and re-encoded by LAME.")
+    )]
     Mp3,
 }
 

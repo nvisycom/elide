@@ -34,9 +34,9 @@ use crate::primitive::{CountryCode, LanguageClaim, LanguageTag};
 #[cfg_attr(feature = "serde", serde(default))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ScopeMetadata {
-    /// Document-level classification tags (e.g. `"medical"`,
-    /// `"gdpr-request"`). Recognizers may use these to bias their behavior
-    /// for domain-specific terms; those that don't ignore the field.
+    /// Document-level classification tags (e.g. `"medical"`, `"gdpr-request"`).
+    /// Recognizers may use these to bias their behavior for domain-specific
+    /// terms; those that don't ignore the field.
     ///
     /// Named `tags`, not `labels`, to keep "label" reserved for the entity
     /// taxonomy ([`LabelRef`]/[`LabelCatalog`]): these classify the
@@ -52,6 +52,15 @@ pub struct ScopeMetadata {
     /// predicate may skip or swap a rule based on it; a recognizer may bias
     /// detection on it. `None` when the caller asserts no purpose.
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "The business purpose driving the request (`\"fraud_detection\"`, \
+            `\"gdpr_erasure_request\"`). A scope-aware rule may skip or swap a \
+            treatment on it, and a recognizer may bias detection on it. Absent or \
+            `null` when none is asserted."
+        )
+    )]
     pub purpose: Option<HipStr<'static>>,
     /// Who the redacted output is for (e.g. `"support_agent"`, `"auditor"`).
     /// The axis a per-audience redaction branches on: one detected document,
@@ -95,6 +104,17 @@ impl ScopeMetadata {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The request for one analysis: what to detect, and its context.\n\
+        \n\
+        Carries the `catalog` of entity types to find (empty means detect nothing), \
+        the asserted `languages` and `countries` that gate locale-specific rules, \
+        and free-form `metadata`. None of it depends on the medium, so one scope \
+        drives a text, image, or audio analysis alike."
+    )
+)]
 pub struct Scope {
     /// Caller-asserted languages for the analysis, read through
     /// [`languages`](Self::languages). Every claim is asserted: the builders
@@ -102,6 +122,10 @@ pub struct Scope {
     /// bare tags, so a deserialized scope cannot smuggle in a detected claim.
     #[cfg_attr(feature = "serde", serde(with = "asserted_tags"))]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "The languages the caller asserts for the analysis, as tags.")
+    )]
     languages: Vec<LanguageClaim>,
     /// Caller-asserted jurisdictions. When non-empty, recognizers that
     /// carry per-rule country scopes skip rules that match none of them.
@@ -121,6 +145,15 @@ pub struct Scope {
     /// [`LabelCatalog::with_builtins`], to detect anything. A label in the
     /// catalog is only asked for: a recognizer finds the labels it can, so
     /// one no recognizer produces is never found.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "The entity types to detect. A zero-shot NER model asks for exactly this \
+            set, an LLM prompt lists it, and every detection is culled to it. \
+            **Empty means detect nothing.** A label here is only asked for: one no \
+            recognizer can produce is never found."
+        )
+    )]
     pub catalog: LabelCatalog,
     /// Correlation UUID propagated through the tracing span for this
     /// analysis.

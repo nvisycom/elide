@@ -32,6 +32,18 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Hides an entity in place, keeping its extent and marking it.\n\
+        \n\
+        The value is gone, but where it was and how much of it there was stay \
+        visible. Text, a table cell, and a metadata field are covered with one `█` \
+        per character, or a box where the format draws one; audio is silenced for \
+        the interval, and an image region covered. A box is drawn in `color`, black \
+        by default. Unlike `remove`, the value's place stays marked."
+    )
+)]
 pub struct Cover {
     /// The color a box is drawn in.
     color: Color,

@@ -12,10 +12,10 @@ use crate::{Error, Result};
 /// Wraps [`celes::Country`], a static table entry carrying the numeric,
 /// alpha-2, and alpha-3 codes together with the country's name. Because
 /// every value comes from that fixed table, a `CountryCode` is always a
-/// real, recognised country; there is no way to hold an invalid one.
+/// real, recognized country; there is no way to hold an invalid one.
 ///
-/// Used to scope region-sensitive recognizers (a phone-number or
-/// national-id pattern, say) to the country whose format they target.
+/// Used to scope region-sensitive recognizers (a phone-number or national-id
+/// pattern, say) to the country whose format they target.
 ///
 /// Serializes as its alpha-2 code (e.g. `"US"`).
 ///
@@ -25,6 +25,16 @@ use crate::{Error, Result};
 #[cfg_attr(feature = "serde", serde(transparent))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(transparent))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "An ISO 3166-1 country, written as its alpha-2 code (`\"US\"`, `\"DE\"`). \
+        Only real countries are accepted.\n\
+        \n\
+        Scopes region-sensitive recognizers (a phone-number or national-id pattern) \
+        to the countries whose formats they target."
+    )
+)]
 pub struct CountryCode(#[cfg_attr(feature = "schema", schemars(with = "String"))] Country);
 
 impl CountryCode {

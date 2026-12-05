@@ -62,14 +62,37 @@ use crate::report::{AppliedReport, StrippedItem};
 /// [`AppliedReport::certificate`]: crate::report::AppliedReport::certificate
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "What an applied report withheld, what it left visible, and why.\n\
+        \n\
+        The review behind both is in its `decisions`. It holds none of the values \
+        withheld, and no digest of the original they could be confirmed against. It \
+        names the report it was read from by `report` id and `digest`, so it can be \
+        checked against that report. Its entries are ordered by part, then by where \
+        they sit in the part.\n\
+        \n\
+        It does not say how far the redaction reached (the labels in scope, what \
+        analyzed each modality, the parts nothing analyzed): that stays on the \
+        applied report it names."
+    )
+)]
 pub struct Certificate {
     /// The identity of the report the certificate was read from.
     pub report: Uuid,
-    /// The [digest](crate::report::AppliedReport::digest) of that applied report.
+    /// The [digest](crate::report::AppliedReport::digest) of that applied
+    /// report.
     pub digest: AuditHash,
     /// When its last finding was redacted, or `None` when none was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "When its last finding was redacted. Absent or `null` when none was."
+        )
+    )]
     pub redacted_at: Option<Timestamp>,
     /// Each finding the output hides, with the operator that hid it.
     pub withheld: Vec<Withheld>,

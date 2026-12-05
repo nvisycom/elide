@@ -13,28 +13,48 @@ use serde::{Deserialize, Serialize};
 /// which one that range indexes.
 ///
 /// [`TextLocation`]'s `span` indexes the *decoded* text stream a codec hands
-/// the pipeline (entities resolved, container parts concatenated). A `SourceRef`
-/// is the *exact raw* byte range the decoded span came from, accounting for XML
-/// escapes where `&amp;` (5 raw bytes) decodes to `&` (1). `part` names the
-/// container file the range is in (`word/header1.xml`) for a multi-file body
-/// like DOCX, and is `None` for a single-file source (XML, HTML). It lets a
-/// consumer point back at the untouched source bytes.
+/// the pipeline (entities resolved, container parts concatenated). A
+/// `SourceRef` is the *exact raw* byte range the decoded span came from,
+/// accounting for XML escapes where `&amp;` (5 raw bytes) decodes to `&` (1).
+/// `part` names the container file the range is in (`word/header1.xml`) for a
+/// multi-file body like DOCX, and is `None` for a single-file source (XML,
+/// HTML). It lets a consumer point back at the untouched source bytes.
 ///
 /// [`TextLocation`]: super::TextLocation
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The exact raw byte range a decoded span came from, and the container part it \
+        is in.\n\
+        \n\
+        A text location's `span` indexes the decoded text (entities resolved, \
+        container parts joined); this range indexes the untouched source bytes, \
+        accounting for escapes where `&amp;` (5 bytes) decodes to `&` (1). `part` \
+        names the container file the range is in (`word/header1.xml`) for a \
+        multi-file body like DOCX."
+    )
+)]
 pub struct SourceRef {
     /// The raw source byte range.
     #[cfg_attr(feature = "schema", schemars(with = "Range<usize>"))]
     pub range: Range<usize>,
-    /// The container part the range indexes, for a multi-file body; `None` for a
-    /// single-file source.
+    /// The container part the range indexes, for a multi-file body; `None` for
+    /// a single-file source.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "The container part the range indexes, for a multi-file body. Absent or \
+            `null` for a single-file source."
+        )
+    )]
     pub part: Option<HipStr<'static>>,
 }
 

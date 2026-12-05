@@ -15,11 +15,11 @@ use crate::operators::{Attempt, TryOperator};
 
 /// Physically truncate the value, keeping a leading and/or trailing run.
 ///
-/// Unlike [`Mask`], which overwrites the middle with a mask character and
-/// keeps the original length, [`Truncate`] *shortens* the string: the
-/// dropped characters leave no placeholder. This is the shape PCI DSS
-/// v4.0.1 §3.5.1 requires for a stored PAN rendered unreadable by
-/// truncation, `"411111"` (BIN only), not `"4111********1234"`.
+/// Unlike [`Mask`], which overwrites the middle with a mask character and keeps
+/// the original length, [`Truncate`] *shortens* the string: the dropped
+/// characters leave no placeholder. This is the shape PCI DSS v4.0.1 §3.5.1
+/// requires for a stored PAN rendered unreadable by truncation, `"411111"` (BIN
+/// only), not `"4111********1234"`.
 ///
 /// Counts are character-based, so multi-byte codepoints stay intact.
 ///
@@ -36,6 +36,20 @@ use crate::operators::{Attempt, TryOperator};
 #[component(name = "truncate", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Shortens the value, keeping a leading and/or trailing run.\n\
+        \n\
+        Unlike `mask`, which overwrites characters and keeps the length, this drops \
+        them: nothing marks where they were. This is the shape PCI DSS v4.0.1 §3.5.1 \
+        requires for a stored PAN rendered unreadable by truncation, `\"411111\"` \
+        rather than `\"4111********1234\"`. Counts are in characters.\n\
+        \n\
+        A value the kept runs already cover cannot be truncated without revealing \
+        all of it, so it is declined, and erased unless a fallback says otherwise."
+    )
+)]
 pub struct Truncate {
     keep_prefix: usize,
     keep_suffix: usize,

@@ -114,12 +114,19 @@ pub struct Manual<M: Modality> {
     /// Where the decision applies, in modality-native coordinates: the
     /// entity's location after a relocation, or the region a verdict covered.
     pub location: M::Location,
-    /// The reviewer's rationale, when supplied (e.g. a freeform
-    /// `"false positive"`, or a cited authority). `None` for an unexplained
-    /// override.
+    /// The reviewer's rationale, when supplied (e.g. a freeform `"false
+    /// positive"`, or a cited authority). `None` for an unexplained override.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "The reviewer's rationale, when supplied (a freeform `\"false \
+            positive\"`, or a cited authority). Absent or `null` for an unexplained \
+            decision."
+        )
     )]
     pub attribution: Option<Attribution>,
 }
@@ -173,11 +180,28 @@ impl<M: Modality> Manual<M> {
     feature = "schema",
     schemars(tag = "intent", rename_all = "snake_case")
 )]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Which reviewer decision a `manual` event records, tagged by `intent`.\n\
+        \n\
+        A verdict, `suppress` a false positive or `confirm` a finding, or an \
+        amendment, `relabel` it or `relocate` it to the event's location. A finding \
+        a reviewer adds is an `included` event instead."
+    )
+)]
 pub enum ManualIntent {
     /// A reviewer marked a detected entity to leave alone (a false positive).
     /// The redaction pass skips it, see [`AuditLog::is_suppressed`].
     ///
     /// [`AuditLog::is_suppressed`]: crate::audit::AuditLog::is_suppressed
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "A reviewer marked a detected entity to leave alone (a false positive). \
+            Redaction skips it."
+        )
+    )]
     Suppress,
     /// A reviewer gave the entity the label `label`.
     Relabel {
@@ -188,6 +212,13 @@ pub enum ManualIntent {
     Relocate,
     /// A reviewer confirmed a finding (a true positive): it is redacted, even
     /// after an earlier [`Suppress`](Self::Suppress).
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "A reviewer confirmed a finding (a true positive): it is redacted, even \
+            after an earlier `suppress`."
+        )
+    )]
     Confirm,
 }
 

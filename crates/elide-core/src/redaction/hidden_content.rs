@@ -43,6 +43,17 @@ pub struct HiddenContentPolicy {
     /// each labelled field is an entity when the request's catalog declares its
     /// label. [`FlagEverything`](Disposition::FlagEverything) makes every
     /// labelled field an entity.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "What to do with document metadata.\n\
+            \n\
+            `keep_only_essential` keeps only the fields the format needs to render \
+            correctly (an image's orientation and colour profile, an HTML page's \
+            character set). `scan_as_content` keeps the fields the format labels (a \
+            location, an author, a device) and strips the rest; each labelled field \
+            is an entity when the request's catalog declares its label. \
+            `flag_everything` makes every labelled field an entity.")
+    )]
     pub metadata: Disposition,
     /// What to do with collaboration content.
     ///
@@ -53,6 +64,16 @@ pub struct HiddenContentPolicy {
     /// and detects in their text like body text.
     /// [`FlagEverything`](Disposition::FlagEverything) also makes each
     /// comment, author, and tracked deletion an entity of its own.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "What to do with collaboration content.\n\
+            \n\
+            `keep_only_essential` produces the final visible document: tracked \
+            insertions are accepted, tracked deletions applied, and comments and \
+            annotations dropped with their authors. `scan_as_content` keeps them and \
+            detects in their text like body text. `flag_everything` also makes each \
+            comment, author, and tracked deletion an entity of its own.")
+    )]
     pub collaboration: Disposition,
 }
 
@@ -100,6 +121,14 @@ pub enum Disposition {
     /// make every item the format labels (a metadata field, a comment, an
     /// author, a tracked deletion) an entity, whatever the catalog declares.
     /// The anonymizer decides how each is treated.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "Keep the content as `scan_as_content` does, and make every item the \
+            format labels (a metadata field, a comment, an author, a tracked \
+            deletion) an entity, whatever the catalog declares."
+        )
+    )]
     FlagEverything,
 }
 
@@ -133,6 +162,15 @@ impl Disposition {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "One item of hidden content, like a comment or an EXIF tag, named by what it \
+        is rather than the format that carries it: EXIF, a PDF's document info, an \
+        ID3 tag, and an HTML `<meta>` field are all `properties`. Every item \
+        belongs to one hidden-content kind."
+    )
+)]
 pub enum HiddenContent {
     /// Descriptive fields about the document: its author, editor, dates,
     /// device, and location, wherever the format keeps them (document
@@ -246,6 +284,13 @@ impl HiddenContent {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The kind of a hidden-content item. `metadata` and `collaboration` are what a \
+        hidden-content policy chooses for; every other kind is always stripped."
+    )
+)]
 pub enum HiddenContentKind {
     /// Descriptive data about the document.
     Metadata = 0,

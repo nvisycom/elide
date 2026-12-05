@@ -20,8 +20,8 @@ use crate::{Error, Result};
 /// every event downstream of it. Displays and (with the `serde` feature)
 /// (de)serializes as lowercase hex, and [parses](FromStr) back from it.
 ///
-/// The all-zero hash is [`GENESIS`](AuditHash::GENESIS), the link an origin event
-/// (one with no parents) chains from.
+/// The all-zero hash is [`GENESIS`](AuditHash::GENESIS), the link an origin
+/// event (one with no parents) chains from.
 ///
 /// [`AuditLog`]: crate::audit::AuditLog
 /// [`AuditEvent`]: crate::audit::AuditEvent
@@ -31,6 +31,17 @@ use crate::{Error, Result};
     feature = "schema",
     derive(schemars::JsonSchema),
     schemars(transparent)
+)]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A 32-byte BLAKE3 digest, in lowercase hex, that links and verifies an audit \
+        trail's events.\n\
+        \n\
+        Each event hashes its payload together with its parents' hashes, so altering \
+        any event breaks every event after it. The all-zero hash is the link an \
+        origin event (one with no parents) chains from."
+    )
 )]
 pub struct AuditHash(#[cfg_attr(feature = "schema", schemars(with = "String"))] HexBytes);
 

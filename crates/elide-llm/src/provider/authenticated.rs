@@ -27,6 +27,11 @@ use zeroize::Zeroizing;
 /// [`RigBackend`]: crate::backend::RigBackend
 #[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(
+    description = "An LLM provider that requires an API key (OpenAI, Anthropic, Gemini). An \
+        unknown field is refused, so a misspelled key is an error rather than a \
+        setting silently left out."
+)]
 pub struct AuthenticatedProvider {
     /// API key for the provider, wiped from memory on drop.
     #[schemars(with = "String")]
@@ -34,6 +39,7 @@ pub struct AuthenticatedProvider {
     /// Model name (e.g. `gpt-4o`, `claude-3-5-sonnet-20241022`).
     pub model: String,
     /// Optional base URL override. `None` uses the provider's default.
+    #[schemars(description = "Base URL override. Absent or `null` uses the provider's default.")]
     pub base_url: Option<String>,
 }
 

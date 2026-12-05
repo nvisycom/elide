@@ -15,9 +15,10 @@ const DEFAULT_AMPLITUDE: f32 = 0.5;
 
 /// Replace the matched audio range with a tone (the broadcast "bleep").
 ///
-/// More obvious to a listener than [`Cover`]'s silence that something was removed,
-/// the timeline does not shift, but the redacted span is audibly marked.
-/// Defaults to a 1 kHz sine at half amplitude, the broadcast convention.
+/// More obvious to a listener than [`Cover`]'s silence that something was
+/// removed, the timeline does not shift, but the redacted span is audibly
+/// marked. Defaults to a 1 kHz sine at half amplitude, the broadcast
+/// convention.
 ///
 /// [`Cover`]: crate::operators::Cover
 #[derive(Debug, Clone, Copy, Component)]
@@ -25,6 +26,16 @@ const DEFAULT_AMPLITUDE: f32 = 0.5;
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "BeepConfig"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Replaces the matched audio range with a tone (the broadcast \"bleep\").\n\
+        \n\
+        More obvious to a listener than `cover`'s silence that something was \
+        removed: the timeline does not shift, but the span is audibly marked. \
+        Defaults to a 1 kHz sine at half amplitude, the broadcast convention."
+    )
+)]
 pub struct Beep {
     /// Tone frequency, in hertz.
     hz: f32,

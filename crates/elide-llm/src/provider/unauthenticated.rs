@@ -16,6 +16,10 @@ pub struct UnauthenticatedProvider {
     pub model: String,
     /// Optional base URL override. `None` uses the provider's default
     /// (Ollama: `http://localhost:11434`).
+    #[schemars(
+        description = "Base URL override. Absent or `null` uses the provider's default (Ollama: \
+            `http://localhost:11434`)."
+    )]
     pub base_url: Option<String>,
 }
 

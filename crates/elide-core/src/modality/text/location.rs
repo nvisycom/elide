@@ -21,23 +21,40 @@ use crate::primitive::UnitBoundingBox;
 ///
 /// - **Is there a decoded span?** A [`Detected`] location was found by a
 ///   recognizer over the decoded detection text and always carries a byte span;
-///   a [`Marked`] location is a reviewer's selection on a medium with no decoded
-///   text (a PDF region, or a specific container part) and has none.
-/// - **Where does the text physically live?** Each level's variant says: the span
-///   is its own source (plain text, [`Detected::Inline`]), raw bytes elsewhere
-///   (OOXML/JSON escapes, the `Source` variants), or a rendered-page region (PDF,
-///   the `Rendered` variants).
+///   a [`Marked`] location is a reviewer's selection on a medium with no
+///   decoded text (a PDF region, or a specific container part) and has none.
+/// - **Where does the text physically live?** Each level's variant says: the
+///   span is its own source (plain text, [`Detected::Inline`]), raw bytes
+///   elsewhere (OOXML/JSON escapes, the `Source` variants), or a rendered-page
+///   region (PDF, the `Rendered` variants).
 ///
 /// A reviewer marking plain text gives a byte range, so it is a
 /// [`Detected::Inline`], not a `Marked` — which is why [`Marked`] has no inline
 /// variant, and a location naming nothing is unrepresentable.
 ///
 /// Ordering, overlap, and union are defined on the decoded span (a [`Marked`]
-/// location has none, so it never range-dedups); the physical anchor rides along.
+/// location has none, so it never range-dedups); the physical anchor rides
+/// along.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 #[cfg_attr(feature = "serde", serde(untagged))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Where an entity sits in text: a byte span, and how it maps to the source.\n\
+        \n\
+        A location detected over the decoded text always carries a byte span; a \
+        marked location, a reviewer's selection on a medium with no decoded text (a \
+        PDF region, a container part), has none. Each says, by `kind`, where the \
+        text physically lives: the span itself (`inline`, plain text), raw bytes \
+        elsewhere (`source`, for OOXML or JSON escapes), or a region of a rendered \
+        page (`rendered`, for PDF).\n\
+        \n\
+        Ordering, overlap, and union are defined on the decoded span, so a marked \
+        location never merges with another by range."
+    )
+)]
 pub enum TextLocation {
     /// The pipeline found this over decoded text; it always has a span.
     Detected(Detected),
@@ -97,6 +114,13 @@ impl<'de> Deserialize<'de> for TextLocation {
     serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)
 )]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A location detected over decoded text: a byte span, and where that text \
+        physically lives, by `kind`."
+    )
+)]
 pub enum Detected {
     /// Plain text, CSV: the decoded span is its own source, no separate anchor.
     Inline {
@@ -110,7 +134,8 @@ pub enum Detected {
         /// The match's byte range in the decoded text.
         #[cfg_attr(feature = "schema", schemars(with = "Range<usize>"))]
         span: Range<usize>,
-        /// The raw-byte references, normalized (sorted, deduplicated). Non-empty.
+        /// The raw-byte references, normalized (sorted, deduplicated).
+        /// Non-empty.
         #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
         refs: Vec<SourceRef>,
     },
@@ -122,8 +147,8 @@ pub enum Detected {
         span: Range<usize>,
         /// 1-based page number.
         page: NonZeroU32,
-        /// The regions in page-normalized `0.0..=1.0` coordinates (top-left), one
-        /// per line the span wraps across. Non-empty.
+        /// The regions in page-normalized `0.0..=1.0` coordinates (top-left),
+        /// one per line the span wraps across. Non-empty.
         #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
         rects: Vec<UnitBoundingBox>,
     },
@@ -140,8 +165,17 @@ pub enum Detected {
     serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)
 )]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A reviewer's mark with no decoded span, anchored to the whole location. A \
+        mark on plain text gives a byte range, so it is a detected `inline` location \
+        instead."
+    )
+)]
 pub enum Marked {
-    /// Anchored at raw source bytes (a specific container part). `refs` non-empty.
+    /// Anchored at raw source bytes (a specific container part). `refs`
+    /// non-empty.
     Source {
         /// The raw-byte references, normalized. Non-empty.
         #[cfg_attr(feature = "schema", schemars(length(min = 1)))]

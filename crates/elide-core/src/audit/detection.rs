@@ -153,6 +153,16 @@ impl Contested {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Detection left this entity out: a layer rejected it, or another superseded \
+        it.\n\
+        \n\
+        The entity is kept, so the trail says why it is missing, but redaction \
+        leaves it alone unless a reviewer confirms it."
+    )
+)]
 pub struct Dropped {
     /// The layer that dropped it.
     pub by: ComponentId,
@@ -251,6 +261,14 @@ pub struct Refined<M: Modality> {
     /// window. `None` for an in-text-window match.
     ///
     /// [`Hint`]: crate::modality::Hint
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "The located hint the keyword fired from, when the match came from an \
+            out-of-band hint (a column header, a key) rather than the words around \
+            the entity. Absent or `null` for an in-text match."
+        )
+    )]
     pub hint: Option<Hint<M>>,
     /// Where the boosting keyword sits in the medium. For a hint match this
     /// mirrors the hint's own location; for an in-text-window match it is the
@@ -258,6 +276,14 @@ pub struct Refined<M: Modality> {
     /// keyword's stream range could not be placed.
     ///
     /// [`locate`]: crate::modality::TextRecognizable::locate
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "Where the boosting keyword sits in the medium. For a hint match this is \
+            the hint's own location. Absent or `null` when the keyword could not be \
+            placed."
+        )
+    )]
     pub location: Option<M::Location>,
 }
 

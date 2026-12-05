@@ -17,9 +17,10 @@ use serde::{Deserialize, Serialize};
 /// multiplies back by whatever size it renders at.
 ///
 /// Stored and serialized as the flat `{ x, y, width, height }` a renderer wants
-/// (`x`/`y` the top-left origin, both in fractions). Field values are not clamped
-/// to `0.0..=1.0`: the type carries the *intent* of unit-square coordinates, not
-/// a hard invariant, and a box may legitimately sit slightly outside the medium.
+/// (`x`/`y` the top-left origin, both in fractions). Field values are not
+/// clamped to `0.0..=1.0`: the type carries the *intent* of unit-square
+/// coordinates, not a hard invariant, and a box may legitimately sit slightly
+/// outside the medium.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

@@ -55,6 +55,15 @@ pub struct Pattern<M: Modality> {
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
     )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "Where the recognizer matched in the text it read (the OCR layout text, \
+            the audio transcript, or the text itself), the key into that enrichment \
+            artifact. Absent or `null` when it did not match text, as a vision model \
+            drawing a box does not."
+        )
+    )]
     pub recognized_range: Option<Range<usize>>,
 }
 
@@ -132,6 +141,15 @@ pub struct Model<M: Modality> {
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "Where the recognizer matched in the text it read (the OCR layout text, \
+            the audio transcript, or the text itself), the key into that enrichment \
+            artifact. Absent or `null` when it did not match text, as a vision model \
+            drawing a box does not."
+        )
     )]
     pub recognized_range: Option<Range<usize>>,
 }
@@ -259,15 +277,22 @@ pub struct PatternRule {
 /// Identifies the model behind a [`Model`] match, by name and, when known,
 /// version.
 ///
-/// What a backend's response names as its [`model`].
-/// Distinct from a [`ComponentId`]: it names the model, not the recognizer
-/// that asked it ([`Model::recognizer`]), and a model's version is often
-/// unknown.
+/// What a backend's response names as its [`model`]. Distinct from a
+/// [`ComponentId`]: it names the model, not the recognizer that asked it
+/// ([`Model::recognizer`]), and a model's version is often unknown.
 ///
 /// [`model`]: crate::backend::Response::model
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The model behind a model match: its name and, when known, its version, as \
+        the backend's response names it. It names the model, not the recognizer that \
+        asked it."
+    )
+)]
 pub struct ModelId {
     /// Model name (e.g. `"spacy-en-core-web-lg"`, `"gpt-4"`).
     #[cfg_attr(feature = "schema", schemars(with = "String"))]

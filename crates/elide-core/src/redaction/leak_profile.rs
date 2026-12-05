@@ -25,6 +25,17 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "What a redacted output leaks about the value it replaced: its content, or \
+        its extent. Where the value sat is not counted, since every treatment keeps \
+        its surroundings.\n\
+        \n\
+        From most to least leaky: `exposed`, `recoverable`, `partial`, \
+        `irrecoverable`."
+    )
+)]
 pub enum LeakProfile {
     /// The value itself survives in the output, as it was: nothing is hidden.
     Exposed = 0,

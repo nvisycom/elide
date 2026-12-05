@@ -50,6 +50,18 @@ const NONCE_LEN: usize = 12;
 #[component(name = "encrypt", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Reversibly replace the matched value with an AES-256-GCM ciphertext: base64 \
+        of the nonce followed by the ciphertext and its tag.\n\
+        \n\
+        Decrypting needs only the key. A fresh random nonce per value keeps equal \
+        values from producing equal ciphertexts. The key, chosen per label, is \
+        supplied where the operator is set up, never in a policy, so the operator is \
+        written as an empty object."
+    )
+)]
 pub struct AesEncrypt {
     #[cfg_attr(feature = "serde", serde(skip))]
     #[cfg_attr(feature = "schema", schemars(skip))]

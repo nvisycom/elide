@@ -6,14 +6,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::audit::{AuditHash, AuditHasher};
 
-/// Author-supplied rationale for a redaction: *under what authority* it was made.
+/// Author-supplied rationale for a redaction: *under what authority* it was
+/// made.
 ///
 /// Where the matched selection rule answers *which rule fired*, an
 /// `Attribution` answers *why the policy demanded it*, a compliance clause, an
 /// internal policy, a data-handling rule. A policy author attaches it to a
-/// selection rule (`Rule::because` in `elide-redaction`); the anonymizer records
-/// it on the entity's [`Selected`] event so an audit can trace a change back to
-/// the policy that demanded it.
+/// selection rule (`Rule::because` in `elide-redaction`); the anonymizer
+/// records it on the entity's [`Selected`] event so an audit can trace a change
+/// back to the policy that demanded it.
 ///
 /// The rationale takes one of two shapes, by how much structure the author has:
 /// a [`Freeform`](Attribution::Freeform) label or a formal
@@ -34,6 +35,19 @@ use crate::audit::{AuditHash, AuditHasher};
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The rationale for a redaction: under what authority it was made, tagged by \
+        `kind`.\n\
+        \n\
+        Where the matched selection rule says which rule fired, an attribution says \
+        why the policy demanded it: a compliance clause, an internal policy, a \
+        data-handling rule. It is recorded on the entity's `selected` event, so an \
+        audit can trace a change back to the policy behind it. It is either a \
+        `freeform` label or a `cited` authority."
+    )
+)]
 pub enum Attribution {
     /// A policy label and optional human description, with no formal citation.
     Freeform(FreeformAttribution),
@@ -48,6 +62,13 @@ pub enum Attribution {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A freeform rationale: a policy label, with an optional description, and no \
+        citation."
+    )
+)]
 pub struct FreeformAttribution {
     /// The policy's name (e.g. `"gdpr-art-17"`, `"hipaa-safe-harbor"`).
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
@@ -90,6 +111,13 @@ impl FreeformAttribution {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A cited rationale: an authority and a citation in it, with an optional \
+        reason why the citation applies."
+    )
+)]
 pub struct CitedAttribution {
     /// The authority cited (e.g. `"GDPR"`, `"HIPAA"`, `"internal-policy"`).
     #[cfg_attr(feature = "schema", schemars(with = "String"))]

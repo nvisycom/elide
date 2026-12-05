@@ -9,8 +9,7 @@ use oxilangtag::LanguageTag as RawLanguageTag;
 
 use crate::{Error, Result};
 
-/// A well-formed [BCP 47] language tag, such as `en`, `en-US`, or
-/// `zh-Hant-HK`.
+/// A well-formed [BCP 47] language tag, such as `en`, `en-US`, or `zh-Hant-HK`.
 ///
 /// Wraps [`oxilangtag::LanguageTag`] over a [`HipStr`] backing store, so
 /// short tags (the overwhelming common case) stay inline without a heap
@@ -18,8 +17,8 @@ use crate::{Error, Result};
 /// deserializing parses the same way; the newtype therefore guarantees that
 /// any `LanguageTag` value in the model is syntactically valid.
 ///
-/// Used to record the language a recognizer is scoped to, or the
-/// detected language of a span of content.
+/// Used to record the language a recognizer is scoped to, or the detected
+/// language of a span of content.
 ///
 /// [BCP 47]: https://www.rfc-editor.org/info/bcp47
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -27,6 +26,16 @@ use crate::{Error, Result};
 #[cfg_attr(feature = "serde", serde(transparent))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(transparent))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A well-formed BCP 47 language tag, such as `en`, `en-US`, or `zh-Hant-HK`. A \
+        malformed tag is refused.\n\
+        \n\
+        Records the language a recognizer is scoped to, or the detected language of \
+        a span of content."
+    )
+)]
 pub struct LanguageTag(
     #[cfg_attr(feature = "schema", schemars(with = "String"))] RawLanguageTag<HipStr<'static>>,
 );

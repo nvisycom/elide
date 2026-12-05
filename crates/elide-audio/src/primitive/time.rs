@@ -15,10 +15,10 @@ const MICROS_PER_SECOND: u64 = 1_000_000;
 /// Half-open `[start, end)` stream interval, measured in microseconds.
 ///
 /// The coordinate a time-addressed medium (audio, video) uses to locate a
-/// region: a transcribed segment, a redacted span. Microsecond precision
-/// is finer than both word-level speech timings and per-sample audio
-/// resolution, so a span never loses precision being carried as a
-/// `TimeSpan`; the endpoints are non-negative offsets by construction.
+/// region: a transcribed segment, a redacted span. Microsecond precision is
+/// finer than both word-level speech timings and per-sample audio resolution,
+/// so a span never loses precision being carried as a `TimeSpan`; the endpoints
+/// are non-negative offsets by construction.
 ///
 /// Half-open like a byte range: `[start, end)`, so two intervals that
 /// merely touch (`a.end == b.start`) do not [`overlap`].
@@ -32,6 +32,14 @@ const MICROS_PER_SECOND: u64 = 1_000_000;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A half-open time range in an audio clip, from `start_us` to `end_us` in \
+        microseconds. Spans that only touch (one's end is the other's start) do \
+        not overlap."
+    )
+)]
 pub struct TimeSpan {
     /// Microseconds from the start of the stream where the interval begins.
     start_us: u64,

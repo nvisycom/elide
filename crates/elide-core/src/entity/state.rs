@@ -30,6 +30,10 @@ use crate::primitive::{Confidence, LanguageTag};
 pub(crate) struct State<M: Modality> {
     /// What kind of sensitive information this is (resolved via a
     /// [`LabelCatalog`](super::LabelCatalog)).
+    #[cfg_attr(
+        feature = "schema",
+        schemars(description = "What kind of sensitive information this is, by label id.")
+    )]
     pub(crate) label: LabelRef,
     /// Location of the entity within the medium (fused, if it came from more
     /// than one detection).
@@ -46,6 +50,13 @@ pub(crate) struct State<M: Modality> {
     /// resolved one. `None` when unknown or language-agnostic.
     #[cfg_attr(feature = "serde", serde(default))]
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "The language of the entity's surrounding text, when a recognizer \
+            resolved one. Absent or `null` when unknown or language-agnostic."
+        )
+    )]
     pub(crate) language: Option<LanguageTag>,
     /// Byte range of the match in the *recognized text* it was found in (the
     /// OCR layout text, the audio transcript, or the text payload itself),
@@ -57,6 +68,17 @@ pub(crate) struct State<M: Modality> {
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "Byte range of the match in the recognized text it was found in (the OCR \
+            layout text, the audio transcript, or the text itself): the key into \
+            that enrichment artifact, which holds context the location cannot (which \
+            OCR block, which speaker). Absent or `null` for an entity not found in \
+            text, such as a vision model's box. An audit key, not a coordinate: \
+            redaction uses the location."
+        )
     )]
     pub(crate) recognized_range: Option<Range<usize>>,
 }

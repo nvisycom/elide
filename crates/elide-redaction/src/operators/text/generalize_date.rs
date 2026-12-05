@@ -46,6 +46,15 @@ pub enum DateGranularity {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Which written date convention the input is read in. It only governs reading; \
+        the output keeps each value's own convention. It is never inferred from the \
+        language: `03/04/1987` is a real date either way (March 4 or April 3), so \
+        the policy states it."
+    )
+)]
 pub enum DateStyle {
     /// ISO-8601 only: `1987-03-14`, `1987-03-14T09:32:15`. The unambiguous
     /// default.
@@ -89,6 +98,23 @@ pub enum DateStyle {
 #[component(name = "generalize_date", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Reduces a date or timestamp to a coarser granularity, like its year.\n\
+        \n\
+        Reads the value as an ISO-8601 date (`1987-03-14`) or datetime \
+        (`1987-03-14T09:32:15`), or, in the `us` style, a `MM/DD/YYYY` date, and \
+        writes it at the configured `granularity`, keeping the value's own \
+        convention (dashes or slashes). This is the shape HIPAA Safe Harbor \
+        §164.514(b)(2)(i)(C) requires, dates reduced to the year, while keeping the \
+        coarse value analytics need.\n\
+        \n\
+        A value that is not a date, or too imprecise for the granularity (a bare \
+        date reduced to `hour`), is declined, and erased unless a fallback says \
+        otherwise."
+    )
+)]
 pub struct GeneralizeDate {
     granularity: DateGranularity,
     style: DateStyle,

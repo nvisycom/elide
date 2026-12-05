@@ -49,17 +49,18 @@ use crate::{Error, Result};
 /// Everything an entity says is what its [`audit`] trail records, read along
 /// the trail's [line](AuditLog::line) from its origin to its tip: its label,
 /// location, and confidence, where it matched in the recognized text, its
-/// language and coreference cluster, whether detection dropped it or a
-/// reviewer suppressed it, and the operator picked and applied. The fields are that reading, kept as it
-/// changes: an entity changes only by recording an event, and an entity read
-/// back whose fields disagree with its trail is refused.
+/// language and coreference cluster, whether detection dropped it or a reviewer
+/// suppressed it, and the operator picked and applied. The fields hold that
+/// reading, kept current as the trail grows: an entity changes only by
+/// recording an event, and one read back whose fields disagree with its trail
+/// is refused.
 ///
-/// A recognizer emits an entity started by a single recognition
-/// [`AuditEvent`] (its own finding). When several recognizers find the same
-/// thing, a fusion step (in `elide-detection`) combines their entities into
-/// one: the survivor's [`location`] and [`confidence`] are the *fused*
-/// values, and every contributing recognition event, plus a fusion event, is
-/// retained in its audit trail.
+/// A recognizer emits an entity started by a single recognition [`AuditEvent`]
+/// (its own finding). When several recognizers find the same thing, a fusion
+/// step (in `elide-detection`) combines their entities into one: the survivor's
+/// [`location`] and [`confidence`] are the *fused* values, and every
+/// contributing recognition event, plus a fusion event, is retained in its
+/// audit trail.
 ///
 /// [`Location`]: Modality::Location
 /// [`AuditEvent`]: crate::audit::AuditEvent
@@ -81,6 +82,22 @@ use crate::{Error, Result};
     schemars(
         bound = "M: schemars::JsonSchema, M::Location: schemars::JsonSchema",
         rename = "{M}Entity"
+    )
+)]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A detected piece of sensitive information, located in its modality.\n\
+        \n\
+        Everything an entity says is what its `audit` trail records: its label, \
+        location, and confidence, where it matched in the recognized text, its \
+        language and coreference cluster, whether detection dropped it or a reviewer \
+        suppressed it, and the operator picked and applied. An entity whose fields \
+        disagree with its trail is refused when read back.\n\
+        \n\
+        When several recognizers find the same thing, their findings are fused into \
+        one entity: its `location` and `confidence` are the fused values, and every \
+        contributing recognition event, plus a fusion event, stays in its trail."
     )
 )]
 pub struct Entity<M: Modality> {

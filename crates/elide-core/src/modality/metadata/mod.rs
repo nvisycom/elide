@@ -34,10 +34,18 @@ use super::{Modality, NoArtifact, TextRecognizable};
 ///
 /// One modality for every metadata source: a field is a keyed
 /// [`MetadataLocation`] holding [`MetadataData`], hidden by a
-/// [`TextReplacement`] of its value. Which artifact a field belongs to is a matter of the
-/// entity's `PartId`, not the modality.
+/// [`TextReplacement`] of its value. Which artifact a field belongs to is a
+/// matter of the entity's `PartId`, not the modality.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The metadata modality: a document's named out-of-band fields (EXIF tags, \
+        filesystem timestamps, document properties), each a redaction subject. A \
+        field is located by its key and hidden by a text replacement of its value."
+    )
+)]
 pub struct Metadata;
 
 impl Modality for Metadata {

@@ -13,10 +13,10 @@ use super::LanguageTag;
 ///
 /// The reusable mechanism behind any text that varies by language: a
 /// [`Label`]'s display name and description, a redaction operator's bucket
-/// label, and so on. English (`"en"`) is the conventional anchor,
-/// constructors seed it, and [`resolve`] falls back to it (then to any
-/// entry) when a requested locale is absent, so a caller that supplied
-/// English always gets *some* value.
+/// label, and so on. English (`"en"`) is the conventional anchor, constructors
+/// seed it, and [`resolve`] falls back to it (then to any entry) when a
+/// requested locale is absent, so a caller that supplied English always gets
+/// *some* value.
 ///
 /// Generic over the stored value `T`, so it carries a bare `HipStr`
 /// (a bucket label) or a richer struct (a label's name-plus-description)
@@ -34,6 +34,16 @@ use super::LanguageTag;
 #[cfg_attr(feature = "serde", serde(transparent))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(transparent))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Text given per language: a map from language tag to its text, sorted by tag.\n\
+        \n\
+        Used for any text that varies by language, such as a label's display name or \
+        an operator's bucket label. English (`\"en\"`) is the fallback: when a \
+        requested language is absent, English is used, then any entry."
+    )
+)]
 pub struct LocalizedText<T>(HashMap<LanguageTag, T>);
 
 impl<T> LocalizedText<T> {

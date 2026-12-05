@@ -22,11 +22,10 @@ use crate::operators::{KeyProvider, Sha2Algorithm, StaticKey};
 ///
 /// Replaces the value with the lowercase hex of `HMAC-SHA-N(key, value)`.
 /// Unlike [`Sha2Hash`]'s salt, which is public and only blocks precomputed
-/// rainbow tables, the HMAC key stays secret, so an attacker who obtains
-/// the ciphertext database still cannot enumerate a small input space
-/// without it. This is the "keyed cryptographic hash" PCI DSS v4.0.1
-/// §3.5.1 lists as a permitted method for rendering a stored PAN
-/// unreadable.
+/// rainbow tables, the HMAC key stays secret, so an attacker who obtains the
+/// ciphertext database still cannot enumerate a small input space without it.
+/// This is the "keyed cryptographic hash" PCI DSS v4.0.1 §3.5.1 lists as a
+/// permitted method for rendering a stored PAN unreadable.
 ///
 /// The digest is deterministic for a given key, so equal plaintexts
 /// tokenize to equal digests, the property that makes it a stable token.
@@ -43,6 +42,21 @@ use crate::operators::{KeyProvider, Sha2Algorithm, StaticKey};
 #[component(name = "hmac", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Replaces an entity's text with the lowercase hex of its keyed HMAC-SHA-2 \
+        hash.\n\
+        \n\
+        Unlike `sha2_hash`'s salt, which is public and only blocks precomputed \
+        tables, the HMAC key stays secret, so whoever obtains the output still \
+        cannot enumerate a small input space without it: the \"keyed cryptographic \
+        hash\" PCI DSS v4.0.1 §3.5.1 permits for rendering a stored PAN unreadable. \
+        Equal values under one key give equal digests, a stable token. The key is \
+        supplied where the operator is set up, never in a policy; only the \
+        `algorithm` is."
+    )
+)]
 pub struct HmacHash {
     algorithm: Sha2Algorithm,
     #[cfg_attr(feature = "serde", serde(skip))]

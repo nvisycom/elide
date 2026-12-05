@@ -22,6 +22,12 @@ pub use self::transcription::{TranscriptSegment, TranscriptWord, Transcription};
 /// replacements are [`AudioReplacement`]s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The audio modality: clips located by time span, redacted acoustically."
+    )
+)]
 pub struct Audio;
 
 impl Modality for Audio {

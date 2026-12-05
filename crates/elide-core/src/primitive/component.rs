@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 /// operator.
 ///
 /// Pairs a stable name with a free-form version string so the audit trail
-/// records not just *which* component ran but *which build* of it:
-/// a rerun against an updated ruleset or model is then distinguishable from the
+/// records not just *which* component ran but *which build* of it: a rerun
+/// against an updated ruleset or model is then distinguishable from the
 /// original. The version is opaque text (a semver, a checkpoint hash, a ruleset
 /// date); the core attaches no ordering or comparison semantics to it.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -10,11 +10,11 @@ use serde::{Deserialize, Serialize};
 
 /// Drop the entire column a matched entity sits in, header included.
 ///
-/// A structural treatment, coarser than [`DropRow`]: a single match drops
-/// the whole column across every row. Useful for "this column is
-/// identifying, remove it" (e.g. an `SSN` column). Bind it to the column's
-/// label or to a predicate over the column name; any match in the column
-/// removes it for all records.
+/// A structural treatment, coarser than [`DropRow`]: a single match drops the
+/// whole column across every row. Useful for "this column is identifying,
+/// remove it" (e.g. an `SSN` column). Bind it to the column's label or to a
+/// predicate over the column name; any match in the column removes it for all
+/// records.
 ///
 /// [`DropRow`]: crate::operators::DropRow
 #[derive(Debug, Clone, Copy, Default, Component)]

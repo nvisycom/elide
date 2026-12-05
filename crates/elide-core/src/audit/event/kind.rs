@@ -60,6 +60,15 @@ use crate::modality::Modality;
     )
 )]
 #[non_exhaustive]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "What kind of event happened, tagged by `kind`, with its own detail.\n\
+        \n\
+        The recognition kinds, `pattern` and `model`, carry the matched location; \
+        the others carry their own data. New kinds may be added."
+    )
+)]
 pub enum AuditKind<M: Modality> {
     /// A pattern or dictionary recognizer matched here.
     Pattern(Pattern<M>),

@@ -18,6 +18,14 @@ use crate::primitive::{BoundingBox, Point, Polygon};
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "A region of an image: a bounding box in pixel coordinates, optionally a \
+        tighter polygon for a rotated or quadrilateral shape (as OCR engines emit), \
+        and optionally a page number for multi-page documents."
+    )
+)]
 pub struct ImageLocation {
     /// Axis-aligned bounding box of the region, in pixel coordinates.
     pub bounding_box: BoundingBox<f64>,

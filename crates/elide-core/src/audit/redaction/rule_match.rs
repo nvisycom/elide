@@ -26,12 +26,29 @@ use crate::entity::LabelRef;
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Which selection rule bound an operator to an entity: why it was redacted.\n\
+        \n\
+        Operators are selected by walking an ordered rule list and taking the first \
+        match; the match is recorded on the `selected` event, so an audit can see \
+        why this operator ran (a label, a tag, or the fallback). A rule that matched \
+        by a custom predicate is recorded only as `predicate`, not which one."
+    )
+)]
 pub enum RuleMatch {
     /// Matched an exact label rule.
     Label(LabelRef),
     /// Matched a tag rule: the entity's label carries this tag.
     Tag(#[cfg_attr(feature = "schema", schemars(with = "String"))] HipStr<'static>),
     /// Matched an arbitrary predicate rule (the closure is not captured).
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "Matched a custom predicate rule; which predicate is not recorded."
+        )
+    )]
     Predicate,
     /// Matched the catch-all fallback.
     Fallback,

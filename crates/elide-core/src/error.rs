@@ -222,9 +222,9 @@ impl std::error::Error for Error {
 /// - [`MalformedInput`] vs [`Configuration`]: bad *content* the caller fed
 ///   in (a corrupt file) versus a bad *rule* the caller wrote (an invalid
 ///   regex). One means "fix the document", the other "fix your setup".
-/// - [`CapabilityUnavailable`]: the request is well-formed but the
-///   component that would serve it is absent, match this to fall back or
-///   report "unsupported" rather than "malformed".
+/// - [`CapabilityUnavailable`]: the request is well-formed but the component
+///   that would serve it is absent, match this to fall back or report
+///   "unsupported" rather than "malformed".
 /// - [`Provider`] vs [`Transport`]: an external service answered with an
 ///   error versus was never reached: the first is not retryable, the
 ///   second often is.
@@ -239,6 +239,22 @@ impl std::error::Error for Error {
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[non_exhaustive]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "The category of an error, for telling what went wrong.\n\
+        \n\
+        - `malformed_input` vs `configuration`: bad content fed in (a corrupt file) \
+        versus a bad rule written (an invalid regex). One means \"fix the \
+        document\", the other \"fix the setup\".\n\
+        - `capability_unavailable`: the request is well-formed, but the component \
+        that would serve it is absent: \"unsupported\", not \"malformed\".\n\
+        - `provider` vs `transport`: an external service answered with an error \
+        versus was never reached. The first is not retryable; the second often is.\n\
+        \n\
+        New kinds may be added."
+    )
+)]
 pub enum ErrorKind {
     /// The content being processed is corrupt or unreadable: a malformed
     /// document, invalid UTF-8, an audio stream missing its track params.
@@ -249,12 +265,19 @@ pub enum ErrorKind {
     /// a builder missing a required field. The caller's *setup* is at
     /// fault, not the input it was run over.
     Configuration,
-    /// A valid operation failed while running: an encoder rejected its
-    /// input, an encrypt/decrypt step failed. Distinct from
-    /// [`MalformedInput`]: the inputs were well-formed, the operation
-    /// itself did not complete.
+    /// A valid operation failed while running: an encoder rejected its input,
+    /// an encrypt/decrypt step failed. Distinct from [`MalformedInput`]: the
+    /// inputs were well-formed, the operation itself did not complete.
     ///
     /// [`MalformedInput`]: Self::MalformedInput
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "A valid operation failed while running: an encoder rejected its input, \
+            an encrypt or decrypt step failed. Unlike `malformed_input`, the inputs \
+            were well-formed; the operation itself did not complete."
+        )
+    )]
     Processing,
     /// A configured resource bound was exceeded and the operation was refused
     /// to stay safe: a decompression bomb (a stream that expands past a size
@@ -264,6 +287,15 @@ pub enum ErrorKind {
     /// differently from "corrupt".
     ///
     /// [`MalformedInput`]: Self::MalformedInput
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "A configured resource bound was exceeded, and the operation refused to \
+            stay safe: a decompression bomb, an input too large to process, a \
+            recursion or iteration limit hit. Unlike `malformed_input`, the input is \
+            well-formed; its scale is what is refused."
+        )
+    )]
     ResourceLimit,
     /// A requested capability is not wired up: no codec registered for a
     /// format, no backend for a modality, no handler for a container part.
@@ -273,6 +305,16 @@ pub enum ErrorKind {
     /// report "unsupported" rather than "misconfigured".
     ///
     /// [`Configuration`]: Self::Configuration
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "A requested capability is not available: no codec for a format, no \
+            backend for a modality, no handler for a container part. Unlike \
+            `configuration`, the request is well-formed, but the component that \
+            would serve it is absent, so this reads as \"unsupported\" rather than \
+            \"misconfigured\"."
+        )
+    )]
     CapabilityUnavailable,
     /// A recognizer failed while inspecting content.
     Recognition,
@@ -285,6 +327,16 @@ pub enum ErrorKind {
     /// completed, but its output is not safe to ship.
     ///
     /// [`Processing`]: Self::Processing
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "An encoded document failed its hidden-content check and was refused \
+            rather than returned: it still carries content decoding strips \
+            (metadata, comments, scripts), structure its format does not recognize, \
+            or a dangling internal reference. Unlike `processing`, the encode \
+            completed, but its output is not safe to ship."
+        )
+    )]
     Sanitization,
     /// A tamper-evident structure failed verification: an entity's audit
     /// trail (an [`AuditLog`]) no longer matches its recorded hashes, so it
@@ -294,12 +346,29 @@ pub enum ErrorKind {
     ///
     /// [`AuditLog`]: crate::audit::AuditLog
     /// [`MalformedInput`]: Self::MalformedInput
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "A tamper-evident structure failed verification: an entity's audit trail \
+            no longer matches its recorded hashes, so it was edited, reordered, or \
+            truncated after the fact. Unlike `malformed_input`, the structure is \
+            well-formed, but its integrity is broken."
+        )
+    )]
     Integrity,
     /// Something the caller addressed is not there: a part a report does not
     /// hold, or holds as another modality. Distinct from [`MalformedInput`]:
     /// nothing is corrupt, the caller asked for what does not exist.
     ///
     /// [`MalformedInput`]: Self::MalformedInput
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "Something addressed is not there: a part a report does not hold, or \
+            holds as another modality. Unlike `malformed_input`, nothing is corrupt; \
+            what was asked for does not exist."
+        )
+    )]
     NotFound,
     /// A policy the caller configured refused the request: a review edit that
     /// narrows a protected label, or lacks the actor or reason the review
@@ -307,6 +376,15 @@ pub enum ErrorKind {
     /// and it is what it allows that turned the request down.
     ///
     /// [`Configuration`]: Self::Configuration
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "A configured policy refused the request: a review edit that narrows a \
+            protected label, or lacks the actor or reason the review policy \
+            requires. Unlike `configuration`, the setup is valid; it is what it \
+            allows that turned the request down."
+        )
+    )]
     Refused,
     /// An external provider (an LLM service, a hosted model) returned an
     /// error response.
