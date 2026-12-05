@@ -19,7 +19,9 @@ use super::Dpi;
 /// by deleting glyphs) and render the other pages, for OCR. [`Always`]
 /// replaces every page by a redacted image of it, detected on what it shows,
 /// whatever its text layer holds, so nothing drawn on a page survives
-/// underneath. [`Never`] relies on the text layer only.
+/// underneath. [`Never`] renders no page: it deletes glyphs from the text
+/// layer, and leaves a page without one to the redaction of its embedded
+/// images.
 ///
 /// Serializes with an internal `kind` tag (`{"kind": "auto"}`, `{"kind":
 /// "always", "dpi": 300}`, `{"kind": "never"}`).
@@ -39,7 +41,9 @@ use super::Dpi;
         `auto`, the default, uses the text layer where it can be placed (redacting \
         by deleting glyphs) and renders the other pages for OCR. `always` replaces \
         every page by a redacted image of it, detected on what it shows, so nothing \
-        drawn on a page survives underneath. `never` relies on the text layer only."
+        drawn on a page survives underneath. `never` renders no page: it deletes \
+        glyphs from the text layer, and leaves a page without one to the redaction \
+        of its embedded images."
     )
 )]
 pub enum RasterMode {

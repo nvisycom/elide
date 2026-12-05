@@ -139,8 +139,8 @@ impl LabelLocale {
         \n\
         A label is identified by its `id`, a stable lowercase string \
         (`\"phone_number\"`), never localized; selectors match by id. Its display \
-        name and description are given per language tag, English (`\"en\"`) \
-        required, and English is the fallback when a requested language is absent. \
+        name and description are given per language tag, and English (`\"en\"`) is \
+        the fallback when a requested language is absent. \
         `category` is the one coarse group a label belongs to (`\"financial\"`, \
         `\"health\"`, `\"identity\"`), and `tags` are free-form cross-cutting \
         markers a policy can select on (`\"pii\"`, `\"phi\"`, `\"pci\"`)."

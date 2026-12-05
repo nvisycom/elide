@@ -39,8 +39,8 @@ use crate::{Error, Result};
         trail's events.\n\
         \n\
         Each event hashes its payload together with its parents' hashes, so altering \
-        any event breaks every event after it. The all-zero hash is the link an \
-        origin event (one with no parents) chains from."
+        an event breaks the hash of every event descended from it. The all-zero \
+        hash is the link an origin event (one with no parents) chains from."
     )
 )]
 pub struct AuditHash(#[cfg_attr(feature = "schema", schemars(with = "String"))] HexBytes);

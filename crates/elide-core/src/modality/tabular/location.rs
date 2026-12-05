@@ -19,7 +19,7 @@ use crate::modality::{ModalityLocation, Overlap};
 ///
 /// Overlap and ordering treat the sheet, cell, and byte range as coordinates.
 /// The column name is redundant with the column index, so it is carried but
-/// excluded from comparison.
+/// excluded from overlap and ordering; equality still compares it.
 ///
 /// [`row_index`]: Self::row_index
 /// [`column_index`]: Self::column_index

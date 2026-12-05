@@ -37,9 +37,10 @@ use crate::modality::Modality;
 ///   effective score after it; the score flowing *in* is its parents'
 ///   confidence, so [`final_confidence`] and the full history are recoverable;
 /// - a **hash chain**, where each event's [`hash`] folds its payload together
-///   with its parents' hashes, so any edit, reorder, insertion, or deletion of
-///   an earlier event breaks every event downstream. [`verify`] walks the DAG
-///   and reports the first break.
+///   with its parents' hashes, so editing an event breaks the hash of every
+///   event downstream of it. [`verify`] walks the DAG and reports the first
+///   break, a hash that does not hold or a parent missing or recorded after
+///   its child.
 ///
 /// [`Entity`]: crate::entity::Entity
 /// [`confidence`]: AuditEvent::confidence
@@ -77,8 +78,9 @@ use crate::modality::Modality;
         The events form a directed acyclic graph, stored in the order they were \
         recorded (a parent always before its children). Each event's `confidence` is \
         the entity's score after it, and each event's `hash` covers its payload and \
-        its parents' hashes, so any edit, reorder, insertion, or deletion breaks \
-        every hash after it."
+        its parents' hashes, so altering an event breaks the hash of every event \
+        descended from it, and an event whose parents are missing or out of order \
+        fails verification."
     )
 )]
 pub struct AuditLog<M: Modality> {

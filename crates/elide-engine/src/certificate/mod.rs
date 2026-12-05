@@ -53,7 +53,8 @@ use crate::report::{AppliedReport, StrippedItem};
 /// could be confirmed against. Built by [`AppliedReport::certificate`], it
 /// names the report it was read from by [id](Self::report) and
 /// [digest](Self::digest), so it can be checked against that report. Its
-/// entries are ordered by part, then by where they sit in the part.
+/// findings are ordered by part, then by where they sit in the part, and its
+/// decisions by when they were made.
 ///
 /// It does not say how far the redaction reached (the labels in scope, what
 /// analyzed each modality, the parts nothing analyzed): that stays on the
@@ -70,8 +71,9 @@ use crate::report::{AppliedReport, StrippedItem};
         The review behind both is in its `decisions`. It holds none of the values \
         withheld, and no digest of the original they could be confirmed against. It \
         names the report it was read from by `report` id and `digest`, so it can be \
-        checked against that report. Its entries are ordered by part, then by where \
-        they sit in the part.\n\
+        checked against that report. Its `withheld` and `disclosed` findings are \
+        ordered by part, then by where they sit in the part, and its `decisions` by \
+        when they were made.\n\
         \n\
         It does not say how far the redaction reached (the labels in scope, what \
         analyzed each modality, the parts nothing analyzed): that stays on the \

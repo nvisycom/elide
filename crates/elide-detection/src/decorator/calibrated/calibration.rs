@@ -18,7 +18,7 @@ use super::Multiplier;
 /// that always scores `1.0` and a NER model that scores `0.3–0.9` can be
 /// brought into one range (a `0.8` on the regex). A model whose scores run
 /// differently per label (confident on names, overconfident on organizations)
-/// takes a multiplier per label on top.
+/// takes a multiplier per label, which replaces the default for that label.
 ///
 /// Every multiplier is a [`Multiplier`], checked as it is made, so building a
 /// calibration cannot fail. The default leaves every label as it is.
@@ -48,8 +48,8 @@ use super::Multiplier;
         once calibrated: a regex that always scores 1.0 and a NER model that scores \
         0.3 to 0.9 can be brought into one range (0.8 on the regex). A model whose \
         scores run differently per label (confident on names, overconfident on \
-        organizations) takes a multiplier per label on top. A label without an \
-        override takes the `scale`."
+        organizations) takes a multiplier per label, which replaces the `scale` for \
+        that label. A label without an override takes the `scale`."
     )
 )]
 pub struct Calibration {

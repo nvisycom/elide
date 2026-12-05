@@ -226,8 +226,9 @@ impl std::error::Error for Error {
 ///   that would serve it is absent, match this to fall back or report
 ///   "unsupported" rather than "malformed".
 /// - [`Provider`] vs [`Transport`]: an external service answered with an
-///   error versus was never reached: the first is not retryable, the
-///   second often is.
+///   error versus the exchange failed in transit, so the service may or may
+///   not have received the request: the first is not retryable, the second
+///   often is.
 ///
 /// [`MalformedInput`]: Self::MalformedInput
 /// [`Configuration`]: Self::Configuration
@@ -250,7 +251,8 @@ impl std::error::Error for Error {
         - `capability_unavailable`: the request is well-formed, but the component \
         that would serve it is absent: \"unsupported\", not \"malformed\".\n\
         - `provider` vs `transport`: an external service answered with an error \
-        versus was never reached. The first is not retryable; the second often is.\n\
+        versus the exchange failed in transit, so the service may or may not have \
+        received the request. The first is not retryable; the second often is.\n\
         \n\
         New kinds may be added."
     )
@@ -290,8 +292,8 @@ pub enum ErrorKind {
     #[cfg_attr(
         feature = "schema",
         schemars(
-            description = "A configured resource bound was exceeded, and the operation refused to \
-            stay safe: a decompression bomb, an input too large to process, a \
+            description = "A configured resource bound was exceeded, and the operation was refused \
+            to preserve safety: a decompression bomb, an input too large to process, a \
             recursion or iteration limit hit. Unlike `malformed_input`, the input is \
             well-formed; its scale is what is refused."
         )

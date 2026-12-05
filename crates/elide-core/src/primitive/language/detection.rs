@@ -69,8 +69,8 @@ impl LanguageSource {
         description = "A claim that some text, or a span of it, is in a `language`.\n\
         \n\
         `source` says whether the caller asserted it or a detector found it (with a \
-        score). `span` is the byte range it covers when a detector reports \
-        per-region results; a whole-text or asserted claim leaves it out."
+        score). `span` is the byte range it covers, for either source; without one, \
+        the claim covers the whole text."
     )
 )]
 pub struct LanguageClaim {

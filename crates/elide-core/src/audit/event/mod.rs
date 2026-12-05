@@ -78,9 +78,10 @@ use crate::primitive::{ComponentId, Confidence};
         \n\
         Events form a directed acyclic graph. Each event names the events it follows \
         in `parents` (none for an origin event, several for a fusion), and its \
-        `hash` covers its payload and its parents' hashes, so altering any event \
-        breaks every hash after it. `confidence` is the entity's score after this \
-        event; the entity's own confidence is that of its latest event."
+        `hash` covers its payload and its parents' hashes, so altering an event \
+        breaks the hash of every event descended from it. `confidence` is the \
+        entity's score after this event; the entity's own confidence is that of its \
+        latest event."
     )
 )]
 pub struct AuditEvent<M: Modality> {
