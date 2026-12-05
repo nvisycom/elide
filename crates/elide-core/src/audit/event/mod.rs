@@ -28,31 +28,23 @@ use crate::primitive::{ComponentId, Confidence};
 ///
 /// It records the effect on confidence and its tamper-evident links.
 ///
-/// Events are recorded on an entity's [`AuditLog`], forming the full audit
-/// trail of its life: each recognizer that found it, the fusion that
-/// joined them, any score calibration, and the redaction that hid it. The
-/// uniform spine (resulting score, when) is the same for every event; the
-/// [`kind`] carries the event-specific detail, who acted (read whatever the
-/// kind with [`actor`]), *and* the explanation of why the event happened.
+/// Events are recorded on an entity's `AuditLog`, forming the full audit trail
+/// of its life: each recognizer that found it, the fusion that joined them, any
+/// score calibration, and the redaction that hid it. The uniform spine
+/// (resulting score, when) is the same for every event; the `kind` carries the
+/// event-specific detail, who acted (read whatever the kind with `actor`),
+/// *and* the explanation of why the event happened.
 ///
-/// Each event links to its [`parents`] by their [`hash`]: an origin event (a
+/// Each event links to its `parents` by their `hash`: an origin event (a
 /// recognition or a reviewer's inclusion) has no parents, a normal step has
-/// one, and a [fusion](crate::entity::Entity::fuse) has several. Its own
-/// [`hash`] folds the payload together with the parents' hashes, so altering
-/// any event breaks every event downstream of it: [`AuditLog::verify`] walks
-/// the DAG and reports the first break.
+/// one, and a fusion has several. Its own `hash` folds the payload together
+/// with the parents' hashes, so altering any event breaks every event
+/// downstream of it: `AuditLog::verify` walks the DAG and reports the first
+/// break.
 ///
-/// `entity.confidence` always equals the [`confidence`] of the most recent
-/// event. The confidence *flowing in* is not stored: it is the parents'
-/// [`confidence`], recovered from the DAG.
-///
-/// [`AuditLog`]: crate::audit::AuditLog
-/// [`AuditLog::verify`]: crate::audit::AuditLog::verify
-/// [`kind`]: AuditEvent::kind
-/// [`actor`]: AuditEvent::actor
-/// [`parents`]: AuditEvent::parents
-/// [`hash`]: AuditEvent::hash
-/// [`confidence`]: AuditEvent::confidence
+/// `entity.confidence` always equals the `confidence` of the most recent event.
+/// The confidence *flowing in* is not stored: it is the parents' `confidence`,
+/// recovered from the DAG.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
@@ -77,25 +69,19 @@ pub struct AuditEvent<M: Modality> {
     /// Kind of event, with its event-specific detail, who acted, and its
     /// rationale.
     pub kind: AuditKind<M>,
-    /// The events this one follows, by their hash. Empty for an origin event, one
-    /// entry for a normal step, several for a fusion. Assigned by [`AuditLog`]
-    /// when the event is recorded; read it through [`parents`](Self::parents).
+    /// The events this one follows, by their hash. Empty for an origin event,
+    /// one entry for a normal step, several for a fusion. Assigned by
+    /// `AuditLog` when the event is recorded; read it through `parents`.
     ///
     /// Not publicly settable: the links are the tamper-evident structure, so
-    /// only [`AuditLog::record`] / [`AuditLog::record_fusion`] assign them.
-    ///
-    /// [`AuditLog`]: crate::audit::AuditLog
-    /// [`AuditLog::record`]: crate::audit::AuditLog::record
-    /// [`AuditLog::record_fusion`]: crate::audit::AuditLog::record_fusion
+    /// only `AuditLog::record` / `AuditLog::record_fusion` assign them.
     pub(super) parents: Vec<AuditHash>,
     /// This event's hash, over its payload and its parents' hashes. Assigned by
-    /// [`AuditLog`] when the event is recorded; read it through
-    /// [`hash`](Self::hash). Recomputing it is how the DAG is verified.
+    /// `AuditLog` when the event is recorded; read it through `hash`.
+    /// Recomputing it is how the DAG is verified.
     ///
-    /// Not publicly settable: only [`AuditLog`] assigns it, so a caller cannot
+    /// Not publicly settable: only `AuditLog` assigns it, so a caller cannot
     /// forge a self-consistent event outside the recording path.
-    ///
-    /// [`AuditLog`]: crate::audit::AuditLog
     pub(super) hash: AuditHash,
 }
 

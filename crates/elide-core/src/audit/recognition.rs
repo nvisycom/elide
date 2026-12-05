@@ -204,8 +204,7 @@ pub struct Flagged<M: Modality> {
     pub label: LabelRef,
     /// The item's location.
     pub location: M::Location,
-    /// The kind of hidden content the item is, whose
-    /// [`Disposition`](crate::redaction::Disposition) flagged it.
+    /// The kind of hidden content the item is, whose `Disposition` flagged it.
     pub content: HiddenContentKind,
 }
 
@@ -259,12 +258,9 @@ pub struct PatternRule {
 /// Identifies the model behind a [`Model`] match, by name and, when known,
 /// version.
 ///
-/// What a backend's response names as its [`model`].
-/// Distinct from a [`ComponentId`]: it names the model, not the recognizer
-/// that asked it ([`Model::recognizer`]), and a model's version is often
-/// unknown.
-///
-/// [`model`]: crate::backend::Response::model
+/// What a backend's response names as its `model`. Distinct from a
+/// [`ComponentId`]: it names the model, not the recognizer that asked it
+/// ([`Model::recognizer`]), and a model's version is often unknown.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

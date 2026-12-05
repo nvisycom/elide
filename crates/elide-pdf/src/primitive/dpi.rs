@@ -7,11 +7,8 @@ use serde::{Deserialize, Serialize};
 ///
 /// The resolution PDF pages are rendered at, for OCR and for flattening.
 ///
-/// PDF coordinates are in points (1 pt = 1/72 in), so
-/// [`scale_factor`] gives the multiplier from points to
-/// pixels at this resolution.
-///
-/// [`scale_factor`]: Self::scale_factor
+/// PDF coordinates are in points (1 pt = 1/72 in), so `scale_factor` gives the
+/// multiplier from points to pixels at this resolution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]

@@ -7,7 +7,7 @@ use celes::Country;
 
 use crate::{Error, Result};
 
-/// An [ISO 3166-1] country, identified by its alpha-2 code, like `DE`.
+/// An ISO 3166-1 country, identified by its alpha-2 code, like `DE`.
 ///
 /// Wraps [`celes::Country`], a static table entry carrying the numeric,
 /// alpha-2, and alpha-3 codes together with the country's name. Because
@@ -18,8 +18,6 @@ use crate::{Error, Result};
 /// national-id pattern, say) to the country whose format they target.
 ///
 /// Serializes as its alpha-2 code (e.g. `"US"`).
-///
-/// [ISO 3166-1]: https://www.iso.org/iso-3166-country-codes.html
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]

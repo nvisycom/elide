@@ -11,13 +11,10 @@ use super::{Label, LabelRef};
 
 /// A registry of [`Label`]s keyed by id: the entity types a call detects.
 ///
-/// Holds the authoritative definitions (localized names + descriptions)
-/// for a run, and iterates them in id order, so a prompt or request built
-/// from it is the same on every run.
-/// A [`LabelRef`] carried on a detection or entity is resolved back to
-/// its full [`Label`] with [`get`].
-///
-/// [`get`]: LabelCatalog::get
+/// Holds the authoritative definitions (localized names + descriptions) for a
+/// run, and iterates them in id order, so a prompt or request built from it is
+/// the same on every run. A [`LabelRef`] carried on a detection or entity is
+/// resolved back to its full [`Label`] with `get`.
 #[derive(Debug, Clone, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]

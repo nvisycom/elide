@@ -47,25 +47,23 @@ use crate::report::{AppliedReport, StrippedItem};
 
 /// What an applied report withheld, what it left visible, and why.
 ///
-/// The review behind both is in its [decisions](Self::decisions).
+/// The review behind both is in its decisions.
 ///
 /// It holds none of the values withheld, and no digest of the original they
-/// could be confirmed against. Built by [`AppliedReport::certificate`], it
-/// names the report it was read from by [id](Self::report) and
-/// [digest](Self::digest), so it can be checked against that report. Its
-/// entries are ordered by part, then by where they sit in the part.
+/// could be confirmed against. Built by `AppliedReport::certificate`, it names
+/// the report it was read from by id and digest, so it can be checked against
+/// that report. Its entries are ordered by part, then by where they sit in the
+/// part.
 ///
 /// It does not say how far the redaction reached (the labels in scope, what
 /// analyzed each modality, the parts nothing analyzed): that stays on the
 /// applied report it names, for the issuer to attest to if it chooses.
-///
-/// [`AppliedReport::certificate`]: crate::report::AppliedReport::certificate
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 pub struct Certificate {
     /// The identity of the report the certificate was read from.
     pub report: Uuid,
-    /// The [digest](crate::report::AppliedReport::digest) of that applied report.
+    /// The digest of that applied report.
     pub digest: AuditHash,
     /// When its last finding was redacted, or `None` when none was.
     #[serde(default, skip_serializing_if = "Option::is_none")]

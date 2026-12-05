@@ -9,14 +9,10 @@ use crate::modality::text::TextReplacement;
 /// What a tabular operator produces: a cell treatment, or a dropped row or
 /// column.
 ///
-/// A cell holds text, so most treatments are a [`TextReplacement`] applied
-/// to the cell, carried as [`CellRedacted`]. Structural treatments that the
-/// text model can't express, dropping a whole [`row`] or [`column`], are
-/// their own variants.
-///
-/// [`CellRedacted`]: TabularReplacement::CellRedacted
-/// [`row`]: TabularReplacement::RowDropped
-/// [`column`]: TabularReplacement::ColumnDropped
+/// A cell holds text, so most treatments are a [`TextReplacement`] applied to
+/// the cell, carried as `CellRedacted`. Structural treatments that the text
+/// model can't express, dropping a whole `row` or `column`, are their own
+/// variants.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]

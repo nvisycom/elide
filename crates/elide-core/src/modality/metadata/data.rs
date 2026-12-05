@@ -9,13 +9,12 @@ use crate::modality::ModalityData;
 
 /// One metadata field: its key, its value, and what it is.
 ///
-/// A metadata chunk is a single field. The [`key`](Self::key) identifies it
-/// (`"GPSLatitude"`, `"modified"`), the [`value`](Self::value) is its content
-/// rendered as text (a coordinate, a device name, a timestamp), and the
-/// [`label`](Self::label) is what the field is by the format's own schema (a
-/// location, a person, a time), stamped by the codec that surfaced it. The
-/// label flags the field whole; the text recognizers read the value for what it
-/// says.
+/// A metadata chunk is a single field. The `key` identifies it
+/// (`"GPSLatitude"`, `"modified"`), the `value` is its content rendered as text
+/// (a coordinate, a device name, a timestamp), and the `label` is what the
+/// field is by the format's own schema (a location, a person, a time), stamped
+/// by the codec that surfaced it. The label flags the field whole; the text
+/// recognizers read the value for what it says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

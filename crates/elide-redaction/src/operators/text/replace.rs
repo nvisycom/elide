@@ -18,12 +18,11 @@ use serde::{Deserialize, Serialize};
 ///   entity is not part of a resolved cluster.
 ///
 /// The `{coref}` placeholder threads coreference through redaction: every
-/// mention sharing an [`EntityCoRef`] expands to the same token, so a
-/// template like `[{label}:{coref}]` renders `Alice`, `she`, and
-/// `Ms. Smith` as one token while a distinct cluster stays distinct. The
-/// substitution is pure: the identifier comes straight off the entity, so no
-/// cross-call state is needed and the output is independent of the order
-/// entities are processed.
+/// mention sharing an `EntityCoRef` expands to the same token, so a template
+/// like `[{label}:{coref}]` renders `Alice`, `she`, and `Ms. Smith` as one
+/// token while a distinct cluster stays distinct. The substitution is pure: the
+/// identifier comes straight off the entity, so no cross-call state is needed
+/// and the output is independent of the order entities are processed.
 ///
 /// A template with `{value}` writes the original back, and a coreference id
 /// can embed the recognizer's handle for the cluster, which may echo a
@@ -31,8 +30,6 @@ use serde::{Deserialize, Serialize};
 /// without them the profile is [`LeakProfile::Partial`].
 ///
 /// The default template is `[{label}]`.
-///
-/// [`EntityCoRef`]: elide_core::entity::EntityCoRef
 #[derive(Debug, Clone, Component)]
 #[component(name = "replace", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

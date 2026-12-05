@@ -105,10 +105,8 @@ pub struct Manual<M: Modality> {
     pub by: HipStr<'static>,
     /// Which decision this records, with the label it set when it set one. This
     /// is the authority on whether the entity is redacted,
-    /// [`AuditLog::is_suppressed`] reads it, so there is no separate flag to
-    /// keep in sync.
-    ///
-    /// [`AuditLog::is_suppressed`]: crate::audit::AuditLog::is_suppressed
+    /// `AuditLog::is_suppressed` reads it, so there is no separate flag to keep
+    /// in sync.
     #[cfg_attr(feature = "serde", serde(flatten))]
     pub intent: ManualIntent,
     /// Where the decision applies, in modality-native coordinates: the
@@ -160,10 +158,8 @@ impl<M: Modality> Manual<M> {
 
 /// Which reviewer decision a [`Manual`] event records, with what it set.
 ///
-/// A verdict, [`Suppress`](ManualIntent::Suppress) a false positive or
-/// [`Confirm`](ManualIntent::Confirm) a finding, or an amendment,
-/// [`Relabel`](ManualIntent::Relabel) it or
-/// [`Relocate`](ManualIntent::Relocate) it to the event's location. A miss a
+/// A verdict, `Suppress` a false positive or `Confirm` a finding, or an
+/// amendment, `Relabel` it or `Relocate` it to the event's location. A miss a
 /// reviewer adds is an [`Included`] event, which starts its entity.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -175,9 +171,7 @@ impl<M: Modality> Manual<M> {
 )]
 pub enum ManualIntent {
     /// A reviewer marked a detected entity to leave alone (a false positive).
-    /// The redaction pass skips it, see [`AuditLog::is_suppressed`].
-    ///
-    /// [`AuditLog::is_suppressed`]: crate::audit::AuditLog::is_suppressed
+    /// The redaction pass skips it, see `AuditLog::is_suppressed`.
     Suppress,
     /// A reviewer gave the entity the label `label`.
     Relabel {
@@ -187,7 +181,7 @@ pub enum ManualIntent {
     /// A reviewer moved the entity to the event's location.
     Relocate,
     /// A reviewer confirmed a finding (a true positive): it is redacted, even
-    /// after an earlier [`Suppress`](Self::Suppress).
+    /// after an earlier `Suppress`.
     Confirm,
 }
 

@@ -12,10 +12,9 @@ use serde::{Deserialize, Serialize};
 /// sees exactly what will ship. Only two kinds of hidden content are a choice,
 /// because only for these do reasonable callers want different outcomes:
 ///
-/// - [`metadata`](Self::metadata): document properties, EXIF and XMP, audio
-///   tags, HTML `<meta>` fields;
-/// - [`collaboration`](Self::collaboration): comments, tracked revisions,
-///   annotations.
+/// - `metadata`: document properties, EXIF and XMP, audio tags, HTML `<meta>`
+///   fields;
+/// - `collaboration`: comments, tracked revisions, annotations.
 ///
 /// Everything else hidden is handled the same way whatever the policy:
 /// previews and thumbnails, external references, active content (scripts,
@@ -35,24 +34,21 @@ use serde::{Deserialize, Serialize};
 pub struct HiddenContentPolicy {
     /// What to do with document metadata.
     ///
-    /// [`KeepOnlyEssential`](Disposition::KeepOnlyEssential) keeps only the
-    /// fields the format needs to render correctly (an image's orientation and
-    /// colour profile, an HTML page's character set).
-    /// [`ScanAsContent`](Disposition::ScanAsContent) keeps the fields the
-    /// format labels (a location, an author, a device) and strips the rest;
-    /// each labelled field is an entity when the request's catalog declares its
-    /// label. [`FlagEverything`](Disposition::FlagEverything) makes every
-    /// labelled field an entity.
+    /// `KeepOnlyEssential` keeps only the fields the format needs to render
+    /// correctly (an image's orientation and colour profile, an HTML page's
+    /// character set). `ScanAsContent` keeps the fields the format labels (a
+    /// location, an author, a device) and strips the rest; each labelled field
+    /// is an entity when the request's catalog declares its label.
+    /// `FlagEverything` makes every labelled field an entity.
     pub metadata: Disposition,
     /// What to do with collaboration content.
     ///
-    /// [`KeepOnlyEssential`](Disposition::KeepOnlyEssential) produces the final
-    /// visible document: tracked insertions are accepted (their text kept),
-    /// tracked deletions applied, and comments and annotations dropped with
-    /// their authors. [`ScanAsContent`](Disposition::ScanAsContent) keeps them
-    /// and detects in their text like body text.
-    /// [`FlagEverything`](Disposition::FlagEverything) also makes each
-    /// comment, author, and tracked deletion an entity of its own.
+    /// `KeepOnlyEssential` produces the final visible document: tracked
+    /// insertions are accepted (their text kept), tracked deletions applied,
+    /// and comments and annotations dropped with their authors. `ScanAsContent`
+    /// keeps them and detects in their text like body text. `FlagEverything`
+    /// also makes each comment, author, and tracked deletion an entity of its
+    /// own.
     pub collaboration: Disposition,
 }
 
@@ -96,10 +92,10 @@ pub enum Disposition {
     /// finds under the request's label catalog is redacted, the rest is kept.
     /// Content the format cannot surface to detection is stripped.
     ScanAsContent,
-    /// Keep the content as [`ScanAsContent`](Self::ScanAsContent) does, and
-    /// make every item the format labels (a metadata field, a comment, an
-    /// author, a tracked deletion) an entity, whatever the catalog declares.
-    /// The anonymizer decides how each is treated.
+    /// Keep the content as `ScanAsContent` does, and make every item the format
+    /// labels (a metadata field, a comment, an author, a tracked deletion) an
+    /// entity, whatever the catalog declares. The anonymizer decides how each
+    /// is treated.
     FlagEverything,
 }
 
@@ -125,10 +121,9 @@ impl Disposition {
 
 /// One item of hidden content a codec strips, like a comment or EXIF tag.
 ///
-/// An item is named by what it is, never by the format that carries it: EXIF,
-/// a PDF's `/Info`, an ID3 tag, and an HTML `<meta>` field are all
-/// [`Properties`](Self::Properties). Every item belongs to exactly one
-/// [`HiddenContentKind`], its [`kind`](Self::kind).
+/// An item is named by what it is, never by the format that carries it: EXIF, a
+/// PDF's `/Info`, an ID3 tag, and an HTML `<meta>` field are all `Properties`.
+/// Every item belongs to exactly one [`HiddenContentKind`], its `kind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
@@ -235,9 +230,8 @@ impl HiddenContent {
 
 /// The kind of a [`HiddenContent`] item, for choosing what to do with it.
 ///
-/// [`Metadata`](Self::Metadata) and [`Collaboration`](Self::Collaboration) are
-/// what a [`HiddenContentPolicy`] chooses for; every other kind is always
-/// stripped.
+/// `Metadata` and `Collaboration` are what a [`HiddenContentPolicy`] chooses
+/// for; every other kind is always stripped.
 // Explicit discriminants: `Flagged::hash_into` folds `kind as u8` into the
 // tamper-evident hash, so these values are part of the hash. Append new
 // variants with the next value.

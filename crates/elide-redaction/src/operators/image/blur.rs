@@ -9,12 +9,10 @@ use serde::{Deserialize, Serialize};
 
 /// Hides an image region under a Gaussian blur, which keeps its rough shape.
 ///
-/// The soft visual treatment: the region is smeared but its rough shape
-/// and surroundings stay legible, so the document still reads naturally.
-/// Common for faces and license plates in low-stakes contexts. Contrast
-/// [`Cover`], which hides the region behind a solid color.
-///
-/// [`Cover`]: crate::operators::Cover
+/// The soft visual treatment: the region is smeared but its rough shape and
+/// surroundings stay legible, so the document still reads naturally. Common for
+/// faces and license plates in low-stakes contexts. Contrast `Cover`, which
+/// hides the region behind a solid color.
 #[derive(Debug, Clone, Copy, Component)]
 #[component(name = "blur", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

@@ -80,16 +80,13 @@ impl Selected {
 ///
 /// It records how much what the operator wrote leaks, and where it wrote.
 ///
-/// It names that selection event by its hash, so which operator ran and why
-/// are read from the decision itself, see [`AuditLog::applied_selection`]. Its
-/// own leak profile is the treatment that ran, which can leak less than the
-/// decision's when the operator has a fallback. [`AuditLog::verify`] checks the link names
-/// an earlier selection event on the same trail. `location` is where the
-/// operator wrote: the entity's location, with a mark resolved to the span it
-/// covers.
-///
-/// [`AuditLog::applied_selection`]: crate::audit::AuditLog::applied_selection
-/// [`AuditLog::verify`]: crate::audit::AuditLog::verify
+/// It names that selection event by its hash, so which operator ran and why are
+/// read from the decision itself, see `AuditLog::applied_selection`. Its own
+/// leak profile is the treatment that ran, which can leak less than the
+/// decision's when the operator has a fallback. `AuditLog::verify` checks the
+/// link names an earlier selection event on the same trail. `location` is where
+/// the operator wrote: the entity's location, with a mark resolved to the span
+/// it covers.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(

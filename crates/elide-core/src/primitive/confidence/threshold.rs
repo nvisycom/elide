@@ -9,11 +9,9 @@ use super::{Confidence, is_unit_interval};
 
 /// A minimum-confidence cutoff in the closed range `0.0..=1.0`.
 ///
-/// A [`Confidence`] at or above the threshold *passes*; below it is
-/// filtered out. Kept a separate type from [`Confidence`] so a cutoff
-/// can never be passed where a score is expected, or vice versa.
-///
-/// [`Confidence`]: crate::primitive::Confidence
+/// A `Confidence` at or above the threshold *passes*; below it is filtered out.
+/// Kept a separate type from `Confidence` so a cutoff can never be passed where
+/// a score is expected, or vice versa.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "f32", into = "f32"))]

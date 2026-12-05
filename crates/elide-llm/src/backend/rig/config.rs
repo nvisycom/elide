@@ -6,9 +6,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Sampling, retry, and preamble settings for a [`RigBackend`].
-///
-/// [`RigBackend`]: super::RigBackend
+/// Sampling, retry, and preamble settings for a `RigBackend`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RigConfig {
     /// Sampling temperature (default: 0.1).

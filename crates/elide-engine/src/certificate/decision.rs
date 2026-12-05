@@ -17,8 +17,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 pub struct Decision {
-    /// The [id](super::Finding::id) of the finding, withheld or disclosed in the same
-    /// certificate.
+    /// The id of the finding, withheld or disclosed in the same certificate.
     pub id: Uuid,
     /// The reviewer.
     pub by: String,

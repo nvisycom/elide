@@ -15,16 +15,13 @@ use crate::{Error, Result};
 
 /// A 32-byte BLAKE3 digest that links and verifies an audit trail's events.
 ///
-/// The tamper-evident link in an [`AuditLog`] DAG: each [`AuditEvent`] hashes
-/// its payload together with its parents' hashes, so altering any event breaks
+/// The tamper-evident link in an `AuditLog` DAG: each `AuditEvent` hashes its
+/// payload together with its parents' hashes, so altering any event breaks
 /// every event downstream of it. Displays and (with the `serde` feature)
-/// (de)serializes as lowercase hex, and [parses](FromStr) back from it.
+/// (de)serializes as lowercase hex, and parses back from it.
 ///
-/// The all-zero hash is [`GENESIS`](AuditHash::GENESIS), the link an origin event
-/// (one with no parents) chains from.
-///
-/// [`AuditLog`]: crate::audit::AuditLog
-/// [`AuditEvent`]: crate::audit::AuditEvent
+/// The all-zero hash is `GENESIS`, the link an origin event (one with no
+/// parents) chains from.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(transparent))]
 #[cfg_attr(

@@ -21,12 +21,11 @@ use crate::operators::{KeyProvider, Sha2Algorithm, StaticKey};
 /// Replaces an entity's text with its keyed one-way HMAC-SHA-2 hash.
 ///
 /// Replaces the value with the lowercase hex of `HMAC-SHA-N(key, value)`.
-/// Unlike [`Sha2Hash`]'s salt, which is public and only blocks precomputed
-/// rainbow tables, the HMAC key stays secret, so an attacker who obtains
-/// the ciphertext database still cannot enumerate a small input space
-/// without it. This is the "keyed cryptographic hash" PCI DSS v4.0.1
-/// §3.5.1 lists as a permitted method for rendering a stored PAN
-/// unreadable.
+/// Unlike `Sha2Hash`'s salt, which is public and only blocks precomputed
+/// rainbow tables, the HMAC key stays secret, so an attacker who obtains the
+/// ciphertext database still cannot enumerate a small input space without it.
+/// This is the "keyed cryptographic hash" PCI DSS v4.0.1 §3.5.1 lists as a
+/// permitted method for rendering a stored PAN unreadable.
 ///
 /// The digest is deterministic for a given key, so equal plaintexts
 /// tokenize to equal digests, the property that makes it a stable token.
@@ -34,11 +33,9 @@ use crate::operators::{KeyProvider, Sha2Algorithm, StaticKey};
 /// from serialized policy.
 ///
 /// Only the policy config (`algorithm`) serializes; the [`KeyProvider`] is
-/// skipped, key material is never part of serialized policy and is re-wired
-/// at construction when a selection is rebuilt. `Serialize` only: the skipped
+/// skipped, key material is never part of serialized policy and is re-wired at
+/// construction when a selection is rebuilt. `Serialize` only: the skipped
 /// provider has no default to deserialize back into.
-///
-/// [`Sha2Hash`]: crate::operators::Sha2Hash
 #[derive(Clone, Component)]
 #[component(name = "hmac", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize))]

@@ -9,8 +9,7 @@ use oxilangtag::LanguageTag as RawLanguageTag;
 
 use crate::{Error, Result};
 
-/// A well-formed [BCP 47] language tag, such as `en`, `en-US`, or
-/// `zh-Hant-HK`.
+/// A well-formed BCP 47 language tag, such as `en`, `en-US`, or `zh-Hant-HK`.
 ///
 /// Wraps [`oxilangtag::LanguageTag`] over a [`HipStr`] backing store, so
 /// short tags (the overwhelming common case) stay inline without a heap
@@ -18,10 +17,8 @@ use crate::{Error, Result};
 /// deserializing parses the same way; the newtype therefore guarantees that
 /// any `LanguageTag` value in the model is syntactically valid.
 ///
-/// Used to record the language a recognizer is scoped to, or the
-/// detected language of a span of content.
-///
-/// [BCP 47]: https://www.rfc-editor.org/info/bcp47
+/// Used to record the language a recognizer is scoped to, or the detected
+/// language of a span of content.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]

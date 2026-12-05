@@ -11,9 +11,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// Variants are ordered from most-leaky to least-leaky, so `Exposed <
 /// Recoverable < Partial < Irrecoverable`. Surfaced through
-/// [`Operator::leak_profile`] for policy authoring and audit reporting.
-///
-/// [`Operator::leak_profile`]: crate::redaction::Operator::leak_profile
+/// `Operator::leak_profile` for policy authoring and audit reporting.
 // Explicit discriminants: the variant order is the leak ordering (`Exposed <
 // Recoverable < Partial < Irrecoverable`, via `Ord`, driving safest-operator
 // arbitration)

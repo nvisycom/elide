@@ -15,10 +15,10 @@ use crate::modality::{ModalityLocation, Overlap};
 /// The byte range narrows to part of the field's value.
 ///
 /// The owning stream already says *which* scheme the field belongs to, so the
-/// location only needs the field's [`key`](Self::key) within it
-/// (`"GPSLatitude"`, `"modified"`). Without a [`span`](Self::span) it is the
-/// whole field, what a format's label flags; with one it is that part of the
-/// value, what a recognizer found inside a free-text field.
+/// location only needs the field's `key` within it (`"GPSLatitude"`,
+/// `"modified"`). Without a `span` it is the whole field, what a format's label
+/// flags; with one it is that part of the value, what a recognizer found inside
+/// a free-text field.
 ///
 /// Overlap and ordering treat the key and the span as coordinates, the way a
 /// tabular location treats its cell and span.

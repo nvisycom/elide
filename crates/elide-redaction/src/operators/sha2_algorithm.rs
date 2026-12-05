@@ -6,12 +6,9 @@ use serde::{Deserialize, Serialize};
 
 /// Which SHA-2 variant a hashing operator uses: SHA-256 or SHA-512.
 ///
-/// Shared by [`Sha2Hash`] (unkeyed digest) and [`HmacHash`] (keyed HMAC):
-/// both pick the same underlying width, so the choice lives in one enum
-/// rather than one per operator.
-///
-/// [`Sha2Hash`]: super::Sha2Hash
-/// [`HmacHash`]: super::HmacHash
+/// Shared by `Sha2Hash` (unkeyed digest) and `HmacHash` (keyed HMAC): both pick
+/// the same underlying width, so the choice lives in one enum rather than one
+/// per operator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]

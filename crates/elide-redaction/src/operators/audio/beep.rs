@@ -15,11 +15,10 @@ const DEFAULT_AMPLITUDE: f32 = 0.5;
 
 /// Replace the matched audio range with a tone (the broadcast "bleep").
 ///
-/// More obvious to a listener than [`Cover`]'s silence that something was removed,
-/// the timeline does not shift, but the redacted span is audibly marked.
-/// Defaults to a 1 kHz sine at half amplitude, the broadcast convention.
-///
-/// [`Cover`]: crate::operators::Cover
+/// More obvious to a listener than `Cover`'s silence that something was
+/// removed, the timeline does not shift, but the redacted span is audibly
+/// marked. Defaults to a 1 kHz sine at half amplitude, the broadcast
+/// convention.
 #[derive(Debug, Clone, Copy, Component)]
 #[component(name = "beep", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

@@ -219,21 +219,14 @@ impl std::error::Error for Error {
 ///
 /// The distinctions worth branching on:
 ///
-/// - [`MalformedInput`] vs [`Configuration`]: bad *content* the caller fed
-///   in (a corrupt file) versus a bad *rule* the caller wrote (an invalid
-///   regex). One means "fix the document", the other "fix your setup".
-/// - [`CapabilityUnavailable`]: the request is well-formed but the
-///   component that would serve it is absent, match this to fall back or
-///   report "unsupported" rather than "malformed".
-/// - [`Provider`] vs [`Transport`]: an external service answered with an
-///   error versus was never reached: the first is not retryable, the
-///   second often is.
-///
-/// [`MalformedInput`]: Self::MalformedInput
-/// [`Configuration`]: Self::Configuration
-/// [`CapabilityUnavailable`]: Self::CapabilityUnavailable
-/// [`Provider`]: Self::Provider
-/// [`Transport`]: Self::Transport
+/// - `MalformedInput` vs `Configuration`: bad *content* the caller fed in (a
+///   corrupt file) versus a bad *rule* the caller wrote (an invalid regex). One
+///   means "fix the document", the other "fix your setup".
+/// - `CapabilityUnavailable`: the request is well-formed but the component that
+///   would serve it is absent, match this to fall back or report "unsupported"
+///   rather than "malformed".
+/// - `Provider` vs `Transport`: an external service answered with an error
+///   versus was never reached: the first is not retryable, the second often is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
@@ -249,30 +242,23 @@ pub enum ErrorKind {
     /// a builder missing a required field. The caller's *setup* is at
     /// fault, not the input it was run over.
     Configuration,
-    /// A valid operation failed while running: an encoder rejected its
-    /// input, an encrypt/decrypt step failed. Distinct from
-    /// [`MalformedInput`]: the inputs were well-formed, the operation
-    /// itself did not complete.
-    ///
-    /// [`MalformedInput`]: Self::MalformedInput
+    /// A valid operation failed while running: an encoder rejected its input,
+    /// an encrypt/decrypt step failed. Distinct from `MalformedInput`: the
+    /// inputs were well-formed, the operation itself did not complete.
     Processing,
     /// A configured resource bound was exceeded and the operation was refused
     /// to stay safe: a decompression bomb (a stream that expands past a size
     /// cap), an input too large to process, a recursion or iteration limit hit.
-    /// Distinct from [`MalformedInput`]: the input is well-formed, it is the
+    /// Distinct from `MalformedInput`: the input is well-formed, it is the
     /// scale that is refused, so a caller can treat "too large" (a safety trip)
     /// differently from "corrupt".
-    ///
-    /// [`MalformedInput`]: Self::MalformedInput
     ResourceLimit,
     /// A requested capability is not wired up: no codec registered for a
     /// format, no backend for a modality, no handler for a container part.
-    /// Distinct from [`Configuration`]: the request is well-formed, but the
-    /// component that would serve it is absent (a feature left unbuilt, a
-    /// slot never configured), so a caller can match this to fall back or
-    /// report "unsupported" rather than "misconfigured".
-    ///
-    /// [`Configuration`]: Self::Configuration
+    /// Distinct from `Configuration`: the request is well-formed, but the
+    /// component that would serve it is absent (a feature left unbuilt, a slot
+    /// never configured), so a caller can match this to fall back or report
+    /// "unsupported" rather than "misconfigured".
     CapabilityUnavailable,
     /// A recognizer failed while inspecting content.
     Recognition,
@@ -281,32 +267,22 @@ pub enum ErrorKind {
     /// An encoded document failed its hidden-content check and was refused
     /// rather than returned: it still carries content decode strips (metadata,
     /// comments, scripts), structure its format does not recognize, or a
-    /// dangling internal reference. Distinct from [`Processing`]: the encode
+    /// dangling internal reference. Distinct from `Processing`: the encode
     /// completed, but its output is not safe to ship.
-    ///
-    /// [`Processing`]: Self::Processing
     Sanitization,
-    /// A tamper-evident structure failed verification: an entity's audit
-    /// trail (an [`AuditLog`]) no longer matches its recorded hashes, so it
-    /// was edited, reordered, or truncated after the fact. Distinct from
-    /// [`MalformedInput`]: the structure is well-formed, but its integrity
-    /// guarantee is broken.
-    ///
-    /// [`AuditLog`]: crate::audit::AuditLog
-    /// [`MalformedInput`]: Self::MalformedInput
+    /// A tamper-evident structure failed verification: an entity's audit trail
+    /// (an `AuditLog`) no longer matches its recorded hashes, so it was edited,
+    /// reordered, or truncated after the fact. Distinct from `MalformedInput`:
+    /// the structure is well-formed, but its integrity guarantee is broken.
     Integrity,
     /// Something the caller addressed is not there: a part a report does not
-    /// hold, or holds as another modality. Distinct from [`MalformedInput`]:
+    /// hold, or holds as another modality. Distinct from `MalformedInput`:
     /// nothing is corrupt, the caller asked for what does not exist.
-    ///
-    /// [`MalformedInput`]: Self::MalformedInput
     NotFound,
     /// A policy the caller configured refused the request: a review edit that
     /// narrows a protected label, or lacks the actor or reason the review
-    /// policy requires. Distinct from [`Configuration`]: the setup is valid,
-    /// and it is what it allows that turned the request down.
-    ///
-    /// [`Configuration`]: Self::Configuration
+    /// policy requires. Distinct from `Configuration`: the setup is valid, and
+    /// it is what it allows that turned the request down.
     Refused,
     /// An external provider (an LLM service, a hosted model) returned an
     /// error response.

@@ -12,10 +12,9 @@ use super::policy::Decision;
 ///
 /// Who made it is named when the review is applied.
 ///
-/// Built through a [`ReviewPart`](super::ReviewPart), and applied by
-/// [`Orchestrator::review`](crate::Orchestrator::review), which records it on
-/// the entities it touches: an include as the event that starts its entity,
-/// every other edit as a `Manual` decision.
+/// Built through a `ReviewPart`, and applied by `Orchestrator::review`, which
+/// records it on the entities it touches: an include as the event that starts
+/// its entity, every other edit as a `Manual` decision.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(bound = "M::Location: Serialize + for<'a> Deserialize<'a>")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -37,13 +36,13 @@ pub struct Edit<M: Modality> {
 
 /// What an [`Edit`] changes: include, suppress, confirm, relabel, or relocate.
 ///
-/// An [`Include`](Self::Include) and a [`Confirm`](Self::Confirm) only add to
-/// what redaction hides: they narrow nothing. The rest can leave content
-/// unredacted that would have been hidden: a suppression, a relabel (another
-/// label may get a weaker operator), and a relocation (a rule may choose its
-/// operator by where an entity sits). The [`ReviewPolicy`](super::ReviewPolicy)
-/// sees every edit, an include too, and can refuse any of them: one that wants
-/// every edit attributed refuses an unattributed include or confirmation.
+/// An `Include` and a `Confirm` only add to what redaction hides: they narrow
+/// nothing. The rest can leave content unredacted that would have been hidden:
+/// a suppression, a relabel (another label may get a weaker operator), and a
+/// relocation (a rule may choose its operator by where an entity sits). The
+/// `ReviewPolicy` sees every edit, an include too, and can refuse any of them:
+/// one that wants every edit attributed refuses an unattributed include or
+/// confirmation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(
     tag = "op",

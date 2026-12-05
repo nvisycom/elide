@@ -84,14 +84,13 @@ pub struct ImageCandidate {
 ///
 /// Top-left (`x_min`, `y_min`) + bottom-right (`x_max`, `y_max`).
 ///
-/// Two-corner (`xyxy`) rather than corner+size (`xywh`): it matches the
-/// native output of vision models that ground boxes (Gemini emits
-/// `[ymin, xmin, ymax, xmax]`) and the document-OCR convention (Google
-/// Document AI, Azure, AWS Textract all report corner vertices), so the
-/// model is asked for the shape it already produces. A corner-based DTO
-/// distinct from [`UnitBoundingBox`]'s origin-plus-size shape;
-/// [`to_unit_bounding_box`](Self::to_unit_bounding_box) converts to the box
-/// the rest of the pipeline uses.
+/// Two-corner (`xyxy`) rather than corner+size (`xywh`): it matches the native
+/// output of vision models that ground boxes (Gemini emits `[ymin, xmin, ymax,
+/// xmax]`) and the document-OCR convention (Google Document AI, Azure, AWS
+/// Textract all report corner vertices), so the model is asked for the shape it
+/// already produces. A corner-based DTO distinct from [`UnitBoundingBox`]'s
+/// origin-plus-size shape; `to_unit_bounding_box` converts to the box the rest
+/// of the pipeline uses.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct UnitBox {
     /// Left edge x in `0.0..=1.0` (fraction of image width).

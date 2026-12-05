@@ -12,15 +12,13 @@ use serde::{Deserialize, Serialize};
 /// The part is named for a container whose body spans several files, saying
 /// which one that range indexes.
 ///
-/// [`TextLocation`]'s `span` indexes the *decoded* text stream a codec hands
-/// the pipeline (entities resolved, container parts concatenated). A `SourceRef`
-/// is the *exact raw* byte range the decoded span came from, accounting for XML
+/// `TextLocation`'s `span` indexes the *decoded* text stream a codec hands the
+/// pipeline (entities resolved, container parts concatenated). A `SourceRef` is
+/// the *exact raw* byte range the decoded span came from, accounting for XML
 /// escapes where `&amp;` (5 raw bytes) decodes to `&` (1). `part` names the
 /// container file the range is in (`word/header1.xml`) for a multi-file body
 /// like DOCX, and is `None` for a single-file source (XML, HTML). It lets a
 /// consumer point back at the untouched source bytes.
-///
-/// [`TextLocation`]: super::TextLocation
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

@@ -31,13 +31,10 @@ const REGION_SEPARATOR: &str = " ";
 /// An image's recognized text, laid out in space as located regions.
 ///
 /// A flat, ordered list of [`LayoutRegion`]s (the recognized text runs in
-/// reading order). The flat [`text`], the regions joined by a space, is what a
-/// recognizer inspects; [`resolve`] maps a byte range of that text back to the
+/// reading order). The flat `text`, the regions joined by a space, is what a
+/// recognizer inspects; `resolve` maps a byte range of that text back to the
 /// [`ImageLocation`] it occupies, using the regions' boxes. Empty when the
 /// backend recognized nothing.
-///
-/// [`text`]: Self::text
-/// [`resolve`]: Self::resolve
 #[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

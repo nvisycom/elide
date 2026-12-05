@@ -18,15 +18,13 @@ use serde::{Deserialize, Serialize};
 
 /// Hides an entity in place, keeping its extent and marking it.
 ///
-/// The visual redaction: the value is gone, but where it was and how much of
-/// it there was stay observable. Text, a table cell and a metadata field are
-/// covered, one `█` per character where the format writes characters and a
-/// box where it draws one; audio is silenced for the interval, and an image
-/// region covered. A box is drawn in the cover's [`Color`], black by default.
-/// A downstream modality implements [`Operator`] for [`Cover`] itself.
-/// Contrast [`Remove`], which leaves nothing that marks where the value was.
-///
-/// [`Remove`]: crate::operators::Remove
+/// The visual redaction: the value is gone, but where it was and how much of it
+/// there was stay observable. Text, a table cell and a metadata field are
+/// covered, one `█` per character where the format writes characters and a box
+/// where it draws one; audio is silenced for the interval, and an image region
+/// covered. A box is drawn in the cover's [`Color`], black by default. A
+/// downstream modality implements [`Operator`] for [`Cover`] itself. Contrast
+/// `Remove`, which leaves nothing that marks where the value was.
 #[derive(Debug, Clone, Copy, Component)]
 #[component(name = "cover", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

@@ -39,33 +39,26 @@ use crate::{Error, Result};
 
 /// A detected piece of sensitive information, located in its modality.
 ///
-/// Generic over the [`Modality`] `M`, which is what makes the model
-/// multimodal: a text pipeline yields `Entity<Text>`, an audio pipeline
-/// `Entity<Audio>`, and so on. The entity's location is the modality's
-/// [`Location`] type, `M::Location`.
+/// Generic over the [`Modality`] `M`, which is what makes the model multimodal:
+/// a text pipeline yields `Entity<Text>`, an audio pipeline `Entity<Audio>`,
+/// and so on. The entity's location is the modality's `Location` type,
+/// `M::Location`.
 ///
 /// # The entity is its trail
 ///
-/// Everything an entity says is what its [`audit`] trail records, read along
-/// the trail's [line](AuditLog::line) from its origin to its tip: its label,
-/// location, and confidence, where it matched in the recognized text, its
-/// language and coreference cluster, whether detection dropped it or a
-/// reviewer suppressed it, and the operator picked and applied. The fields are that reading, kept as it
-/// changes: an entity changes only by recording an event, and an entity read
-/// back whose fields disagree with its trail is refused.
+/// Everything an entity says is what its `audit` trail records, read along the
+/// trail's line from its origin to its tip: its label, location, and
+/// confidence, where it matched in the recognized text, its language and
+/// coreference cluster, whether detection dropped it or a reviewer suppressed
+/// it, and the operator picked and applied. The fields are that reading, kept
+/// as it changes: an entity changes only by recording an event, and an entity
+/// read back whose fields disagree with its trail is refused.
 ///
-/// A recognizer emits an entity started by a single recognition
-/// [`AuditEvent`] (its own finding). When several recognizers find the same
-/// thing, a fusion step (in `elide-detection`) combines their entities into
-/// one: the survivor's [`location`] and [`confidence`] are the *fused*
-/// values, and every contributing recognition event, plus a fusion event, is
-/// retained in its audit trail.
-///
-/// [`Location`]: Modality::Location
-/// [`AuditEvent`]: crate::audit::AuditEvent
-/// [`audit`]: Entity::audit
-/// [`location`]: Entity::location
-/// [`confidence`]: Entity::confidence
+/// A recognizer emits an entity started by a single recognition `AuditEvent`
+/// (its own finding). When several recognizers find the same thing, a fusion
+/// step (in `elide-detection`) combines their entities into one: the survivor's
+/// `location` and `confidence` are the *fused* values, and every contributing
+/// recognition event, plus a fusion event, is retained in its audit trail.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(

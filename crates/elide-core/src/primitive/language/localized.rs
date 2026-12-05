@@ -11,24 +11,20 @@ use super::LanguageTag;
 
 /// A value localized per [`LanguageTag`], with an English-first fallback.
 ///
-/// The reusable mechanism behind any text that varies by language: a
-/// [`Label`]'s display name and description, a redaction operator's bucket
-/// label, and so on. English (`"en"`) is the conventional anchor,
-/// constructors seed it, and [`resolve`] falls back to it (then to any
-/// entry) when a requested locale is absent, so a caller that supplied
-/// English always gets *some* value.
+/// The reusable mechanism behind any text that varies by language: a `Label`'s
+/// display name and description, a redaction operator's bucket label, and so
+/// on. English (`"en"`) is the conventional anchor, constructors seed it, and
+/// `resolve` falls back to it (then to any entry) when a requested locale is
+/// absent, so a caller that supplied English always gets *some* value.
 ///
-/// Generic over the stored value `T`, so it carries a bare `HipStr`
-/// (a bucket label) or a richer struct (a label's name-plus-description)
-/// equally. It is a thin wrapper over a `HashMap<LanguageTag, T>`; the
-/// added value is the fallback policy in [`resolve`], kept in one place
-/// rather than reimplemented at each use site.
+/// Generic over the stored value `T`, so it carries a bare `HipStr` (a bucket
+/// label) or a richer struct (a label's name-plus-description) equally. It is a
+/// thin wrapper over a `HashMap<LanguageTag, T>`; the added value is the
+/// fallback policy in `resolve`, kept in one place rather than reimplemented at
+/// each use site.
 ///
 /// Serialized as a map from tag to text, sorted by tag, so the same value
 /// always writes the same bytes and a digest over it holds.
-///
-/// [`Label`]: crate::entity::Label
-/// [`resolve`]: LocalizedText::resolve
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]

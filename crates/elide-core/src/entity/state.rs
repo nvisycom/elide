@@ -29,7 +29,7 @@ use crate::primitive::{Confidence, LanguageTag};
 )]
 pub(crate) struct State<M: Modality> {
     /// What kind of sensitive information this is (resolved via a
-    /// [`LabelCatalog`](super::LabelCatalog)).
+    /// `LabelCatalog`).
     pub(crate) label: LabelRef,
     /// Location of the entity within the medium (fused, if it came from more
     /// than one detection).

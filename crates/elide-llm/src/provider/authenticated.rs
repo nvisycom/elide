@@ -20,11 +20,9 @@ use zeroize::Zeroizing;
 
 /// Provider that requires an API key (OpenAI, Anthropic, Gemini).
 ///
-/// Connection parameters used by the [`RigBackend`]. A field it does not
-/// have is refused, so a misspelled key is an error rather than a setting
-/// silently left out.
-///
-/// [`RigBackend`]: crate::backend::RigBackend
+/// Connection parameters used by the `RigBackend`. A field it does not have is
+/// refused, so a misspelled key is an error rather than a setting silently left
+/// out.
 #[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AuthenticatedProvider {

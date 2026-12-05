@@ -19,16 +19,12 @@ use crate::primitive::{CountryCode, LanguageClaim, LanguageTag};
 /// recognizer may bias its detection on them (the LLM prompt lists them so the
 /// model attends to the right terms), and a scope-aware operator predicate may
 /// branch on them at selection time (redact the same document differently per
-/// [`audience`]).
+/// `audience`).
 ///
-/// - [`tags`] classify the *document* (`"medical"`, `"gdpr-request"`).
-/// - [`purpose`] is why the request exists (`"fraud_detection"`).
-/// - [`audience`] is who the redacted output is for (`"support_agent"`,
+/// - `tags` classify the *document* (`"medical"`, `"gdpr-request"`).
+/// - `purpose` is why the request exists (`"fraud_detection"`).
+/// - `audience` is who the redacted output is for (`"support_agent"`,
 ///   `"auditor"`), the axis PCI-style "same document, two masks" branches on.
-///
-/// [`tags`]: Self::tags
-/// [`purpose`]: Self::purpose
-/// [`audience`]: Self::audience
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
@@ -39,12 +35,8 @@ pub struct ScopeMetadata {
     /// for domain-specific terms; those that don't ignore the field.
     ///
     /// Named `tags`, not `labels`, to keep "label" reserved for the entity
-    /// taxonomy ([`LabelRef`]/[`LabelCatalog`]): these classify the
-    /// *document*, whereas the scope's catalog names the entity *types* to
-    /// emit.
-    ///
-    /// [`LabelRef`]: crate::entity::LabelRef
-    /// [`LabelCatalog`]: crate::entity::LabelCatalog
+    /// taxonomy (`LabelRef`/`LabelCatalog`): these classify the *document*,
+    /// whereas the scope's catalog names the entity *types* to emit.
     #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
     pub tags: Vec<HipStr<'static>>,
     /// The caller-asserted business purpose driving this request (e.g.
@@ -75,31 +67,24 @@ impl ScopeMetadata {
 
 /// The caller's request for one analysis: what to detect, and the context.
 ///
-/// Carries the [`catalog`] of entity types to find (empty means detect
-/// nothing), the asserted [`languages`] and [`countries`] that gate
-/// locale-specific rules, and free-form [`metadata`]. None of it depends on the
-/// medium, so one `Scope` drives a text, image, or audio analysis alike.
+/// Carries the `catalog` of entity types to find (empty means detect nothing),
+/// the asserted `languages` and `countries` that gate locale-specific rules,
+/// and free-form `metadata`. None of it depends on the medium, so one `Scope`
+/// drives a text, image, or audio analysis alike.
 ///
-/// Built once with the `with_*` chain; the analyzer borrows it into a
-/// [`Context`] that every enricher and recognizer reads, so each can narrow
-/// itself to what the caller asked for. The per-chunk working state
-/// (enrichment, detected languages, hints) lives on the [`Subject`], not here.
-///
-/// [`catalog`]: Self::catalog
-/// [`languages`]: Self::languages
-/// [`countries`]: Self::countries
-/// [`metadata`]: Self::metadata
-/// [`Context`]: super::Context
-/// [`Subject`]: super::Subject
+/// Built once with the `with_*` chain; the analyzer borrows it into a `Context`
+/// that every enricher and recognizer reads, so each can narrow itself to what
+/// the caller asked for. The per-chunk working state (enrichment, detected
+/// languages, hints) lives on the `Subject`, not here.
 #[derive(Debug, Default, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Scope {
-    /// Caller-asserted languages for the analysis, read through
-    /// [`languages`](Self::languages). Every claim is asserted: the builders
-    /// record each tag with [`LanguageClaim::asserted`], and serde carries the
-    /// bare tags, so a deserialized scope cannot smuggle in a detected claim.
+    /// Caller-asserted languages for the analysis, read through `languages`.
+    /// Every claim is asserted: the builders record each tag with
+    /// [`LanguageClaim::asserted`], and serde carries the bare tags, so a
+    /// deserialized scope cannot smuggle in a detected claim.
     #[cfg_attr(feature = "serde", serde(with = "asserted_tags"))]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
     languages: Vec<LanguageClaim>,

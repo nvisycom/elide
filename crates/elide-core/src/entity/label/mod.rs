@@ -74,43 +74,38 @@ impl LabelLocale {
 
 /// A kind of sensitive information: its id, names, category, and tags.
 ///
-/// A stable [`id`], per-language [`LabelLocale`]s, an optional [`category`],
-/// and zero or more tags.
+/// A stable `id`, per-language [`LabelLocale`]s, an optional `category`, and
+/// zero or more tags.
 ///
 /// # Identity
 ///
-/// Labels are identified by [`id`], a stable lowercase `snake_case`
-/// string (`"phone_number"`), never localized, and the catalog key that a
-/// [`LabelRef`] resolves through. Selectors match by id. Derived equality
-/// is *structural*: two labels with the same id but different
-/// localizations or tags are not `==`; compare [`id`] for identity.
+/// Labels are identified by `id`, a stable lowercase `snake_case` string
+/// (`"phone_number"`), never localized, and the catalog key that a [`LabelRef`]
+/// resolves through. Selectors match by id. Derived equality is *structural*:
+/// two labels with the same id but different localizations or tags are not
+/// `==`; compare `id` for identity.
 ///
 /// # Localization
 ///
-/// The display name and description are localized per [`LanguageTag`].
-/// English (`"en"`) is required at construction and is the fallback when a
-/// requested locale is absent, so [`localization`] always returns some
-/// text, NER and LLM read the analysis language's name and description to
-/// prompt the model, keyed by the stable id.
+/// The display name and description are localized per [`LanguageTag`]. English
+/// (`"en"`) is required at construction and is the fallback when a requested
+/// locale is absent, so `localization` always returns some text, NER and LLM
+/// read the analysis language's name and description to prompt the model, keyed
+/// by the stable id.
 ///
 /// # Category and tags
 ///
-/// [`category`] is the single coarse group a label belongs to (`financial`,
+/// `category` is the single coarse group a label belongs to (`financial`,
 /// `health`, `identity`, …), for organizing detected entities by kind: a
 /// consumer groups a redaction audit into sections by it. It is an open,
 /// lowercase `snake_case` id, so a custom label can define its own. Built-in
 /// labels ship with one; a custom label has none unless set.
 ///
-/// [`tags`] is a free-form list of *cross-cutting* markers a policy selector
+/// `tags` is a free-form list of *cross-cutting* markers a policy selector
 /// matches against, sensitivity flags a label may carry several of (`pii`,
 /// `phi`, `pci`, `sad`, `secret`). Distinct from the category: a label has at
 /// most one category but any number of tags. Custom labels can ship with zero
 /// of either.
-///
-/// [`id`]: Label::id
-/// [`localization`]: Label::localization
-/// [`category`]: Label::category
-/// [`tags`]: Label::tags
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

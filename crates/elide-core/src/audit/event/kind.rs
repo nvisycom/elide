@@ -13,7 +13,7 @@ use super::super::redaction::{Redacted, Selected};
 use super::super::review::{Included, Manual};
 use crate::modality::Modality;
 
-/// What kind of [`AuditEvent`] happened, with its event-specific detail.
+/// What kind of `AuditEvent` happened, with its event-specific detail.
 ///
 /// It also carries the rationale for why it happened.
 ///
@@ -33,13 +33,8 @@ use crate::modality::Modality;
 /// ```
 ///
 /// `#[non_exhaustive]`: new event kinds can be added compatibly. The
-/// recognition kinds ([`Pattern`], [`Model`]) carry the matched [`Location`];
-/// the rest carry their own data.
-///
-/// [`AuditEvent`]: super::AuditEvent
-/// [`Pattern`]: AuditKind::Pattern
-/// [`Model`]: AuditKind::Model
-/// [`Location`]: Modality::Location
+/// recognition kinds (`Pattern`, `Model`) carry the matched `Location`; the
+/// rest carry their own data.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(

@@ -11,25 +11,20 @@ use crate::audit::{AuditHash, AuditHasher};
 /// Where the matched selection rule answers *which rule fired*, an
 /// `Attribution` answers *why the policy demanded it*, a compliance clause, an
 /// internal policy, a data-handling rule. A policy author attaches it to a
-/// selection rule (`Rule::because` in `elide-redaction`); the anonymizer records
-/// it on the entity's [`Selected`] event so an audit can trace a change back to
-/// the policy that demanded it.
+/// selection rule (`Rule::because` in `elide-redaction`); the anonymizer
+/// records it on the entity's `Selected` event so an audit can trace a change
+/// back to the policy that demanded it.
 ///
 /// The rationale takes one of two shapes, by how much structure the author has:
-/// a [`Freeform`](Attribution::Freeform) label or a formal
-/// [`Cited`](Attribution::Cited) authority. Start one with
+/// a `Freeform` label or a formal `Cited` authority. Start one with
 /// [`Attribution::freeform`] / [`Attribution::cited`], refine it with the
 /// shape's `with_*` builder, and let it convert into an `Attribution`:
 ///
 /// ```
 /// # use elide_core::redaction::Attribution;
-/// let attribution: Attribution =
-///     Attribution::freeform("gdpr-art-17")
-///         .with_description("right to erasure")
-///         .into();
+/// let attribution: Attribution = Attribution::freeform("gdpr-art-17")
+/// .with_description("right to erasure") .into();
 /// ```
-///
-/// [`Selected`]: crate::audit::AuditKind::Selected
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
@@ -41,8 +36,7 @@ pub enum Attribution {
     Cited(CitedAttribution),
 }
 
-/// A [`Freeform`](Attribution::Freeform) rationale: a policy label, no
-/// citation.
+/// A `Freeform` rationale: a policy label, no citation.
 ///
 /// It may carry a human description too.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,8 +77,7 @@ impl FreeformAttribution {
     }
 }
 
-/// A [`Cited`](Attribution::Cited) rationale: an authority and a citation in
-/// it.
+/// A `Cited` rationale: an authority and a citation in it.
 ///
 /// It may also carry a rationale for why the citation applies.
 #[derive(Debug, Clone, PartialEq, Eq)]

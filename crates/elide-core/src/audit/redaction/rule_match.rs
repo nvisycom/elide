@@ -12,16 +12,13 @@ use crate::entity::LabelRef;
 /// A serializable summary, the automatic "why" behind a redaction.
 ///
 /// The anonymizer selects an operator by walking an ordered rule list and
-/// taking the first match. That decision is recorded on the [`Selected`]
-/// event as a `RuleMatch` so an audit can see *why* this operator ran
-/// ("matched label EMAIL_ADDRESS", "carried tag financial", "the fallback").
+/// taking the first match. That decision is recorded on the `Selected` event as
+/// a `RuleMatch` so an audit can see *why* this operator ran ("matched label
+/// EMAIL_ADDRESS", "carried tag financial", "the fallback").
 ///
 /// This is a summary, not the live rule: a predicate rule can't carry its
-/// closure into provenance, so [`Predicate`] records only that a predicate
+/// closure into provenance, so `Predicate` records only that a predicate
 /// matched, not which one.
-///
-/// [`Selected`]: crate::audit::AuditKind::Selected
-/// [`Predicate`]: RuleMatch::Predicate
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]

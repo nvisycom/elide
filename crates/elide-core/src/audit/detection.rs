@@ -147,9 +147,7 @@ impl Contested {
 ///
 /// The entity is kept, so the trail says why it is missing, but redaction
 /// leaves it alone unless a reviewer confirms it, see
-/// [`AuditLog::is_suppressed`].
-///
-/// [`AuditLog::is_suppressed`]: crate::audit::AuditLog::is_suppressed
+/// `AuditLog::is_suppressed`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -246,18 +244,14 @@ pub struct Refined<M: Modality> {
     /// Keyword that fired the boost.
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub keyword: HipStr<'static>,
-    /// The located [`Hint`] the keyword fired from, when the match came from an
+    /// The located `Hint` the keyword fired from, when the match came from an
     /// out-of-band hint (a column header, a key) rather than the in-text word
     /// window. `None` for an in-text-window match.
-    ///
-    /// [`Hint`]: crate::modality::Hint
     pub hint: Option<Hint<M>>,
     /// Where the boosting keyword sits in the medium. For a hint match this
     /// mirrors the hint's own location; for an in-text-window match it is the
-    /// keyword resolved through the modality's [`locate`]. `None` when the
+    /// keyword resolved through the modality's `locate`. `None` when the
     /// keyword's stream range could not be placed.
-    ///
-    /// [`locate`]: crate::modality::TextRecognizable::locate
     pub location: Option<M::Location>,
 }
 

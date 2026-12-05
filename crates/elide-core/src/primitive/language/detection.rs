@@ -17,9 +17,9 @@ use crate::primitive::Confidence;
 
 /// Where a [`LanguageClaim`] came from, and how much to trust it.
 ///
-/// A caller [`Asserted`](Self::Asserted) language is ground truth — treated as
-/// full [`Confidence`], so it outranks any detector guess. A
-/// [`Detected`](Self::Detected) language carries the detector's own score.
+/// A caller `Asserted` language is ground truth — treated as full
+/// [`Confidence`], so it outranks any detector guess. A `Detected` language
+/// carries the detector's own score.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
@@ -45,13 +45,11 @@ impl LanguageSource {
     }
 }
 
-/// A claim that some text, or a span of it, is in a
-/// [`language`](Self::language).
+/// A claim that some text, or a span of it, is in a `language`.
 ///
-/// Its [`source`](Self::source) records whether the caller asserted it or a
-/// detector found it (with a score), and [`span`](Self::span) the byte range it
-/// covers when a detector reports per-region results — a whole-text or asserted
-/// claim leaves it `None`.
+/// Its `source` records whether the caller asserted it or a detector found it
+/// (with a score), and `span` the byte range it covers when a detector reports
+/// per-region results — a whole-text or asserted claim leaves it `None`.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

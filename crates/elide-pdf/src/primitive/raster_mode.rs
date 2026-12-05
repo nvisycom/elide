@@ -15,30 +15,25 @@ use super::Dpi;
 
 /// Whether to render a document's pages to images: never, auto, or always.
 ///
-/// [`Auto`] is the default: use the text layer where it can be placed (redact
-/// by deleting glyphs) and render the other pages, for OCR. [`Always`]
-/// replaces every page by a redacted image of it, detected on what it shows,
-/// whatever its text layer holds, so nothing drawn on a page survives
-/// underneath. [`Never`] relies on the text layer only.
+/// `Auto` is the default: use the text layer where it can be placed (redact by
+/// deleting glyphs) and render the other pages, for OCR. `Always` replaces
+/// every page by a redacted image of it, detected on what it shows, whatever
+/// its text layer holds, so nothing drawn on a page survives underneath.
+/// `Never` relies on the text layer only.
 ///
-/// Serializes with an internal `kind` tag (`{"kind": "auto"}`,
-/// `{"kind": "always", "dpi": 300}`, `{"kind": "never"}`).
-///
-/// [`Auto`]: RasterMode::Auto
-/// [`Always`]: RasterMode::Always
-/// [`Never`]: RasterMode::Never
+/// Serializes with an internal `kind` tag (`{"kind": "auto"}`, `{"kind":
+/// "always", "dpi": 300}`, `{"kind": "never"}`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RasterMode {
     /// Delete the detected glyphs from the text layer, and render each page
-    /// without one at [`Dpi::OCR`] for OCR, replacing it by its redacted
-    /// image where something on it is redacted. A page that draws text whose
-    /// glyphs can't be placed (in a font whose widths can't be known, or
-    /// written vertically) is rendered too, and always replaced; like every
-    /// page of [`Always`](Self::Always), it needs an image pipeline to read it.
-    /// The default.
+    /// without one at [`Dpi::OCR`] for OCR, replacing it by its redacted image
+    /// where something on it is redacted. A page that draws text whose glyphs
+    /// can't be placed (in a font whose widths can't be known, or written
+    /// vertically) is rendered too, and always replaced; like every page of
+    /// `Always`, it needs an image pipeline to read it. The default.
     #[default]
     Auto,
     /// Render every page at the given [`Dpi`], detect on what it shows (OCR),

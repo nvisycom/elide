@@ -11,7 +11,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use super::{AuditEvent, AuditHash};
 use crate::modality::Modality;
 
-/// An [`Entity`]'s full audit trail, as a tamper-evident DAG of events.
+/// An `Entity`'s full audit trail, as a tamper-evident DAG of events.
 ///
 /// It holds every [`AuditEvent`] in the entity's life.
 ///
@@ -24,28 +24,21 @@ use crate::modality::Modality;
 ///
 /// The events form a **directed acyclic graph**, not a flat list. A recognizer
 /// records an origin event (no parents); each later step links to the event it
-/// follows; and a [fusion](crate::entity::Entity::fuse) links to *several* parents at
-/// once: the heads of the trails it combines. This is the true shape of a
-/// deduplicated entity: two recognizers are siblings, then a fusion joins them.
-/// The events are stored in the order they were recorded, which is a
-/// topological order of the DAG (a parent is always recorded before its
-/// children).
+/// follows; and a fusion links to *several* parents at once: the heads of the
+/// trails it combines. This is the true shape of a deduplicated entity: two
+/// recognizers are siblings, then a fusion joins them. The events are stored in
+/// the order they were recorded, which is a topological order of the DAG (a
+/// parent is always recorded before its children).
 ///
 /// Two chains ride the DAG's edges:
 ///
-/// - a **confidence chain**, where each event's [`confidence`] is the entity's
+/// - a **confidence chain**, where each event's `confidence` is the entity's
 ///   effective score after it; the score flowing *in* is its parents'
-///   confidence, so [`final_confidence`] and the full history are recoverable;
-/// - a **hash chain**, where each event's [`hash`] folds its payload together
+///   confidence, so `final_confidence` and the full history are recoverable;
+/// - a **hash chain**, where each event's `hash` folds its payload together
 ///   with its parents' hashes, so any edit, reorder, insertion, or deletion of
-///   an earlier event breaks every event downstream. [`verify`] walks the DAG
-///   and reports the first break.
-///
-/// [`Entity`]: crate::entity::Entity
-/// [`confidence`]: AuditEvent::confidence
-/// [`hash`]: AuditEvent::hash
-/// [`final_confidence`]: Self::final_confidence
-/// [`verify`]: Self::verify
+///   an earlier event breaks every event downstream. `verify` walks the DAG and
+///   reports the first break.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 #[cfg_attr(

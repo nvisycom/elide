@@ -6,17 +6,13 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-/// A lightweight reference to a [`Label`] by id, resolved through a catalog.
+/// A lightweight reference to a `Label` by id, resolved through a catalog.
 ///
-/// This is what detections and entities hold: cloning is cheap (short
-/// ids inline into the [`HipStr`]), and the full [`Label`], with its
-/// localized names and descriptions, is resolved on demand from a
-/// [`LabelCatalog`].
+/// This is what detections and entities hold: cloning is cheap (short ids
+/// inline into the [`HipStr`]), and the full `Label`, with its localized names
+/// and descriptions, is resolved on demand from a `LabelCatalog`.
 ///
 /// Ordered by id, and displayed as its id.
-///
-/// [`Label`]: crate::entity::Label
-/// [`LabelCatalog`]: crate::entity::LabelCatalog
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]

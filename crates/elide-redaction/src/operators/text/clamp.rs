@@ -15,11 +15,10 @@ use crate::operators::{Attempt, TryOperator};
 
 /// The text a clamped value collapses to.
 ///
-/// Either an [`Explicit`](Bucket::Explicit) label the caller wrote (a
-/// [`LocalizedText`], so it can carry per-language variants), or one
-/// [`Derived`](Bucket::Derived) from the threshold via a format template so
-/// the caller doesn't repeat the number, `"{n}+"` renders `"90+"` for a
-/// ceiling of `90`.
+/// Either an `Explicit` label the caller wrote (a [`LocalizedText`], so it can
+/// carry per-language variants), or one `Derived` from the threshold via a
+/// format template so the caller doesn't repeat the number, `"{n}+"` renders
+/// `"90+"` for a ceiling of `90`.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -100,11 +99,10 @@ fn format_threshold(n: f64) -> String {
 /// `"90 or older"`. A derived label is the same in every language.
 ///
 /// [`Clamp`] only reasons about numbers, so it is a [`TryOperator`]: a value
-/// that doesn't parse as one is *declined*, not erased-by-fiat. Used
-/// directly as an [`Operator`] it erases a declined value (the safe
-/// default); wrap it in [`WithFallback`] to choose a different treatment.
+/// that doesn't parse as one is *declined*, not erased-by-fiat. Used directly
+/// as an [`Operator`] it erases a declined value (the safe default); wrap it in
+/// `WithFallback` to choose a different treatment.
 ///
-/// [`WithFallback`]: crate::operators::WithFallback
 ///
 /// # Example
 ///

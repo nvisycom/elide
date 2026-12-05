@@ -27,15 +27,11 @@ const SEGMENT_SEPARATOR: &str = " ";
 
 /// A timestamped transcript of an audio clip, its text keyed by time span.
 ///
-/// An ordered set of [`TranscriptSegment`]s. The flat
-/// [`text`], the segments joined, is what a recognizer
-/// inspects; [`resolve`] maps a byte range of that text back
-/// to the [`TimeSpan`] it occupies, using the segments' (and their words')
-/// timings. Empty when the backend produced nothing (silence, or a no-op
-/// backend).
-///
-/// [`text`]: Self::text
-/// [`resolve`]: Self::resolve
+/// An ordered set of [`TranscriptSegment`]s. The flat `text`, the segments
+/// joined, is what a recognizer inspects; `resolve` maps a byte range of that
+/// text back to the [`TimeSpan`] it occupies, using the segments' (and their
+/// words') timings. Empty when the backend produced nothing (silence, or a
+/// no-op backend).
 #[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -45,9 +41,7 @@ pub struct Transcription {
     /// The segments' text joined by [`SEGMENT_SEPARATOR`], cached so
     /// recognition and byte-range resolution share one flat string. Each
     /// segment's text begins at a known offset within it (see
-    /// [`segment_offsets`]).
-    ///
-    /// [`segment_offsets`]: Self::segment_offsets
+    /// `segment_offsets`).
     text: String,
 }
 

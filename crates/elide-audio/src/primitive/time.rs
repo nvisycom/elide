@@ -20,15 +20,11 @@ const MICROS_PER_SECOND: u64 = 1_000_000;
 /// resolution, so a span never loses precision being carried as a
 /// `TimeSpan`; the endpoints are non-negative offsets by construction.
 ///
-/// Half-open like a byte range: `[start, end)`, so two intervals that
-/// merely touch (`a.end == b.start`) do not [`overlap`].
+/// Half-open like a byte range: `[start, end)`, so two intervals that merely
+/// touch (`a.end == b.start`) do not `overlap`.
 ///
-/// [`from_millis`] and [`as_millis`] bridge the millisecond-based APIs
-/// that surround it (audio durations, provider timings reported in ms).
-///
-/// [`overlap`]: Self::overlaps
-/// [`from_millis`]: Self::from_millis
-/// [`as_millis`]: Self::start_millis
+/// `from_millis` and `as_millis` bridge the millisecond-based APIs that
+/// surround it (audio durations, provider timings reported in ms).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

@@ -9,13 +9,10 @@ use serde::{Deserialize, Serialize};
 
 /// Hides an image region under a coarse mosaic of pixel blocks.
 ///
-/// The "pixelated face" look: the region is reduced to coarse blocks. A
-/// common compliance default, more obviously redacted than [`Blur`] while
-/// still keeping the region's footprint visible. Contrast [`Cover`],
-/// which hides it behind a solid fill.
-///
-/// [`Blur`]: crate::operators::Blur
-/// [`Cover`]: crate::operators::Cover
+/// The "pixelated face" look: the region is reduced to coarse blocks. A common
+/// compliance default, more obviously redacted than `Blur` while still keeping
+/// the region's footprint visible. Contrast `Cover`, which hides it behind a
+/// solid fill.
 #[derive(Debug, Clone, Copy, Component)]
 #[component(name = "pixelate", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

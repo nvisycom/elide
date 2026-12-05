@@ -15,23 +15,21 @@ use crate::operators::{Attempt, TryOperator};
 
 /// Physically truncate the value, keeping a leading and/or trailing run.
 ///
-/// Unlike [`Mask`], which overwrites the middle with a mask character and
-/// keeps the original length, [`Truncate`] *shortens* the string: the
-/// dropped characters leave no placeholder. This is the shape PCI DSS
-/// v4.0.1 §3.5.1 requires for a stored PAN rendered unreadable by
-/// truncation, `"411111"` (BIN only), not `"4111********1234"`.
+/// Unlike `Mask`, which overwrites the middle with a mask character and keeps
+/// the original length, [`Truncate`] *shortens* the string: the dropped
+/// characters leave no placeholder. This is the shape PCI DSS v4.0.1 §3.5.1
+/// requires for a stored PAN rendered unreadable by truncation, `"411111"` (BIN
+/// only), not `"4111********1234"`.
 ///
 /// Counts are character-based, so multi-byte codepoints stay intact.
 ///
 /// A value the kept regions already cover (or overlap) cannot be truncated
 /// without revealing all of it, so [`Truncate`] is a [`TryOperator`] and
-/// *declines* it. Used directly as an [`Operator`] it erases a declined
-/// value (the safe default); wrap it in [`WithFallback`] to choose a
-/// different treatment.
+/// *declines* it. Used directly as an [`Operator`] it erases a declined value
+/// (the safe default); wrap it in `WithFallback` to choose a different
+/// treatment.
 ///
-/// [`WithFallback`]: crate::operators::WithFallback
 ///
-/// [`Mask`]: crate::operators::Mask
 #[derive(Debug, Clone, Copy, Default, Component)]
 #[component(name = "truncate", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

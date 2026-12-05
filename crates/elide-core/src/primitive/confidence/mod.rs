@@ -16,18 +16,15 @@ pub use self::threshold::ConfidenceThreshold;
 
 /// How sure a detection is: a score in the closed range `0.0..=1.0`.
 ///
-/// Carried by every provenance [`AuditEvent`] (the `before`/`after` of a
-/// recognition, fusion, or calibration) and by the effective confidence
-/// of an [`Entity`]. The newtype enforces the range at construction so
-/// no downstream code has to defend against values outside `[0, 1]`.
+/// Carried by every provenance `AuditEvent` (the `before`/`after` of a
+/// recognition, fusion, or calibration) and by the effective confidence of an
+/// `Entity`. The newtype enforces the range at construction so no downstream
+/// code has to defend against values outside `[0, 1]`.
 ///
-/// Distinct from [`ConfidenceThreshold`] so the two cannot be confused
-/// at a call site: a score is *produced* by detection, a threshold is a
-/// *cutoff* configured to filter scores. Compare the two with
+/// Distinct from [`ConfidenceThreshold`] so the two cannot be confused at a
+/// call site: a score is *produced* by detection, a threshold is a *cutoff*
+/// configured to filter scores. Compare the two with
 /// [`ConfidenceThreshold::passes`].
-///
-/// [`AuditEvent`]: crate::audit::AuditEvent
-/// [`Entity`]: crate::entity::Entity
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "f32", into = "f32"))]

@@ -1,15 +1,13 @@
 //! [`AudioFormat`]: the container formats this crate names.
 
-/// The container format an [`AudioBuffer`](crate::AudioBuffer) holds, and
-/// re-encodes to.
+/// The container format an `AudioBuffer` holds, and re-encodes to.
 ///
 /// A closed set. The variants are always present — naming a format is data,
 /// independent of whether this build can decode it. Whether a codec is compiled
-/// in is a separate, runtime question: [`can_decode`](Self::can_decode) answers
-/// it, and [`AudioBuffer::open`](crate::AudioBuffer::open) returns a capability
-/// error when asked to open a format whose feature is off. This lets a caller
-/// that only needs to *name* a format (a remote STT backend that never decodes
-/// locally) do so in any build.
+/// in is a separate, runtime question: `can_decode` answers it, and
+/// `AudioBuffer::open` returns a capability error when asked to open a format
+/// whose feature is off. This lets a caller that only needs to *name* a format
+/// (a remote STT backend that never decodes locally) do so in any build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]

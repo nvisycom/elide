@@ -226,8 +226,8 @@ impl CharsetRecord {
 /// The charset a text part was read in, when it was not UTF-8: where, which,
 /// and how it was found.
 ///
-/// As a [`Report`](super::Report) records it. It serializes as
-/// `{ id, charset, source }`, its part's path as `id`.
+/// As a `Report` records it. It serializes as `{ id, charset, source }`, its
+/// part's path as `id`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CharsetItem {

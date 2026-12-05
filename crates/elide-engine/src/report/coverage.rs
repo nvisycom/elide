@@ -19,15 +19,14 @@ use crate::PartId;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 pub struct Analyzed {
-    /// The modality's [name](elide_core::modality::Modality::NAME) (`text`,
-    /// `image`).
+    /// The modality's name (`text`, `image`).
     pub modality: String,
     /// Each recognizer that searched its parts, in the order added.
     pub recognizers: Vec<ComponentId>,
     /// Each enricher whose output its recognizers searched (an OCR or
-    /// speech-to-text model), in the order run. A
-    /// [re-analysis](crate::Orchestrator::re_analyze) restores an earlier
-    /// output rather than running the enricher again, and still lists it.
+    /// speech-to-text model), in the order run. A re-analysis restores an
+    /// earlier output rather than running the enricher again, and still lists
+    /// it.
     pub enrichers: Vec<ComponentId>,
 }
 
