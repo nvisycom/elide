@@ -218,20 +218,20 @@ mod tests {
     use bytes::Bytes;
     use elide_codec::content::ContentData;
     use elide_codec::{Blob, Decoded, Document, DocumentLoader, Format, LocalId};
-    use elide_core::ErrorKind;
     use elide_core::modality::text::Text;
     use elide_core::modality::{ChunkReader, DataReader, DataWriter};
     use elide_core::redaction::{HiddenContentPolicy, Redactions};
+    use elide_core::{ErrorKind, Result};
     use elide_image::modality::{Image, ImageLocation, ImageReplacement};
     use elide_image::primitive::{BoundingBox, Color, Dimensions, Point};
     use image::{DynamicImage, ImageFormat, Rgb, RgbImage, load_from_memory};
     use lopdf::{Document as PdfDocument, Stream, dictionary};
 
     use super::PdfDocumentLoader;
-    use crate::codec::FORMAT_ID;
     use crate::codec::blob_id::BlobId;
     use crate::codec::page::PageStream;
     use crate::codec::state::PdfState;
+    use crate::codec::{FORMAT_ID, pdf_format_with};
     use crate::content::image::Images;
     use crate::fixtures::{DocBuilder, FontFile, Page, Sfnt, embedding, shown, type1};
     use crate::pdf::Pdf;
@@ -270,7 +270,7 @@ mod tests {
             &self,
             _content: ContentData,
             _policy: HiddenContentPolicy,
-        ) -> elide_core::Result<Decoded> {
+        ) -> Result<Decoded> {
             Ok(self.0.lock().unwrap().take().expect("decoded once"))
         }
     }
@@ -312,8 +312,8 @@ mod tests {
     }
 
     /// `bytes` decoded under `raster`.
-    async fn decoded(bytes: Bytes, raster: RasterMode) -> elide_core::Result<Document> {
-        crate::codec::pdf_format_with(raster)
+    async fn decoded(bytes: Bytes, raster: RasterMode) -> Result<Document> {
+        pdf_format_with(raster)
             .decode(ContentData::new(bytes), HiddenContentPolicy::default())
             .await
     }
@@ -513,7 +513,7 @@ mod tests {
         doc: &mut Document,
         location: ImageLocation,
         replacement: ImageReplacement,
-    ) -> elide_core::Result<()> {
+    ) -> Result<()> {
         let mut redactions = Redactions::new();
         redactions.push(location, replacement);
         doc.stream_mut::<Image>("page-1")
