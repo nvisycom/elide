@@ -193,7 +193,7 @@ required-features = ["codec-txt", "codec-docx"]
 [[bench]]
 name = "pdf"
 harness = false
-required-features = ["codec-pdf"]
+required-features = ["codec-pdf", "pattern"]
 
 # One test binary per format, each a folder of scenario files under a
 # same-named driver.

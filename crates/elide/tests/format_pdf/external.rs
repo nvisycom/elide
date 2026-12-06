@@ -32,6 +32,10 @@ const VARIABLE: &str = "ELIDE_E2E_PDF";
 /// often to tell a leak from a coincidence.
 const SHORTEST_CHECKED: usize = 4;
 
+/// The characters beyond its own a redaction may take from its page's text:
+/// the spaces read from the gaps on either side of the deleted glyphs.
+const GAP_SLACK: usize = 2;
+
 /// The fixture for the document `ELIDE_E2E_PDF` names. Its path sits in
 /// `testdata/pdf/` so the artifacts land beside the repository's own PDFs.
 fn fixture() -> Fixture {
@@ -112,6 +116,7 @@ async fn an_external_pdf_is_redacted_end_to_end() -> Result<()> {
     // often than it did, less the times it was redacted. The same value left
     // elsewhere on the page, below the threshold, is not a leak.
     let mut removed = BTreeMap::<(NonZeroU32, &str), usize>::new();
+    let mut lost = BTreeMap::<NonZeroU32, usize>::new();
     for entity in outcome.audited.iter().filter(|entity| entity.is_redacted()) {
         let location = entity.location();
         let Some(page) = page_of(location) else {
@@ -120,6 +125,7 @@ async fn an_external_pdf_is_redacted_end_to_end() -> Result<()> {
         let value = original[&page]
             .get(location.range().expect("a pdf entity has a span").clone())
             .expect("a span is on its page's text");
+        *lost.entry(page).or_default() += value.chars().count() + GAP_SLACK;
         if value.trim().chars().count() >= SHORTEST_CHECKED {
             *removed.entry((page, value)).or_default() += 1;
         }
@@ -138,13 +144,20 @@ async fn an_external_pdf_is_redacted_end_to_end() -> Result<()> {
         leaked.len()
     );
 
-    // Redaction removes text; it never adds any.
+    // Redaction removes text, never adds any, and removes no more than the
+    // redacted values and the gaps beside them: the rest of the page survives.
     for (page, text) in &redacted {
+        let before = original[page].chars().count();
+        let after = text.chars().count();
+        let allowed = lost.get(page).copied().unwrap_or_default();
         assert!(
-            text.len() <= original[page].len(),
-            "page {page}'s text grew from {} to {} bytes",
-            original[page].len(),
-            text.len(),
+            after <= before,
+            "page {page}'s text grew from {before} to {after} characters",
+        );
+        assert!(
+            before - after <= allowed,
+            "page {page} lost {} characters, more than the {allowed} its redactions account for",
+            before - after,
         );
     }
     Ok(())

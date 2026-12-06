@@ -125,8 +125,10 @@ fn bench_pdf(c: &mut Criterion) {
             b.iter_batched(
                 || rt.block_on(decode(&registry, &pdf)),
                 |mut document| {
-                    rt.block_on(orchestrator.analyze(black_box(&mut document)))
-                        .expect("analyze")
+                    let analyzed = rt
+                        .block_on(orchestrator.analyze(black_box(&mut document)))
+                        .expect("analyze");
+                    (document, analyzed)
                 },
                 BatchSize::PerIteration,
             );
@@ -148,8 +150,10 @@ fn bench_pdf(c: &mut Criterion) {
             b.iter_batched(
                 analyzed,
                 |(mut document, report)| {
-                    rt.block_on(orchestrator.anonymize_with(black_box(&mut document), report))
-                        .expect("anonymize")
+                    let applied = rt
+                        .block_on(orchestrator.anonymize_with(black_box(&mut document), report))
+                        .expect("anonymize");
+                    (document, applied)
                 },
                 BatchSize::PerIteration,
             );
@@ -165,7 +169,10 @@ fn bench_pdf(c: &mut Criterion) {
                         .expect("anonymize");
                     document
                 },
-                |document| black_box(&document).encode().expect("encode"),
+                |document| {
+                    let encoded = black_box(&document).encode().expect("encode");
+                    (document, encoded)
+                },
                 BatchSize::PerIteration,
             );
         });

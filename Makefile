@@ -6,7 +6,7 @@ ifneq (,$(wildcard ./.env))
 endif
 
 define log
-printf "[%s] [MAKE] [$(MAKECMDGOALS)] $(1)\n" "$$(date '+%Y-%m-%d %H:%M:%S')"
+printf "[%s] [MAKE] [$(MAKECMDGOALS)] %s\n" "$$(date '+%Y-%m-%d %H:%M:%S')" "$(1)"
 endef
 
 .PHONY: install-deps
@@ -113,10 +113,11 @@ test-pdf-placement: ## Compares elide-pdf's glyph placement with PDFium's (needs
 	@$(call log,Glyph placement matches PDFium.)
 
 .PHONY: test-pdf-e2e
+test-pdf-e2e: export ELIDE_E2E_PDF := $(ELIDE_E2E_PDF)
 test-pdf-e2e: ## Redacts the PDF ELIDE_E2E_PDF names end to end (outputs in testdata/pdf).
-	@test -n "$(ELIDE_E2E_PDF)" || { echo "set ELIDE_E2E_PDF to the PDF to run"; exit 1; }
-	@$(call log,Redacting $(ELIDE_E2E_PDF)...)
-	@ELIDE_E2E_PDF="$(ELIDE_E2E_PDF)" cargo test -p elide --features codec-pdf-render,mocks --test format_pdf external -- --ignored --nocapture
+	@test -f "$$ELIDE_E2E_PDF" || { echo "set ELIDE_E2E_PDF to the PDF to run"; exit 1; }
+	@$(call log,Redacting the PDF ELIDE_E2E_PDF names...)
+	@ELIDE_E2E_PDF="$$(cd "$$(dirname "$$ELIDE_E2E_PDF")" && pwd)/$$(basename "$$ELIDE_E2E_PDF")" cargo test -p elide --features codec-pdf-render,mocks --test format_pdf external -- --ignored --nocapture
 	@$(call log,Redacted; outputs in crates/elide/tests/testdata/pdf.)
 
 OOXML_SCHEMAS ?= $(CURDIR)/target/ooxml-schemas

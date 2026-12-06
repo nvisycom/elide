@@ -547,6 +547,26 @@ mod tests {
         assert!(carries(&stripped, &ExifTag::Orientation(Vec::new())));
     }
 
+    /// An APP1 holding a bare TIFF header, with no `Exif\0\0`, is read as
+    /// EXIF, so stripping it keeps its orientation.
+    #[test]
+    fn strip_keeps_the_orientation_of_a_bare_tiff_app1() {
+        let mut pixels = Vec::new();
+        image::DynamicImage::ImageRgb8(RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3])))
+            .write_to(&mut std::io::Cursor::new(&mut pixels), ImgFormat::Jpeg)
+            .expect("encode jpeg");
+        // II*, IFD0 at 8 with one entry: Orientation (0x0112) SHORT 6.
+        let tiff = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+        let mut bytes = pixels[..2].to_vec();
+        bytes.extend_from_slice(&[0xFF, 0xE1]);
+        bytes.extend_from_slice(&u16::try_from(tiff.len() + 2).unwrap().to_be_bytes());
+        bytes.extend_from_slice(tiff);
+        bytes.extend_from_slice(&pixels[2..]);
+
+        let stripped = source(&bytes).strip().expect("strip").bytes;
+        assert!(carries(&stripped, &ExifTag::Orientation(Vec::new())));
+    }
+
     #[test]
     fn strip_on_a_bare_image_is_a_successful_no_op() {
         let stripped = source(&jpeg_bare())

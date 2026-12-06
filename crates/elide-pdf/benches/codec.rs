@@ -293,7 +293,8 @@ fn bench_codec(c: &mut Criterion) {
                         let mut stream = document.stream_mut::<Text>("body").expect("pdf is text");
                         stream.write_at(redactions).await.expect("redact");
                     });
-                    black_box(&document).encode().expect("encode")
+                    let encoded = black_box(&document).encode().expect("encode");
+                    (document, encoded)
                 },
                 BatchSize::PerIteration,
             );

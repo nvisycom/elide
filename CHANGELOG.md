@@ -384,8 +384,8 @@ and this project adheres to
   Metadata and collaboration content are stripped and recorded whatever the
   `HiddenContentPolicy` asks
 - PDF: every stream a redaction rewrites (page content, a form, a
-  `/ToUnicode` CMap) is stored compressed, as the rebuild stores the rest,
-  so redacting pages does not grow the file
+  `/ToUnicode` CMap) is stored compressed where that makes it smaller, as
+  the rebuild stores the rest
 - Office documents surface the text they keep in attributes and outside a
   workbook's cells (authors, sheet, table, and defined names, bookmarks,
   dropdown entries, validation messages, headers and footers, formulas,

@@ -130,11 +130,13 @@ pub(super) fn scrub_jpeg(bytes: &[u8], keep_exif: bool) -> Result<Scrubbed> {
     })
 }
 
-/// Whether the JPEG may carry an EXIF block: an `Exif` APP1 segment before
-/// its scan, or any APP1 marker after it, where a progressive JPEG's later
-/// segments sit and an EXIF reader still looks. The scan's data stuffs every
-/// `FF` it holds, so an APP1 marker there is a real one; one inside a later
-/// segment's payload only makes the answer cautious.
+/// Whether the JPEG may carry an EXIF block: any APP1 segment, before its scan
+/// or after it, where a progressive JPEG's later segments sit. An EXIF reader
+/// takes an APP1 whatever its header (a bare TIFF header, with no `Exif\0\0`,
+/// is read too), and looks past the scan, so only a JPEG with no APP1 at all
+/// is known to carry none. The scan's data stuffs every `FF` it holds, so an
+/// APP1 marker there is a real one; one inside a later segment's payload only
+/// makes the answer cautious.
 ///
 /// # Errors
 ///
@@ -142,7 +144,8 @@ pub(super) fn scrub_jpeg(bytes: &[u8], keep_exif: bool) -> Result<Scrubbed> {
 /// header.
 pub(super) fn jpeg_carries_exif(bytes: &[u8]) -> Result<bool> {
     let (segments, rest) = jpeg_segments(bytes)?;
-    Ok(segments.iter().any(is_jpeg_exif) || rest.windows(2).any(|pair| pair == [0xFF, 0xE1]))
+    Ok(segments.iter().any(|segment| segment.marker == 0xE1)
+        || rest.windows(2).any(|pair| pair == [0xFF, 0xE1]))
 }
 
 /// Whether `segment` is the EXIF block.
@@ -388,10 +391,11 @@ mod tests {
     }
 
     #[test]
-    fn a_container_carries_exif_only_with_an_exif_block() {
-        let xmp = segment(0xE1, b"http://ns.adobe.com/xap/1.0/\0xmp");
-        assert!(!jpeg_carries_exif(&jpeg(&[segment(0xE0, b"JFIF\0"), xmp.clone()])).unwrap());
-        assert!(jpeg_carries_exif(&jpeg(&[xmp, segment(0xE1, b"Exif\0\0exif")])).unwrap());
+    fn a_container_carries_exif_only_with_a_block_that_can_hold_it() {
+        assert!(!jpeg_carries_exif(&jpeg(&[segment(0xE0, b"JFIF\0")])).unwrap());
+        assert!(jpeg_carries_exif(&jpeg(&[segment(0xE1, b"Exif\0\0exif")])).unwrap());
+        // A bare TIFF header, with no `Exif\0\0`, is read as EXIF too.
+        assert!(jpeg_carries_exif(&jpeg(&[segment(0xE1, b"II*\0\x08\0\0\0")])).unwrap());
 
         // EXIF after the first scan, as a progressive JPEG may place it.
         let mut later = jpeg(&[segment(0xE0, b"JFIF\0")]);
