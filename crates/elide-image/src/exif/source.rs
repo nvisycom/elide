@@ -9,7 +9,7 @@ use little_exif::filetype::FileExtension;
 use little_exif::ifd::ExifTagGroup;
 use little_exif::metadata::Metadata as ExifMetadata;
 
-use super::container::{Scrubbed, scrub_jpeg, scrub_png};
+use super::container::{Scrubbed, jpeg_carries_exif, png_carries_exif, scrub_jpeg, scrub_png};
 use super::guard;
 use super::tags::{
     ContentTags, FIELD_KEYS, THUMBNAIL_TAGS, is_transferable_ifd0_tag, render_tags, tags_for_key,
@@ -41,6 +41,17 @@ impl<'a> Source<'a> {
 
     /// Parse the source's EXIF, or `None` when it carries none.
     fn parse(&self) -> Result<Option<ExifMetadata>> {
+        // little_exif logs an error for every image without EXIF, so it is
+        // asked only about one that has an EXIF block. A container the walk
+        // cannot read is left to it.
+        let carries = match self.format {
+            FileExtension::JPEG => jpeg_carries_exif(self.bytes),
+            FileExtension::PNG { .. } => png_carries_exif(self.bytes),
+            _ => Ok(true),
+        };
+        if matches!(carries, Ok(false)) {
+            return Ok(None);
+        }
         let buffer = self.bytes.to_vec();
         let format = self.format;
         Ok(guard(|| ExifMetadata::new_from_vec(&buffer, format))?.ok())

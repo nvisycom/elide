@@ -40,21 +40,26 @@ pub(crate) struct Scrubbed {
 /// The keyword of the PNG text chunk some writers store raw EXIF in.
 const PNG_RAW_EXIF_KEYWORD: &[u8] = b"Raw profile type exif";
 
-/// Drop every metadata segment of a JPEG but the ones that render it (`JFIF`
-/// in APP0, the ICC profile in APP2, the Adobe colour transform in APP14),
-/// keeping the EXIF APP1 too when `keep_exif` holds.
+/// One JPEG segment before the scan: its marker, the whole segment, and its
+/// payload (empty for a standalone marker).
+struct JpegSegment<'a> {
+    marker: u8,
+    bytes: &'a [u8],
+    payload: &'a [u8],
+}
+
+/// The segments of a JPEG up to its scan, and the bytes from the scan (or the
+/// end of the image) on, which carry no metadata segments.
 ///
 /// # Errors
 ///
 /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes are not a well-formed JPEG
 /// header.
-pub(super) fn scrub_jpeg(bytes: &[u8], keep_exif: bool) -> Result<Scrubbed> {
+fn jpeg_segments(bytes: &[u8]) -> Result<(Vec<JpegSegment<'_>>, &[u8])> {
     if !bytes.starts_with(&JPEG_SOI) {
         return Err(Error::malformed("not a JPEG stream"));
     }
-    let mut out = Vec::with_capacity(bytes.len());
-    out.extend_from_slice(&JPEG_SOI);
-    let mut removed = 0;
+    let mut segments = Vec::new();
     let mut at = JPEG_SOI.len();
     loop {
         // Fill bytes (repeated 0xFF) may precede a marker.
@@ -68,19 +73,17 @@ pub(super) fn scrub_jpeg(bytes: &[u8], keep_exif: bool) -> Result<Scrubbed> {
         };
         // Standalone markers carry no length: TEM and the restart markers.
         if marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
-            out.extend_from_slice(&bytes[at..at + 2]);
+            segments.push(JpegSegment {
+                marker,
+                bytes: &bytes[at..at + 2],
+                payload: &[],
+            });
             at += 2;
             continue;
         }
-        // End of image before any scan, or the start of scan: the entropy-coded
-        // data and everything after it carry no metadata segments.
+        // End of image before any scan, or the start of scan.
         if marker == 0xD9 || marker == 0xDA {
-            out.extend_from_slice(&bytes[at..]);
-            return Ok(Scrubbed {
-                bytes: out,
-                removed,
-                thumbnails: 0,
-            });
+            return Ok((segments, &bytes[at..]));
         }
         let length = bytes
             .get(at + 2..at + 4)
@@ -90,22 +93,70 @@ pub(super) fn scrub_jpeg(bytes: &[u8], keep_exif: bool) -> Result<Scrubbed> {
         if length < 2 || end > bytes.len() {
             return Err(Error::malformed("JPEG segment overruns the stream"));
         }
-        let payload = &bytes[at + 4..end];
-        if keeps_jpeg_segment(marker, payload, keep_exif) {
-            out.extend_from_slice(&bytes[at..end]);
-        } else {
-            removed += 1;
-        }
+        segments.push(JpegSegment {
+            marker,
+            bytes: &bytes[at..end],
+            payload: &bytes[at + 4..end],
+        });
         at = end;
     }
 }
 
-/// Whether the JPEG segment `marker` with `payload` survives the scrub. Every
-/// non-APPn, non-COM segment (tables, frame headers) is structural and kept.
-fn keeps_jpeg_segment(marker: u8, payload: &[u8], keep_exif: bool) -> bool {
-    match marker {
+/// Drop every metadata segment of a JPEG but the ones that render it (`JFIF`
+/// in APP0, the ICC profile in APP2, the Adobe colour transform in APP14),
+/// keeping the EXIF APP1 too when `keep_exif` holds.
+///
+/// # Errors
+///
+/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes are not a well-formed JPEG
+/// header.
+pub(super) fn scrub_jpeg(bytes: &[u8], keep_exif: bool) -> Result<Scrubbed> {
+    let (segments, rest) = jpeg_segments(bytes)?;
+    let mut out = Vec::with_capacity(bytes.len());
+    out.extend_from_slice(&JPEG_SOI);
+    let mut removed = 0;
+    for segment in segments {
+        if keeps_jpeg_segment(&segment, keep_exif) {
+            out.extend_from_slice(segment.bytes);
+        } else {
+            removed += 1;
+        }
+    }
+    out.extend_from_slice(rest);
+    Ok(Scrubbed {
+        bytes: out,
+        removed,
+        thumbnails: 0,
+    })
+}
+
+/// Whether the JPEG may carry an EXIF block: an `Exif` APP1 segment before
+/// its scan, or any APP1 marker after it, where a progressive JPEG's later
+/// segments sit and an EXIF reader still looks. The scan's data stuffs every
+/// `FF` it holds, so an APP1 marker there is a real one; one inside a later
+/// segment's payload only makes the answer cautious.
+///
+/// # Errors
+///
+/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes are not a well-formed JPEG
+/// header.
+pub(super) fn jpeg_carries_exif(bytes: &[u8]) -> Result<bool> {
+    let (segments, rest) = jpeg_segments(bytes)?;
+    Ok(segments.iter().any(is_jpeg_exif) || rest.windows(2).any(|pair| pair == [0xFF, 0xE1]))
+}
+
+/// Whether `segment` is the EXIF block.
+fn is_jpeg_exif(segment: &JpegSegment<'_>) -> bool {
+    segment.marker == 0xE1 && segment.payload.starts_with(b"Exif\0\0")
+}
+
+/// Whether `segment` survives the scrub. Every non-APPn, non-COM segment
+/// (tables, frame headers, standalone markers) is structural and kept.
+fn keeps_jpeg_segment(segment: &JpegSegment<'_>, keep_exif: bool) -> bool {
+    let payload = segment.payload;
+    match segment.marker {
         0xE0 => payload.starts_with(b"JFIF\0") || payload.starts_with(b"JFXX\0"),
-        0xE1 => keep_exif && payload.starts_with(b"Exif\0\0"),
+        0xE1 => keep_exif && is_jpeg_exif(segment),
         0xE2 => payload.starts_with(b"ICC_PROFILE\0"),
         0xEE => payload.starts_with(b"Adobe"),
         0xE3..=0xED | 0xEF | 0xFE => false,
@@ -113,20 +164,24 @@ fn keeps_jpeg_segment(marker: u8, payload: &[u8], keep_exif: bool) -> bool {
     }
 }
 
-/// Drop every ancillary chunk of a PNG but the ones that render it, keeping the
-/// EXIF chunk (`eXIf`, or a raw-EXIF text chunk) too when `keep_exif` holds.
+/// One PNG chunk: its type, the whole chunk, and its data.
+struct PngChunk<'a> {
+    kind: &'a [u8; 4],
+    bytes: &'a [u8],
+    data: &'a [u8],
+}
+
+/// The chunks of a PNG, through `IEND`.
 ///
 /// # Errors
 ///
 /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes are not a well-formed PNG chunk
 /// stream.
-pub(super) fn scrub_png(bytes: &[u8], keep_exif: bool) -> Result<Scrubbed> {
+fn png_chunks(bytes: &[u8]) -> Result<Vec<PngChunk<'_>>> {
     if !bytes.starts_with(&PNG_SIGNATURE) {
         return Err(Error::malformed("not a PNG stream"));
     }
-    let mut out = Vec::with_capacity(bytes.len());
-    out.extend_from_slice(&PNG_SIGNATURE);
-    let mut removed = 0;
+    let mut chunks = Vec::new();
     let mut at = PNG_SIGNATURE.len();
     while at < bytes.len() {
         let header = bytes
@@ -140,15 +195,35 @@ pub(super) fn scrub_png(bytes: &[u8], keep_exif: bool) -> Result<Scrubbed> {
             .and_then(|n| n.checked_add(length))
             .filter(|&end| end <= bytes.len())
             .ok_or_else(|| Error::malformed("PNG chunk overruns the stream"))?;
-        let data = &bytes[at + 8..end - 4];
-        if keeps_png_chunk(kind, data, keep_exif) {
-            out.extend_from_slice(&bytes[at..end]);
-        } else {
-            removed += 1;
-        }
+        chunks.push(PngChunk {
+            kind,
+            bytes: &bytes[at..end],
+            data: &bytes[at + 8..end - 4],
+        });
         at = end;
         if kind == b"IEND" {
             break;
+        }
+    }
+    Ok(chunks)
+}
+
+/// Drop every ancillary chunk of a PNG but the ones that render it, keeping the
+/// EXIF chunk (`eXIf`, or a raw-EXIF text chunk) too when `keep_exif` holds.
+///
+/// # Errors
+///
+/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes are not a well-formed PNG chunk
+/// stream.
+pub(super) fn scrub_png(bytes: &[u8], keep_exif: bool) -> Result<Scrubbed> {
+    let mut out = Vec::with_capacity(bytes.len());
+    out.extend_from_slice(&PNG_SIGNATURE);
+    let mut removed = 0;
+    for chunk in png_chunks(bytes)? {
+        if keeps_png_chunk(&chunk, keep_exif) {
+            out.extend_from_slice(chunk.bytes);
+        } else {
+            removed += 1;
         }
     }
     Ok(Scrubbed {
@@ -158,20 +233,32 @@ pub(super) fn scrub_png(bytes: &[u8], keep_exif: bool) -> Result<Scrubbed> {
     })
 }
 
-/// Whether the PNG chunk `kind` with `data` survives the scrub.
-fn keeps_png_chunk(kind: &[u8; 4], data: &[u8], keep_exif: bool) -> bool {
-    // Critical chunks (IHDR, PLTE, IDAT, IEND) have an uppercase first letter.
-    if kind[0].is_ascii_uppercase() || PNG_RENDER_CHUNKS.contains(&kind) {
-        return true;
-    }
-    if !keep_exif {
-        return false;
-    }
-    match kind {
+/// Whether the PNG carries an EXIF block: an `eXIf` chunk, or a raw-EXIF text
+/// chunk.
+///
+/// # Errors
+///
+/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes are not a well-formed PNG chunk
+/// stream.
+pub(super) fn png_carries_exif(bytes: &[u8]) -> Result<bool> {
+    Ok(png_chunks(bytes)?.iter().any(is_png_exif))
+}
+
+/// Whether `chunk` holds EXIF.
+fn is_png_exif(chunk: &PngChunk<'_>) -> bool {
+    match chunk.kind {
         b"eXIf" => true,
-        b"zTXt" | b"tEXt" | b"iTXt" => data.starts_with(PNG_RAW_EXIF_KEYWORD),
+        b"zTXt" | b"tEXt" | b"iTXt" => chunk.data.starts_with(PNG_RAW_EXIF_KEYWORD),
         _ => false,
     }
+}
+
+/// Whether `chunk` survives the scrub.
+fn keeps_png_chunk(chunk: &PngChunk<'_>, keep_exif: bool) -> bool {
+    // Critical chunks (IHDR, PLTE, IDAT, IEND) have an uppercase first letter.
+    chunk.kind[0].is_ascii_uppercase()
+        || PNG_RENDER_CHUNKS.contains(&chunk.kind)
+        || (keep_exif && is_png_exif(chunk))
 }
 
 #[cfg(test)]
@@ -298,6 +385,25 @@ mod tests {
         assert!(contains(&out, b"exif-block"));
         assert!(contains(&out, b"Raw profile type exif"));
         assert!(!contains(&out, b"hello"));
+    }
+
+    #[test]
+    fn a_container_carries_exif_only_with_an_exif_block() {
+        let xmp = segment(0xE1, b"http://ns.adobe.com/xap/1.0/\0xmp");
+        assert!(!jpeg_carries_exif(&jpeg(&[segment(0xE0, b"JFIF\0"), xmp.clone()])).unwrap());
+        assert!(jpeg_carries_exif(&jpeg(&[xmp, segment(0xE1, b"Exif\0\0exif")])).unwrap());
+
+        // EXIF after the first scan, as a progressive JPEG may place it.
+        let mut later = jpeg(&[segment(0xE0, b"JFIF\0")]);
+        later.truncate(later.len() - 2);
+        later.extend_from_slice(&segment(0xE1, b"Exif\0\0exif"));
+        later.extend_from_slice(&[0xFF, 0xD9]);
+        assert!(jpeg_carries_exif(&later).unwrap());
+
+        let text = chunk(b"zTXt", b"Raw profile type xmp\0\0raw");
+        assert!(!png_carries_exif(&png(std::slice::from_ref(&text))).unwrap());
+        assert!(png_carries_exif(&png(&[text, chunk(b"eXIf", b"exif")])).unwrap());
+        assert!(png_carries_exif(&png(&[chunk(b"tEXt", b"Raw profile type exif\0raw")])).unwrap());
     }
 
     #[test]

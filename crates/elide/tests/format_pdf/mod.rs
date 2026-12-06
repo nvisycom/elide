@@ -1,9 +1,12 @@
 //! PDF scenarios: `text` (pure-Rust born-digital splice), `raster`
-//! (PDFium-rendered image-only redaction, `#[ignore]`d without PDFium), and,
+//! (PDFium-rendered image-only redaction, `#[ignore]`d without PDFium),
+//! `external` (a real PDF from outside the repository, `#[ignore]`d), and,
 //! through the codec alone, `images` (embedded images surfaced, redacted, or
-//! removed) and `sanitize` (hidden content left behind by the rebuild at decode).
+//! removed) and `sanitize` (hidden content left behind by the rebuild at
+//! decode).
 #![allow(dead_code)]
 
+mod external;
 mod images;
 mod marked;
 mod raster;

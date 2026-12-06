@@ -201,7 +201,7 @@ impl Detection {
 /// stream, and a deletion edits *this* stream. Distinguishing the streams lets
 /// text drawn through a `Do`-invoked Form XObject be located and redacted like
 /// page-level text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum StreamTarget {
     /// The page's concatenated content stream.
     PageContent,
@@ -215,7 +215,7 @@ pub(crate) enum StreamTarget {
 ///
 /// Ordered so it can key a `BTreeMap` of pending edits; the byte range within
 /// the addressed string is carried separately (see [`OffsetRun`](super::OffsetRun)).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct Address {
     /// The stream the glyph's operator lives in.
     pub(crate) stream: StreamTarget,
@@ -263,7 +263,7 @@ pub(crate) struct GlyphBytes {
 
 /// Where a glyph's code is: the string that holds it, and its first byte
 /// there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct GlyphSite {
     pub(crate) address: Address,
     pub(crate) byte_start: usize,
@@ -355,13 +355,15 @@ impl OffsetMap {
     /// [`GlyphBytes`] once per covered character, callers coalesce by address +
     /// byte range (a byte span drained twice would corrupt the string).
     pub(crate) fn glyph_bytes(&self, chars: Range<usize>) -> impl Iterator<Item = GlyphBytes> + '_ {
-        self.runs
+        // The runs are sorted and apart, each at least one character long, so
+        // the first overlapping `chars` is found by search, not by a scan of
+        // the page for every detection on it.
+        let first = self
+            .runs
+            .partition_point(|run| run.chars.end <= chars.start);
+        self.runs[first..]
             .iter()
-            .filter(move |run| {
-                chars.start < chars.end
-                    && run.chars.start < chars.end
-                    && run.chars.end > chars.start
-            })
+            .take_while(move |run| chars.start < chars.end && run.chars.start < chars.end)
             .filter_map(|run| run.source.clone())
     }
 }
@@ -415,6 +417,56 @@ mod tests {
         }]);
         assert_eq!(map.glyph_bytes(4..4).count(), 0);
         assert_eq!(map.glyph_bytes(4..5).count(), 1);
+    }
+
+    /// A range selects exactly the glyphs whose characters it overlaps, from
+    /// anywhere in the page's runs, and never the gaps between them.
+    #[test]
+    fn a_range_selects_the_glyphs_it_overlaps() {
+        let glyph = |byte: usize| GlyphBytes {
+            address: Address {
+                stream: StreamTarget::PageContent,
+                op: 0,
+                operand: 0,
+                item: None,
+            },
+            bytes: byte..byte + 1,
+            code: 0,
+            font: 0,
+        };
+        // "ab cd": two glyphs, a gap, two glyphs.
+        let map = OffsetMap::new(vec![
+            OffsetRun {
+                chars: 0..1,
+                source: Some(glyph(0)),
+            },
+            OffsetRun {
+                chars: 1..2,
+                source: Some(glyph(1)),
+            },
+            OffsetRun {
+                chars: 2..3,
+                source: None,
+            },
+            OffsetRun {
+                chars: 3..4,
+                source: Some(glyph(2)),
+            },
+            OffsetRun {
+                chars: 4..5,
+                source: Some(glyph(3)),
+            },
+        ]);
+        let starts = |chars: Range<usize>| -> Vec<usize> {
+            map.glyph_bytes(chars)
+                .map(|glyph| glyph.bytes.start)
+                .collect()
+        };
+        assert_eq!(starts(0..5), [0, 1, 2, 3]);
+        assert_eq!(starts(1..4), [1, 2]);
+        assert_eq!(starts(2..3), [] as [usize; 0]);
+        assert_eq!(starts(4..5), [3]);
+        assert_eq!(starts(5..9), [] as [usize; 0]);
     }
 
     /// Text a tiling pattern draws is detected and deleted like the page's:
@@ -1602,6 +1654,54 @@ mod tests {
                 .size(100, 100),
         );
         pdf.bytes()
+    }
+
+    /// The streams a deletion rewrites, the page's content and the font's
+    /// `/ToUnicode` CMap, are stored compressed, as the rebuild stores them,
+    /// so redacting a page doesn't grow the file.
+    #[test]
+    fn rewritten_streams_stay_compressed() {
+        let mut pdf = DocBuilder::with_version("1.5");
+        let cmap = pdf.add(Stream::new(
+            dictionary! {},
+            to_unicode_cmap(&["<00> <FF>"], &["<4A> <004A>"], &[]),
+        ));
+        let mut font = type1("Helvetica");
+        font.set("ToUnicode", cmap);
+        let font = pdf.add(font);
+        let content = format!("BT /F1 12 Tf (J) Tj {}ET", "(public text) Tj ".repeat(50));
+        pdf.page(
+            Page::new()
+                .font("F1", font)
+                .content(content.into_bytes())
+                .size(100, 100),
+        );
+        let bytes = pdf.bytes();
+        let pdf = Pdf::open(&bytes).unwrap().read(Rebuild).unwrap().pdf;
+        let blocks = pdf.read(Text).unwrap();
+        let mut edit = pdf.edit();
+        edit.redact(TextRedaction {
+            source: &pdf,
+            blocks: &blocks,
+            detections: &[Detection::new(1, 0..1)],
+        })
+        .unwrap();
+        let out = edit.finish().unwrap();
+        let doc = out.doc();
+        let page = doc.get_pages()[&1];
+        let compressed = |id: ObjectId| {
+            doc.get_object(id)
+                .and_then(Object::as_stream)
+                .is_ok_and(|stream| stream.is_compressed())
+        };
+        assert!(doc.get_page_contents(page).into_iter().all(compressed));
+        let cmap = doc
+            .objects
+            .values()
+            .filter_map(|object| object.as_dict().ok())
+            .find_map(|font| font.get(b"ToUnicode").ok()?.as_reference().ok())
+            .unwrap();
+        assert!(compressed(cmap));
     }
 
     /// Deleting the only glyph a font's `/ToUnicode` maps leaves a CMap of

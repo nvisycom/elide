@@ -1453,9 +1453,11 @@ name = "elide-pdf"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "criterion",
  "elide-codec",
  "elide-core",
  "elide-image",
+ "foldhash",
  "getrandom 0.4.3",
  "hayro-cmap",
  "image",

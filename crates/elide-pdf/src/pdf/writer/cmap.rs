@@ -268,6 +268,9 @@ pub(crate) fn scrub(
         }
         if let Ok(Object::Stream(stream)) = doc.get_object_mut(cmap_id) {
             stream.set_plain_content(written);
+            stream
+                .compress()
+                .map_err(|e| Error::malformed(format!("could not compress a CMap: {e}")))?;
         }
     }
     Ok(())
@@ -450,7 +453,7 @@ mod tests {
         let Ok(Object::Stream(stream)) = doc.get_object(cmap) else {
             panic!("cmap");
         };
-        let map = read(&stream.content);
+        let map = read(&stream.get_plain_content().unwrap());
         assert_eq!(text(&map, 1, 0x41).as_deref(), Some("A"));
         assert_eq!(text(&map, 2, 0x41), None);
     }

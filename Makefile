@@ -112,6 +112,13 @@ test-pdf-placement: ## Compares elide-pdf's glyph placement with PDFium's (needs
 	@ELIDE_PDF_CORPUS="$(PDF_CORPUS)" cargo test -p elide-pdf --features render --lib render::differential -- --ignored
 	@$(call log,Glyph placement matches PDFium.)
 
+.PHONY: test-pdf-e2e
+test-pdf-e2e: ## Redacts the PDF ELIDE_E2E_PDF names end to end (outputs in testdata/pdf).
+	@test -n "$(ELIDE_E2E_PDF)" || { echo "set ELIDE_E2E_PDF to the PDF to run"; exit 1; }
+	@$(call log,Redacting $(ELIDE_E2E_PDF)...)
+	@ELIDE_E2E_PDF="$(ELIDE_E2E_PDF)" cargo test -p elide --features codec-pdf-render,mocks --test format_pdf external -- --ignored --nocapture
+	@$(call log,Redacted; outputs in crates/elide/tests/testdata/pdf.)
+
 OOXML_SCHEMAS ?= $(CURDIR)/target/ooxml-schemas
 
 .PHONY: gen-office-schema
