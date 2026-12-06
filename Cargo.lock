@@ -1397,7 +1397,6 @@ dependencies = [
 name = "elide-mail"
 version = "0.1.0"
 dependencies = [
- "base64",
  "bytes",
  "elide-codec",
  "elide-core",
@@ -1405,6 +1404,7 @@ dependencies = [
  "encoding_rs",
  "mail-parser",
  "tokio",
+ "winnow",
 ]
 
 [[package]]

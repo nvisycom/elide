@@ -4,7 +4,13 @@
 use std::mem;
 use std::ops::Range;
 
-use super::lex::{self, Delimiter, Token};
+use winnow::Result;
+use winnow::combinator::{alt, opt, repeat, separated};
+use winnow::error::EmptyError;
+use winnow::prelude::*;
+use winnow::token::{none_of, take_till};
+
+use super::lex::{self, Delimiter, Token, is, special};
 use super::text::{Context, Decoded, decode_word};
 use super::{Item, Slot, comments};
 
@@ -15,35 +21,56 @@ const SPECIALS: &[u8] = b"<>,;:@[";
 pub(crate) fn addresses(raw: &[u8], range: Range<usize>) -> Vec<Item> {
     let tokens = lex::tokens(raw, range, SPECIALS);
     let mut items = Vec::new();
-    let mut current: Vec<Token> = Vec::new();
-    let (mut in_angle, mut in_group) = (false, false);
-    for token in tokens {
-        match token {
-            Token::Special(b',', _) if !in_angle => mailbox(raw, &current, &mut items),
-            Token::Special(b':', _) if !in_angle && !in_group => {
-                items.extend(comments(raw, &current));
-                items.extend(phrase(raw, &current));
-                in_group = true;
-            }
-            Token::Special(b';', _) if !in_angle && in_group => {
-                mailbox(raw, &current, &mut items);
-                in_group = false;
-            }
-            token => {
-                match token {
-                    Token::Special(b'<', _) => in_angle = true,
-                    Token::Special(b'>', _) => in_angle = false,
-                    _ => {}
-                }
-                current.push(token);
-                continue;
+    for entry in list(&tokens) {
+        if let Some(group) = entry.group {
+            items.extend(comments(raw, group.name));
+            items.extend(phrase(raw, group.name));
+            for member in group.members {
+                mailbox(raw, member, &mut items);
             }
         }
-        current.clear();
+        mailbox(raw, entry.mailbox, &mut items);
     }
-    mailbox(raw, &current, &mut items);
     items.sort_by_key(|item| item.extent.start);
     items
+}
+
+/// One entry of an address list, between its commas: a group, then a
+/// mailbox (any tokens a group's `;` leaves before the next comma).
+struct Entry<'t> {
+    group: Option<Group<'t>>,
+    mailbox: &'t [Token],
+}
+
+/// A group (RFC 5322 §3.4): its name, and the tokens of each member.
+struct Group<'t> {
+    name: &'t [Token],
+    members: Vec<&'t [Token]>,
+}
+
+/// The entries of the address list `tokens`, read leniently: a `,`, `:`, or
+/// `;` inside an angle address separates nothing, an angle address or group
+/// left open runs on to the list's end, and a `:` inside a group is a word.
+fn list(tokens: &[Token]) -> Vec<Entry<'_>> {
+    let group = (part(b",:"), special(b":"), members, opt(special(b";")))
+        .map(|(name, _, members, _)| Group { name, members });
+    let entry = (opt(group), part(b",")).map(|(group, mailbox)| Entry { group, mailbox });
+    let mut input = tokens;
+    separated(0.., entry, special(b","))
+        .parse_next(&mut input)
+        .unwrap_or_default()
+}
+
+/// The members of a group, up to the `;` closing it.
+fn members<'t>(input: &mut &'t [Token]) -> Result<Vec<&'t [Token]>, EmptyError> {
+    separated(0.., part(b",;"), special(b",")).parse_next(input)
+}
+
+/// The tokens up to the first of the specials `stops` outside an angle
+/// address.
+fn part<'t>(stops: &'static [u8]) -> impl Parser<&'t [Token], &'t [Token], EmptyError> {
+    let angle = (special(b"<"), take_till(0.., is(b">")), opt(special(b">")));
+    repeat::<_, _, (), _, _>(0.., alt((angle.void(), none_of(is(stops)).void()))).take()
 }
 
 /// The items of the message identifier `range` of `raw` (a `Content-ID`):

@@ -30,8 +30,8 @@ eml = [
     "dep:mail-parser",
     "dep:encodify",
     "dep:encoding_rs",
-    "dep:base64",
     "dep:bytes",
+    "dep:winnow",
 ]
 ## Mailboxes of messages (`.mbox`), each read as an `.eml`.
 mbox = ["eml"]
@@ -44,12 +44,10 @@ elide-codec = { workspace = true, features = [] }
 # Email parsing
 mail-parser = { workspace = true, features = ["full_encoding"], optional = true }
 encodify = { workspace = true, features = [], optional = true }
+winnow = { workspace = true, features = [], optional = true }
 
 # Character encodings
 encoding_rs = { workspace = true, features = [], optional = true }
-
-# Encoding & hashing
-base64 = { workspace = true, features = [], optional = true }
 
 # Primitive datatypes
 bytes = { workspace = true, features = [], optional = true }

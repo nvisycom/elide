@@ -2,8 +2,16 @@
 //! space, comments, quoted strings, domain literals, words, and the specials
 //! that separate them, each by its raw bytes.
 
+use std::iter;
 use std::ops::Range;
 
+use winnow::combinator::{alt, eof, not, opt, repeat};
+use winnow::error::EmptyError;
+use winnow::prelude::*;
+use winnow::token::{any, none_of, one_of, take_till, take_while};
+use winnow::{LocatingSlice, Result};
+
+use super::is_space;
 use super::text::{Context, Decoded, decode_word};
 
 /// One token of a structured header value.
@@ -44,83 +52,96 @@ impl Token {
 
 /// The tokens of the value `range` of `raw`, with `specials` separating
 /// words. A `[` among them opens a domain literal.
+///
+/// Lexing never fails: every byte is in a token, and a quoted string, comment,
+/// or domain literal left open runs on to the value's end.
 pub(super) fn tokens(raw: &[u8], range: Range<usize>, specials: &[u8]) -> Vec<Token> {
-    let space = super::is_space;
-    let end = range.end;
-    let mut out = Vec::new();
-    let mut at = range.start;
-    while at < end {
-        let start = at;
-        let byte = raw[at];
-        if space(byte) {
-            while at < end && space(raw[at]) {
-                at += 1;
-            }
-            out.push(Token::Space(start..at));
-        } else if byte == b'(' {
-            let mut depth = 0;
-            while at < end {
-                match raw[at] {
-                    b'\\' => at += 1,
-                    b'(' => depth += 1,
-                    b')' => {
-                        depth -= 1;
-                        if depth == 0 {
-                            at += 1;
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-                at += 1;
-            }
-            at = open_end(raw, start, at.min(end));
-            out.push(Token::Comment(start..at));
-        } else if byte == b'"' {
-            at = open_end(raw, start, closing(raw, at + 1..end, b'"'));
-            out.push(Token::Quoted(start..at));
-        } else if byte == b'[' && specials.contains(&b'[') {
-            // A domain literal may hold quoted pairs (RFC 5322 §4.4), so an
-            // escaped `]` does not close it.
-            at = open_end(raw, start, closing(raw, at + 1..end, b']'));
-            out.push(Token::Literal(start..at));
-        } else if specials.contains(&byte) {
-            out.push(Token::Special(byte, at));
-            at += 1;
-        } else {
-            while at < end
-                && !space(raw[at])
-                && !b"(\"".contains(&raw[at])
-                && !specials.contains(&raw[at])
-            {
-                at += 1;
-            }
-            out.push(Token::Word(start..at));
-        }
-    }
-    out
+    let mut input = Input::new(&raw[..range.end]);
+    input.next_slice(range.start);
+    let literals = specials.contains(&b'[');
+    let mut token = alt((
+        take_while(1.., is_space).span().map(Token::Space),
+        comment.span().map(Token::Comment),
+        delimited_by(b'"', b'"').span().map(Token::Quoted),
+        delimited_by(b'[', b']')
+            .verify(|()| literals)
+            .span()
+            .map(Token::Literal),
+        one_of(|b| specials.contains(&b))
+            .with_span()
+            .map(|(byte, span)| Token::Special(byte, span.start)),
+        take_till(1.., |b| {
+            is_space(b) || b == b'(' || b == b'"' || specials.contains(&b)
+        })
+        .span()
+        .map(Token::Word),
+    ));
+    iter::from_fn(|| token.parse_next(&mut input).ok()).collect()
 }
 
-/// Where the token whose content is `range` of `raw` ends: past the first
-/// `close` no backslash quotes, or at the range's end.
-fn closing(raw: &[u8], range: Range<usize>, close: u8) -> usize {
-    let mut at = range.start;
-    while at < range.end && raw[at] != close {
-        at += 1 + usize::from(raw[at] == b'\\');
-    }
-    (at + 1).min(range.end)
+/// One of the specials `set`, in a run of tokens.
+pub(super) fn special<'t>(set: &'static [u8]) -> impl Parser<&'t [Token], Token, EmptyError> {
+    one_of(is(set))
 }
 
-/// Where a delimited token from `start` to `end` ends: at `end`, unless it
-/// was left open and ran on to the value's end, when it ends before the space
-/// and line break it ran over there, so writing it again keeps them. A closed
-/// one ends with its delimiter, never space.
-fn open_end(raw: &[u8], start: usize, end: usize) -> usize {
-    let mut at = end;
-    while at > start + 1 && super::is_space(raw[at - 1]) {
-        at -= 1;
-    }
-    at
+/// Whether a token is one of the specials `set`.
+pub(super) fn is(set: &'static [u8]) -> impl Fn(Token) -> bool + Copy {
+    move |token| matches!(token, Token::Special(byte, _) if set.contains(&byte))
+}
+
+/// The raw bytes of a structured header value, each token by where it is.
+type Input<'a> = LocatingSlice<&'a [u8]>;
+
+/// A comment: its parentheses, the comments nested in it, and quoted pairs.
+fn comment(input: &mut Input<'_>) -> Result<(), EmptyError> {
+    (
+        b'(',
+        repeat::<_, _, (), _, _>(
+            0..,
+            alt((
+                quoted_pair,
+                comment,
+                inner_space,
+                none_of(|b| b == b')' || is_space(b)).void(),
+            )),
+        ),
+        opt(b')'),
+    )
+        .void()
+        .parse_next(input)
+}
+
+/// A token opened by `open` and closed by the first `close` no backslash
+/// quotes: a quoted string, a domain literal (RFC 5322 §4.4 lets one hold
+/// quoted pairs, so an escaped `]` does not close it).
+fn delimited_by<'a>(open: u8, close: u8) -> impl Parser<Input<'a>, (), EmptyError> {
+    (
+        open,
+        repeat::<_, _, (), _, _>(
+            0..,
+            alt((
+                quoted_pair,
+                inner_space,
+                none_of(move |b| b == close || is_space(b)).void(),
+            )),
+        ),
+        opt(close),
+    )
+        .void()
+}
+
+/// A backslash and the byte it quotes.
+fn quoted_pair(input: &mut Input<'_>) -> Result<(), EmptyError> {
+    (b'\\', any).void().parse_next(input)
+}
+
+/// Space inside a delimited token: not the space a token left open runs on
+/// to at the value's end, which stays its own, so writing the token again
+/// keeps it.
+fn inner_space(input: &mut Input<'_>) -> Result<(), EmptyError> {
+    (take_while(1.., is_space), not(eof))
+        .void()
+        .parse_next(input)
 }
 
 /// Whether the delimited token `range` of `raw` (a quoted string or a

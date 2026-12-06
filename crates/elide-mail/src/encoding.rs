@@ -6,9 +6,9 @@
 use std::borrow::Cow;
 use std::iter;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
 use encodify::Fold;
+use encodify::base64::{self as b64, MIME};
+use encodify::hex::{PERCENT, decode_pair};
 use encodify::rfc2047::{self, EncodedWord};
 
 /// The longest line encoded words are folded to (RFC 2047 §2).
@@ -41,15 +41,10 @@ fn hex(byte: u8) -> [u8; 2] {
 
 /// The byte the two hex digits `digits` write, if they are two.
 pub(crate) fn unhex(digits: &[u8]) -> Option<u8> {
-    let [high, low] = digits else {
-        return None;
-    };
-    let digit = |d: u8| {
-        char::from(d)
-            .to_digit(16)
-            .and_then(|d| u8::try_from(d).ok())
-    };
-    Some(digit(*high)? << 4 | digit(*low)?)
+    match *digits {
+        [high, low] => decode_pair(high, low),
+        _ => None,
+    }
 }
 
 /// The most characters of a parameter's value, as written, in one section:
@@ -161,16 +156,7 @@ pub(crate) fn backslashed(text: &str, specials: &[char]) -> String {
 /// `text` as an RFC 2231 extended value's characters, in UTF-8: each byte
 /// but an attribute character as a `%` escape.
 pub(crate) fn percent_encoded(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"!#$&+-.^_`|~".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            let [high, low] = hex(byte);
-            out.extend(['%', char::from(high), char::from(low)]);
-        }
-    }
-    out
+    PERCENT.encode(text)
 }
 
 /// `text` as a display name: a quoted string when it is ASCII, else encoded
@@ -435,13 +421,11 @@ pub(crate) fn with_line_ending(body: &[u8], le: LineEnding) -> Vec<u8> {
 
 /// `body` in base64, in lines of [`BODY_LINE`] characters each ending with `le`.
 pub(crate) fn base64(body: &[u8], le: LineEnding) -> Vec<u8> {
-    let encoded = STANDARD.encode(body);
-    let mut out = Vec::with_capacity(encoded.len() + encoded.len() / BODY_LINE * 2 + 2);
-    for line in encoded.as_bytes().chunks(BODY_LINE) {
-        out.extend_from_slice(line);
-        out.extend_from_slice(le.as_bytes());
-    }
-    out
+    let ending = match le {
+        LineEnding::Crlf => b64::LineEnding::CrLf,
+        LineEnding::Lf => b64::LineEnding::Lf,
+    };
+    MIME.wrapped(BODY_LINE, ending).encode(body).into_bytes()
 }
 
 /// `text` in quoted-printable: each of its lines encoded, with soft breaks

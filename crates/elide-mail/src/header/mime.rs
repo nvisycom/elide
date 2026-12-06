@@ -8,8 +8,11 @@ use std::ops::Range;
 use std::{mem, str};
 
 use encoding_rs::Encoding;
+use winnow::combinator::{preceded, repeat};
+use winnow::prelude::*;
+use winnow::token::take_till;
 
-use super::lex::{self, Delimiter, Token};
+use super::lex::{self, Delimiter, Token, is, special};
 use super::text::{Context, Decoded};
 use super::{Item, Slot, comments};
 use crate::encoding;
@@ -214,20 +217,12 @@ pub(crate) fn mime(raw: &[u8], range: Range<usize>) -> Mime {
 /// Each parameter of `tokens` (those after the first `;`), with where the
 /// `;` before it is.
 fn parameters(tokens: &[Token]) -> Vec<(usize, &[Token])> {
-    let mut out = Vec::new();
-    let mut open: Option<(usize, usize)> = None;
-    for (i, token) in tokens.iter().enumerate() {
-        if let Token::Special(b';', at) = token {
-            if let Some((separator, from)) = open {
-                out.push((separator, &tokens[from..i]));
-            }
-            open = Some((*at, i + 1));
-        }
-    }
-    if let Some((separator, from)) = open {
-        out.push((separator, &tokens[from..]));
-    }
-    out
+    let parameter = (special(b";"), take_till(0.., is(b";")))
+        .map(|(separator, segment)| (separator.range().start, segment));
+    let mut input = tokens;
+    preceded(take_till(0.., is(b";")), repeat(0.., parameter))
+        .parse_next(&mut input)
+        .unwrap_or_default()
 }
 
 /// The item of the parameter `name`, read from its `sections` in index
