@@ -1,10 +1,8 @@
 //! Applying a report fails closed: a report part with entities that cannot be
 //! applied is an error, never a part silently left unredacted.
 
-use elide_codec::content::ContentData;
-use elide_codec::mocks::{MOCK_EXT, MockLoader, encode_mock, mock_format};
-use elide_codec::{Document, DocumentLoader};
-use elide_core::audit::AuditHash;
+use elide_codec::Document;
+use elide_codec::mocks::{MOCK_EXT, encode_mock, mock_format};
 use elide_core::entity::Entity;
 use elide_core::entity::builtins::EMAIL_ADDRESS;
 use elide_core::modality::metadata::Metadata;
@@ -49,16 +47,11 @@ async fn setup() -> Result<(Orchestrator, Document)> {
     Ok((orchestrator, document))
 }
 
-/// The source digest of `document`, which a hand-built report on it carries.
-fn source(document: &Document) -> AuditHash {
-    document.source().expect("decoded through a format")
-}
-
 #[tokio::test]
 async fn a_part_with_no_pipeline_for_its_modality_is_an_error() -> Result<()> {
     let (orchestrator, mut document) = setup().await?;
     let report =
-        Report::new(source(&document)).insert_part::<Unregistered>(PartId::root(), vec![entity()]);
+        Report::new(document.source()).insert_part::<Unregistered>(PartId::root(), vec![entity()]);
     let Err(error) = orchestrator.anonymize_with(&mut document, report).await else {
         panic!("a part no pipeline can apply must fail");
     };
@@ -70,7 +63,7 @@ async fn a_part_with_no_pipeline_for_its_modality_is_an_error() -> Result<()> {
 async fn a_part_the_documents_do_not_have_is_an_error() -> Result<()> {
     let (orchestrator, mut document) = setup().await?;
     let missing = PartId::leaf("missing.txt");
-    let report = Report::new(source(&document)).insert_part::<Text>(missing, vec![entity()]);
+    let report = Report::new(document.source()).insert_part::<Text>(missing, vec![entity()]);
     let Err(error) = orchestrator.anonymize_with(&mut document, report).await else {
         panic!("a part the walk never reaches must fail");
     };
@@ -83,28 +76,12 @@ async fn an_empty_part_that_cannot_be_applied_loses_nothing() -> Result<()> {
     let (orchestrator, mut document) = setup().await?;
     // No pipeline, no such part, and a registered modality the stream is not:
     // none has an entity to apply, so none is an error.
-    let report = Report::new(source(&document))
+    let report = Report::new(document.source())
         .insert_part::<Unregistered>(PartId::root(), Vec::new())
         .insert_part::<Text>(PartId::leaf("missing.txt"), Vec::new());
     let _applied = orchestrator.anonymize_with(&mut document, report).await?;
-    let report = Report::new(source(&document)).insert_part::<Metadata>(PartId::root(), Vec::new());
+    let report = Report::new(document.source()).insert_part::<Metadata>(PartId::root(), Vec::new());
     let _applied = orchestrator.anonymize_with(&mut document, report).await?;
-    Ok(())
-}
-
-/// A document not decoded through a format has no source digest, so no report
-/// can be tied to it: analyzing one is refused.
-#[tokio::test]
-async fn a_document_not_decoded_through_a_format_is_refused() -> Result<()> {
-    let content = ContentData::new(encode_mock("body text", &[]));
-    let mut document = MockLoader
-        .decode(content, HiddenContentPolicy::default())
-        .await?;
-    assert_eq!(document.source(), None);
-    let Err(error) = Orchestrator::new().analyze(&mut document).await else {
-        panic!("a document without a source must be refused");
-    };
-    assert_eq!(error.kind(), ErrorKind::MalformedInput);
     Ok(())
 }
 
@@ -123,10 +100,10 @@ async fn a_report_is_tied_to_the_policy_its_document_was_decoded_under() -> Resu
     assert_eq!(stripped.source(), again.source());
     assert_ne!(stripped.source(), kept.source());
 
-    let report = Report::new(source(&stripped));
+    let report = Report::new(stripped.source());
     let Err(error) = Orchestrator::new().anonymize_with(&mut kept, report).await else {
         panic!("a report made under another policy must be refused");
     };
-    assert_eq!(error.kind(), ErrorKind::MalformedInput);
+    assert_eq!(error.kind(), ErrorKind::Mismatch);
     Ok(())
 }

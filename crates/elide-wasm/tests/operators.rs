@@ -5,9 +5,9 @@
 
 mod common;
 
+use elide::ErrorKind;
 use elide_wasm::analyzer::Analyzer;
 use elide_wasm::anonymizer::Anonymizer;
-use elide_wasm::error::ElideErrorKind;
 use elide_wasm::operator::Operator;
 use elide_wasm::orchestrator::Orchestrator;
 use elide_wasm::recognizer::Recognizer;
@@ -100,9 +100,9 @@ async fn encrypt_replaces_a_value_by_its_encryption() {
 #[wasm_bindgen_test]
 fn encrypt_refuses_a_key_that_is_not_32_bytes() {
     let error = err(Operator::encrypt(vec![7; 31]));
-    assert_eq!(error.kind(), ElideErrorKind::Configuration);
+    assert_eq!(error.kind(), ErrorKind::Configuration);
     let error = err(Operator::hmac(Vec::new(), None));
-    assert_eq!(error.kind(), ElideErrorKind::Configuration);
+    assert_eq!(error.kind(), ErrorKind::Configuration);
 }
 
 #[wasm_bindgen_test]
@@ -151,7 +151,7 @@ async fn clamp_replaces_a_number_past_a_bound() {
     assert_eq!(applied(clamp(), "40", "age").await, "40");
     assert_eq!(
         err(Operator::clamp(config("{}"))).kind(),
-        ElideErrorKind::Configuration
+        ErrorKind::Configuration
     );
 }
 
@@ -197,7 +197,7 @@ fn a_clamp_with_unusable_bounds_is_refused() {
         r#"{ "floor": { "value": 10 }, "ceiling": { "value": 10 } }"#,
     ] {
         let error = err(Operator::clamp(config(bounds)));
-        assert_eq!(error.kind(), ElideErrorKind::Configuration, "{bounds}");
+        assert_eq!(error.kind(), ErrorKind::Configuration, "{bounds}");
     }
 }
 
@@ -230,19 +230,10 @@ fn an_operator_is_refused_by_a_stage_it_does_not_apply_to() {
         ))
         .kind()
     };
-    assert_eq!(
-        refused(ok(Operator::blur(4.0))),
-        ElideErrorKind::Configuration
-    );
-    assert_eq!(
-        refused(ok(Operator::pixelate(8))),
-        ElideErrorKind::Configuration
-    );
-    assert_eq!(
-        refused(ok(Operator::beep(None))),
-        ElideErrorKind::Configuration
-    );
-    assert_eq!(refused(Operator::drop_row()), ElideErrorKind::Configuration);
+    assert_eq!(refused(ok(Operator::blur(4.0))), ErrorKind::Configuration);
+    assert_eq!(refused(ok(Operator::pixelate(8))), ErrorKind::Configuration);
+    assert_eq!(refused(ok(Operator::beep(None))), ErrorKind::Configuration);
+    assert_eq!(refused(Operator::drop_row()), ErrorKind::Configuration);
     let fake_of_blur = ok(Operator::fake(ok(Operator::blur(4.0)), None));
-    assert_eq!(refused(fake_of_blur), ElideErrorKind::Configuration);
+    assert_eq!(refused(fake_of_blur), ErrorKind::Configuration);
 }

@@ -126,6 +126,14 @@ impl Error {
         Self::new(ErrorKind::Integrity, source)
     }
 
+    /// A [`Mismatch`](ErrorKind::Mismatch) error caused by `source`.
+    pub fn mismatch<E>(source: E) -> Self
+    where
+        E: Into<BoxError>,
+    {
+        Self::new(ErrorKind::Mismatch, source)
+    }
+
     /// A [`Refused`](ErrorKind::Refused) error caused by `source`.
     pub fn refused<E>(source: E) -> Self
     where
@@ -225,6 +233,10 @@ impl std::error::Error for Error {
 /// - [`CapabilityUnavailable`]: the request is well-formed but the component
 ///   that would serve it is absent, match this to fall back or report
 ///   "unsupported" rather than "malformed".
+/// - [`Mismatch`] vs [`MalformedInput`]: a report, artifact set, or review
+///   made from something other than what it is applied to, versus bad
+///   content. Nothing is corrupt: the analysis is out of date, so analyze
+///   again.
 /// - [`Provider`] vs [`Transport`]: an external service answered with an
 ///   error versus the exchange failed in transit, so the service may or may
 ///   not have received the request: the first is not retryable, the second
@@ -233,6 +245,7 @@ impl std::error::Error for Error {
 /// [`MalformedInput`]: Self::MalformedInput
 /// [`Configuration`]: Self::Configuration
 /// [`CapabilityUnavailable`]: Self::CapabilityUnavailable
+/// [`Mismatch`]: Self::Mismatch
 /// [`Provider`]: Self::Provider
 /// [`Transport`]: Self::Transport
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -372,6 +385,24 @@ pub enum ErrorKind {
         )
     )]
     NotFound,
+    /// What the caller applied was made from something other than what it
+    /// is applied to: a report or artifact set made from another document
+    /// (other bytes, or the same bytes under another policy), or a review made
+    /// against another report or an earlier version of this one. Distinct
+    /// from [`MalformedInput`]: the input is fine, the analysis is out of
+    /// date, so it is made again from what is there now.
+    ///
+    /// [`MalformedInput`]: Self::MalformedInput
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            description = "What was applied was made from something other than what it is \
+            applied to: a report or artifact set made from another document, or a review \
+            made against another report or an earlier version of this one. Unlike \
+            `malformed_input`, the input is fine; the analysis is out of date."
+        )
+    )]
+    Mismatch,
     /// A policy the caller configured refused the request: a review edit that
     /// narrows a protected label, or lacks the actor or reason the review
     /// policy requires. Distinct from [`Configuration`]: the setup is valid,
@@ -410,6 +441,7 @@ impl ErrorKind {
             Self::Sanitization => "output failed its hidden-content check",
             Self::Integrity => "integrity verification failed",
             Self::NotFound => "not found",
+            Self::Mismatch => "made from something other than its target",
             Self::Refused => "refused by policy",
             Self::Provider => "provider returned an error",
             Self::Transport => "transport failure",
@@ -437,6 +469,7 @@ impl ErrorKind {
             | Self::Sanitization
             | Self::Integrity
             | Self::NotFound
+            | Self::Mismatch
             | Self::Refused
             | Self::Provider => false,
         }
@@ -463,12 +496,15 @@ mod tests {
             ErrorKind::MalformedInput,
             ErrorKind::Configuration,
             ErrorKind::Processing,
+            ErrorKind::ResourceLimit,
             ErrorKind::CapabilityUnavailable,
             ErrorKind::Recognition,
             ErrorKind::Redaction,
             ErrorKind::Sanitization,
             ErrorKind::Integrity,
             ErrorKind::NotFound,
+            ErrorKind::Mismatch,
+            ErrorKind::Refused,
             ErrorKind::Provider,
         ] {
             assert!(!kind.is_retryable(), "{kind} should not be retryable");

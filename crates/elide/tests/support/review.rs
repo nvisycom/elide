@@ -10,7 +10,7 @@ use elide::{Orchestrator, PartId};
 /// An empty report on `document`, which must have been decoded through a
 /// format.
 pub fn report_on(document: &Document) -> Report {
-    Report::new(document.source().expect("decoded through a format"))
+    Report::new(document.source())
 }
 
 /// A report on `document` holding one entity a reviewer included in its own

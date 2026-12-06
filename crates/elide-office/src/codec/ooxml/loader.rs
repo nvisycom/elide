@@ -4,7 +4,7 @@ use std::marker::PhantomData;
 
 use elide_codec::content::ContentData;
 use elide_codec::extract::ExtractStream;
-use elide_codec::{Blob, Document, DocumentLoader, StrippedContent};
+use elide_codec::{Blob, Decoded, DocumentLoader, StrippedContent};
 use elide_core::Result;
 use elide_core::redaction::HiddenContentPolicy;
 
@@ -16,7 +16,7 @@ use crate::text_package::{OoxmlFormat, OoxmlPackage};
 
 /// A decoded OOXML package: its native document, its embedded blobs, and what
 /// decode stripped.
-struct Decoded<C: OoxmlCodec> {
+struct DecodedPackage<C: OoxmlCodec> {
     native: OoxmlDocument<C>,
     blobs: Vec<Blob>,
     stripped: StrippedContent,
@@ -38,7 +38,7 @@ struct Decoded<C: OoxmlCodec> {
 fn decode_package<C: OoxmlCodec>(
     content: ContentData,
     policy: HiddenContentPolicy,
-) -> Result<Decoded<C>> {
+) -> Result<DecodedPackage<C>> {
     let (archive, stripped) = sanitized(&content, policy, &C::Format::classifier())?;
     let pkg = OoxmlPackage::<C::Format>::open(&archive)?;
     let properties = DocProps::under(policy, |path| pkg.part_bytes(path));
@@ -48,7 +48,7 @@ fn decode_package<C: OoxmlCodec>(
     let body = ExtractStream::new(C::FORMAT_ID, items(extraction.blocks), OoxmlAddresser);
     let blobs = blobs(extraction.embeddings);
 
-    Ok(Decoded {
+    Ok(DecodedPackage {
         native: OoxmlDocument {
             body,
             properties,
@@ -83,10 +83,9 @@ impl<C: OoxmlCodec> DocumentLoader for OoxmlLoader<C> {
     /// - [`MalformedInput`](elide_core::ErrorKind::MalformedInput) if the
     ///   bytes are not a valid package of the format, hold a part this crate
     ///   cannot redact, or a text-bearing part could not be extracted.
-    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document> {
+    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Decoded> {
         let decoded = decode_package::<C>(content, policy)?;
-        Ok(Document::new(C::FORMAT_ID, decoded.native, decoded.blobs)
-            .with_stripped(decoded.stripped))
+        Ok(Decoded::new(decoded.native, decoded.blobs).with_stripped(decoded.stripped))
     }
 }
 

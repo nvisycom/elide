@@ -161,7 +161,7 @@ impl Review {
             return Err(Error::malformed("a review is applied by a named actor"));
         }
         if self.against != report.digest() {
-            return Err(Error::integrity(
+            return Err(Error::mismatch(
                 "the review was made against another report, or an earlier version of this one",
             ));
         }
@@ -511,7 +511,7 @@ mod tests {
         apply(&mut report, &first).unwrap();
         for review in [&first, &stale] {
             let err = apply(&mut report, review).unwrap_err();
-            assert_eq!(err.kind(), ErrorKind::Integrity);
+            assert_eq!(err.kind(), ErrorKind::Mismatch);
         }
     }
 
@@ -579,7 +579,7 @@ mod tests {
         review.part::<Text>(&doc()).unwrap().suppress(id);
 
         let err = apply(&mut other, &review).unwrap_err();
-        assert_eq!(err.kind(), ErrorKind::Integrity);
+        assert_eq!(err.kind(), ErrorKind::Mismatch);
         assert!(!other.parts().get::<Text>(&doc()).unwrap().entities()[0].is_suppressed());
     }
 

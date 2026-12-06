@@ -2,17 +2,16 @@
 //! sequences in it, and parses the rest into a [`TxtHandler`].
 
 use elide_codec::content::ContentData;
-use elide_codec::{Document, DocumentLoader};
+use elide_codec::{Decoded, DocumentLoader};
 use elide_core::Result;
 use elide_core::redaction::HiddenContentPolicy;
 
 use super::TxtHandler;
-use super::handler::FORMAT_ID;
 use crate::control;
 use crate::loaded::{Loaded, ReadText};
 
 /// Loader that validates and parses plain-text files. Produces one leaf
-/// [`Document`] per input.
+/// document per input.
 #[derive(Debug)]
 pub(crate) struct TxtLoader;
 
@@ -32,8 +31,8 @@ impl TxtLoader {
 impl DocumentLoader for TxtLoader {
     /// Terminal control sequences are always stripped: they are undisplayed
     /// content, which no policy chooses for.
-    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Document> {
-        Ok(self.load(content)?.into_document(FORMAT_ID))
+    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Decoded> {
+        Ok(self.load(content)?.into_decoded())
     }
 }
 

@@ -10,7 +10,7 @@
 
 use elide_codec::content::{Charset, ContentData};
 use elide_codec::extract::{self, ExtractStream, ReadFrom};
-use elide_codec::{Document, DocumentLoader, EncodeContext, FormatId, LocalId, Native, StreamMut};
+use elide_codec::{Decoded, DocumentLoader, EncodeContext, FormatId, LocalId, Native, StreamMut};
 use elide_core::Result;
 use elide_core::modality::text::Text;
 use elide_core::redaction::HiddenContentPolicy;
@@ -64,13 +64,13 @@ pub(crate) struct MarkupLoader {
 }
 
 impl DocumentLoader for MarkupLoader {
-    /// Decode `content` as a markup [`Document`]: read in its charset,
+    /// Decode `content` as a markup document: read in its charset,
     /// rebuilt by the sanitizer of its dialect under `policy`, its surviving
     /// charset declaration made to name the charset it is read in, then parsed
     /// into its body items over the rebuilt source, which the output is
     /// checked against on encode, and written back in the same charset, a
     /// character it lacks as a character reference.
-    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document> {
+    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Decoded> {
         let declared = charset::declared(content.as_bytes(), self.config.dialect);
         let (text, charset) = Charset::read(&content, declared.as_deref())?;
         let sanitizer = MarkupSanitizer::new(self.config.dialect, policy);
@@ -89,7 +89,7 @@ impl DocumentLoader for MarkupLoader {
             raw: rebuilt.text,
             sanitizer,
         };
-        Ok(Document::new(self.format_id, native, Vec::new())
+        Ok(Decoded::new(native, Vec::new())
             .with_stripped(rebuilt.stripped)
             .with_charset(charset))
     }

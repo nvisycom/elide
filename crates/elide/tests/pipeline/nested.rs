@@ -66,7 +66,7 @@ async fn a_documents_own_content_is_the_root_part() -> Result<()> {
     let applied = orchestrator
         .anonymize_with(&mut document, analyzed.report)
         .await?;
-    assert_eq!(Some(applied.source()), document.source());
+    assert_eq!(applied.source(), document.source());
     assert_eq!(applied.source(), source);
     assert!(!document.encode()?.as_bytes().is_empty());
     Ok(())
@@ -199,7 +199,7 @@ async fn a_report_on_another_document_is_refused() -> Result<()> {
     let Err(error) = orchestrator.anonymize_with(&mut other, report).await else {
         panic!("a report on another document must be refused");
     };
-    assert_eq!(error.kind(), ErrorKind::MalformedInput);
+    assert_eq!(error.kind(), ErrorKind::Mismatch);
     assert_eq!(
         other.encode()?.as_bytes(),
         b"Call John.",

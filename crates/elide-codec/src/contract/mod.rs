@@ -7,8 +7,9 @@
 //!   [`TypedStream`] the modality erasure a document lends a stream behind. The
 //!   streamed unit is [`elide_core::modality::Chunk`].
 //! - `loader`: *how raw bytes become a [`Document`]*. [`DocumentLoader`]
-//!   produces the whole document; [`Loader`] is the per-modality leaf decoder,
-//!   adapted by `LeafLoader`.
+//!   decodes the whole document into what [`Format::decode`] makes it from (a
+//!   [`Decoded`]); [`Loader`] is the per-modality leaf decoder, adapted by
+//!   `LeafLoader`.
 //! - `document`: *the decoded document*. A [`Document`] is its format's
 //!   [`Native`] document, which owns the streams and writes the document out,
 //!   plus the [`Blob`]s embedded in it; each is keyed by its [`LocalId`].
@@ -25,7 +26,8 @@ mod stream;
 mod test_support;
 
 pub use self::document::{
-    Blob, Document, Encode, EncodeContext, LeafDocument, LocalId, Native, Stripped, StrippedContent,
+    Blob, Decoded, Document, Encode, EncodeContext, LeafDocument, LocalId, Native, Stripped,
+    StrippedContent,
 };
 pub use self::format::{Format, FormatId};
 pub use self::loader::{DocumentLoader, Loader};

@@ -3,15 +3,14 @@
 //! formatting (indentation, key order, whitespace) verbatim.
 
 use elide_codec::content::ContentData;
-use elide_codec::{Document, DocumentLoader};
+use elide_codec::{Decoded, DocumentLoader};
 use elide_core::Result;
 use elide_core::redaction::HiddenContentPolicy;
 
 use super::JsonHandler;
-use super::handler::FORMAT_ID;
 use crate::loaded::{Loaded, ReadText};
 
-/// Loader for JSON files. Produces one leaf [`Document`] per input.
+/// Loader for JSON files. Produces one leaf document per input.
 #[derive(Debug)]
 pub(crate) struct JsonLoader;
 
@@ -29,8 +28,8 @@ impl JsonLoader {
 impl DocumentLoader for JsonLoader {
     /// Terminal control sequences are always stripped: they are undisplayed
     /// content, which no policy chooses for.
-    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Document> {
-        Ok(self.load(content)?.into_document(FORMAT_ID))
+    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Decoded> {
+        Ok(self.load(content)?.into_decoded())
     }
 }
 

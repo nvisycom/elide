@@ -42,7 +42,7 @@ async fn an_unreadable_embedding_is_reported_before_it_is_removed() -> Result<()
     assert_eq!(reported, [HiddenContent::Unreadable]);
 
     // A report built by hand carries no stripped section; applying records it.
-    let report = Report::new(document.source().expect("decoded through a format"));
+    let report = Report::new(document.source());
     let applied = orchestrator.anonymize_with(&mut document, report).await?;
     assert_eq!(applied.parts().stripped_from(&unreadable).count(), 1);
     let out = document.encode()?;

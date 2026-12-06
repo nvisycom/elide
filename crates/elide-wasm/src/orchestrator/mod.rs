@@ -18,7 +18,7 @@ pub use self::report::{
 };
 use crate::analyzer::{Analyzer, StageModality};
 use crate::anonymizer::Anonymizer;
-use crate::error::{ElideError, ElideErrorKind, language_tags};
+use crate::error::{ElideError, language_tags};
 
 /// The detect-and-redact pipeline: modality stages, codecs, and labels.
 ///
@@ -166,7 +166,7 @@ impl Orchestrator {
         let result = run(self, bytes, hint).await?;
         Ts::from_rust(&result).map_err(|e| {
             ElideError::new(
-                ElideErrorKind::Processing,
+                elide::ErrorKind::Processing,
                 format!("could not serialize the redaction result: {e}"),
             )
         })

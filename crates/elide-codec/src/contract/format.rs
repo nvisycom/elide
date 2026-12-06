@@ -95,7 +95,7 @@ impl Format {
             id,
             extensions: Vec::new(),
             content_types: Vec::new(),
-            loader: Arc::new(LeafLoader { id, loader }),
+            loader: Arc::new(LeafLoader(loader)),
         }
     }
 
@@ -178,9 +178,9 @@ impl Format {
         policy: HiddenContentPolicy,
     ) -> Result<Document> {
         let bytes = content.to_bytes();
-        let document = self.loader.decode(content, policy).await?;
-        let source = source(&bytes, policy, document.charset());
-        Ok(document.decoded_from(source, policy))
+        let decoded = self.loader.decode(content, policy).await?;
+        let source = source(&bytes, policy, decoded.charset.as_ref());
+        Ok(decoded.into_document(self.id, source, policy))
     }
 }
 

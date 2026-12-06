@@ -9,7 +9,8 @@ import type { Report } from "./_shared.js";
 import type { Analyzer } from "./analyzer.js";
 import type { Anonymizer } from "./anonymizer.js";
 
-export { ElideError, ElideErrorKind } from "./dist/elide_wasm.js";
+export { ElideError } from "./dist/elide_wasm.js";
+export type { ElideErrorKind } from "./dist/elide_wasm.js";
 export type {
   Text,
   Tabular,

@@ -8,13 +8,14 @@ The codec contracts for reading and redacting documents across file formats.
 
 Detection works on text, but real documents arrive as files: plain text, JSON,
 HTML, XML, images, audio, PDFs, and Office documents. This crate defines the
-contracts that bridge the two. A format's `DocumentLoader` decodes its bytes
-into a `Document`: the format's `Native` document, which owns the document's
-`Stream`s, one per modality it carries (a text body, an image's pixels, an
-audio clip), and the blobs embedded in it, each a file decoded as a document of
-its own. Detection reads the streams and redaction edits them in place; the
-native document then writes itself back into native bytes, with the blobs'
-redacted bytes, and checks the result. A `Format` names the format and the
+contracts that bridge the two. A format's `DocumentLoader` decodes its bytes,
+and the `Format` makes what it decoded a `Document`, tied to those bytes: the
+format's `Native` document, which owns the document's `Stream`s, one per
+modality it carries (a text body, an image's pixels, an audio clip), and the
+blobs embedded in it, each a file decoded as a document of its own. Detection
+reads the streams and redaction edits them in place; the native document then
+writes itself back into native bytes, with the blobs' redacted bytes, and
+checks the result. A `Format` names the format and the
 extensions and content types it is found by.
 
 It ships no formats of its own. Each format is implemented against these

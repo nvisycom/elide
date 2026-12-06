@@ -5,9 +5,4 @@
 // pass-through. The detect and redact stages live under the `/analyzer` and
 // `/anonymizer` subpaths.
 
-export {
-  ElideError,
-  ElideErrorKind,
-  Orchestrator,
-  start,
-} from "./dist/elide_wasm.js";
+export { ElideError, Orchestrator, start } from "./dist/elide_wasm.js";

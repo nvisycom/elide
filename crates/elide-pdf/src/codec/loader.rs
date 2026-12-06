@@ -6,11 +6,10 @@
 use std::collections::BTreeSet;
 
 use elide_codec::content::ContentData;
-use elide_codec::{Blob, Document, DocumentLoader, LocalId};
+use elide_codec::{Blob, Decoded, DocumentLoader, LocalId};
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
 
-use super::FORMAT_ID;
 #[cfg(feature = "render")]
 use super::SCAN_DPI;
 use super::blob_id::BlobId;
@@ -29,7 +28,7 @@ use crate::pdf::render::Renders;
 use crate::primitive::RasterMode;
 use crate::sanitize::{Rebuild, Rebuilt};
 
-/// A [`DocumentLoader`] that decodes a PDF into a [`Document`]: the page-text
+/// A [`DocumentLoader`] that decodes a PDF into a document: the page-text
 /// body stream, (feature `render`) an image stream per scanned page, and a
 /// [`Blob`] per embedded image and attachment.
 #[derive(Debug, Default)]
@@ -46,14 +45,14 @@ impl PdfDocumentLoader {
         Self { raster }
     }
 
-    /// The [`Document`] of the rebuilt `pdf`, its decoded `state`, its
-    /// scanned `pages`, and its `blobs`.
+    /// The document of the rebuilt `pdf`, its decoded `state`, its scanned
+    /// `pages`, and its `blobs`.
     fn document(
         pdf: Pdf,
         state: PdfState,
         #[cfg(feature = "render")] pages: Vec<PageStream>,
         blobs: Vec<Blob>,
-    ) -> Document {
+    ) -> Decoded {
         let surfaced = blobs
             .iter()
             .map(|blob| (blob.id.as_str().to_owned(), blob.content.to_bytes()))
@@ -65,14 +64,14 @@ impl PdfDocumentLoader {
             pdf,
             surfaced,
         };
-        Document::new(FORMAT_ID, native, blobs)
+        Decoded::new(native, blobs)
     }
 }
 
 impl DocumentLoader for PdfDocumentLoader {
     /// Metadata and collaboration content are stripped whatever `_policy`
     /// asks: the rebuild models neither as content.
-    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Document> {
+    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Decoded> {
         // Hidden content goes first, so everything below (the text, the
         // rendering, the surfaced images) reads only what will ship.
         let Rebuilt { pdf, stripped } = Pdf::open(content.as_bytes())?.read(Rebuild)?;
@@ -214,14 +213,15 @@ fn attachment_hint(name: &str) -> String {
 mod tests {
     use std::io::Cursor;
     use std::num::NonZeroU32;
+    use std::sync::Mutex;
 
     use bytes::Bytes;
     use elide_codec::content::ContentData;
-    use elide_codec::{Blob, Document, DocumentLoader, LocalId};
-    use elide_core::ErrorKind;
+    use elide_codec::{Blob, Decoded, Document, DocumentLoader, Format, LocalId};
     use elide_core::modality::text::Text;
     use elide_core::modality::{ChunkReader, DataReader, DataWriter};
     use elide_core::redaction::{HiddenContentPolicy, Redactions};
+    use elide_core::{ErrorKind, Result};
     use elide_image::modality::{Image, ImageLocation, ImageReplacement};
     use elide_image::primitive::{BoundingBox, Color, Dimensions, Point};
     use image::{DynamicImage, ImageFormat, Rgb, RgbImage, load_from_memory};
@@ -231,6 +231,7 @@ mod tests {
     use crate::codec::blob_id::BlobId;
     use crate::codec::page::PageStream;
     use crate::codec::state::PdfState;
+    use crate::codec::{FORMAT_ID, pdf_format_with};
     use crate::content::image::Images;
     use crate::fixtures::{DocBuilder, FontFile, Page, Sfnt, embedding, shown, type1};
     use crate::pdf::Pdf;
@@ -260,19 +261,40 @@ mod tests {
         Bytes::from(pdf.bytes())
     }
 
+    /// A loader that decodes any content into the one document it was given,
+    /// so a test can make a document of a page rendered as it chooses.
+    struct Prebuilt(Mutex<Option<Decoded>>);
+
+    impl DocumentLoader for Prebuilt {
+        async fn decode(
+            &self,
+            _content: ContentData,
+            _policy: HiddenContentPolicy,
+        ) -> Result<Decoded> {
+            Ok(self.0.lock().unwrap().take().expect("decoded once"))
+        }
+    }
+
     /// The glyph-deletion document of `document`, page 1 scanned with the
     /// PNG `render`, and `blobs`.
-    fn scanned_document(document: &[u8], render: &[u8], blobs: Vec<Blob>) -> Document {
+    async fn scanned_document(document: &[u8], render: &[u8], blobs: Vec<Blob>) -> Document {
         let page = PageStream::new(1, Bytes::copy_from_slice(render));
-        rendered_document(document, page, blobs)
+        rendered_document(document, page, blobs).await
     }
 
     /// The document of `document` with page 1 redacted from `page`, and
     /// `blobs`.
-    fn rendered_document(document: &[u8], page: PageStream, blobs: Vec<Blob>) -> Document {
+    async fn rendered_document(document: &[u8], page: PageStream, blobs: Vec<Blob>) -> Document {
         let state = PdfState::new(Vec::new());
         let pdf = Pdf::open(document).unwrap().read(Rebuild).unwrap().pdf;
-        PdfDocumentLoader::document(pdf, state, vec![page], blobs)
+        let decoded = PdfDocumentLoader::document(pdf, state, vec![page], blobs);
+        Format::with_document_loader(FORMAT_ID, Prebuilt(Mutex::new(Some(decoded))))
+            .decode(
+                ContentData::new(Bytes::copy_from_slice(document)),
+                HiddenContentPolicy::default(),
+            )
+            .await
+            .unwrap()
     }
 
     /// A one-page 100x100pt PDF showing `Jane Roe` in a font that gives no
@@ -290,8 +312,8 @@ mod tests {
     }
 
     /// `bytes` decoded under `raster`.
-    async fn decoded(bytes: Bytes, raster: RasterMode) -> elide_core::Result<Document> {
-        PdfDocumentLoader::new(raster)
+    async fn decoded(bytes: Bytes, raster: RasterMode) -> Result<Document> {
+        pdf_format_with(raster)
             .decode(ContentData::new(bytes), HiddenContentPolicy::default())
             .await
     }
@@ -319,22 +341,22 @@ mod tests {
 
     /// A page redacted from its render is replaced by it with nothing on it
     /// redacted, so its text layer never ships.
-    #[test]
-    fn a_rendered_page_is_replaced_with_nothing_redacted() {
+    #[tokio::test]
+    async fn a_rendered_page_is_replaced_with_nothing_redacted() {
         let render = png(100, 100, [255, 255, 255]);
         let page = PageStream::new(1, Bytes::from(render)).replaced();
-        let mut doc = rendered_document(&scanned_doc(), page, vec![]);
+        let mut doc = rendered_document(&scanned_doc(), page, vec![]).await;
         read_pages(&mut doc);
         assert!(!holds_marker(doc.encode().unwrap().as_bytes()));
 
-        let kept = scanned_document(&scanned_doc(), &png(100, 100, [255, 255, 255]), vec![]);
+        let kept = scanned_document(&scanned_doc(), &png(100, 100, [255, 255, 255]), vec![]).await;
         assert!(holds_marker(kept.encode().unwrap().as_bytes()));
     }
 
     /// A page replaced by its render keeps no print box: each placed the
     /// page as it was, not its image.
-    #[test]
-    fn a_rendered_page_keeps_no_print_box() {
+    #[tokio::test]
+    async fn a_rendered_page_keeps_no_print_box() {
         let mut pdf = DocBuilder::with_version("1.5");
         let trim = vec![10.into(), 10.into(), 90.into(), 90.into()];
         pdf.page(
@@ -345,7 +367,7 @@ mod tests {
         );
         let render = png(100, 100, [255, 255, 255]);
         let page = PageStream::new(1, Bytes::from(render)).replaced();
-        let mut doc = rendered_document(&pdf.bytes(), page, vec![]);
+        let mut doc = rendered_document(&pdf.bytes(), page, vec![]).await;
         read_pages(&mut doc);
         let out = PdfDocument::load_mem(doc.encode().unwrap().as_bytes()).unwrap();
         let page = *out.get_pages().get(&1).unwrap();
@@ -354,11 +376,11 @@ mod tests {
 
     /// A page replaced by its render that nothing read is refused: with no
     /// image pipeline to detect on it, what it shows would ship unredacted.
-    #[test]
-    fn an_unread_rendered_page_is_refused() {
+    #[tokio::test]
+    async fn an_unread_rendered_page_is_refused() {
         let render = png(100, 100, [255, 255, 255]);
         let page = PageStream::new(1, Bytes::from(render)).replaced();
-        let doc = rendered_document(&scanned_doc(), page, vec![]);
+        let doc = rendered_document(&scanned_doc(), page, vec![]).await;
         let error = doc.encode().unwrap_err();
         assert_eq!(error.kind(), ErrorKind::CapabilityUnavailable);
     }
@@ -369,7 +391,7 @@ mod tests {
     async fn a_region_read_does_not_count_as_reading_the_page() {
         let render = png(100, 100, [255, 255, 255]);
         let page = PageStream::new(1, Bytes::from(render)).replaced();
-        let mut doc = rendered_document(&scanned_doc(), page, vec![]);
+        let mut doc = rendered_document(&scanned_doc(), page, vec![]).await;
         let page = doc
             .stream_mut::<Image>("page-1")
             .expect("the page is a stream");
@@ -491,7 +513,7 @@ mod tests {
         doc: &mut Document,
         location: ImageLocation,
         replacement: ImageReplacement,
-    ) -> elide_core::Result<()> {
+    ) -> Result<()> {
         let mut redactions = Redactions::new();
         redactions.push(location, replacement);
         doc.stream_mut::<Image>("page-1")
@@ -503,7 +525,8 @@ mod tests {
     #[tokio::test]
     async fn a_scanned_page_is_reflattened_at_its_own_size() {
         // Rendered at 3x: the raster is 300px, the page stays 100pt.
-        let mut doc = scanned_document(&scanned_doc(), &png(300, 300, [200, 200, 200]), vec![]);
+        let mut doc =
+            scanned_document(&scanned_doc(), &png(300, 300, [200, 200, 200]), vec![]).await;
         redact_page(&mut doc, region(0.0, 0.0, 300.0, 300.0), BLACK)
             .await
             .unwrap();
@@ -532,7 +555,7 @@ mod tests {
     /// redacted.
     #[tokio::test]
     async fn a_redacted_page_reads_back_redacted() {
-        let mut doc = scanned_document(&scanned_doc(), &png(30, 30, [200, 200, 200]), vec![]);
+        let mut doc = scanned_document(&scanned_doc(), &png(30, 30, [200, 200, 200]), vec![]).await;
         redact_page(&mut doc, region(0.0, 0.0, 30.0, 30.0), BLACK)
             .await
             .unwrap();
@@ -553,7 +576,7 @@ mod tests {
     /// so the page is left as it is rather than half-redacted.
     #[tokio::test]
     async fn a_region_outside_the_render_is_refused() {
-        let mut doc = scanned_document(&scanned_doc(), &png(30, 30, [200, 200, 200]), vec![]);
+        let mut doc = scanned_document(&scanned_doc(), &png(30, 30, [200, 200, 200]), vec![]).await;
         let err = redact_page(&mut doc, region(40.0, 40.0, 5.0, 5.0), BLACK)
             .await
             .unwrap_err();
@@ -566,7 +589,7 @@ mod tests {
     /// render is left as it is.
     #[tokio::test]
     async fn a_region_of_another_page_is_refused() {
-        let mut doc = scanned_document(&scanned_doc(), &png(30, 30, [200, 200, 200]), vec![]);
+        let mut doc = scanned_document(&scanned_doc(), &png(30, 30, [200, 200, 200]), vec![]).await;
         let mut elsewhere = region(0.0, 0.0, 30.0, 30.0);
         elsewhere.page = NonZeroU32::new(2);
         let err = redact_page(&mut doc, elsewhere, BLACK).await.unwrap_err();
@@ -576,9 +599,9 @@ mod tests {
     }
 
     /// A scanned page is a stream of the document, not one of its blobs.
-    #[test]
-    fn a_scanned_page_is_not_a_blob() {
-        let mut doc = scanned_document(&scanned_doc(), &png(30, 30, [200, 200, 200]), vec![]);
+    #[tokio::test]
+    async fn a_scanned_page_is_not_a_blob() {
+        let mut doc = scanned_document(&scanned_doc(), &png(30, 30, [200, 200, 200]), vec![]).await;
         let err = doc
             .replace_blob(&LocalId::new("page-1"), Bytes::from_static(b"x"))
             .unwrap_err();
@@ -622,11 +645,11 @@ mod tests {
 
     /// A redacted image on a scanned page nothing was redacted on stays
     /// redacted: the page is not replaced by its original render.
-    #[test]
-    fn an_unredacted_page_keeps_its_redacted_image() {
+    #[tokio::test]
+    async fn an_unredacted_page_keeps_its_redacted_image() {
         let (bytes, image) = scanned_with_image();
         let render = png(100, 100, [200, 200, 200]);
-        let mut doc = scanned_document(&bytes, &render, vec![image.clone()]);
+        let mut doc = scanned_document(&bytes, &render, vec![image.clone()]).await;
         doc.replace_blob(&image.id, Bytes::from(png(2, 2, [0, 0, 0])))
             .unwrap();
 

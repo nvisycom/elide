@@ -86,7 +86,7 @@ pub(crate) fn loader() -> MarkupLoader {
 #[cfg(test)]
 mod tests {
     use elide_codec::content::ContentData;
-    use elide_codec::{Document, DocumentLoader, TypedStream};
+    use elide_codec::{Document, TypedStream};
     use elide_core::ErrorKind;
     use elide_core::entity::builtins;
     use elide_core::modality::text::{Text, TextReplacement};
@@ -94,8 +94,8 @@ mod tests {
     use elide_core::primitive::Color;
     use elide_core::redaction::{Disposition, HiddenContentKind, HiddenContentPolicy, Redactions};
 
-    use super::*;
     use crate::engine::test_util::hint_texts;
+    use crate::html::format;
 
     /// The body stream of a decoded HTML document, as `Text`.
     fn body(doc: &mut Document) -> TypedStream<'_, Text> {
@@ -104,7 +104,7 @@ mod tests {
     }
 
     async fn load_with(raw: &str, policy: HiddenContentPolicy) -> Document {
-        loader()
+        format()
             .decode(ContentData::from_text(raw), policy)
             .await
             .expect("html decode succeeds")
@@ -206,7 +206,7 @@ mod tests {
             || ContentData::from(raw).with_content_type("text/html; charset=windows-1252");
         let policy = HiddenContentPolicy::default().with_collaboration(Disposition::ScanAsContent);
         let replace = |replacement| async move {
-            let mut doc = loader().decode(content(), policy).await.unwrap();
+            let mut doc = format().decode(content(), policy).await.unwrap();
             let location = chunk(&mut doc, " ask Jörg ").location;
             body(&mut doc)
                 .write_at(Redactions::from([(location, replacement)]))
