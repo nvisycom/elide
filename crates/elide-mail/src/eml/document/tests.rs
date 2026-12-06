@@ -6,6 +6,7 @@ use elide_core::modality::text::{SourceRef, TextLocation, TextReplacement};
 use elide_core::redaction::{HiddenContent, Redactions};
 
 use super::*;
+use crate::eml::format;
 
 /// A decoded message, with its blobs as the engine holds them.
 struct Doc {
@@ -272,9 +273,95 @@ U3ViamVjdDogaW5uZXINCg0KaW5uZXIgYm9keQ==\r\n\
         "Subject: inner\r\n\r\ninner body"
     );
     doc.replace("part-1.eml", "Subject: [REDACTED]\r\n\r\ninner body");
+    // `Subject: [REDACTED]\r\n\r\ninner body`, in base64.
+    assert!(doc.encoded().contains(
+        "Content-Transfer-Encoding: base64\r\n\r\nU3ViamVjdDogW1JFREFDVEVEXQ0KDQppbm5lciBib2R5"
+    ));
+}
+
+#[test]
+fn an_untyped_digest_part_is_a_message() {
+    for (encoding, body) in [
+        ("7bit", "Subject: inner\r\n\r\nbody"),
+        ("base64", "U3ViamVjdDogaW5uZXINCg0KYm9keQ=="),
+    ] {
+        let doc = Doc::load(&format!(
+            "Content-Type: multipart/digest; boundary=d\r\n\r\n\
+--d\r\n\
+Content-Transfer-Encoding: {encoding}\r\n\r\n\
+{body}\r\n\
+--d--\r\n"
+        ));
+        assert_eq!(doc.ids(), ["part-1.eml"], "{encoding}");
+        assert_eq!(doc.blobs[0].hint, "eml", "{encoding}");
+        assert_eq!(
+            doc.blobs[0].content.to_bytes(),
+            "Subject: inner\r\n\r\nbody",
+            "{encoding}"
+        );
+    }
+}
+
+#[test]
+fn a_mailbox_is_read_as_one_whatever_its_name() {
+    let doc = Doc::load(
+        "Content-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\n\
+Content-Type: application/mbox\r\n\
+Content-Disposition: attachment; filename=\"archive.txt\"\r\n\r\n\
+From a@b.org Mon Jan  1 00:00:00 2024\r\n\
+Subject: x\r\n\r\n\
+body\r\n\
+--b--\r\n",
+    );
+    assert_eq!(doc.ids(), ["part-1.mbox"]);
+    assert_eq!(doc.blobs[0].hint, "mbox");
+}
+
+#[test]
+fn an_attachment_moved_to_utf8_declares_it_over_its_own_charset() {
+    let mut doc = Doc::load(
+        "Content-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\n\
+Content-Type: application/octet-stream; charset=Shift_JIS\r\n\
+Content-Disposition: attachment; filename=\"notes.txt\"\r\n\
+Content-Transfer-Encoding: base64\r\n\r\n\
+SGk=\r\n\
+--b--\r\n",
+    );
+    assert_eq!(doc.ids(), ["part-1.txt"]);
+    doc.replace_as(
+        "part-1.txt",
+        "Hi Zo\u{eb}",
+        "application/octet-stream; charset=UTF-8",
+    );
+    let out = doc.encoded();
+    assert!(
+        out.contains("Content-Type: application/octet-stream; charset=UTF-8\r\n"),
+        "{out}"
+    );
+    assert!(out.contains("SGkgWm/Dqw=="), "{out}");
+}
+
+#[test]
+fn an_attachment_that_declared_no_charset_is_given_none() {
+    let mut doc = Doc::load(
+        "Content-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\n\
+Content-Type: application/octet-stream\r\n\
+Content-Disposition: attachment; filename=\"notes.txt\"\r\n\
+Content-Transfer-Encoding: base64\r\n\r\n\
+SGk=\r\n\
+--b--\r\n",
+    );
+    doc.replace_as(
+        "part-1.txt",
+        "Hi Zo\u{eb}",
+        "application/octet-stream; charset=UTF-8",
+    );
     assert!(
         doc.encoded()
-            .contains("Content-Transfer-Encoding: base64\r\n\r\nU3ViamVj")
+            .contains("Content-Type: application/octet-stream\r\n")
     );
 }
 
@@ -323,7 +410,7 @@ U3ViamVjdDogaW5uZXINCg0KaW5uZXIgYm9keQ==\r\n\
 #[tokio::test]
 async fn the_loader_records_what_it_stripped() {
     let content = ContentData::from_text("Message-ID: <1@x>\r\nSubject: hi\r\n\r\nbody\r\n");
-    let document = EmlLoader
+    let document = format()
         .decode(content, HiddenContentPolicy::default())
         .await
         .unwrap();
@@ -500,6 +587,54 @@ Content-Type: multipart/related; boundary=r; start=\"<jane@example.com>\"\r\n\r\
         out.contains("Content-ID: <EMAIL_ADDRESS@redacted.invalid>"),
         "{out}"
     );
+}
+
+#[tokio::test]
+async fn a_related_start_names_its_root_when_redacted_ids_meet() {
+    let mut doc = Doc::load(
+        "MIME-Version: 1.0\r\n\
+Content-Type: multipart/related; boundary=r; start=\"<jane@example.com>\"\r\n\r\n\
+--r\r\nContent-Type: image/png\r\nContent-ID: <john@example.com>\r\n\r\nPNG\r\n\
+--r\r\nContent-Type: text/html\r\nContent-ID: <jane@example.com>\r\n\r\n<p>Hi</p>\r\n\
+--r--\r\n",
+    );
+    doc.redact(&[
+        ("john@example.com", "[EMAIL_ADDRESS]"),
+        ("jane@example.com", "[EMAIL_ADDRESS]"),
+    ])
+    .await;
+    let out = doc.encoded();
+    assert!(
+        out.contains("Content-Type: image/png\r\nContent-ID: <EMAIL_ADDRESS@redacted.invalid>"),
+        "{out}"
+    );
+    assert!(
+        out.contains("Content-Type: text/html\r\nContent-ID: <EMAIL_ADDRESS.2@redacted.invalid>"),
+        "{out}"
+    );
+    assert!(
+        out.contains("start=\"<EMAIL_ADDRESS.2@redacted.invalid>\""),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_related_start_goes_with_its_root() {
+    let mut doc = Doc::load(
+        "MIME-Version: 1.0\r\n\
+Content-Type: multipart/related; boundary=r; start=\"<root@x.org>\"\r\n\r\n\
+--r\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>\r\n\
+--r\r\nContent-Type: application/x-unknown\r\nContent-ID: <root@x.org>\r\n\r\nX\r\n\
+--r--\r\n",
+    );
+    let root = doc.ids()[1].to_owned();
+    doc.remove(&root);
+    let out = doc.encoded();
+    assert!(
+        out.contains("Content-Type: multipart/related; boundary=r\r\n"),
+        "{out}"
+    );
+    assert!(!out.contains("root@x.org"), "{out}");
 }
 
 #[test]

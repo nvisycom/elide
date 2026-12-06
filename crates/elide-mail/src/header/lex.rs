@@ -201,8 +201,8 @@ impl Decoded {
             if raw[at] == b'\\' && at + 1 < end {
                 text(self, run..at);
                 // A pair quotes a whole character, however many bytes it is
-                // in UTF-8 (RFC 6532).
-                let quoted = &raw[at + 1..end];
+                // in UTF-8 (RFC 6532), so at most four bytes are read.
+                let quoted = &raw[at + 1..end.min(at + 5)];
                 let len = quoted
                     .utf8_chunks()
                     .next()

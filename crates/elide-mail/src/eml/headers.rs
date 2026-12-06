@@ -307,10 +307,10 @@ impl Headers {
 }
 
 /// The edits that write each of `items` a redaction changed back. One
-/// inside another's goes with it: a name or an address written again
-/// whole is followed by the comments within it, each as it now reads,
-/// changed or not, and one whose change in place would cover a comment
-/// is written again whole.
+/// inside another's goes with it: a name, an address, or a parameter
+/// written again whole is followed by the comments within it, each as it
+/// now reads, changed or not, and one whose change in place would cover a
+/// comment is written again whole.
 pub(super) fn edits(items: &[HeaderItem], le: LineEnding) -> Vec<Edit> {
     let mut edits: Vec<Edit> = Vec::new();
     // Indexed once, and only when a name or an address changed.
@@ -318,7 +318,9 @@ pub(super) fn edits(items: &[HeaderItem], le: LineEnding) -> Vec<Edit> {
     for item in items {
         let read = &item.address.item;
         let mut written = item.address.edits(&item.value, le);
-        if !written.is_empty() && (read.slot == Slot::Name || read.slot.is_address()) {
+        if !written.is_empty()
+            && (matches!(read.slot, Slot::Name | Slot::Param) || read.slot.is_address())
+        {
             let comments = comments.get_or_insert_with(|| Comments::of(items));
             let whole = written
                 .first()
@@ -333,7 +335,7 @@ pub(super) fn edits(items: &[HeaderItem], le: LineEnding) -> Vec<Edit> {
             if let Some(edit) = written.first_mut()
                 && edit.range == read.extent
             {
-                for comment in comments.within(&read.extent) {
+                for comment in read.stretches().flat_map(|range| comments.within(range)) {
                     let text = encoding::comment(&comment.value, le);
                     edit.bytes.extend_from_slice(b" (");
                     edit.bytes.extend_from_slice(text.as_bytes());
@@ -427,6 +429,17 @@ x",
             out,
             "To: \"[PERSON_NAME]\" <jane@example.com>,\r\n bob@example.com\r\n\r\nx"
         );
+    }
+
+    #[test]
+    fn a_change_over_a_fold_keeps_the_line_folded() {
+        let raw = "Subject: Hello\r\n Jane\r\nTo: a@b.org\r\n\r\nx";
+        let (_, out) = written(raw, &[Some("Hello [NAME]")]);
+        assert_eq!(out, "Subject: Hello\r\n [NAME]\r\nTo: a@b.org\r\n\r\nx");
+        let (_, out) = written(raw, &[Some("Hello")]);
+        assert_eq!(out, "Subject: Hello\r\nTo: a@b.org\r\n\r\nx");
+        let (_, out) = written(raw, &[Some("HelloJane")]);
+        assert_eq!(out, "Subject: HelloJane\r\nTo: a@b.org\r\n\r\nx");
     }
 
     #[test]
@@ -620,6 +633,22 @@ Content-Type: text/plain (made by [NAME]); charset=utf-8\r\n\r\nx"
             &[Some("Zed Roe Smith")],
         );
         assert_eq!(out, "From: \"Zed Roe Smith\" (x) <j@x.org>\r\n\r\nx");
+    }
+
+    #[test]
+    fn a_parameter_written_again_keeps_its_comments() {
+        let raw = "Content-Type: application/pdf; name (on call)=\"Jane.pdf\"\r\n\r\nx";
+        let (read, out) = written(raw, &[Some("Zo\u{eb}.pdf")]);
+        assert_eq!(read, ["Jane.pdf", "on call"]);
+        assert_eq!(
+            out,
+            "Content-Type: application/pdf; name*=utf-8''Zo%C3%AB.pdf (on call)\r\n\r\nx"
+        );
+        let (_, out) = written(raw, &[Some("Zo\u{eb}.pdf"), Some("[X]")]);
+        assert_eq!(
+            out,
+            "Content-Type: application/pdf; name*=utf-8''Zo%C3%AB.pdf ([X])\r\n\r\nx"
+        );
     }
 
     #[test]

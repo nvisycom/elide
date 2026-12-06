@@ -288,9 +288,8 @@ mod tests {
         assert_eq!(&raw[items[0].extent.clone()], raw);
     }
 
-    /// A quoted pair quotes a whole character, past ASCII too.
     #[test]
-    fn a_quoted_pair_quotes_a_whole_character() {
+    fn a_quoted_pair_quotes_a_whole_non_ascii_character() {
         let raw = "\"J\\\u{e9}\" <j@x.org>";
         let items = addresses(raw.as_bytes(), 0..raw.len());
         assert_eq!(items[0].decoded.text, "J\u{e9}");

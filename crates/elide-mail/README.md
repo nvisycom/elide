@@ -11,7 +11,9 @@ are a text stream: each display name, address, comment, subject, part
 `Content-ID`, and attachment filename is an item detection reads, read from the field's raw
 bytes (quoted strings unquoted, RFC 2047 encoded words and RFC 2231 parameter
 values decoded, folds unfolded) and mapped back onto them, so an entity a
-reviewer marks in the raw message lands on its item. Each of its bodies is a blob: the HTML
+reviewer marks in the raw message lands on its item. `Date` and `Resent-Date`
+are kept as written, only their comments read, until dates are read as
+values (#469). Each of its bodies is a blob: the HTML
 body is redacted by the HTML format, a text body or attachment by the text
 format, any other attachment by the format its filename or type names, and a
 forwarded message by this one. A blob no format reads is removed from the

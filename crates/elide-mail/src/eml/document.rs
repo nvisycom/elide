@@ -13,11 +13,11 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
-use std::{iter, str};
+use std::{iter, ptr, str};
 
 use elide_codec::content::{ContentData, charset_param};
 use elide_codec::extract::ExtractStream;
-use elide_codec::{Blob, Document, DocumentLoader, EncodeContext, LocalId, Native, StreamMut};
+use elide_codec::{Blob, Decoded, DocumentLoader, EncodeContext, LocalId, Native, StreamMut};
 use elide_core::modality::text::Text;
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
@@ -34,7 +34,7 @@ use crate::sanitize::MailSanitizer;
 const HEADERS_ID: &str = "headers";
 
 /// The extension each type of body is read as, when its filename has none.
-const HINTS: [(&str, &str); 17] = [
+const HINTS: [(&str, &str); 18] = [
     ("text/html", "html"),
     ("text/csv", "csv"),
     ("text/xml", "xml"),
@@ -42,6 +42,7 @@ const HINTS: [(&str, &str); 17] = [
     ("application/json", "json"),
     ("message/rfc822", "eml"),
     ("message/global", "eml"),
+    ("application/mbox", "mbox"),
     ("application/pdf", "pdf"),
     ("image/png", "png"),
     ("image/jpeg", "jpg"),
@@ -126,27 +127,79 @@ enum Place {
 /// names the same part and no longer holds what was redacted.
 #[derive(Debug, Clone)]
 struct RelatedStart {
-    /// The `start` parameter's value.
+    /// The `start` parameter, its separator included.
     param: Range<usize>,
+    /// The `start` parameter's value.
+    value: Range<usize>,
     /// The root's `Content-ID` value.
     root_id: Range<usize>,
+    /// The `Content-ID` values of the root's siblings.
+    others: Vec<Range<usize>>,
 }
 
 impl RelatedStart {
-    /// The edit writing into the `start` the identifier `edits` write its
-    /// root's `Content-ID` as; `None` when they leave it as read.
-    fn edit(&self, raw: &[u8], edits: &[Edit]) -> Result<Option<Edit>> {
-        let mut within = edits
-            .iter()
-            .filter(|edit| edit::covers(&self.root_id, &edit.range))
-            .peekable();
-        if within.peek().is_none() {
-            return Ok(None);
+    /// The edits keeping the `start` naming its root, its `Content-ID` as
+    /// the header `edits` write it, the parts `removals` take out gone.
+    ///
+    /// A root removed takes the `start` with it, so the first part kept is
+    /// the root (RFC 2387). A root whose identifier is written as one a
+    /// sibling's reads (two redacted to the same stand-in) is told apart by
+    /// a suffix, written in its `Content-ID` too, over the edits within it.
+    fn edits(&self, raw: &[u8], edits: &[Edit], removals: &[Edit]) -> Result<Vec<Edit>> {
+        let gone = |id: &Range<usize>| {
+            removals
+                .iter()
+                .any(|removal| edit::covers(&removal.range, id))
+        };
+        if gone(&self.root_id) {
+            return Ok(vec![Edit::remove(self.param.clone())]);
         }
-        let id = edit::apply_within(raw, self.root_id.clone(), within.cloned())?.bytes;
-        let id = bare_id(&String::from_utf8_lossy(&id));
-        let id = encoding::backslashed(&id, encoding::QUOTED_SPECIALS);
-        Ok(Some(Edit::new(self.param.clone(), format!("\"<{id}>\""))))
+        let read = |id: &Range<usize>| String::from_utf8_lossy(&raw[id.clone()]).into_owned();
+        let written = |id: &Range<usize>| -> Result<Option<String>> {
+            let mut within = edits
+                .iter()
+                .filter(|edit| edit::covers(id, &edit.range))
+                .peekable();
+            if within.peek().is_none() {
+                return Ok(None);
+            }
+            let bytes = edit::apply_within(raw, id.clone(), within.cloned())?.bytes;
+            Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+        };
+        let root = written(&self.root_id)?;
+        let id = bare_id(root.as_deref().unwrap_or(&read(&self.root_id)));
+        let mut taken = HashSet::new();
+        for other in self.others.iter().filter(|other| !gone(other)) {
+            taken.insert(bare_id(&written(other)?.unwrap_or_else(|| read(other))));
+        }
+        let mut out = Vec::new();
+        let named = if taken.contains(&id) {
+            let unique = (2..)
+                .map(|n| suffixed(&id, n))
+                .find(|unique| !taken.contains(unique))
+                .unwrap_or_default();
+            let value = root.unwrap_or_else(|| read(&self.root_id));
+            out.push(Edit::new(
+                self.root_id.clone(),
+                value.replacen(&id, &unique, 1),
+            ));
+            unique
+        } else if root.is_some() {
+            id
+        } else {
+            return Ok(out);
+        };
+        let named = encoding::backslashed(&named, encoding::QUOTED_SPECIALS);
+        out.push(Edit::new(self.value.clone(), format!("\"<{named}>\"")));
+        Ok(out)
+    }
+}
+
+/// The identifier `id` told apart by `n`: before its `@`, or after it all.
+fn suffixed(id: &str, n: usize) -> String {
+    match id.rsplit_once('@') {
+        Some((local, domain)) => format!("{local}.{n}@{domain}"),
+        None => format!("{id}.{n}"),
     }
 }
 
@@ -210,13 +263,15 @@ impl EmlDocument {
         encoding::opens_delimiter(blob.content.as_bytes(), around)
     }
 
-    /// The edits writing into each `start` the identifier `edits`, those of
-    /// the header items, write its root's `Content-ID` as.
-    fn start_edits(&self, edits: &[Edit]) -> Result<Vec<Edit>> {
-        self.related_starts
-            .iter()
-            .filter_map(|start| start.edit(&self.raw, edits).transpose())
-            .collect()
+    /// The edits keeping each `start` naming its root, as `edits`, those of
+    /// the header items, write its `Content-ID`, and the parts `removals`
+    /// take out leave it ([`RelatedStart::edits`]).
+    fn start_edits(&self, edits: &[Edit], removals: &[Edit]) -> Result<Vec<Edit>> {
+        let mut out = Vec::new();
+        for start in &self.related_starts {
+            out.extend(start.edits(&self.raw, edits, removals)?);
+        }
+        Ok(out)
     }
 
     /// The edits writing each body's new content, as `blobs` hold it, into
@@ -287,9 +342,17 @@ impl<'m> Layout<'m> {
     fn related_start(&self, node: &Node) -> Option<RelatedStart> {
         let root = node.named_root()?;
         let content_type = self.headers.field(&node.field("content-type")?.range)?;
+        let start = content_type.params.start.as_ref()?;
         Some(RelatedStart {
-            param: content_type.params.start.as_ref()?.value.clone(),
+            param: start.whole.clone(),
+            value: start.value.clone(),
             root_id: root.field("content-id")?.value.clone(),
+            others: node
+                .children()
+                .iter()
+                .filter(|child| !ptr::eq(*child, root))
+                .filter_map(|child| Some(child.field("content-id")?.value.clone()))
+                .collect(),
         })
     }
 
@@ -425,12 +488,14 @@ fn hint(mime_type: &str, leaf: &Leaf) -> Option<String> {
 impl Body {
     /// The charset `blob`, this body's new content, must declare instead of
     /// the body's own, when the format that wrote its text moved it to
-    /// another.
+    /// another: for a text body, or any other that declared one.
     fn redeclared(&self, blob: &Blob) -> Option<String> {
         let charset = declared_charset(&blob.content)?;
-        let own =
-            declared_charset(&self.content).is_some_and(|own| own.eq_ignore_ascii_case(&charset));
-        (self.kind.is_text() && !own).then(|| charset.into_owned())
+        let own = declared_charset(&self.content);
+        let same = own
+            .as_deref()
+            .is_some_and(|own| own.eq_ignore_ascii_case(&charset));
+        ((self.kind.is_text() || own.is_some()) && !same).then(|| charset.into_owned())
     }
 
     /// `blob`, this body's new content, as written into the message: the
@@ -567,9 +632,16 @@ impl Native for EmlDocument {
             .filter(|&i| context.removed.contains(&self.bodies[i].id))
             .collect();
         let mut edits = headers::edits(self.stream.items(), self.le);
-        edits.extend(self.start_edits(&edits)?);
-        edits.extend(self.body_edits(context.blobs, &removed_bodies)?);
         let removals = self.removals(&removed_bodies);
+        let starts = self.start_edits(&edits, &removals)?;
+        // A root's `Content-ID` written again takes the place of its edits.
+        edits.retain(|edit| {
+            !starts
+                .iter()
+                .any(|start| edit::covers(&start.range, &edit.range))
+        });
+        edits.extend(starts);
+        edits.extend(self.body_edits(context.blobs, &removed_bodies)?);
         retain_outside(&mut edits, &removals);
         edits.extend(removals);
         let out = edit::apply(&self.raw, edits)?;
@@ -589,11 +661,11 @@ pub(super) struct EmlLoader;
 impl DocumentLoader for EmlLoader {
     /// Decode `content` as a message: sanitized under `policy`
     /// ([`MailSanitizer`]), then read into its header stream and its bodies.
-    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document> {
+    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Decoded> {
         let sanitizer = MailSanitizer::new(policy);
         let (raw, stripped) = sanitizer.sanitize(content.as_bytes())?;
         let (native, blobs) = EmlDocument::read(raw, sanitizer)?;
-        Ok(Document::new(FORMAT_ID, native, blobs).with_stripped(stripped))
+        Ok(Decoded::new(native, blobs).with_stripped(stripped))
     }
 }
 

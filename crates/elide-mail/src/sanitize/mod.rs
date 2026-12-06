@@ -25,8 +25,8 @@
 #[cfg(test)]
 mod tests;
 
-use std::iter;
 use std::ops::Range;
+use std::{iter, ptr};
 
 use elide_codec::StrippedContent;
 use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
@@ -250,7 +250,7 @@ impl Planner<'_> {
         // The root a `start` names by its `Content-ID`, which keeps it.
         let root = node.named_root();
         for child in planned {
-            let fields = Fields::own(root.is_some_and(|root| std::ptr::eq(root, child)));
+            let fields = Fields::own(root.is_some_and(|root| ptr::eq(root, child)));
             plan.nest(self.part(child, fields)?);
         }
         Ok(plan)

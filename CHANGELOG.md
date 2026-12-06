@@ -119,8 +119,9 @@ and this project adheres to
   the format reads: past the byte-order mark, a character read from several
   bytes addressed whole (`Charset::offsets`, `extract::ReadFrom`,
   `SourceAddresser::in_source`)
-- Email (EML and mbox): a message's header fields a reader shows are text, each
-  body and attachment is an embedded document redacted by its format, and a
+- Email (EML and mbox): a message's header fields a reader shows are text
+  (but for `Date` and `Resent-Date`, kept as written until #469), each body
+  and attachment is an embedded document redacted by its format, and a
   forwarded message is read as a message again. Header items are read from the
   field's raw bytes and mapped back onto them, and a redaction writes over only
   the stretch it changed. A redacted address is written as a stand-in that stays

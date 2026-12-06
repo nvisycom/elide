@@ -18,7 +18,7 @@ use bytes::Bytes;
 use elide_codec::content::ContentData;
 use elide_codec::extract::{ExtractStream, ExtractedItem, ItemFlag, Passage, SourceAddresser};
 use elide_codec::{
-    Blob, Document, DocumentLoader, EncodeContext, Format, FormatId, LocalId, Native, StreamMut,
+    Blob, Decoded, DocumentLoader, EncodeContext, Format, FormatId, LocalId, Native, StreamMut,
     StrippedContent,
 };
 use elide_core::entity::builtins;
@@ -231,6 +231,20 @@ fn message(raw: &[u8], range: Range<usize>, index: usize) -> Result<Message> {
     })
 }
 
+/// The blank line to write after the changed message `body` so it reads
+/// back as written: the line ending it ends in, when a reader would take
+/// one off it ([`message`]), as it does a blank line written between
+/// messages (`spaced`, as the message was read).
+fn closing(body: &[u8], spaced: bool) -> Option<LineEnding> {
+    let le = if body.ends_with(b"\r\n") {
+        LineEnding::Crlf
+    } else {
+        LineEnding::Lf
+    };
+    let taken = spaced || body.ends_with(&le.as_bytes().repeat(2));
+    (body.ends_with(b"\n") && taken && has_blank_line(body)).then_some(le)
+}
+
 /// Whether `content` holds a blank line, which ends a message's header block.
 fn has_blank_line(content: &[u8]) -> bool {
     content.windows(2).any(|pair| pair == b"\n\n")
@@ -320,7 +334,7 @@ impl Native for MboxDocument {
             let separator = self.separator(message, envelopes.get(&i).copied());
             out.extend_from_slice(separator.as_bytes());
             out.extend_from_slice(message.le.as_bytes());
-            out.extend_from_slice(&quote(content));
+            let mut body = quote(content);
             // A separator must open a line of its own; a last message ends as
             // it was read.
             let follows = kept.peek().is_some();
@@ -328,9 +342,15 @@ impl Native for MboxDocument {
                 && !content.ends_with(b"\n")
                 && (follows || message.content.ends_with(b"\n"))
             {
-                out.extend_from_slice(message.le.as_bytes());
+                body.extend_from_slice(message.le.as_bytes());
             }
-            if let Some(trailer) = message.trailer {
+            let trailer = if content == message.content {
+                message.trailer
+            } else {
+                closing(&body, message.trailer.is_some())
+            };
+            out.extend_from_slice(&body);
+            if let Some(trailer) = trailer {
                 out.extend_from_slice(trailer.as_bytes());
             }
         }
@@ -351,14 +371,14 @@ impl Native for MboxDocument {
 struct MboxLoader;
 
 impl DocumentLoader for MboxLoader {
-    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document> {
+    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Decoded> {
         let keep = policy.metadata.treats_as_content();
         let (native, blobs) = MboxDocument::read(content.as_bytes(), keep)?;
         let mut stripped = StrippedContent::new();
         if !keep {
             stripped.record(HiddenContent::Routing, None, native.messages.len());
         }
-        Ok(Document::new(FORMAT_ID, native, blobs).with_stripped(stripped))
+        Ok(Decoded::new(native, blobs).with_stripped(stripped))
     }
 }
 

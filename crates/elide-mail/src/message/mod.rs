@@ -275,7 +275,7 @@ impl Outline {
         let section = if root.is_multipart() { "" } else { "1" };
         Ok(Self {
             le: LineEnding::of(raw),
-            root: node(&root, section.to_owned(), false),
+            root: node(&root, section.to_owned(), Within::default()),
         })
     }
 
@@ -290,12 +290,29 @@ impl Outline {
     }
 }
 
-/// The node of `part`, at `section`, which is `related` if it sits in a
-/// `multipart/related`.
-fn node(part: &MessagePart<'_>, section: String, related: bool) -> Node {
+/// What a part sits in, which says how it is read.
+#[derive(Debug, Clone, Copy, Default)]
+struct Within {
+    /// It sits in a `multipart/related`, however deep.
+    related: bool,
+    /// Its parent is a `multipart/digest`, whose parts are messages unless
+    /// they say otherwise (RFC 2046 §5.1.5).
+    digest: bool,
+}
+
+/// The node of `part`, at `section`, which sits `within` the parts around
+/// it.
+fn node(part: &MessagePart<'_>, section: String, within: Within) -> Node {
     let content_type = part.content_type();
     let mime_type = content_type.map_or_else(
-        || "text/plain".to_owned(),
+        || {
+            if within.digest {
+                "message/rfc822"
+            } else {
+                "text/plain"
+            }
+            .to_owned()
+        },
         |ct| {
             let subtype = ct.subtype().unwrap_or_default();
             format!("{}/{subtype}", ct.ctype()).to_ascii_lowercase()
@@ -308,7 +325,11 @@ fn node(part: &MessagePart<'_>, section: String, related: bool) -> Node {
         .is_some_and(|disposition| disposition.ctype().eq_ignore_ascii_case("attachment"));
     // A `multipart/related`'s own `Content-Location` is the base its parts'
     // locations resolve against (RFC 2557 §4), so it is read as theirs are.
-    let related = related || mime_type == "multipart/related";
+    let related = within.related || mime_type == "multipart/related";
+    let children_within = Within {
+        related,
+        digest: mime_type == "multipart/digest",
+    };
     let content = if part.is_multipart() {
         let children = part
             .children()
@@ -319,7 +340,7 @@ fn node(part: &MessagePart<'_>, section: String, related: bool) -> Node {
                 } else {
                     format!("{section}.{}", i + 1)
                 };
-                node(&child, section, related)
+                node(&child, section, children_within)
             })
             .collect();
         Content::Multipart(children)

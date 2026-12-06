@@ -100,7 +100,8 @@ impl Item {
         within(raw.start) && within(raw.end)
     }
 
-    fn stretches(&self) -> impl Iterator<Item = &Range<usize>> {
+    /// Its extent, then its later sections.
+    pub(crate) fn stretches(&self) -> impl Iterator<Item = &Range<usize>> {
         iter::once(&self.extent).chain(&self.sections)
     }
 

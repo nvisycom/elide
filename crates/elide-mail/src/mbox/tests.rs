@@ -101,7 +101,7 @@ fn a_mailbox_with_every_message_removed_reads_back_empty() {
 
 #[tokio::test]
 async fn the_loader_records_stripped_envelopes() {
-    let document = MboxLoader
+    let document = format()
         .decode(ContentData::from_text(MBOX), HiddenContentPolicy::default())
         .await
         .unwrap();
@@ -112,7 +112,7 @@ async fn the_loader_records_stripped_envelopes() {
         .collect();
     assert_eq!(stripped, [(HiddenContent::Routing, 2)]);
     let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
-    let document = MboxLoader
+    let document = format()
         .decode(ContentData::from_text(MBOX), policy)
         .await
         .unwrap();
@@ -169,4 +169,27 @@ fn an_unterminated_last_message_ends_as_read() {
     blobs[0].content = blobs[1].content.clone();
     let out = encoded(&doc, &blobs, &[]);
     assert!(out.contains("\nbody\n\nFrom bob@example.com"), "{out}");
+}
+
+/// A changed message reads back as it was written, however it ends.
+#[test]
+fn a_changed_message_reads_back_as_written() {
+    for (raw, replacement) in [
+        ("From a d\nSubject: x\n\nbody\n", "Subject: x\n\nbody\n\n"),
+        (
+            "From a d\r\nSubject: x\r\n\r\nbody\r\n\r\nFrom b d\r\nSubject: y\r\n\r\ntwo\r\n",
+            "Subject: x\n\nbody\n",
+        ),
+        (
+            "From a d\nSubject: x\n\nbody\nFrom b d\nSubject: y\n\ntwo\n",
+            "Subject: x\n\nbody\n\n",
+        ),
+    ] {
+        let (doc, mut blobs) = read(raw, true);
+        blobs[0].content = ContentData::from_text(replacement);
+        let out = encoded(&doc, &blobs, &[]);
+        let (_, again) = read(&out, true);
+        assert_eq!(again[0].content.to_bytes(), replacement, "{out:?}");
+        assert_eq!(again.len(), blobs.len(), "{out:?}");
+    }
 }

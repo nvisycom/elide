@@ -35,6 +35,10 @@ pub(crate) enum Context {
     /// An encoded word, or a value in a charset no stretch of can be written
     /// again alone.
     Word,
+    /// The space or tab that continues a folded line: what a reader reads as
+    /// a space, but which keeps the line a continuation, so is never written
+    /// over alone.
+    Fold,
 }
 
 /// One stretch of a [`Decoded`] text, and where it came from.
@@ -124,12 +128,20 @@ impl Decoded {
     }
 
     /// The raw bytes `range` of `raw`, read as written in `context`, but for
-    /// the line breaks folding them, which a reader leaves out.
+    /// the line breaks folding them, which a reader leaves out, and the space
+    /// or tab after each, which it reads in [`Context::Fold`].
     pub(crate) fn unfolded(&mut self, raw: &[u8], range: Range<usize>, context: Context) {
         let mut start = range.start;
         for at in range.clone() {
             if matches!(raw[at], b'\r' | b'\n') {
                 self.verbatim(raw, start..at, context);
+                start = at + 1;
+            } else if at == start
+                && at > 0
+                && matches!(raw[at - 1], b'\r' | b'\n')
+                && matches!(raw[at], b' ' | b'\t')
+            {
+                self.verbatim(raw, at..at + 1, Context::Fold);
                 start = at + 1;
             }
         }
@@ -281,7 +293,7 @@ fn escape(context: Context, text: &str, address: bool) -> Option<String> {
         Context::Token => (!text.is_empty() && text.chars().all(is_token)).then(|| text.to_owned()),
         Context::Extended => Some(encoding::percent_encoded(text)),
         Context::ExtendedAscii => text.is_ascii().then(|| encoding::percent_encoded(text)),
-        Context::Word => None,
+        Context::Word | Context::Fold => None,
     }
 }
 

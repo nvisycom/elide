@@ -264,6 +264,12 @@ fn parameter(raw: &[u8], name: String, sections: &[Section]) -> Option<Item> {
                 }
                 escaped.read(raw, start..range.end);
             }
+            // A charset that does not read ASCII as ASCII (ISO-2022-JP shifts
+            // in and out of it) reads every later section's bytes, plain ones
+            // too, in one run.
+            (value, _) if charset.encoding().is_some_and(|e| !e.is_ascii_compatible()) => {
+                escaped.literal(raw, range, matches!(value, Token::Quoted(_)));
+            }
             (Token::Quoted(_), _) => {
                 escaped.finish(charset, &mut decoded);
                 decoded.delimited(raw, range.clone(), Delimiter::QuotedWords);
@@ -316,6 +322,32 @@ impl Escaped {
                 self.raws.push(at..at + 1);
                 at += 1;
             }
+        }
+    }
+
+    /// The plain value `range` of `raw`, added to the run as written: a
+    /// `quoted` one without its quotes or the line breaks folding it, each
+    /// quoted pair as the byte it quotes.
+    fn literal(&mut self, raw: &[u8], range: Range<usize>, quoted: bool) {
+        let (mut at, end) = if quoted {
+            (
+                range.start + 1,
+                range.end - usize::from(lex::is_closed(raw, range)),
+            )
+        } else {
+            (range.start, range.end)
+        };
+        while at < end {
+            let len = if quoted && raw[at] == b'\\' && at + 1 < end {
+                2
+            } else {
+                1
+            };
+            if !matches!(raw[at], b'\r' | b'\n') {
+                self.bytes.push(raw[at + len - 1]);
+                self.raws.push(at..at + len);
+            }
+            at += len;
         }
     }
 
@@ -615,6 +647,18 @@ mod tests {
         let raw = "attachment; filename*=iso-2022-jp''%1B%24B%46%7C%4B%5C%1B%28B.pdf";
         let (_, items) = read(raw);
         assert_eq!(items[0].0, "日本.pdf");
+    }
+
+    #[test]
+    fn a_shifting_charset_reads_its_plain_sections_in_one_run() {
+        // `日.pdf` in ISO-2022-JP, its character's bytes in a plain section.
+        for raw in [
+            "attachment; filename*0*=iso-2022-jp''%1B%24B; filename*1=\"F|\"; filename*2*=%1B%28B.pdf",
+            "attachment; filename*0*=iso-2022-jp''%1B%24B; filename*1=F|; filename*2*=%1B%28B.pdf",
+        ] {
+            let (_, items) = read(raw);
+            assert_eq!(items[0].0, "日.pdf", "{raw}");
+        }
     }
 
     #[test]
