@@ -1,8 +1,8 @@
-//! [`ImageDocumentLoader`]: decode image bytes into a [`Document`]: the pixel
+//! [`ImageDocumentLoader`]: decode image bytes into a document: the pixel
 //! stream, plus the `#exif` metadata stream when metadata is treated as content.
 
 use elide_codec::content::ContentData;
-use elide_codec::{Document, DocumentLoader, FormatId, StrippedContent};
+use elide_codec::{Decoded, DocumentLoader, FormatId, StrippedContent};
 use elide_core::Result;
 use elide_core::redaction::{Disposition, HiddenContent, HiddenContentPolicy};
 
@@ -13,7 +13,7 @@ use super::image_stream::PixelStream;
 use crate::ImageBuffer;
 use crate::modality::ImageFormat;
 
-/// A loader that decodes image bytes into a [`Document`]: the pixel stream, plus
+/// A loader that decodes image bytes into a document: the pixel stream, plus
 /// the `#exif` metadata stream when the [`HiddenContentPolicy`] treats metadata
 /// as content.
 ///
@@ -35,7 +35,7 @@ impl ImageDocumentLoader {
 }
 
 impl DocumentLoader for ImageDocumentLoader {
-    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document> {
+    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Decoded> {
         // The registry routed to this loader for its one format; decode the
         // bytes as exactly that, no re-detection.
         let mut buffer = ImageBuffer::open(content.as_bytes(), self.format)?;
@@ -66,7 +66,7 @@ impl DocumentLoader for ImageDocumentLoader {
             format: self.format,
             metadata: policy.metadata,
         };
-        Ok(Document::new(self.format_id, native, Vec::new()).with_stripped(stripped))
+        Ok(Decoded::new(native, Vec::new()).with_stripped(stripped))
     }
 }
 
@@ -76,7 +76,7 @@ impl DocumentLoader for ImageDocumentLoader {
 #[cfg(all(test, feature = "fixtures"))]
 mod tests {
     use bytes::Bytes;
-    use elide_codec::TypedStream;
+    use elide_codec::{Document, Format, TypedStream};
     use elide_core::modality::metadata::{Metadata, MetadataLocation};
     use elide_core::modality::text::TextReplacement;
     use elide_core::modality::{ChunkReader as _, DataReader as _, DataWriter as _};
@@ -104,7 +104,8 @@ mod tests {
     async fn decode(format_id: &'static str, metadata: Disposition, bytes: Bytes) -> Document {
         let format = ImageFormat::detect(&bytes).expect("fixture is a valid image");
         let policy = HiddenContentPolicy::default().with_metadata(metadata);
-        ImageDocumentLoader::new(FormatId::new(format_id), format)
+        let format_id = FormatId::new(format_id);
+        Format::with_document_loader(format_id, ImageDocumentLoader::new(format_id, format))
             .decode(ContentData::new(bytes), policy)
             .await
             .expect("decode")

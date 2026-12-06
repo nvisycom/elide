@@ -1,8 +1,8 @@
-//! [`AudioDocumentLoader`]: decode a clip into a one-stream [`Document`], its
+//! [`AudioDocumentLoader`]: decode a clip into a one-stream document, its
 //! tags stripped under the hidden-content policy.
 
 use elide_codec::content::ContentData;
-use elide_codec::{Document, DocumentLoader, FormatId, StrippedContent};
+use elide_codec::{Decoded, DocumentLoader, FormatId, StrippedContent};
 use elide_core::Result;
 use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
 
@@ -14,7 +14,7 @@ use crate::modality::AudioFormat;
 /// The id of a clip's one stream.
 pub(super) const BODY_PART_ID: &str = "body";
 
-/// A loader that decodes a clip into a [`Document`] of one [`AudioStream`].
+/// A loader that decodes a clip into a document of one [`AudioStream`].
 ///
 /// An audio clip's tags (ID3, APE, `LIST/INFO`) are not surfaced to detection,
 /// so they are stripped at decode whatever the [`HiddenContentPolicy`] asks: a
@@ -32,7 +32,7 @@ impl AudioDocumentLoader {
 }
 
 impl DocumentLoader for AudioDocumentLoader {
-    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Document> {
+    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Decoded> {
         // The registry routed to this loader for its one format; open the bytes
         // as exactly that, no re-detection.
         let mut clip = AudioBuffer::open(content.as_bytes(), self.format)?;
@@ -44,6 +44,6 @@ impl DocumentLoader for AudioDocumentLoader {
             clip: AudioStream::new(clip, self.format_id)?,
             format: self.format,
         };
-        Ok(Document::new(self.format_id, native, Vec::new()).with_stripped(stripped))
+        Ok(Decoded::new(native, Vec::new()).with_stripped(stripped))
     }
 }

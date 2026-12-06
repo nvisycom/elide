@@ -12,7 +12,7 @@ pub mod mocks;
 pub mod string;
 
 pub use self::contract::{
-    Blob, Document, DocumentLoader, Encode, EncodeContext, FlaggedItem, Format, FormatId,
+    Blob, Decoded, Document, DocumentLoader, Encode, EncodeContext, FlaggedItem, Format, FormatId,
     LeafDocument, Loader, LocalId, Native, Stream, StreamMut, Stripped, StrippedContent,
     TypedStream,
 };

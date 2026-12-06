@@ -14,7 +14,7 @@
 //! to one stage. Which enrichers a stage accepts is a modality question:
 //! language detection applies to every stage, OCR only to image, STT only to
 //! audio. An enricher offered to a stage it does not support fails the stage's
-//! build with a [`Configuration`](crate::error::ElideErrorKind::Configuration)
+//! build with a [`Configuration`](elide::ErrorKind::Configuration)
 //! error. The published TypeScript brands each handle with its supported
 //! modalities so this mismatch is also a compile-time error.
 

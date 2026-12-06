@@ -7,10 +7,10 @@
 
 mod common;
 
+use elide::ErrorKind;
 use elide_wasm::analyzer::Analyzer;
 use elide_wasm::backend::Backend;
 use elide_wasm::enricher::Enricher;
-use elide_wasm::error::ElideErrorKind;
 use elide_wasm::orchestrator::Orchestrator;
 use elide_wasm::recognizer::Recognizer;
 use js_sys::Date;
@@ -98,7 +98,7 @@ async fn an_llm_template_words_the_prompt() {
 #[wasm_bindgen_test]
 fn an_llm_template_that_does_not_compile_is_refused() {
     let error = err(Recognizer::llm(finds_nothing(), Some("{{ text".to_owned())));
-    assert_eq!(error.kind(), ElideErrorKind::Configuration);
+    assert_eq!(error.kind(), ErrorKind::Configuration);
 }
 
 /// The LLM recognizer serves text and image stages; a tabular stage refuses it.
@@ -106,7 +106,7 @@ fn an_llm_template_that_does_not_compile_is_refused() {
 fn an_llm_recognizer_is_refused_by_a_tabular_stage() {
     let recognizer = ok(Recognizer::llm(finds_nothing(), None));
     let error = err(Orchestrator::new().with(Analyzer::tabular().recognize(recognizer), None));
-    assert_eq!(error.kind(), ElideErrorKind::Configuration);
+    assert_eq!(error.kind(), ErrorKind::Configuration);
 }
 
 /// A call the primary fails goes to the fallback.
@@ -152,7 +152,7 @@ async fn requests_go_to_the_backend_for_their_language() {
 #[wasm_bindgen_test]
 fn an_invalid_language_is_refused() {
     let error = err(Orchestrator::new().with_languages(vec!["not a tag".to_owned()]));
-    assert_eq!(error.kind(), ElideErrorKind::Configuration);
+    assert_eq!(error.kind(), ErrorKind::Configuration);
 }
 
 /// A NER pipeline whose backend finds `Alice` in German and nothing in any
@@ -217,7 +217,7 @@ async fn an_invalid_detection_fails_the_run() {
         let error = err(routed_to_german(detect)
             .redact(b"Alice wrote this.".to_vec(), Some("txt".to_owned()))
             .await);
-        assert_eq!(error.kind(), ElideErrorKind::MalformedInput, "{detect}");
+        assert_eq!(error.kind(), ErrorKind::MalformedInput, "{detect}");
     }
 }
 
@@ -230,7 +230,7 @@ fn a_language_routed_detector_is_refused() {
         .language_routed()
         .route("de".to_owned(), finds_nothing()));
     let error = err(Enricher::language(routed));
-    assert_eq!(error.kind(), ElideErrorKind::Configuration);
+    assert_eq!(error.kind(), ErrorKind::Configuration);
 }
 
 /// The OCR callback gets the call's language with the image.
@@ -282,17 +282,17 @@ async fn a_concurrency_limit_passes_calls_through() {
 fn limits_that_admit_nothing_are_refused() {
     let zero_rate =
         err(finds_nothing().rate_limited(config(r#"{ "count": 0, "intervalMs": 1000 }"#)));
-    assert_eq!(zero_rate.kind(), ElideErrorKind::Configuration);
+    assert_eq!(zero_rate.kind(), ErrorKind::Configuration);
     let zero_burst =
         err(finds_nothing()
             .rate_limited(config(r#"{ "count": 1, "intervalMs": 1000, "burst": 0 }"#)));
-    assert_eq!(zero_burst.kind(), ElideErrorKind::Configuration);
+    assert_eq!(zero_burst.kind(), ErrorKind::Configuration);
     let zero_concurrency = err(finds_nothing().concurrency_limited(0));
-    assert_eq!(zero_concurrency.kind(), ElideErrorKind::Configuration);
+    assert_eq!(zero_concurrency.kind(), ErrorKind::Configuration);
     let bad_tag = err(finds_nothing()
         .language_routed()
         .route("not a tag".to_owned(), finds_alice()));
-    assert_eq!(bad_tag.kind(), ElideErrorKind::Configuration);
+    assert_eq!(bad_tag.kind(), ErrorKind::Configuration);
     let unrouted = err(finds_nothing().route("en".to_owned(), finds_alice()));
-    assert_eq!(unrouted.kind(), ElideErrorKind::Configuration);
+    assert_eq!(unrouted.kind(), ErrorKind::Configuration);
 }

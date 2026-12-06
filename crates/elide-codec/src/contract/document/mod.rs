@@ -10,6 +10,7 @@
 //! document; the engine re-encodes blob children first (post-order), so a nested
 //! container is written before the level above needs its bytes.
 
+mod decoded;
 mod local_id;
 mod native;
 mod stripped;
@@ -21,14 +22,18 @@ use elide_core::modality::Modality;
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
 
+pub use self::decoded::Decoded;
 pub use self::local_id::LocalId;
 pub use self::native::{Encode, EncodeContext, LeafDocument, Native};
 pub use self::stripped::{Stripped, StrippedContent};
-use super::{FormatId, Stream, StreamMut, TypedStream};
+use super::{FormatId, StreamMut, TypedStream};
 use crate::content::{Charset, ContentData};
 
 /// A decoded document: its format's [`Native`] document and the blobs embedded
-/// in it.
+/// in it, tied to the bytes it was decoded from.
+///
+/// Only [`Format::decode`](crate::Format::decode) makes one, from what its
+/// loader [decoded](Decoded), so every document has a [source](Self::source).
 pub struct Document {
     format_id: FormatId,
     native: Box<dyn Native>,
@@ -40,7 +45,7 @@ pub struct Document {
     /// The policy the document's hidden content was handled under.
     policy: HiddenContentPolicy,
     /// The digest of the bytes and policy it was decoded from.
-    source: Option<AuditHash>,
+    source: AuditHash,
     /// The charset its text was read in, for a text format.
     charset: Option<Charset>,
 }
@@ -79,47 +84,6 @@ impl Blob {
 }
 
 impl Document {
-    /// Build a document from its format id, its `native` document, and the
-    /// `blobs` embedded in it.
-    pub fn new(format_id: FormatId, native: impl Native + 'static, blobs: Vec<Blob>) -> Self {
-        Self {
-            format_id,
-            native: Box::new(native),
-            blobs,
-            removed: Vec::new(),
-            stripped: StrippedContent::new(),
-            policy: HiddenContentPolicy::default(),
-            source: None,
-            charset: None,
-        }
-    }
-
-    /// Build a leaf document: one `stream` that [encodes](Encode) itself as
-    /// bytes.
-    ///
-    /// The document is a [`LeafDocument`], for a single-modality format with no
-    /// embedded files (TXT, JSON, CSV).
-    pub fn leaf<M: Modality, S: Stream<M> + Encode>(format_id: FormatId, stream: S) -> Self {
-        Self::new(format_id, LeafDocument::<M, S>::new(stream), Vec::new())
-    }
-
-    /// This document with the record of what its decode stripped.
-    #[must_use]
-    pub fn with_stripped(mut self, stripped: StrippedContent) -> Self {
-        self.stripped = stripped;
-        self
-    }
-
-    /// This document, of a text format, with the charset its text was read
-    /// in: its native document writes UTF-8, each character `charset` lacks
-    /// escaped as its format escapes it ([`Charset::has`]), and
-    /// [`encode`](Self::encode) writes that back in `charset`.
-    #[must_use]
-    pub fn with_charset(mut self, charset: Charset) -> Self {
-        self.charset = Some(charset);
-        self
-    }
-
     /// The charset the document's text was read in, for a text format.
     pub fn charset(&self) -> Option<&Charset> {
         self.charset.as_ref()
@@ -148,26 +112,16 @@ impl Document {
         self.policy
     }
 
-    /// Record `policy` as the one this document was decoded under, and
-    /// `source` as the digest of the bytes and policy it was decoded from.
-    pub(crate) fn decoded_from(mut self, source: AuditHash, policy: HiddenContentPolicy) -> Self {
-        self.source = Some(source);
-        self.policy = policy;
-        self
-    }
-
     /// The digest of what the document was decoded from: its bytes and the
     /// [policy](Self::hidden_content_policy) its hidden content was handled
     /// under, which together fix what it holds. A report on it carries the
     /// digest, so a report is applied only to the document it was made from.
-    /// [`Format::decode`](crate::Format::decode) records it; `None` for a
-    /// document built some other way.
     #[must_use]
-    pub fn source(&self) -> Option<AuditHash> {
+    pub fn source(&self) -> AuditHash {
         self.source
     }
 
-    /// The [`FormatId`] of the producing loader.
+    /// The [`FormatId`] of the format it was decoded as.
     pub fn format_id(&self) -> FormatId {
         self.format_id
     }
@@ -302,18 +256,25 @@ mod tests {
         Blob::new(LocalId::new(id), Bytes::from_static(bytes), "bin")
     }
 
+    /// The document of `decoded`, as a format would make it.
+    fn document(decoded: Decoded) -> Document {
+        let source = AuditHash::of_fields([b"test".as_slice()]);
+        decoded.into_document(
+            FormatId::new("elide.test"),
+            source,
+            HiddenContentPolicy::default(),
+        )
+    }
+
     #[test]
     fn a_leaf_document_encodes_its_one_stream() {
-        let doc = Document::leaf(
-            FormatId::new("elide.test.str"),
-            StrStream("hello".to_owned()),
-        );
+        let doc = document(Decoded::leaf(StrStream("hello".to_owned())));
         assert_eq!(doc.encode().unwrap().as_bytes(), b"hello");
     }
 
     #[test]
     fn a_stream_is_found_by_id_and_modality() {
-        let mut doc = Document::leaf(FormatId::new("elide.test.str"), StrStream("x".to_owned()));
+        let mut doc = document(Decoded::leaf(StrStream("x".to_owned())));
         assert!(doc.stream_mut::<Text>("body").is_some());
         assert!(doc.stream_mut::<Text>("other").is_none());
         assert!(
@@ -324,7 +285,7 @@ mod tests {
 
     #[test]
     fn a_lent_stream_recovers_only_its_own_modality() {
-        let mut doc = Document::leaf(FormatId::new("elide.test.str"), StrStream("x".to_owned()));
+        let mut doc = document(Decoded::leaf(StrStream("x".to_owned())));
         let mut streams = doc.streams_mut();
         let (id, stream) = &mut streams[0];
         assert_eq!(*id, "body");
@@ -336,11 +297,10 @@ mod tests {
 
     #[test]
     fn a_blob_folds_its_replaced_bytes() {
-        let mut doc = Document::new(
-            FormatId::new("elide.test.blobs"),
+        let mut doc = document(Decoded::new(
             JoinBlobs,
             vec![blob("a", b"one"), blob("b", b"two")],
-        );
+        ));
         doc.replace_blob(&LocalId::new("a"), Bytes::from_static(b"[REDACTED]"))
             .unwrap();
         assert_eq!(doc.encode().unwrap().as_bytes(), b"[REDACTED]two");
@@ -350,11 +310,10 @@ mod tests {
 
     #[test]
     fn a_removed_blob_is_dropped_on_encode() {
-        let mut doc = Document::new(
-            FormatId::new("elide.test.blobs"),
+        let mut doc = document(Decoded::new(
             JoinBlobs,
             vec![blob("a", b"one"), blob("b", b"two")],
-        );
+        ));
         doc.remove_blob(&LocalId::new("a")).unwrap();
         assert_eq!(doc.blobs().len(), 1);
         assert_eq!(doc.encode().unwrap().as_bytes(), b"two");

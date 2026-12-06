@@ -5,7 +5,7 @@ use elide_codec::content::Charset;
 use elide_codec::content::ContentData;
 #[cfg(any(feature = "txt", feature = "json"))]
 use elide_codec::extract::OffsetMap;
-use elide_codec::{Document, Encode, FormatId, Stream, StrippedContent};
+use elide_codec::{Decoded, Encode, Stream, StrippedContent};
 #[cfg(any(feature = "txt", feature = "json"))]
 use elide_core::Result;
 use elide_core::modality::Modality;
@@ -77,13 +77,13 @@ impl<H> Loaded<H> {
         }
     }
 
-    /// The leaf [`Document`] of `format` over the handler, recording what was
-    /// stripped, and written back in its charset.
-    pub(crate) fn into_document<M: Modality>(self, format: FormatId) -> Document
+    /// The leaf document over the handler, recording what was stripped, and
+    /// written back in its charset.
+    pub(crate) fn into_decoded<M: Modality>(self) -> Decoded
     where
         H: Stream<M> + Encode,
     {
-        Document::leaf(format, self.handler)
+        Decoded::leaf(self.handler)
             .with_stripped(self.stripped)
             .with_charset(self.charset)
     }

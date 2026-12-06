@@ -120,11 +120,10 @@ impl Report {
     }
 
     /// Whether the report was made from `document` (its source is the
-    /// document's), so it can be applied to it. Never for a document not
-    /// decoded through a format.
+    /// document's), so it can be applied to it.
     #[must_use]
     pub fn covers(&self, document: &Document) -> bool {
-        document.source() == Some(self.source)
+        document.source() == self.source
     }
 
     /// Every part of the report, to read.

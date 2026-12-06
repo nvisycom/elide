@@ -15,7 +15,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use elide_codec::Document;
-use elide_core::audit::AuditHash;
 use elide_core::modality::Modality;
 use elide_core::modality::text::Text;
 use elide_core::recognition::Scope;
@@ -308,11 +307,6 @@ impl Orchestrator {
     /// what it says with a [`Review`] applied by [`review`](Self::review)
     /// before applying.
     ///
-    /// # Errors
-    ///
-    /// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) for a
-    /// document not decoded through a format, which no report can be tied to.
-    ///
     /// [`with_scope`]: Self::with_scope
     /// [`anonymize_with`]: Self::anonymize_with
     /// [`re_analyze`]: Self::re_analyze
@@ -342,16 +336,16 @@ impl Orchestrator {
     ///
     /// # Errors
     ///
-    /// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) when `prior`
-    /// was produced from another document (another
-    /// [source](Document::source)): its content would be read as this one's.
+    /// [`Mismatch`](elide_core::ErrorKind::Mismatch) when `prior` was produced
+    /// from another document (another [source](Document::source)): its
+    /// content would be read as this one's.
     pub async fn re_analyze(
         &self,
         document: &mut Document,
         prior: &Artifacts,
     ) -> Result<AnalyzedDocument> {
         if !prior.covers(document) {
-            return Err(Error::malformed(
+            return Err(Error::mismatch(
                 "the artifact set was made from another document",
             ));
         }
@@ -370,7 +364,7 @@ impl Orchestrator {
         document: &mut Document,
         prior: Option<&Artifacts>,
     ) -> Result<AnalyzedDocument> {
-        let source = decoded(document)?;
+        let source = document.source();
         let mut report = Report::new(source);
         let mut artifacts = Artifacts::new(source);
         // The analysis phase batches each level's same-modality streams and
@@ -417,12 +411,13 @@ impl Orchestrator {
     ///
     /// # Errors
     ///
-    /// [`MalformedInput`] when the report was made from another document
-    /// (another [source](Document::source)), or a report part with entities
-    /// cannot be applied: no pipeline is registered for its modality, its
-    /// stream is of another modality, or it names no part of `document`. The
-    /// document may already be partly redacted then; do not encode it.
+    /// [`Mismatch`] when the report was made from another document (another
+    /// [source](Document::source)); [`MalformedInput`] when a report part with
+    /// entities cannot be applied: no pipeline is registered for its modality,
+    /// its stream is of another modality, or it names no part of `document`.
+    /// The document may already be partly redacted then; do not encode it.
     ///
+    /// [`Mismatch`]: elide_core::ErrorKind::Mismatch
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub async fn anonymize_with(
         &self,
@@ -430,9 +425,7 @@ impl Orchestrator {
         mut report: Report,
     ) -> Result<AppliedReport> {
         if !report.covers(document) {
-            return Err(Error::malformed(
-                "the report was made from another document",
-            ));
+            return Err(Error::mismatch("the report was made from another document"));
         }
         // Applying mutates the entities (each gains a redaction event), so it
         // happens on `report`'s own groups, which are returned as the audit
@@ -482,7 +475,7 @@ impl Orchestrator {
     ///
     /// # Errors
     ///
-    /// [`Integrity`](elide_core::ErrorKind::Integrity) when the review was made
+    /// [`Mismatch`](elide_core::ErrorKind::Mismatch) when the review was made
     /// against another report, or an earlier version of this one;
     /// [`NotFound`](elide_core::ErrorKind::NotFound) when an edit names an
     /// entity its part does not hold, or a part the report holds as another
@@ -599,20 +592,4 @@ impl Orchestrator {
     pub fn schema(&self) -> &Schema {
         &self.schema
     }
-}
-
-/// The [source](Document::source) of `document`, which the report and artifact
-/// set it yields carry.
-///
-/// # Errors
-///
-/// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) for a document
-/// not decoded through a format, which no report can be tied to.
-fn decoded(document: &Document) -> Result<AuditHash> {
-    document.source().ok_or_else(|| {
-        Error::malformed(
-            "the document was not decoded through a format, so no report can be tied to its \
-             content",
-        )
-    })
 }

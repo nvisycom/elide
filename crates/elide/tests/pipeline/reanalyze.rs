@@ -180,6 +180,6 @@ async fn artifacts_from_another_document_are_refused() -> Result<()> {
     else {
         panic!("artifacts from another document must be refused");
     };
-    assert_eq!(error.kind(), ErrorKind::MalformedInput);
+    assert_eq!(error.kind(), ErrorKind::Mismatch);
     Ok(())
 }

@@ -60,7 +60,7 @@ pub trait Native: Send + Sync {
     /// Write the document, with its streams' current content and its blobs'
     /// current content, into native bytes, as `context` has it.
     ///
-    /// A text document (one [`with_charset`](super::Document::with_charset))
+    /// A text document (one [`with_charset`](super::Decoded::with_charset))
     /// returns its text in UTF-8, each character `context.charset` lacks
     /// already escaped where its format has an escape for it:
     /// [`Document::encode`](super::Document::encode) then writes it in that
@@ -109,7 +109,7 @@ const LEAF_ID: &str = "body";
 /// The native document of a leaf format: one stream that encodes itself.
 ///
 /// Its stream is an `S` of modality `M`. Built by
-/// [`Document::leaf`](super::Document::leaf).
+/// [`Decoded::leaf`](super::Decoded::leaf).
 pub struct LeafDocument<M, S> {
     stream: S,
     _modality: PhantomData<fn() -> M>,

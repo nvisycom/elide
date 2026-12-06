@@ -1,8 +1,8 @@
-//! [`XlsxDocumentLoader`]: decode a workbook into a [`Document`].
+//! [`XlsxDocumentLoader`]: decode a workbook into a document.
 
 use elide_codec::content::ContentData;
 use elide_codec::extract::ExtractStream;
-use elide_codec::{Document, DocumentLoader};
+use elide_codec::{Decoded, DocumentLoader};
 use elide_core::Result;
 use elide_core::redaction::HiddenContentPolicy;
 
@@ -15,7 +15,7 @@ use crate::codec::ooxml::props::DocProps;
 use crate::codec::ooxml::{OoxmlAddresser, blobs, items, refuse_issues, sanitized};
 use crate::xlsx::{SheetFormat, Xlsx};
 
-/// A [`DocumentLoader`] that decodes an XLSX workbook into a [`Document`]: an
+/// A [`DocumentLoader`] that decodes an XLSX workbook into a document: an
 /// [`XlsxDocument`] (the cell stream, a text stream over the workbook's content
 /// outside its cells, and, when metadata is treated as content, a metadata
 /// stream per document-property part) plus a [`Blob`](elide_codec::Blob) per embedding. The
@@ -28,7 +28,7 @@ use crate::xlsx::{SheetFormat, Xlsx};
 pub(crate) struct XlsxDocumentLoader;
 
 impl DocumentLoader for XlsxDocumentLoader {
-    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Document> {
+    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Decoded> {
         let (archive, stripped) = sanitized(&content, policy, &SheetFormat)?;
         let workbook = Xlsx::open(&archive)?;
         let state = XlsxState::new(workbook.cells()?);
@@ -46,6 +46,6 @@ impl DocumentLoader for XlsxDocumentLoader {
             archive,
             policy,
         };
-        Ok(Document::new(XlsxCodec::FORMAT_ID, native, blobs).with_stripped(stripped))
+        Ok(Decoded::new(native, blobs).with_stripped(stripped))
     }
 }

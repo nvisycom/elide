@@ -25,8 +25,8 @@
 pub use elide_codec::content::{Charset, CharsetSource, ContentData};
 #[doc(inline)]
 pub use elide_codec::{
-    Blob, Document, DocumentLoader, Encode, Format, FormatId, LeafDocument, Loader, LocalId,
-    Native, Stream, StreamMut, Stripped, StrippedContent, TypedStream,
+    Blob, Decoded, Document, DocumentLoader, Encode, Format, FormatId, LeafDocument, Loader,
+    LocalId, Native, Stream, StreamMut, Stripped, StrippedContent, TypedStream,
 };
 #[doc(inline)]
 pub use elide_format::FormatRegistry;

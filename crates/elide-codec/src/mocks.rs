@@ -3,12 +3,13 @@
 //! For exercising registry, stream, and orchestration behavior without a real
 //! file format.
 //!
-//! The mock document is a [`Document`] of a body [`Stream`] plus any number of
-//! [`Blob`]s: [`MockStream`] streams the body as one chunk and redacts it by
-//! byte range, and [`MockDocument`] re-serializes the body with the (possibly
-//! redacted) blob bytes. Each blob carries a decoder [`hint`](Blob::hint)
-//! independent of its id, so a test can key a part by an extensionless id yet
-//! still name a real hint — the shape a container fold must honor.
+//! The mock document is a [`Document`](crate::Document) of a body [`Stream`]
+//! plus any number of [`Blob`]s: [`MockStream`] streams the body as one chunk
+//! and redacts it by byte range, and [`MockDocument`] re-serializes the body
+//! with the (possibly redacted) blob bytes. Each blob carries a decoder
+//! [`hint`](Blob::hint) independent of its id, so a test can key a part by an
+//! extensionless id yet still name a real hint — the shape a container fold
+//! must honor.
 //!
 //! # Wire format
 //!
@@ -27,7 +28,7 @@ use elide_core::{Component, Error, Result};
 use crate::content::ContentData;
 use crate::string::RedactRange;
 use crate::{
-    Blob, Document, DocumentLoader, EncodeContext, Format, FormatId, LocalId, Native, Stream,
+    Blob, Decoded, DocumentLoader, EncodeContext, Format, FormatId, LocalId, Native, Stream,
     StreamMut,
 };
 
@@ -184,14 +185,14 @@ impl Native for MockDocument {
     }
 }
 
-/// A [`DocumentLoader`] that decodes the mock wire format into a [`Document`].
+/// A [`DocumentLoader`] that decodes the mock wire format.
 ///
 /// The document is a [`MockDocument`] plus one [`Blob`] per embedded part.
 #[derive(Debug)]
 pub struct MockLoader;
 
 impl DocumentLoader for MockLoader {
-    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Document> {
+    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Decoded> {
         let (body, parts) = decode_mock(content.as_bytes());
         let blobs = parts
             .into_iter()
@@ -200,7 +201,7 @@ impl DocumentLoader for MockLoader {
         let native = MockDocument {
             body: MockStream { body },
         };
-        Ok(Document::new(MOCK_FORMAT_ID, native, blobs))
+        Ok(Decoded::new(native, blobs))
     }
 }
 

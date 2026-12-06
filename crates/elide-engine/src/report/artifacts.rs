@@ -112,11 +112,10 @@ impl Artifacts {
     }
 
     /// Whether the set was made from `document` (its source is the
-    /// document's), so it can seed a re-analysis of it. Never for a document
-    /// not decoded through a format.
+    /// document's), so it can seed a re-analysis of it.
     #[must_use]
     pub fn covers(&self, document: &Document) -> bool {
-        document.source() == Some(self.source)
+        document.source() == self.source
     }
 
     /// Whether the set holds no part, as when it serializes to `parts: []`.

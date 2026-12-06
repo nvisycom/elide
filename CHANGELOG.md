@@ -22,13 +22,15 @@ and this project adheres to
   `report`, `review`, and `certificate`, and the `Schema` that reads any of it
   back from its serialized form in `schema`. A report covers one document:
   `analyze`, `re_analyze`, `anonymize_with`, `anonymize`, and `read` each take
-  one `&mut Document`. `Format::decode` records a document's source, the
-  digest of its bytes and the hidden-content policy it was decoded under
-  (`Document::source`), and the report and its artifact set carry it
-  (`source`). Applying a report, or re-analyzing with an artifact set, made
-  from another document (other bytes, or the same bytes under another policy)
-  is refused (`Report::covers`, `Artifacts::covers`), as is a document not
-  decoded through a format
+  one `&mut Document`. A `DocumentLoader` decodes what a document holds
+  (`Decoded`), and only `Format::decode` makes it a `Document`, recording its
+  source, the digest of its bytes and the hidden-content policy it was decoded
+  under (`Document::source`), so every document has one. The report and its
+  artifact set carry it (`source`). Applying a report, or re-analyzing with an
+  artifact set, made from another document (other bytes, or the same bytes
+  under another policy) is refused with `ErrorKind::Mismatch`
+  (`Report::covers`, `Artifacts::covers`), as is a review made against another
+  report or an earlier version of this one
 - Every detected entity carries a tamper-evident audit trail: the recognizers
   that found it, how overlapping findings were reconciled, confidence
   adjustments, reviewer decisions, the operator picked to hide it, and the
@@ -68,7 +70,9 @@ and this project adheres to
   Each entity reports the text it matched, its span in UTF-16 as well as
   bytes, the recognizers (with their versions) and models that found it,
   the operator that redacted it, and, for an entity detection dropped, which
-  layer dropped it and the entity it lost to
+  layer dropped it and the entity it lost to. A failure throws an
+  `ElideError` whose `kind` names the toolkit's error kind as it serializes
+  (`"configuration"`, `"mismatch"`, …)
 - The rate limiter runs on wasm32, on the browser's clock and timer
 
 #### Formats

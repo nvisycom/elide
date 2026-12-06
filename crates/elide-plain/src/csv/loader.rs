@@ -4,16 +4,16 @@
 
 use csv::{ReaderBuilder, StringRecord};
 use elide_codec::content::{Charset, ContentData};
-use elide_codec::{Document, DocumentLoader};
+use elide_codec::{Decoded, DocumentLoader};
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
 
-use super::handler::{CsvData, CsvHandler, FORMAT_ID};
+use super::handler::{CsvData, CsvHandler};
 use crate::loaded::Loaded;
 
 /// Loader for delimited text. Parses with the [`csv`] crate, treating the
 /// first row as headers and auto-detecting the field delimiter unless one
-/// is set. Produces one leaf [`Document`] per input.
+/// is set. Produces one leaf document per input.
 #[derive(Debug)]
 pub(crate) struct CsvLoader {
     /// Whether the first row is a header row. Defaults to `true`.
@@ -90,8 +90,8 @@ impl Default for CsvLoader {
 impl DocumentLoader for CsvLoader {
     /// Terminal control sequences are always stripped: they are undisplayed
     /// content, which no policy chooses for.
-    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Document> {
-        Ok(self.load(content)?.into_document(FORMAT_ID))
+    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Decoded> {
+        Ok(self.load(content)?.into_decoded())
     }
 }
 
