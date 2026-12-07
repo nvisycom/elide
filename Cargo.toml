@@ -107,6 +107,7 @@ sha2 = { version = "0.11", features = [] }
 hmac = { version = "0.13", features = [] }
 hex = { version = "0.4", features = [] }
 blake3 = { version = "1.8", features = [] }
+foldhash = { version = "0.2", features = [] }
 
 # Cryptography
 aes-gcm = { version = "0.11.1", features = [] }

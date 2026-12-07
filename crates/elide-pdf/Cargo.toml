@@ -38,6 +38,10 @@ schema = ["serde", "dep:schemars"]
 ## can exercise the PDF codec without depending on `lopdf`/`image` itself.
 fixtures = []
 
+## Not an API: expose each codec layer (open, rebuild, text, redact, write,
+## check) to the `codec` benchmarks, so each is timed alone.
+bench = []
+
 ## Render pages to images via the native PDFium shared library: scanned pages
 ## for OCR, and every page under `RasterMode::Always`, each replaced by its
 ## redacted image. Requires the PDFium `.so`/`.dylib` at runtime (see
@@ -57,6 +61,9 @@ schemars = { workspace = true, features = [], optional = true }
 
 # Primitive datatypes
 bytes = { workspace = true, features = [] }
+
+# Encoding & hashing
+foldhash = { workspace = true, features = [] }
 
 # Text processing
 unicode-normalization = { workspace = true, features = [] }
@@ -93,3 +100,11 @@ lopdf = { workspace = true, default-features = false }
 
 # Image processing
 image = { workspace = true, features = ["png"] }
+
+# Testing and benchmarking
+criterion = { workspace = true }
+
+[[bench]]
+name = "codec"
+harness = false
+required-features = ["bench"]

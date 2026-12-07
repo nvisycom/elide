@@ -23,6 +23,7 @@ use std::ops::Range;
 
 use elide_core::primitive::Color;
 use elide_core::{Error, Result};
+use foldhash::fast::RandomState;
 use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Document, Object, ObjectId, StringFormat, dictionary};
 
@@ -59,9 +60,17 @@ struct Covering {
 /// operand ([`Address`]) within that stream.
 type Deletions = BTreeMap<ObjectId, BTreeMap<Address, Vec<Cut>>>;
 
+/// A map looked up once per glyph of a page, under a fast hasher seeded per
+/// process.
+type HashMap<K, V> = std::collections::HashMap<K, V, RandomState>;
+
+/// A set looked up once per glyph of a page, under a fast hasher seeded per
+/// process.
+type HashSet<T> = std::collections::HashSet<T, RandomState>;
+
 /// A glyph in the content stream object it is drawn in, as one form two
 /// pages draw is one stream.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct Located {
     stream: ObjectId,
     site: GlyphSite,
@@ -121,6 +130,10 @@ type Zeroed = BTreeSet<(ObjectId, Address)>;
 /// them.
 type Codes = BTreeMap<ObjectId, BTreeSet<Vec<u8>>>;
 
+/// A glyph's code, as collected before it joins its [`Codes`]: the
+/// `/ToUnicode` CMap that maps it, its length in bytes, and its value.
+type Code = (ObjectId, usize, u32);
+
 /// Redact `detections` in `edit` by deleting the glyphs that drew them,
 /// located through `blocks`, the walk of the pristine document `source` that
 /// the detections index.
@@ -144,10 +157,12 @@ type Codes = BTreeMap<ObjectId, BTreeSet<Vec<u8>>>;
 ///   rather than silently leaving that text in place.
 pub(super) fn delete(redaction: &TextRedaction<'_>, edit: &mut Edit) -> Result<()> {
     let pristine = redaction.source.doc();
+    let to_delete = deletions(pristine, redaction.blocks, redaction.detections)?;
     let deleting = Deleting {
         pristine,
         blocks: redaction.blocks,
-        to_delete: deletions(pristine, redaction.blocks, redaction.detections)?,
+        deleted: located_set(&to_delete, |_| true),
+        to_delete,
     };
     let (deleted, surviving) = deleting.codes()?;
     let doc = edit.doc_mut();
@@ -166,13 +181,15 @@ struct Deleting<'a> {
     pristine: &'a Document,
     blocks: &'a [TextBlock],
     to_delete: Deletions,
+    /// Every glyph `to_delete` cuts, looked up once per glyph of each page.
+    deleted: HashSet<Located>,
 }
 
 /// The glyphs a deletion marks: those covered, with their color, and those
 /// removed outright.
 struct Marks {
-    covered: BTreeMap<Located, Color>,
-    removed: BTreeSet<Located>,
+    covered: HashMap<Located, Color>,
+    removed: HashSet<Located>,
 }
 
 impl Deleting<'_> {
@@ -188,11 +205,12 @@ impl Deleting<'_> {
     ///
     /// # Errors
     ///
-    /// As [`Streams::of`] and [`record_code`].
+    /// As [`Streams::of`] and [`glyph_code`].
     fn codes(&self) -> Result<(Codes, Codes)> {
-        let deleted = located_set(&self.to_delete, |_| true);
-        let mut deleted_codes = Codes::new();
-        let mut surviving_codes = Codes::new();
+        // Collected unordered, as every glyph of every page is seen and most
+        // codes recur, then ordered once.
+        let mut deleted_codes = HashSet::<Code>::default();
+        let mut surviving_codes = HashSet::<Code>::default();
         for block in self.blocks {
             let mut stream = Streams::new(self.pristine, block.page_id);
             for glyph in block
@@ -201,15 +219,17 @@ impl Deleting<'_> {
                 .iter()
                 .filter_map(|run| run.source.as_ref())
             {
-                let codes = if deleted.contains(&stream.locate(glyph)?) {
+                let codes = if self.deleted.contains(&stream.locate(glyph)?) {
                     &mut deleted_codes
                 } else {
                     &mut surviving_codes
                 };
-                record_code(block, glyph, codes)?;
+                if let Some(code) = glyph_code(block, glyph)? {
+                    codes.insert(code);
+                }
             }
         }
-        Ok((deleted_codes, surviving_codes))
+        Ok((ordered(deleted_codes), ordered(surviving_codes)))
     }
 
     /// The `ET` of each text object of `blocks`, read from `pristine`, whose
@@ -221,14 +241,13 @@ impl Deleting<'_> {
     ///
     /// As [`Streams::of`].
     fn emptied_clips(&self) -> Result<Emptied> {
-        let deleted = located_set(&self.to_delete, |_| true);
         let mut emptied = Emptied::new();
         for block in self.blocks {
             let mut stream = Streams::new(self.pristine, block.page_id);
             for text in &block.clipping {
                 let mut all = true;
                 for glyph in &text.glyphs {
-                    if !deleted.contains(&stream.locate(glyph)?) {
+                    if !self.deleted.contains(&stream.locate(glyph)?) {
                         all = false;
                         break;
                     }
@@ -259,7 +278,11 @@ impl Deleting<'_> {
         let none = BTreeSet::new();
         for (id, sites) in &self.to_delete {
             let bytes = stream_content(self.pristine, *id)?;
-            if stream_content(doc, *id)? != bytes {
+            // The edit starts as a copy, so a stream nothing has written is the
+            // same object in both, and is not decoded a second time.
+            let unchanged = self.pristine.get_object(*id).ok() == doc.get_object(*id).ok()
+                || stream_content(doc, *id)? == bytes;
+            if !unchanged {
                 return Err(Error::redaction(format!(
                     "content stream {id:?} changed after its text was read, so its glyphs \
                      cannot be located"
@@ -289,13 +312,14 @@ impl Deleting<'_> {
     /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
     /// page's content can't be read or the boxes encoded.
     fn draw_covers(&self, doc: &mut Document, zeroed: &Zeroed) -> Result<()> {
-        let marks = Marks {
-            covered: located(&self.to_delete, |cut| cut.cover.map(|cover| cover.color)),
-            removed: located_set(&self.to_delete, |cut| cut.cover.is_none()),
-        };
-        if marks.covered.is_empty() {
+        let covered = located(&self.to_delete, |cut| cut.cover.map(|cover| cover.color));
+        if covered.is_empty() {
             return Ok(());
         }
+        let marks = Marks {
+            covered,
+            removed: located_set(&self.to_delete, |cut| cut.cover.is_none()),
+        };
         for block in self.blocks {
             let runs = self.box_runs(block, &marks.covered)?;
             let rects = self.moved_rects(block, &marks, zeroed)?;
@@ -383,7 +407,7 @@ impl Deleting<'_> {
     fn box_runs(
         &self,
         block: &TextBlock,
-        covered: &BTreeMap<Located, Color>,
+        covered: &HashMap<Located, Color>,
     ) -> Result<Vec<BoxRun>> {
         let mut stream = Streams::new(self.pristine, block.page_id);
         let mut runs = Vec::new();
@@ -422,15 +446,20 @@ fn deletions(
     // Each glyph a detection asks to delete, with the color of the cover it
     // asks for, resolved per string before any cover needs its number: a
     // glyph both removed and covered is removed, and needs none.
-    let mut requested: BTreeMap<ObjectId, BTreeMap<Address, Vec<Cut<Color>>>> = BTreeMap::new();
+    let mut on_pages: BTreeMap<u32, Vec<&Detection>> = BTreeMap::new();
+    for detection in detections {
+        on_pages.entry(detection.page).or_default().push(detection);
+    }
+    let mut requested: HashMap<(ObjectId, Address), Vec<Cut<Color>>> = HashMap::default();
     for block in blocks {
+        let Some(on_page) = on_pages.get(&block.page) else {
+            continue;
+        };
         let mut stream = Streams::new(pristine, block.page_id);
-        for detection in detections.iter().filter(|d| d.page == block.page) {
+        for detection in on_page {
             for glyph in block.offsets.glyph_bytes(detection.chars.clone()) {
                 requested
-                    .entry(stream.of(&glyph)?)
-                    .or_default()
-                    .entry(glyph.address)
+                    .entry((stream.of(&glyph)?, glyph.address))
                     .or_default()
                     .push(Cut {
                         bytes: glyph.bytes,
@@ -439,43 +468,45 @@ fn deletions(
             }
         }
     }
+    // Ordered once, so a string that can't be cut is reported the same way
+    // every run.
+    let mut requested: Vec<_> = requested.into_iter().collect();
+    requested.sort_unstable_by_key(|(site, _)| *site);
     let numbers = if detections.iter().any(|d| d.cover.is_some()) {
         numbers(pristine, blocks)?
     } else {
         Numbers::new()
     };
     let mut to_delete = Deletions::new();
-    for (stream, sites) in requested {
-        for (address, cuts) in sites {
-            let cuts = resolved(&cuts).ok_or_else(|| {
-                Error::redaction(format!(
-                    "the glyphs at operation {} operand {} of {:?} decode differently on the \
-                     pages drawing them, so they cannot be deleted",
-                    address.op, address.operand, address.stream
-                ))
-            })?;
-            let cuts = cuts
-                .into_iter()
-                .map(|cut| {
-                    let cover = match cut.cover {
-                        Some(color) => {
-                            let site = GlyphSite {
-                                address,
-                                byte_start: cut.bytes.start,
-                            };
-                            let number = cover_number(&numbers, Located { stream, site })?;
-                            Some(Covering { number, color })
-                        }
-                        None => None,
-                    };
-                    Ok(Cut {
-                        bytes: cut.bytes,
-                        cover,
-                    })
+    for ((stream, address), cuts) in requested {
+        let cuts = resolved(&cuts).ok_or_else(|| {
+            Error::redaction(format!(
+                "the glyphs at operation {} operand {} of {:?} decode differently on the \
+                 pages drawing them, so they cannot be deleted",
+                address.op, address.operand, address.stream
+            ))
+        })?;
+        let cuts = cuts
+            .into_iter()
+            .map(|cut| {
+                let cover = match cut.cover {
+                    Some(color) => {
+                        let site = GlyphSite {
+                            address,
+                            byte_start: cut.bytes.start,
+                        };
+                        let number = cover_number(&numbers, Located { stream, site })?;
+                        Some(Covering { number, color })
+                    }
+                    None => None,
+                };
+                Ok(Cut {
+                    bytes: cut.bytes,
+                    cover,
                 })
-                .collect::<Result<_>>()?;
-            to_delete.entry(stream).or_default().insert(address, cuts);
-        }
+            })
+            .collect::<Result<_>>()?;
+        to_delete.entry(stream).or_default().insert(address, cuts);
     }
     check_boundaries(pristine, blocks, &to_delete)?;
     Ok(to_delete)
@@ -496,6 +527,15 @@ fn check_boundaries(
     blocks: &[TextBlock],
     to_delete: &Deletions,
 ) -> Result<()> {
+    // Each string's cuts, found once per glyph drawn.
+    let string_cuts: HashMap<(ObjectId, Address), &[Cut]> = to_delete
+        .iter()
+        .flat_map(|(&id, sites)| {
+            sites
+                .iter()
+                .map(move |(&address, cuts)| ((id, address), cuts.as_slice()))
+        })
+        .collect();
     for block in blocks {
         let mut stream = Streams::new(pristine, block.page_id);
         for step in &block.steps {
@@ -503,10 +543,7 @@ fn check_boundaries(
                 continue;
             };
             let id = stream.of(glyph)?;
-            let Some(cuts) = to_delete
-                .get(&id)
-                .and_then(|sites| sites.get(&glyph.address))
-            else {
+            let Some(cuts) = string_cuts.get(&(id, glyph.address)) else {
                 continue;
             };
             // The cuts are sorted and apart, so only the first ending past
@@ -696,7 +733,7 @@ fn covered_spans(runs: &[BoxRun]) -> Vec<(Color, Range<usize>)> {
 }
 
 /// Each glyph `to_delete` cuts that `keep` keeps, where it is drawn.
-fn located_set(to_delete: &Deletions, keep: impl Fn(&Cut) -> bool) -> BTreeSet<Located> {
+fn located_set(to_delete: &Deletions, keep: impl Fn(&Cut) -> bool) -> HashSet<Located> {
     located(to_delete, |cut| keep(cut).then_some(()))
         .into_keys()
         .collect()
@@ -704,8 +741,8 @@ fn located_set(to_delete: &Deletions, keep: impl Fn(&Cut) -> bool) -> BTreeSet<L
 
 /// Each glyph `to_delete` cuts that `pick` picks, where it is drawn, with
 /// what `pick` picks of it.
-fn located<T>(to_delete: &Deletions, pick: impl Fn(&Cut) -> Option<T>) -> BTreeMap<Located, T> {
-    let mut found = BTreeMap::new();
+fn located<T>(to_delete: &Deletions, pick: impl Fn(&Cut) -> Option<T>) -> HashMap<Located, T> {
+    let mut found = HashMap::default();
     for (&stream, sites) in to_delete {
         for (&address, cuts) in sites {
             for cut in cuts {
@@ -800,29 +837,39 @@ fn stream_content(doc: &Document, id: ObjectId) -> Result<Vec<u8>> {
         .decoded()
 }
 
-/// Record the code of `glyph`, drawn on `block`'s page, in `codes` against
-/// its font's `/ToUnicode` CMap; nothing for a font with none.
+/// The code of `glyph`, drawn on `block`'s page, against its font's
+/// `/ToUnicode` CMap; `None` for a font with none.
 ///
 /// # Errors
 ///
 /// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if the glyph
 /// names no font of the page, or spells no code.
-fn record_code(block: &TextBlock, glyph: &GlyphBytes, codes: &mut Codes) -> Result<()> {
+fn glyph_code(block: &TextBlock, glyph: &GlyphBytes) -> Result<Option<Code>> {
     let font = block
         .fonts
         .get(usize::from(glyph.font))
         .ok_or_else(|| Error::redaction(format!("page {} glyph names no font", block.page)))?;
     let Some(cmap) = font.to_unicode else {
-        return Ok(());
+        return Ok(None);
     };
-    let code = glyph.code.to_be_bytes();
     let len = glyph.bytes.len();
-    let bytes = code
-        .get(code.len().wrapping_sub(len)..)
-        .filter(|bytes| !bytes.is_empty())
-        .ok_or_else(|| missing_glyph(&glyph.address))?;
-    codes.entry(cmap).or_default().insert(bytes.to_vec());
-    Ok(())
+    if !(1..=4).contains(&len) {
+        return Err(missing_glyph(&glyph.address));
+    }
+    Ok(Some((cmap, len, glyph.code)))
+}
+
+/// `codes`, each as its bytes, by its CMap.
+fn ordered(codes: HashSet<Code>) -> Codes {
+    let mut ordered = Codes::new();
+    for (cmap, len, code) in codes {
+        let bytes = code.to_be_bytes();
+        ordered
+            .entry(cmap)
+            .or_default()
+            .insert(bytes[bytes.len() - len..].to_vec());
+    }
+    ordered
 }
 
 /// The error for a glyph whose bytes are not at the `address` the walk

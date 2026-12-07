@@ -64,13 +64,13 @@ pub(crate) trait DocumentExt {
     /// content stream is missing or cannot be decoded.
     fn page_content(&self, page: ObjectId) -> Result<Vec<u8>>;
 
-    /// Write `content` as the decompressed body of the stream `id`, leaving its
-    /// other keys intact.
+    /// Write `content` as the body of the stream `id`, compressed where it
+    /// compresses, leaving its other keys intact.
     ///
     /// # Errors
     ///
     /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
-    /// `id` is not a stream.
+    /// `id` is not a stream, or `content` cannot be compressed.
     fn set_stream_content(&mut self, id: ObjectId, content: Vec<u8>) -> Result<()>;
 }
 
@@ -140,7 +140,9 @@ impl DocumentExt for Document {
         match self.get_object_mut(id) {
             Ok(Object::Stream(stream)) => {
                 stream.set_plain_content(content);
-                Ok(())
+                stream
+                    .compress()
+                    .map_err(|e| Error::malformed(format!("could not compress a stream: {e}")))
             }
             _ => Err(Error::malformed(format!(
                 "object {id:?} is not a stream to rewrite"
