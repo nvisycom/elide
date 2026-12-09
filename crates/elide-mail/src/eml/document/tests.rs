@@ -638,6 +638,64 @@ Content-Type: multipart/related; boundary=r; start=\"<root@x.org>\"\r\n\r\n\
 }
 
 #[test]
+fn a_related_type_follows_its_new_root() {
+    let mut doc = Doc::load(
+        "MIME-Version: 1.0\r\n\
+Content-Type: multipart/related; boundary=r; type=\"application/x-unknown\"; \
+start=\"<root@x.org>\"\r\n\r\n\
+--r\r\nContent-Type: application/x-unknown\r\nContent-ID: <root@x.org>\r\n\r\nX\r\n\
+--r\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>\r\n\
+--r--\r\n",
+    );
+    let root = doc.ids()[0].to_owned();
+    doc.remove(&root);
+    let out = doc.encoded();
+    assert!(
+        out.contains("Content-Type: multipart/related; boundary=r; type=\"text/html\"\r\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_related_type_follows_its_first_part_with_no_start() {
+    let load = |root_type: &str| {
+        Doc::load(&format!(
+            "MIME-Version: 1.0\r\n\
+Content-Type: multipart/related; boundary=r; type={root_type}\r\n\r\n\
+--r\r\nContent-Type: application/x-unknown\r\n\r\nX\r\n\
+--r\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>\r\n\
+--r--\r\n"
+        ))
+    };
+    let mut doc = load("application/x-unknown");
+    let root = doc.ids()[0].to_owned();
+    doc.remove(&root);
+    let out = doc.encoded();
+    assert!(out.contains("; type=\"text/html\"\r\n"), "{out}");
+    // One already naming it stays as written.
+    let mut doc = load("Text/HTML");
+    doc.remove(&root);
+    let out = doc.encoded();
+    assert!(out.contains("; type=Text/HTML\r\n"), "{out}");
+}
+
+#[tokio::test]
+async fn a_related_start_leaves_out_a_comment_on_its_roots_id() {
+    let mut doc = Doc::load(
+        "MIME-Version: 1.0\r\n\
+Content-Type: multipart/related; boundary=r; start=\"<jane@example.com>\"\r\n\r\n\
+--r\r\nContent-Type: text/html\r\nContent-ID: <jane@example.com> (note)\r\n\r\n<p>Hi</p>\r\n\
+--r--\r\n",
+    );
+    doc.redact(&[("jane@example.com", "[EMAIL_ADDRESS]")]).await;
+    let out = doc.encoded();
+    assert!(
+        out.contains("start=\"<EMAIL_ADDRESS@redacted.invalid>\""),
+        "{out}"
+    );
+}
+
+#[test]
 fn a_forwarded_message_may_not_write_a_delimiter_around_it() {
     let mut doc = Doc::load(
         "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
@@ -678,4 +736,38 @@ Subject: inner\r\n\r\nbefore\r\n\
     );
     let out = doc.encoded();
     assert!(out.contains("\r\n=2D-b\r\nafter"), "{out}");
+}
+
+/// A forward, or any body but text, written in quoted-printable keeps its
+/// every byte: a line feed alone in a message whose lines end in CRLF too.
+#[test]
+fn a_quoted_printable_body_that_is_not_text_keeps_its_bytes() {
+    let mut doc = Doc::load(
+        "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n\
+Subject: inner\r\n\r\nbody\r\n\
+--b\r\nContent-Type: application/octet-stream\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n\
+data\r\n\
+--b--\r\n",
+    );
+    doc.replace("part-1.eml", b"Subject: x\r\n\r\n\n\x01\x00");
+    let id = doc.ids()[1].to_owned();
+    doc.replace(&id, b"a\nb");
+    let out = doc.encoded();
+    assert!(out.contains("Subject: x\r\n\r\n=0A=01=00\r\n--b"), "{out}");
+    assert!(
+        out.contains("Content-Transfer-Encoding: quoted-printable\r\n\r\na=0Ab\r\n--b--"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_redeclared_charset_cannot_end_its_field() {
+    let mut doc =
+        Doc::load("MIME-Version: 1.0\r\nContent-Type: text/plain; charset=us-ascii\r\n\r\nHi\r\n");
+    let id = doc.ids()[0].to_owned();
+    doc.replace_as(&id, "Hi", "text/plain; charset=\"x\r\nBcc: a\"");
+    let out = doc.encoded();
+    assert!(!out.contains("\r\nBcc"), "{out}");
+    assert!(out.contains("charset=\"xBcc: a\""), "{out}");
 }

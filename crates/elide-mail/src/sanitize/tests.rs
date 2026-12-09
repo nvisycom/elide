@@ -391,3 +391,48 @@ fn a_signed_parts_kept_metadata_dropped_in_unwrapping_is_recorded() {
         ]
     );
 }
+
+#[test]
+fn an_attached_multipart_is_no_rendition() {
+    let raw = "Content-Type: multipart/alternative; boundary=a\r\n\r\n\
+--a\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>\r\n\
+--a\r\nContent-Type: multipart/mixed; boundary=m\r\nContent-Disposition: attachment\r\n\r\n\
+--m\r\nContent-Type: text/html\r\n\r\n<p>Report</p>\r\n--m--\r\n\
+--a--\r\n";
+    let (out, _) = sanitize(raw);
+    assert!(out.contains("<p>Hi</p>"), "{out}");
+    assert!(!out.contains("Report"), "{out}");
+}
+
+/// A `start` naming no part is taken out, and the related part is read
+/// rooted at its first part before and after, so what is kept passes the
+/// check.
+#[test]
+fn a_rendition_with_a_start_naming_no_part_is_rooted_at_its_first() {
+    let raw = "Content-Type: multipart/alternative; boundary=a\r\n\r\n\
+--a\r\nContent-Type: text/plain\r\n\r\nHi\r\n\
+--a\r\nContent-Type: multipart/related; boundary=r; start=\"<gone@x>\"\r\n\r\n\
+--r\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>\r\n--r--\r\n\
+--a--\r\n";
+    let (out, _) = sanitize(raw);
+    assert!(!out.contains("gone@x"), "{out}");
+    assert!(!out.contains("text/plain"), "{out}");
+    assert!(out.contains("<p>Hi</p>"), "{out}");
+}
+
+/// An untyped part signed in a digest is text, as its place in the
+/// signature says, not the message its place in the digest would.
+#[test]
+fn an_untyped_signed_part_keeps_its_type_in_a_digest() {
+    let raw = "Content-Type: multipart/digest; boundary=d\r\n\r\n\
+--d\r\nContent-Type: multipart/signed; boundary=s\r\n\r\n\
+--s\r\n\r\nplain words\r\n\
+--s\r\nContent-Type: application/pgp-signature\r\n\r\nc2ln\r\n--s--\r\n--d--\r\n";
+    let (out, _) = sanitize(raw);
+    assert!(
+        out.contains("--d\r\nContent-Type: text/plain\r\n\r\nplain words"),
+        "{out}"
+    );
+    let outline = Outline::read(out.as_bytes()).unwrap();
+    assert_eq!(outline.root.children()[0].mime_type, "text/plain");
+}

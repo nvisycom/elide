@@ -37,12 +37,11 @@ impl HeaderSpan {
     ///
     /// Only the stretch that changed is rewritten when it can be written as
     /// it is where it lands (a name's words, a quoted string's inside, a
-    /// subject's text), lies within one stretch of the item, and forms no
-    /// encoded word, nor a percent escape, with the bytes around it; else the
-    /// item is written again
-    /// whole, a name as a quoted string or encoded words. An address a
-    /// redaction left unreadable is written as the stand-in its value
-    /// derives.
+    /// subject's text), lies within one stretch of the item, stands beside
+    /// no encoded word, and forms no encoded word, nor a percent escape, with
+    /// the bytes around it; else the item is written again whole, a name as
+    /// a quoted string or encoded words. An address a redaction left
+    /// unreadable is written as the stand-in its value derives.
     fn edits(&self, value: &str, le: LineEnding) -> Vec<Edit> {
         if value == self.read {
             return Vec::new();
@@ -62,6 +61,7 @@ impl HeaderSpan {
             && let Some(Rewrite { raw, text }) = self.offsets.rewrite(&self.read, value)
             && self.item.holds(&raw)
             && !self.item.decoded.escapes_across(&raw)
+            && !self.item.decoded.borders_word(&raw)
             && let Some(text) = self.item.fit(&raw, text)
         {
             return vec![Edit::new(raw, text)];
@@ -294,15 +294,26 @@ impl Headers {
     /// `charset`: its value written over, or the parameter added.
     pub(super) fn with_charset(&self, index: usize, charset: &str) -> Edit {
         let field = &self.fields[index];
-        let value = if charset.chars().all(is_token) {
-            charset.to_owned()
-        } else {
-            format!("\"{}\"", charset.replace(['"', '\\'], ""))
-        };
+        let value = charset_value(charset);
         match &field.params.charset {
             Some(range) => Edit::new(range.clone(), value),
             None => Edit::insert(field.params.end, format!("; charset={value}")),
         }
+    }
+}
+
+/// `charset` as a parameter value: a token as it is, else quoted, with no
+/// quote, backslash, or control character (a line break would end the
+/// field) left in it.
+pub(super) fn charset_value(charset: &str) -> String {
+    if charset.chars().all(is_token) {
+        charset.to_owned()
+    } else {
+        let quoted: String = charset
+            .chars()
+            .filter(|&c| c != '"' && c != '\\' && !c.is_control())
+            .collect();
+        format!("\"{quoted}\"")
     }
 }
 
@@ -440,6 +451,61 @@ x",
         assert_eq!(out, "Subject: Hello\r\nTo: a@b.org\r\n\r\nx");
         let (_, out) = written(raw, &[Some("HelloJane")]);
         assert_eq!(out, "Subject: HelloJane\r\nTo: a@b.org\r\n\r\nx");
+    }
+
+    #[test]
+    fn a_change_beside_an_encoded_word_writes_the_value_again() {
+        for (raw, value) in [
+            ("Subject: =?UTF-8?Q?Jane?= Doe\r\n\r\nx", "JaneDoe"),
+            (
+                "Subject: =?UTF-8?Q?Jane?= x =?UTF-8?Q?Doe?=\r\n\r\nx",
+                "Jane Doe",
+            ),
+        ] {
+            let (_, out) = written(raw, &[Some(value)]);
+            assert_eq!(written(&out, &[]).0, [value], "{out}");
+        }
+        // Apart from one, the change stays where it is.
+        let (_, out) = written(
+            "Subject: =?UTF-8?Q?Hi?= Jane Doe\r\n\r\nx",
+            &[Some("Hi Jane [NAME]")],
+        );
+        assert_eq!(out, "Subject: =?UTF-8?Q?Hi?= Jane [NAME]\r\n\r\nx");
+    }
+
+    #[test]
+    fn a_change_over_a_nested_comment_writes_the_comment_again() {
+        let raw = "To: a@b.org (a(b)c)\r\n\r\nx";
+        let (read, out) = written(raw, &[None, Some("x)c")]);
+        assert_eq!(read, ["a@b.org", "a(b)c"]);
+        assert_eq!(written(&out, &[]).0, ["a@b.org", "x)c"], "{out}");
+        // Within the nested one, it stays where it is.
+        let (_, out) = written(raw, &[None, Some("a(X)c")]);
+        assert_eq!(out, "To: a@b.org (a(X)c)\r\n\r\nx");
+    }
+
+    #[test]
+    fn a_quoted_filename_reads_an_encoded_word_holding_a_parenthesis() {
+        let (read, _) = written(
+            "Content-Type: application/pdf; name=\"=?ISO-2022-JP?Q?=1B$B;3=1B(B?=\"\r\n\r\nx",
+            &[],
+        );
+        assert_eq!(read, ["山"]);
+    }
+
+    #[test]
+    fn a_backslash_ending_an_open_quote_keeps_the_line_break() {
+        let raw = "Content-Disposition: attachment; filename=\"a\\\nSubject: x\n\nb";
+        let outline = Outline::read(raw.as_bytes()).unwrap();
+        let (_, mut items) = Headers::read(raw.as_bytes(), &outline);
+        let item = items
+            .iter_mut()
+            .find(|item| item.value.starts_with('a'))
+            .unwrap();
+        item.value = "Zoë.pdf".to_owned();
+        let out = edit::apply(raw.as_bytes(), edits(&items, LineEnding::Lf)).unwrap();
+        let out = String::from_utf8(out).unwrap();
+        assert!(out.contains("\nSubject: x\n"), "{out}");
     }
 
     #[test]

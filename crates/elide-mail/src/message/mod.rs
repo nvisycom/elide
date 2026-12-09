@@ -206,23 +206,23 @@ impl Node {
     /// The root part this `multipart/related`'s `start` names by its
     /// `Content-ID`; `None` when it has no `start`, or one naming no part.
     pub(crate) fn named_root(&self) -> Option<&Node> {
-        self.params.start.as_ref().and(self.related_root())
+        let start = self.params.start.as_ref()?;
+        if self.mime_type != "multipart/related" {
+            return None;
+        }
+        self.children()
+            .iter()
+            .find(|child| child.content_id.as_ref() == Some(start))
     }
 
     /// The root part of this `multipart/related`: the child its `start` names
-    /// by `Content-ID`, else its first (RFC 2387 §3.2); `None` for any other
-    /// part, or a `start` that names no child.
+    /// by `Content-ID`, else its first (RFC 2387 §3.2), as it is once a
+    /// `start` naming no child is taken out; `None` for any other part.
     pub(crate) fn related_root(&self) -> Option<&Node> {
         if self.mime_type != "multipart/related" {
             return None;
         }
-        let children = self.children();
-        match &self.params.start {
-            Some(start) => children
-                .iter()
-                .find(|child| child.content_id.as_ref() == Some(start)),
-            None => children.first(),
-        }
+        self.named_root().or(self.children().first())
     }
 
     /// Where the blank line ending the header block starts in `raw`: where a
@@ -365,11 +365,15 @@ fn node(part: &MessagePart<'_>, section: String, within: Within) -> Node {
 }
 
 /// The identifier `id` names, as a `Content-ID` and the `start` naming one
-/// are compared: without its angle brackets and the space around them.
+/// are compared: what its angle brackets hold, without the space or comments
+/// around them, else all of it without a stray bracket at either end.
 pub(crate) fn bare_id(id: &str) -> String {
-    id.trim()
-        .trim_start_matches('<')
-        .trim_end_matches('>')
+    id.split_once('<')
+        .and_then(|(_, rest)| rest.split_once('>'))
+        .map_or_else(
+            || id.trim().trim_start_matches('<').trim_end_matches('>'),
+            |(inner, _)| inner,
+        )
         .trim()
         .to_owned()
 }

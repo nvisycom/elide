@@ -39,6 +39,9 @@ pub(crate) enum Context {
     /// a space, but which keeps the line a continuation, so is never written
     /// over alone.
     Fold,
+    /// A parenthesis of a comment nested in another: read as written, but
+    /// what holds the comments together, so never written over alone.
+    Nested,
 }
 
 /// One stretch of a [`Decoded`] text, and where it came from.
@@ -128,8 +131,10 @@ impl Decoded {
     }
 
     /// The raw bytes `range` of `raw`, read as written in `context`, but for
-    /// the line breaks folding them, which a reader leaves out, and the space
-    /// or tab after each, which it reads in [`Context::Fold`].
+    /// the line breaks folding them, which a reader leaves out, the space or
+    /// tab after each, which it reads in [`Context::Fold`], and in a comment
+    /// each parenthesis (one a backslash quotes is read before), which it
+    /// reads in [`Context::Nested`].
     pub(crate) fn unfolded(&mut self, raw: &[u8], range: Range<usize>, context: Context) {
         let mut start = range.start;
         for at in range.clone() {
@@ -142,6 +147,10 @@ impl Decoded {
                 && matches!(raw[at], b' ' | b'\t')
             {
                 self.verbatim(raw, at..at + 1, Context::Fold);
+                start = at + 1;
+            } else if context == Context::Comment && matches!(raw[at], b'(' | b')') {
+                self.verbatim(raw, start..at, context);
+                self.verbatim(raw, at..at + 1, Context::Nested);
                 start = at + 1;
             }
         }
@@ -251,6 +260,28 @@ impl Decoded {
         })
     }
 
+    /// Whether the raw bytes `raw` of this value stand beside an encoded
+    /// word, with nothing but space between: writing over them could join
+    /// the word to what follows it (`=?…?=Doe`), which then reads as
+    /// written, or leave only space between two words, which a reader drops.
+    pub(crate) fn borders_word(&self, raw: &Range<usize>) -> bool {
+        let mut words = self
+            .pieces
+            .iter()
+            .filter(|piece| piece.context == Context::Word);
+        words.any(|word| {
+            let between = if word.raw.end <= raw.start {
+                word.raw.end..raw.start
+            } else {
+                raw.end.min(word.raw.start)..word.raw.start
+            };
+            self.pieces
+                .iter()
+                .filter(|piece| piece.raw.start < between.end && between.start < piece.raw.end)
+                .all(|piece| self.text[piece.decoded.clone()].trim().is_empty())
+        })
+    }
+
     /// `text` written over the raw bytes `raw` of this value, escaped for the
     /// one context every piece there sits in, if that context can hold it.
     /// `address` says the value is an address, whose atoms take `@` and no
@@ -293,7 +324,7 @@ fn escape(context: Context, text: &str, address: bool) -> Option<String> {
         Context::Token => (!text.is_empty() && text.chars().all(is_token)).then(|| text.to_owned()),
         Context::Extended => Some(encoding::percent_encoded(text)),
         Context::ExtendedAscii => text.is_ascii().then(|| encoding::percent_encoded(text)),
-        Context::Word | Context::Fold => None,
+        Context::Word | Context::Fold | Context::Nested => None,
     }
 }
 

@@ -112,3 +112,10 @@ Content-Type: multipart/mixed; boundary=inner\r\n\r\n--inner\r\n\r\nunterminated
     let outline = outline(raw);
     assert_eq!(leaf(&children(&outline.root)[0]).kind, LeafKind::Message);
 }
+
+#[test]
+fn a_bare_id_is_what_its_brackets_hold() {
+    assert_eq!(bare_id(" <a@b> (note)"), "a@b");
+    assert_eq!(bare_id("a@b"), "a@b");
+    assert_eq!(bare_id("<a@b"), "a@b");
+}

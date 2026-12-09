@@ -432,8 +432,36 @@ pub(crate) fn base64(body: &[u8], le: LineEnding) -> Vec<u8> {
 /// keeping every line within [`BODY_LINE`] characters, and its line breaks
 /// written as `le`.
 pub(crate) fn quoted_printable(text: &[u8], le: LineEnding) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len() + text.len() / 8);
-    for (i, line) in lines(text).enumerate() {
+    quoted_printable_lines(lines(text), text.len(), le)
+}
+
+/// `bytes` in quoted-printable, each of them as it is once decoded: only
+/// `le` is written as a line break, and any other carriage return or line
+/// feed escaped, as a reader decodes a line break as it is written.
+pub(crate) fn quoted_printable_exact(bytes: &[u8], le: LineEnding) -> Vec<u8> {
+    let le_bytes = le.as_bytes();
+    let mut rest = Some(bytes);
+    let lines = iter::from_fn(move || {
+        let line = rest?;
+        match line.windows(le_bytes.len()).position(|w| w == le_bytes) {
+            Some(at) => {
+                rest = Some(&line[at + le_bytes.len()..]);
+                Some(&line[..at])
+            }
+            None => rest.take(),
+        }
+    });
+    quoted_printable_lines(lines, bytes.len(), le)
+}
+
+/// `lines` in quoted-printable, joined by `le`; `len` is their bytes'.
+fn quoted_printable_lines<'a>(
+    lines: impl Iterator<Item = &'a [u8]>,
+    len: usize,
+    le: LineEnding,
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(len + len / 8);
+    for (i, line) in lines.enumerate() {
         if i > 0 {
             out.extend_from_slice(le.as_bytes());
         }
@@ -592,6 +620,18 @@ mod tests {
         assert!(
             long.split(|&b| b == b'\n')
                 .all(|line| line.len() <= BODY_LINE)
+        );
+    }
+
+    #[test]
+    fn exact_quoted_printable_breaks_lines_only_at_its_line_ending() {
+        assert_eq!(
+            quoted_printable_exact(b"a\r\nb\nc\r", LineEnding::Crlf),
+            b"a\r\nb=0Ac=0D"
+        );
+        assert_eq!(
+            quoted_printable_exact(b"a\r\nb\n--c", LineEnding::Lf),
+            b"a=0D\nb\n=2D-c"
         );
     }
 

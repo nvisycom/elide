@@ -42,6 +42,9 @@ pub(crate) struct Params {
     /// The `start` parameter, if it has one: the `Content-ID` of a
     /// `multipart/related`'s root.
     pub(crate) start: Option<Param>,
+    /// The `type` parameter, if it has one: the media type of a
+    /// `multipart/related`'s root.
+    pub(crate) root_type: Option<Range<usize>>,
     /// Where the value's last token ends, where a parameter is added.
     pub(crate) end: usize,
 }
@@ -144,16 +147,18 @@ pub(crate) fn mime(raw: &[u8], range: Range<usize>) -> Mime {
             continue;
         };
         let attribute = attribute.to_ascii_lowercase();
-        // `charset` and `start` are read as plain names only: `start*x` is
-        // another parameter, which must not stand for `start`.
+        // `charset`, `start`, and `type` are read as plain names only:
+        // `start*x` is another parameter, which must not stand for `start`.
+        // The first of each is the one a reader reads.
         match attribute.as_str() {
-            "charset" => params.charset = Some(value.range()),
-            "start" => {
+            "charset" if params.charset.is_none() => params.charset = Some(value.range()),
+            "start" if params.start.is_none() => {
                 params.start = Some(Param {
                     value: value.range(),
                     whole: separator..value.range().end,
                 });
             }
+            "type" if params.root_type.is_none() => params.root_type = Some(value.range()),
             _ => {}
         }
         let (attribute, extended) = match attribute.strip_suffix('*') {
@@ -333,7 +338,8 @@ impl Escaped {
             (range.start, range.end)
         };
         while at < end {
-            let len = if quoted && raw[at] == b'\\' && at + 1 < end {
+            let len = if quoted && raw[at] == b'\\' && at + 1 < end && lex::is_quotable(raw[at + 1])
+            {
                 2
             } else {
                 1
@@ -416,6 +422,16 @@ mod tests {
     use super::*;
     use crate::edit;
     use crate::encoding::LineEnding;
+
+    #[test]
+    fn the_first_of_a_repeated_parameter_is_the_one_read() {
+        let raw = "multipart/related; charset=a; charset=b; start=x; start=y; type=c; type=d";
+        let params = mime(raw.as_bytes(), 0..raw.len()).params;
+        let at = |range: Range<usize>| &raw[range];
+        assert_eq!(at(params.charset.unwrap()), "a");
+        assert_eq!(at(params.start.unwrap().value), "x");
+        assert_eq!(at(params.root_type.unwrap()), "c");
+    }
 
     /// Each item's text, and the raw bytes from its extent to its last
     /// section.

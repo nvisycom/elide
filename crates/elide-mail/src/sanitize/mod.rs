@@ -33,6 +33,7 @@ use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
 use elide_core::{Error, Result};
 
 use crate::edit::{self, Edit, Traced};
+use crate::encoding::LineEnding;
 use crate::header;
 use crate::message::{Content, Field, FieldRole, LeafKind, Node, Outline};
 
@@ -260,7 +261,7 @@ impl Planner<'_> {
     /// it names none of its parts: it places nothing, and holds an
     /// identifier no redaction of a `Content-ID` reaches.
     fn unmatched_start(&self, node: &Node) -> Option<Edit> {
-        if node.mime_type != "multipart/related" || node.related_root().is_some() {
+        if node.mime_type != "multipart/related" || node.named_root().is_some() {
             return None;
         }
         let content_type = node.field("content-type")?;
@@ -307,6 +308,13 @@ impl Planner<'_> {
         };
         let blank = node.blank_line(raw);
         plan.header.push(Edit::traced(blank..blank, promoted));
+        // Untyped, it is of the type its place gives it, which in a digest
+        // is a message: the type it was read as goes with it.
+        if signed.field("content-type").is_none() {
+            let le = LineEnding::of(raw);
+            let line = format!("Content-Type: {}{}", signed.mime_type, le.as_str());
+            plan.header.push(Edit::insert(blank, line));
+        }
         plan.body.push(Edit::traced(node.body.start..end, content));
         // Its preamble and epilogue go with the wrapper, as they would from
         // any multipart.
@@ -438,11 +446,13 @@ fn outside<'r>(raw: &'r [u8], node: &Node) -> impl Iterator<Item = Range<usize>>
 }
 
 /// Whether `node` is HTML a reader shows as the message, or a multipart
-/// holding such HTML: an HTML attachment is no rendition of it, and of a
-/// `multipart/related` only its root is shown, the rest resources it places.
+/// holding such HTML: an attachment, HTML or a multipart holding it, is no
+/// rendition of it, and of a `multipart/related` only its root is shown, the
+/// rest resources it places.
 fn holds_html(node: &Node) -> bool {
     match &node.content {
-        Content::Leaf(_) => node.mime_type == "text/html" && !node.attachment,
+        _ if node.attachment => false,
+        Content::Leaf(_) => node.mime_type == "text/html",
         Content::Multipart(_) if node.mime_type == "multipart/related" => {
             node.related_root().is_some_and(holds_html)
         }

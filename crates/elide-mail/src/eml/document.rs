@@ -79,7 +79,7 @@ pub(super) struct EmlDocument {
     /// Each multipart, by the index a body's place names.
     containers: Vec<Container>,
     /// Each `multipart/related`'s `start`, and the root it names.
-    related_starts: Vec<RelatedStart>,
+    related: Vec<Related>,
     /// The sanitizer the decode applied, which the output must pass.
     sanitizer: MailSanitizer,
 }
@@ -122,11 +122,26 @@ enum Place {
     Child { container: usize, index: usize },
 }
 
+/// The parameters of a `multipart/related` that name its root: its `start`,
+/// by the root's `Content-ID`, and its `type`, by the root's media type.
+/// Each is written again as the encode leaves the root.
+#[derive(Debug, Clone)]
+struct Related {
+    /// Its `start`, if that names one of its parts.
+    start: Option<Start>,
+    /// The `type` parameter's value, if it has one.
+    root_type: Option<Range<usize>>,
+    /// Each part, by the bytes its removal reaches, and its media type.
+    parts: Vec<(Range<usize>, String)>,
+    /// Which of the parts is the root.
+    root: usize,
+}
+
 /// A `multipart/related`'s `start`, which names its root part by the root's
 /// `Content-ID`: a redaction of that identifier is written into it too, so it
 /// names the same part and no longer holds what was redacted.
 #[derive(Debug, Clone)]
-struct RelatedStart {
+struct Start {
     /// The `start` parameter, its separator included.
     param: Range<usize>,
     /// The `start` parameter's value.
@@ -137,23 +152,61 @@ struct RelatedStart {
     others: Vec<Range<usize>>,
 }
 
-impl RelatedStart {
-    /// The edits keeping the `start` naming its root, its `Content-ID` as
-    /// the header `edits` write it, the parts `removals` take out gone.
+impl Related {
+    /// The edits keeping the `start` and the `type` naming the root, its
+    /// `Content-ID` as the header `edits` write it, the parts `removals`
+    /// take out gone.
     ///
     /// A root removed takes the `start` with it, so the first part kept is
-    /// the root (RFC 2387). A root whose identifier is written as one a
-    /// sibling's reads (two redacted to the same stand-in) is told apart by
-    /// a suffix, written in its `Content-ID` too, over the edits within it.
+    /// the root (RFC 2387), and the `type` names that part's, where it names
+    /// another.
     fn edits(&self, raw: &[u8], edits: &[Edit], removals: &[Edit]) -> Result<Vec<Edit>> {
-        let gone = |id: &Range<usize>| {
+        let gone = |range: &Range<usize>| {
             removals
                 .iter()
-                .any(|removal| edit::covers(&removal.range, id))
+                .any(|removal| edit::covers(&removal.range, range))
         };
-        if gone(&self.root_id) {
-            return Ok(vec![Edit::remove(self.param.clone())]);
+        if !gone(&self.parts[self.root].0) {
+            return match &self.start {
+                Some(start) => start.edits(raw, edits, gone),
+                None => Ok(Vec::new()),
+            };
         }
+        let retyped = self
+            .root_type
+            .as_ref()
+            .zip(self.parts.iter().find(|(part, _)| !gone(part)))
+            .filter(|(range, (_, mime_type))| {
+                let value = String::from_utf8_lossy(&raw[(*range).clone()]);
+                !value
+                    .trim()
+                    .trim_matches('"')
+                    .eq_ignore_ascii_case(mime_type)
+            })
+            .map(|(range, (_, mime_type))| Edit::new(range.clone(), format!("\"{mime_type}\"")));
+        Ok(self
+            .start
+            .iter()
+            .map(|start| Edit::remove(start.param.clone()))
+            .chain(retyped)
+            .collect())
+    }
+}
+
+impl Start {
+    /// The edits keeping the `start` naming its root, its `Content-ID` as
+    /// the header `edits` write it, the parts `gone` says are taken out left
+    /// out.
+    ///
+    /// A root whose identifier is written as one a sibling's reads (two
+    /// redacted to the same stand-in) is told apart by a suffix, written in
+    /// its `Content-ID` too, over the edits within it.
+    fn edits(
+        &self,
+        raw: &[u8],
+        edits: &[Edit],
+        gone: impl Fn(&Range<usize>) -> bool,
+    ) -> Result<Vec<Edit>> {
         let read = |id: &Range<usize>| String::from_utf8_lossy(&raw[id.clone()]).into_owned();
         let written = |id: &Range<usize>| -> Result<Option<String>> {
             let mut within = edits
@@ -231,7 +284,7 @@ impl EmlDocument {
             stream: ExtractStream::new(FORMAT_ID, items, HeaderAddresser::new(source)),
             bodies: layout.bodies,
             containers: layout.containers,
-            related_starts: layout.related_starts,
+            related: layout.related,
             sanitizer,
             headers,
             raw,
@@ -263,13 +316,14 @@ impl EmlDocument {
         encoding::opens_delimiter(blob.content.as_bytes(), around)
     }
 
-    /// The edits keeping each `start` naming its root, as `edits`, those of
-    /// the header items, write its `Content-ID`, and the parts `removals`
-    /// take out leave it ([`RelatedStart::edits`]).
-    fn start_edits(&self, edits: &[Edit], removals: &[Edit]) -> Result<Vec<Edit>> {
+    /// The edits keeping each `multipart/related`'s `start` and `type`
+    /// naming its root, as `edits`, those of the header items, write its
+    /// `Content-ID`, and the parts `removals` take out leave it
+    /// ([`Related::edits`]).
+    fn related_edits(&self, edits: &[Edit], removals: &[Edit]) -> Result<Vec<Edit>> {
         let mut out = Vec::new();
-        for start in &self.related_starts {
-            out.extend(start.edits(&self.raw, edits, removals)?);
+        for related in &self.related {
+            out.extend(related.edits(&self.raw, edits, removals)?);
         }
         Ok(out)
     }
@@ -320,7 +374,7 @@ struct Layout<'m> {
     /// Each body's blob, in the same order.
     blobs: Vec<Blob>,
     containers: Vec<Container>,
-    related_starts: Vec<RelatedStart>,
+    related: Vec<Related>,
 }
 
 impl<'m> Layout<'m> {
@@ -333,33 +387,54 @@ impl<'m> Layout<'m> {
             bodies: Vec::new(),
             blobs: Vec::new(),
             containers: Vec::new(),
-            related_starts: Vec::new(),
+            related: Vec::new(),
         }
     }
 
-    /// The `start` of `node`, if it is a `multipart/related` naming its root
-    /// by one.
-    fn related_start(&self, node: &Node) -> Option<RelatedStart> {
-        let root = node.named_root()?;
-        let content_type = self.headers.field(&node.field("content-type")?.range)?;
-        let start = content_type.params.start.as_ref()?;
-        Some(RelatedStart {
-            param: start.whole.clone(),
-            value: start.value.clone(),
-            root_id: root.field("content-id")?.value.clone(),
-            others: node
-                .children()
+    /// What names the root of `node`, if it is a `multipart/related` with a
+    /// `start` naming one of its parts or a `type`.
+    fn related(&self, node: &Node) -> Option<Related> {
+        let children = node.children();
+        if node.mime_type != "multipart/related" || children.is_empty() {
+            return None;
+        }
+        let params = &self
+            .headers
+            .field(&node.field("content-type")?.range)?
+            .params;
+        let named = node.named_root();
+        let start = named.zip(params.start.as_ref()).and_then(|(root, start)| {
+            Some(Start {
+                param: start.whole.clone(),
+                value: start.value.clone(),
+                root_id: root.field("content-id")?.value.clone(),
+                others: children
+                    .iter()
+                    .filter(|child| !ptr::eq(*child, root))
+                    .filter_map(|child| Some(child.field("content-id")?.value.clone()))
+                    .collect(),
+            })
+        });
+        if start.is_none() && params.root_type.is_none() {
+            return None;
+        }
+        Some(Related {
+            start,
+            root_type: params.root_type.clone(),
+            parts: children
                 .iter()
-                .filter(|child| !ptr::eq(*child, root))
-                .filter_map(|child| Some(child.field("content-id")?.value.clone()))
+                .map(|child| (child.header.start..child.body.end, child.mime_type.clone()))
                 .collect(),
+            root: named
+                .and_then(|root| children.iter().position(|child| ptr::eq(child, root)))
+                .unwrap_or(0),
         })
     }
 
     /// Record the bodies under `node`, which sits at `place`.
     fn collect(&mut self, node: &Node, place: Place) {
         let Content::Leaf(leaf) = &node.content else {
-            self.related_starts.extend(self.related_start(node));
+            self.related.extend(self.related(node));
             let container = self.containers.len();
             let children = node.children();
             self.containers.push(Container {
@@ -504,16 +579,19 @@ impl Body {
     /// A body keeps its transfer encoding unless its new bytes cannot be sent
     /// under it: then text is written in quoted-printable, and anything else,
     /// or text in a charset whose bytes are not lines (UTF-16, UTF-32, by its
-    /// label or its byte-order mark), in base64. No line of a body written as
-    /// it is or in quoted-printable opens with `--`, which could read as a
-    /// multipart delimiter.
+    /// label or its byte-order mark), in base64. Only text has its line
+    /// breaks written as the message's; in quoted-printable anything else
+    /// keeps its every byte. No line of a body written as it is or in
+    /// quoted-printable opens with `--`, which could read as a multipart
+    /// delimiter.
     fn rewritten(&self, blob: &Blob, le: LineEnding) -> (Vec<u8>, Transfer) {
         let bytes = blob.content.as_bytes();
         let wide = declared_charset(&blob.content).is_some_and(|charset| is_wide(&charset))
             || Encoding::for_bom(bytes).is_some_and(|(encoding, _)| encoding != UTF_8);
         let text = self.kind.is_text() && !wide;
         let transfer = match (self.kind, self.transfer) {
-            (LeafKind::Message, transfer) | (_, transfer @ Transfer::Base64) => transfer,
+            (LeafKind::Message, transfer)
+            | (_, transfer @ (Transfer::Base64 | Transfer::QuotedPrintable)) => transfer,
             _ if !text => Transfer::Base64,
             (_, Transfer::Identity)
                 if encoding::is_seven_bit(bytes) && !encoding::opens_dashes(bytes) =>
@@ -529,7 +607,8 @@ impl Body {
                 out.truncate(out.len().saturating_sub(le.as_str().len()));
                 out
             }
-            Transfer::QuotedPrintable => encoding::quoted_printable(bytes, le),
+            Transfer::QuotedPrintable if text => encoding::quoted_printable(bytes, le),
+            Transfer::QuotedPrintable => encoding::quoted_printable_exact(bytes, le),
             Transfer::Identity if text => encoding::with_line_ending(bytes, le),
             Transfer::Identity => bytes.to_vec(),
         };
@@ -578,7 +657,7 @@ impl Body {
                     self.fields_end,
                     field_line(
                         "Content-Type",
-                        &format!("text/plain; charset={charset}"),
+                        &format!("text/plain; charset={}", headers::charset_value(&charset)),
                         le,
                     ),
                 ),
@@ -633,14 +712,14 @@ impl Native for EmlDocument {
             .collect();
         let mut edits = headers::edits(self.stream.items(), self.le);
         let removals = self.removals(&removed_bodies);
-        let starts = self.start_edits(&edits, &removals)?;
+        let roots = self.related_edits(&edits, &removals)?;
         // A root's `Content-ID` written again takes the place of its edits.
         edits.retain(|edit| {
-            !starts
+            !roots
                 .iter()
-                .any(|start| edit::covers(&start.range, &edit.range))
+                .any(|root| edit::covers(&root.range, &edit.range))
         });
-        edits.extend(starts);
+        edits.extend(roots);
         edits.extend(self.body_edits(context.blobs, &removed_bodies)?);
         retain_outside(&mut edits, &removals);
         edits.extend(removals);

@@ -93,22 +93,41 @@ pub(super) fn is(set: &'static [u8]) -> impl Fn(Token) -> bool + Copy {
 type Input<'a> = LocatingSlice<&'a [u8]>;
 
 /// A comment: its parentheses, the comments nested in it, and quoted pairs.
+///
+/// Read by counting the comments open rather than by recursion, as how
+/// deep they nest is the sender's to choose. Space a comment left open runs
+/// on to at the value's end stays its own, as [`inner_space`] keeps it.
 fn comment(input: &mut Input<'_>) -> Result<(), EmptyError> {
-    (
-        b'(',
-        repeat::<_, _, (), _, _>(
-            0..,
-            alt((
-                quoted_pair,
-                comment,
-                inner_space,
-                none_of(|b| b == b')' || is_space(b)).void(),
-            )),
-        ),
-        opt(b')'),
-    )
-        .void()
-        .parse_next(input)
+    let rest = input.peek_finish();
+    if rest.first() != Some(&b'(') {
+        return Err(EmptyError);
+    }
+    let mut depth = 0usize;
+    let mut at = 0;
+    // Where the comment ends if it is left open: after its last byte that
+    // is not space.
+    let mut solid = 0;
+    let len = loop {
+        let Some(&byte) = rest.get(at) else {
+            break solid;
+        };
+        at += 1;
+        match byte {
+            b'\\' if rest.get(at).copied().is_some_and(is_quotable) => at += 1,
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    break at;
+                }
+            }
+            byte if is_space(byte) => continue,
+            _ => {}
+        }
+        solid = at;
+    };
+    input.next_slice(len);
+    Ok(())
 }
 
 /// A token opened by `open` and closed by the first `close` no backslash
@@ -132,7 +151,15 @@ fn delimited_by<'a>(open: u8, close: u8) -> impl Parser<Input<'a>, (), EmptyErro
 
 /// A backslash and the byte it quotes.
 fn quoted_pair(input: &mut Input<'_>) -> Result<(), EmptyError> {
-    (b'\\', any).void().parse_next(input)
+    (b'\\', any.verify(|&b| is_quotable(b)))
+        .void()
+        .parse_next(input)
+}
+
+/// Whether a backslash before `b` quotes it: anything but a line break,
+/// which stays the field's own (one ending it is never taken into a value).
+pub(super) fn is_quotable(b: u8) -> bool {
+    !matches!(b, b'\r' | b'\n')
 }
 
 /// Space inside a delimited token: not the space a token left open runs on
@@ -156,7 +183,7 @@ pub(super) fn is_closed(raw: &[u8], range: Range<usize>) -> bool {
     let mut at = range.start;
     while at < range.end {
         match raw[at] {
-            b'\\' => at += 1,
+            b'\\' if raw.get(at + 1).copied().is_some_and(is_quotable) => at += 1,
             b'"' if open == b'"' && at > range.start => return at + 1 == range.end,
             b'(' if open == b'(' => depth += 1,
             b')' if open == b'(' => {
@@ -219,7 +246,7 @@ impl Decoded {
         let mut run = start;
         let mut at = start;
         while at < end {
-            if raw[at] == b'\\' && at + 1 < end {
+            if raw[at] == b'\\' && at + 1 < end && is_quotable(raw[at + 1]) {
                 text(self, run..at);
                 // A pair quotes a whole character, however many bytes it is
                 // in UTF-8 (RFC 6532), so at most four bytes are read.
@@ -247,7 +274,9 @@ impl Decoded {
     /// the space between two of them left out, and the rest as written in
     /// `context`.
     fn worded(&mut self, raw: &[u8], range: Range<usize>, context: Context) {
-        let separates = |b: u8| super::is_space(b) || b == b'(' || b == b')';
+        // In a comment, a parenthesis ends a word too.
+        let separates =
+            |b: u8| super::is_space(b) || (context == Context::Comment && matches!(b, b'(' | b')'));
         let mut run = range.start;
         let mut after_word = false;
         let mut at = range.start;
@@ -322,6 +351,13 @@ mod tests {
         assert!(is_closed(b"(a (b))", 0..7));
         assert!(!is_closed(b"(a \\)", 0..5));
         assert!(!is_closed(b"(a (b)", 0..6));
+    }
+
+    #[test]
+    fn deeply_nested_comments_are_read_without_recursion() {
+        let raw = "(".repeat(1_000_000);
+        let tokens = tokens(raw.as_bytes(), 0..raw.len(), b"");
+        assert_eq!(tokens, [Token::Comment(0..raw.len())]);
     }
 
     #[test]
