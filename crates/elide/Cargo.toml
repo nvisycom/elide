@@ -79,7 +79,7 @@ ocr = ["dep:elide-image", "elide-image/ocr", "image"]
 ## The `audio` modality. Implied by the audio codec formats.
 audio = ["dep:elide-audio", "elide-redaction/audio", "elide-engine/audio"]
 ## The `image` modality. Implied by the image codec formats. Enables `exif`
-## (little_exif): a raster image carries EXIF metadata as a redactable part.
+## (exifkit): a raster image carries EXIF metadata as a redactable part.
 ## Reading it decodes the image, so it needs the image's codec feature
 ## (`codec-png`, `codec-jpeg`, `codec-tiff`).
 image = ["dep:elide-image", "elide-image/exif", "elide-redaction/image", "elide-engine/image"]

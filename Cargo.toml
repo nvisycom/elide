@@ -165,7 +165,8 @@ zip = { version = "9.0", default-features = false, features = ["deflate"] }
 # Image processing
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff"] }
 imageproc = { version = "0.27", default-features = false, features = ["rayon"] }
-little_exif = { version = "0.6", features = [] }
+# Not on crates.io yet: pinned to a commit until its first release.
+exifkit = { git = "https://github.com/martsokha/exifkit", rev = "0c13854", default-features = false, features = ["std", "jpeg", "png", "tiff", "png-legacy"] }
 
 # Rendering
 pdfium-render = { version = "0.9", features = [] }

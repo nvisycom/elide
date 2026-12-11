@@ -47,47 +47,30 @@ impl Source<'_> {
 
 #[cfg(all(test, feature = "jpeg"))]
 mod tests {
-    use little_exif::exif_tag::ExifTag;
-    use little_exif::filetype::FileExtension;
-    use little_exif::metadata::Metadata as ExifMetadata;
+    use exifkit::tag::Tag;
+    use exifkit::value::Rational;
 
     use super::*;
     use crate::exif::tags::FIELD_KEYS;
-
-    /// A JPEG carrying the given EXIF tags.
-    fn jpeg_with(tags: Vec<ExifTag>) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        let img = image::RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3]));
-        image::DynamicImage::ImageRgb8(img)
-            .write_to(
-                &mut std::io::Cursor::new(&mut bytes),
-                image::ImageFormat::Jpeg,
-            )
-            .expect("encode jpeg");
-        let mut exif = ExifMetadata::new();
-        for tag in tags {
-            exif.set_tag(tag);
-        }
-        exif.write_to_vec(&mut bytes, FileExtension::JPEG)
-            .expect("write exif");
-        bytes
-    }
-
-    fn source(bytes: &[u8]) -> Source<'_> {
-        Source::new(bytes, FileExtension::JPEG)
-    }
+    use crate::exif::testing::{bare_jpeg, jpeg_with};
+    use crate::modality::ImageFormat;
 
     #[test]
     fn one_field_per_present_tag_labelled_by_kind() {
-        let bytes = jpeg_with(vec![
-            ExifTag::Make("Nvisy".into()),
-            ExifTag::DateTimeOriginal("2024:01:02 03:04:05".into()),
-            ExifTag::GPSLatitude(vec![little_exif::rational::uR64 {
-                nominator: 51,
-                denominator: 1,
-            }]),
-        ]);
-        let fields = source(&bytes).fields().expect("fields");
+        let bytes = jpeg_with(|exif| {
+            exif.set(Tag::MAKE, "Nvisy").unwrap();
+            exif.set(Tag::DATE_TIME_ORIGINAL, "2024:01:02 03:04:05")
+                .unwrap();
+            let degrees = [
+                Rational::new(51, 1),
+                Rational::new(0, 1),
+                Rational::new(0, 1),
+            ];
+            exif.set(Tag::GPS_LATITUDE, degrees).unwrap();
+        });
+        let fields = Source::new(&bytes, ImageFormat::Jpeg)
+            .fields()
+            .expect("fields");
 
         // GPS + timestamp + device make — three tags, three fields.
         assert_eq!(fields.len(), 3);
@@ -111,8 +94,11 @@ mod tests {
 
     #[test]
     fn no_fields_without_exif() {
-        let bytes = jpeg_with(Vec::new());
-        assert!(source(&bytes).fields().expect("fields").is_empty());
+        let bytes = bare_jpeg();
+        let fields = Source::new(&bytes, ImageFormat::Jpeg)
+            .fields()
+            .expect("fields");
+        assert!(fields.is_empty());
     }
 
     #[test]

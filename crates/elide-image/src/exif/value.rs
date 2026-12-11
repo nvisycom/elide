@@ -2,105 +2,56 @@
 //! string unwrapped, a user comment decoded from its character code, a GPS
 //! coordinate in decimal degrees with its hemisphere.
 
-use little_exif::exif_tag::ExifTag;
-use little_exif::metadata::Metadata as ExifMetadata;
-use little_exif::rational::uR64;
+use exifkit::Exif;
+use exifkit::tag::Tag;
+use exifkit::value::Value;
 
-use super::tags::read_tags;
+use super::tags::own_tag;
 
 /// The value of the surfaced field `key` in `exif` as text, or `None` when the
 /// image carries no readable value for it.
-pub(super) fn render(key: &str, exif: &ExifMetadata) -> Option<String> {
+pub(super) fn render(key: &str, exif: &Exif) -> Option<String> {
     match key {
-        "GPSLatitude" => coordinate(
-            exif,
-            &ExifTag::GPSLatitude(Vec::new()),
-            &ExifTag::GPSLatitudeRef(String::new()),
-        ),
-        "GPSLongitude" => coordinate(
-            exif,
-            &ExifTag::GPSLongitude(Vec::new()),
-            &ExifTag::GPSLongitudeRef(String::new()),
-        ),
-        _ => read_tags(key)
-            .iter()
-            .find_map(|tag| exif.get_tag(tag).next().and_then(text)),
+        "GPSLatitude" => coordinate(exif, Tag::GPS_LATITUDE, Tag::GPS_LATITUDE_REF),
+        "GPSLongitude" => coordinate(exif, Tag::GPS_LONGITUDE, Tag::GPS_LONGITUDE_REF),
+        "UserComment" => trimmed(&exif.user_comment().ok()??.text()?),
+        _ => text(exif.entry(own_tag(key)?)?.value()),
     }
 }
 
-/// The text of a string or comment tag, trimmed of padding, or `None` when it
-/// is empty or not a text tag.
-fn text(tag: &ExifTag) -> Option<String> {
-    let raw = match tag {
-        ExifTag::DateTimeOriginal(s)
-        | ExifTag::Make(s)
-        | ExifTag::Model(s)
-        | ExifTag::SerialNumber(s)
-        | ExifTag::Artist(s)
-        | ExifTag::OwnerName(s)
-        | ExifTag::Copyright(s)
-        | ExifTag::ImageDescription(s)
-        | ExifTag::Software(s)
-        | ExifTag::ImageUniqueID(s)
-        | ExifTag::GPSLatitudeRef(s)
-        | ExifTag::GPSLongitudeRef(s) => s.clone(),
-        ExifTag::UserComment(bytes) => user_comment(bytes)?,
-        _ => return None,
-    };
+/// The text of a text value, or `None` when it is empty or not text.
+///
+/// A TIFF text value may hold several strings, each ended by a NUL. Every one
+/// is rendered, a line each, so text after the first NUL cannot hide from
+/// detection.
+fn text(value: &Value) -> Option<String> {
+    let lines: Vec<String> = value.strings()?.filter_map(|part| trimmed(&part)).collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// `raw` trimmed of padding, or `None` when nothing is left.
+fn trimmed(raw: &str) -> Option<String> {
     let trimmed = raw.trim_matches(|c: char| c == '\0' || c.is_whitespace());
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-/// A user comment's text: its first eight bytes name the character code
-/// (`UNICODE`, `ASCII`, `JIS`, or undefined) and the rest is the comment.
-fn user_comment(bytes: &[u8]) -> Option<String> {
-    let (code, body) = bytes.split_at_checked(8)?;
-    Some(match code {
-        b"UNICODE\0" => utf16(body),
-        _ => String::from_utf8_lossy(body).into_owned(),
-    })
-}
-
-/// UTF-16 `body` of unknown byte order (the comment carries none of its own):
-/// the order whose high bytes are mostly zero is taken, as text in any Latin
-/// script reads that way.
-fn utf16(body: &[u8]) -> String {
-    let (pairs, _) = body.as_chunks::<2>();
-    let low_first = pairs.iter().filter(|[_, high]| *high == 0).count()
-        >= pairs.iter().filter(|[high, _]| *high == 0).count();
-    let body = &body[..pairs.len() * 2];
-    if low_first {
-        String::from_utf16le_lossy(body)
-    } else {
-        String::from_utf16be_lossy(body)
-    }
-}
-
 /// A GPS coordinate as decimal degrees with its hemisphere (`51.500700 N`),
 /// from its degree, minute, and second rationals and its reference tag.
-fn coordinate(exif: &ExifMetadata, tag: &ExifTag, reference: &ExifTag) -> Option<String> {
-    let parts = match exif.get_tag(tag).next()? {
-        ExifTag::GPSLatitude(parts) | ExifTag::GPSLongitude(parts) => parts,
-        _ => return None,
+fn coordinate(exif: &Exif, tag: Tag, reference: Tag) -> Option<String> {
+    let Value::Rational(parts) = exif.entry(tag)?.value() else {
+        return None;
     };
     let degrees: f64 = parts
         .iter()
         .zip([1.0, 60.0, 3600.0])
-        .map(|(part, scale)| ratio(part) / scale)
+        .map(|(part, scale)| part.to_f64().unwrap_or(0.0) / scale)
         .sum();
-    Some(match exif.get_tag(reference).next().and_then(text) {
-        Some(hemisphere) => format!("{degrees:.6} {hemisphere}"),
-        None => format!("{degrees:.6}"),
-    })
-}
-
-/// A rational's value, zero when its denominator is.
-fn ratio(part: &uR64) -> f64 {
-    if part.denominator == 0 {
-        0.0
-    } else {
-        f64::from(part.nominator) / f64::from(part.denominator)
-    }
+    Some(
+        match exif.entry(reference).and_then(|entry| text(entry.value())) {
+            Some(hemisphere) => format!("{degrees:.6} {hemisphere}"),
+            None => format!("{degrees:.6}"),
+        },
+    )
 }
 
 #[cfg(test)]
@@ -108,25 +59,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_user_comment_is_decoded_from_its_character_code() {
+    fn a_string_value_is_unwrapped_and_trimmed() {
         assert_eq!(
-            user_comment(b"ASCII\0\0\0Jane Roe").as_deref(),
+            text(&Value::Ascii(b"Jane Roe\0".to_vec())).as_deref(),
             Some("Jane Roe")
         );
-        let mut unicode = b"UNICODE\0".to_vec();
-        unicode.extend("Jane".encode_utf16().flat_map(u16::to_le_bytes));
-        assert_eq!(user_comment(&unicode).as_deref(), Some("Jane"));
-        let mut big_endian = b"UNICODE\0".to_vec();
-        big_endian.extend("Jane".encode_utf16().flat_map(u16::to_be_bytes));
-        assert_eq!(user_comment(&big_endian).as_deref(), Some("Jane"));
+        assert_eq!(text(&Value::Ascii(b"\0".to_vec())), None);
     }
 
+    /// Text after a NUL is a second string, and is rendered too.
     #[test]
-    fn a_string_tag_is_unwrapped_and_trimmed() {
+    fn every_string_of_a_value_is_rendered() {
         assert_eq!(
-            text(&ExifTag::Artist("Jane Roe\0".to_owned())).as_deref(),
-            Some("Jane Roe")
+            text(&Value::Ascii(b"Jane Roe\0Ann Lee\0".to_vec())).as_deref(),
+            Some("Jane Roe\nAnn Lee")
         );
-        assert_eq!(text(&ExifTag::Artist("\0".to_owned())), None);
     }
 }

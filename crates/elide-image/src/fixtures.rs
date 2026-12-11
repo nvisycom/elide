@@ -2,17 +2,16 @@
 //!
 //! A downstream crate testing metadata redaction needs a real image carrying
 //! real EXIF, and a way to check whether a tag survived a round-trip, without
-//! taking a direct dependency on `image` or `little_exif`. These helpers build
+//! taking a direct dependency on `image` or `exifkit`. These helpers build
 //! and inspect such fixtures so the test stays in this crate's vocabulary.
 
 use std::io::Cursor;
 
 use bytes::Bytes;
+use exifkit::tag::Tag;
+use exifkit::value::Rational;
+use exifkit::{Exif, ExifReader, ExifWriter};
 use image::GenericImageView;
-use little_exif::exif_tag::ExifTag;
-use little_exif::filetype::FileExtension;
-use little_exif::metadata::Metadata as ExifMetadata;
-use little_exif::rational::uR64;
 
 use crate::ImageBuffer;
 use crate::modality::{ImageData, ImageFormat};
@@ -79,17 +78,16 @@ pub fn jpeg_with_description(description: &str) -> Bytes {
 /// Panics on a tag name other than those four.
 #[must_use]
 pub fn jpeg_with_tags(gps: bool, tags: &[(&str, &str)]) -> Bytes {
-    let mut bytes = solid(4, 4, image::ImageFormat::Jpeg);
-    let mut exif = ExifMetadata::new();
+    let bytes = solid(4, 4, image::ImageFormat::Jpeg);
+    let mut exif = Exif::new();
     if gps {
-        exif.set_tag(gps_latitude());
+        set_gps_latitude(&mut exif);
     }
     for &(name, value) in tags {
-        exif.set_tag(text_exif_tag(name, value.to_owned()));
+        exif.set(text_tag_named(name), value)
+            .expect("set exif fixture tag");
     }
-    exif.write_to_vec(&mut bytes, FileExtension::JPEG)
-        .expect("write exif fixture");
-    Bytes::from(bytes)
+    Bytes::from(write(&exif, &bytes))
 }
 
 /// The EXIF `ImageDescription` that `jpeg` carries, if any, for assertions.
@@ -107,15 +105,9 @@ pub fn description(jpeg: &[u8]) -> Option<String> {
 /// Panics on a tag name [`jpeg_with_tags`] does not take.
 #[must_use]
 pub fn text_tag(jpeg: &[u8], name: &str) -> Option<String> {
-    let exif = ExifMetadata::new_from_vec(&jpeg.to_vec(), FileExtension::JPEG).ok()?;
-    let value = match exif.get_tag(&text_exif_tag(name, String::new())).next()? {
-        ExifTag::Artist(value)
-        | ExifTag::Make(value)
-        | ExifTag::Model(value)
-        | ExifTag::ImageDescription(value) => value,
-        _ => return None,
-    };
-    Some(value.trim_end_matches('\0').to_owned())
+    let tag = text_tag_named(name);
+    let (exif, _) = ExifReader::new().read(jpeg).ok()?;
+    exif.get::<String>(tag).ok().flatten()
 }
 
 /// The RGBA pixel at (`x`, `y`) of the image `bytes` decode to, if any.
@@ -138,23 +130,33 @@ fn solid(width: u32, height: u32, format: image::ImageFormat) -> Vec<u8> {
     bytes
 }
 
-/// The GPS latitude tag the GPS fixtures carry.
-fn gps_latitude() -> ExifTag {
-    ExifTag::GPSLatitude(vec![uR64 {
-        nominator: 51,
-        denominator: 1,
-    }])
+/// Set the GPS latitude the GPS fixtures carry: 51° 0' 0".
+fn set_gps_latitude(exif: &mut Exif) {
+    let degrees = [
+        Rational::new(51, 1),
+        Rational::new(0, 1),
+        Rational::new(0, 1),
+    ];
+    exif.set(Tag::GPS_LATITUDE, degrees)
+        .expect("set gps fixture tag");
 }
 
-/// The EXIF text tag `name` holding `value`.
-fn text_exif_tag(name: &str, value: String) -> ExifTag {
+/// The EXIF text tag named `name`.
+fn text_tag_named(name: &str) -> Tag {
     match name {
-        "Artist" => ExifTag::Artist(value),
-        "Make" => ExifTag::Make(value),
-        "Model" => ExifTag::Model(value),
-        "ImageDescription" => ExifTag::ImageDescription(value),
+        "Artist" => Tag::ARTIST,
+        "Make" => Tag::MAKE,
+        "Model" => Tag::MODEL,
+        "ImageDescription" => Tag::IMAGE_DESCRIPTION,
         other => panic!("no text EXIF tag fixture named `{other}`"),
     }
+}
+
+/// `container` with `exif` written into it.
+fn write(exif: &Exif, container: &[u8]) -> Vec<u8> {
+    ExifWriter::new()
+        .write(exif, container)
+        .expect("write exif fixture")
 }
 
 /// A tiny solid-colour TIFF carrying a GPS latitude EXIF tag.
@@ -164,16 +166,14 @@ fn text_exif_tag(name: &str, value: String) -> ExifTag {
 /// EXIF-as-IFD path rather than JPEG's embedded APP1 segment.
 #[must_use]
 pub fn tiff_with_gps() -> Bytes {
-    let mut bytes = solid(4, 4, image::ImageFormat::Tiff);
-    // TIFF's EXIF *is* the file's IFD, so a from-scratch `Metadata` lacks the
-    // mandatory baseline tags. Read the encoded TIFF's own IFD, add GPS, and
-    // write the whole thing back.
-    let mut exif =
-        ExifMetadata::new_from_vec(&bytes, FileExtension::TIFF).expect("parse tiff fixture ifd");
-    exif.set_tag(gps_latitude());
-    exif.write_to_vec(&mut bytes, FileExtension::TIFF)
-        .expect("write exif fixture");
-    Bytes::from(bytes)
+    let bytes = solid(4, 4, image::ImageFormat::Tiff);
+    // TIFF's EXIF *is* the file's IFD: read the encoded TIFF's own IFD, add
+    // GPS, and write it back.
+    let (mut exif, _) = ExifReader::new()
+        .read(&bytes)
+        .expect("parse tiff fixture ifd");
+    set_gps_latitude(&mut exif);
+    Bytes::from(write(&exif, &bytes))
 }
 
 /// A tiny solid-colour PNG carrying a GPS latitude EXIF tag.
@@ -182,50 +182,35 @@ pub fn tiff_with_gps() -> Bytes {
 /// `eXIf` chunk, so, like JPEG, the metadata layers onto the encoded pixels.
 #[must_use]
 pub fn png_with_gps() -> Bytes {
-    let mut bytes = solid(4, 4, image::ImageFormat::Png);
-    let mut exif = ExifMetadata::new();
-    exif.set_tag(gps_latitude());
-    exif.write_to_vec(
-        &mut bytes,
-        FileExtension::PNG {
-            as_zTXt_chunk: false,
-        },
-    )
-    .expect("write exif fixture");
-    Bytes::from(bytes)
+    let bytes = solid(4, 4, image::ImageFormat::Png);
+    let mut exif = Exif::new();
+    set_gps_latitude(&mut exif);
+    Bytes::from(write(&exif, &bytes))
 }
 
 /// Whether `jpeg` bytes still carry a GPS latitude tag, to assert a strip.
 #[must_use]
 pub fn has_gps(jpeg: &[u8]) -> bool {
-    has_gps_of(jpeg, FileExtension::JPEG)
+    has_gps_latitude(jpeg)
 }
 
 /// Whether `png` bytes still carry a GPS latitude tag, to assert a strip.
 #[must_use]
 pub fn has_gps_png(png: &[u8]) -> bool {
-    has_gps_of(
-        png,
-        FileExtension::PNG {
-            as_zTXt_chunk: false,
-        },
-    )
+    has_gps_latitude(png)
 }
 
 /// Whether `tiff` bytes still carry a GPS latitude tag, to assert a strip.
 #[must_use]
 pub fn has_gps_tiff(tiff: &[u8]) -> bool {
-    has_gps_of(tiff, FileExtension::TIFF)
+    has_gps_latitude(tiff)
 }
 
-fn has_gps_of(bytes: &[u8], format: FileExtension) -> bool {
-    ExifMetadata::new_from_vec(&bytes.to_vec(), format)
-        .map(|meta| {
-            meta.get_tag(&ExifTag::GPSLatitude(Vec::new()))
-                .next()
-                .is_some()
-        })
-        .unwrap_or(false)
+/// Whether the image `bytes` carry a GPS latitude tag.
+fn has_gps_latitude(bytes: &[u8]) -> bool {
+    ExifReader::new()
+        .read(bytes)
+        .is_ok_and(|(exif, _)| exif.entry(Tag::GPS_LATITUDE).is_some())
 }
 
 /// Whether `bytes` decode as a valid image, to assert an output is intact.
