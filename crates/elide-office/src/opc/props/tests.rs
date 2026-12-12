@@ -637,6 +637,7 @@ fn rewrite_keeps_a_timestamp_only_in_w3cdtf() {
         "2024-01-02",
         "2024-01-02T03:04Z",
         "2024-01-02T03:04+01:00",
+        "2024-01-02T03:04:05.5-05:00",
     ] {
         let out = rewrite(xml, &[("created", value)]);
         let out = std::str::from_utf8(&out).unwrap();
@@ -650,6 +651,8 @@ fn rewrite_keeps_a_timestamp_only_in_w3cdtf() {
         "2024-02-30",
         "2024-1-2",
         "2024-01-02T3:04Z",
+        "2024-01-02T03:04:05+01:00:30",
+        "2024-01-02T03:04:05-0100",
     ] {
         let out = rewrite(xml, &[("created", value)]);
         assert!(

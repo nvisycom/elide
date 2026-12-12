@@ -83,8 +83,9 @@ const W3CDTF: &[&str] = &[
 
 /// A timestamp's new `value`, when it is written in [`W3CDTF`]: a date
 /// generalized to its year stays one, and anything else (a label, a blank, an
-/// hour alone, which W3CDTF has no form for, an unpadded `2024-1-2`) is no
-/// date. W3CDTF writes a year in four digits and each other field in two.
+/// hour alone, which W3CDTF has no form for, an unpadded `2024-1-2`, an
+/// offset to the second) is no date. W3CDTF writes a year in four digits,
+/// each other field in two, and an offset as `Z` or `±hh:mm`.
 fn w3cdtf(value: &str) -> Option<&str> {
     let parsed = match value.strip_suffix('Z') {
         Some(local) => format!("{local}+00:00"),
@@ -97,11 +98,21 @@ fn w3cdtf(value: &str) -> Option<&str> {
             let whole = field.split_once('.').map_or(field, |(whole, _)| whole);
             whole.len() == if index == 0 { 4 } else { 2 }
         });
+    // A time's offset is `Z` or `±hh:mm`: no seconds, which the layouts
+    // would read.
+    let offset = parsed
+        .split_once('T')
+        .map(|(_, time)| time.rfind(['+', '-']).map(|at| &time[at..]));
+    let zoned = match offset {
+        None => true,
+        Some(Some(offset)) => offset.len() == 6 && offset.as_bytes()[3] == b':',
+        Some(None) => false,
+    };
     let parses = W3CDTF.iter().any(|format| {
         BrokenDownTime::parse(format, &parsed)
             .is_ok_and(|parts| parts.day().is_none() || parts.to_date().is_ok())
     });
-    (padded && parses).then_some(value)
+    (padded && zoned && parses).then_some(value)
 }
 
 /// The variant types (`vt:`) that hold free text: a list entry, or a custom
