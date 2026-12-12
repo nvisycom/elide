@@ -1,7 +1,7 @@
 //! Post-match validators for US identifiers: SSN, ABA routing, DEA, NPI, ZIP.
 //!
-//! Registered under the [`ValidatorRegistry::builtin`] set with
-//! dotted names, `"us.ssn"`, `"us.aba_routing"`, etc.
+//! Registered under the [`ValidatorRegistry::builtin`] set with dotted names,
+//! `"us.ssn"`, `"us.aba_routing"`, etc.
 //!
 //! [`ValidatorRegistry::builtin`]: super::ValidatorRegistry::builtin
 

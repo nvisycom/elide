@@ -22,10 +22,10 @@ const TARGET: &str = "elide_ner::backend::label_excluded";
 
 /// A NER backend that drops spans whose label is in a configured set.
 ///
-/// Delegates recognition to the wrapped backend, then removes every span
-/// whose label is excluded. Spans whose label is not in the set pass
-/// through unchanged. The counterpart of [`LabelScoped`],
-/// which keeps only the labels in its set.
+/// Delegates recognition to the wrapped backend, then removes every span whose
+/// label is excluded. Spans whose label is not in the set pass through
+/// unchanged. The counterpart of [`LabelScoped`], which keeps only the labels
+/// in its set.
 ///
 /// [`LabelScoped`]: super::LabelScoped
 #[derive(Debug, Clone)]

@@ -1,6 +1,5 @@
-//! One content stream walked in operator order: the graphics-state stack,
-//! text positioning, and the operators that show text or draw a form or
-//! pattern.
+//! One content stream walked in operator order: the graphics-state stack, text
+//! positioning, and the operators that show text or draw a form or pattern.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -26,8 +25,8 @@ pub(super) fn operand_f64(operands: &[Object], index: usize) -> f64 {
         .map_or(0.0, |o| o.as_number().unwrap_or(0.0))
 }
 
-/// Whether the text-showing `operands` draw a glyph: a string of them, or
-/// one in a `TJ` array, holds a byte.
+/// Whether the text-showing `operands` draw a glyph: a string of them, or one
+/// in a `TJ` array, holds a byte.
 fn draws_glyphs(operands: &[Object]) -> bool {
     operands.iter().any(|operand| match operand {
         Object::String(bytes, _) => !bytes.is_empty(),
@@ -56,8 +55,8 @@ pub(super) struct Font<'f> {
     pub(super) text: Option<&'f FontText>,
     pub(super) widths: &'f WidthSource,
     pub(super) metrics: GlyphMetrics,
-    /// Whether its glyphs are outlines a clipping rendering mode clips to;
-    /// a Type3 font's are procedures, which no such mode affects (9.3.6).
+    /// Whether its glyphs are outlines a clipping rendering mode clips to; a
+    /// Type3 font's are procedures, which no such mode affects (9.3.6).
     pub(super) outlines: bool,
 }
 
@@ -102,8 +101,8 @@ impl Fonts {
 
 /// The graphics state text is drawn under (8.4): the selected font, the
 /// parametric text state, and what it paints with. `q` saves it and `Q`
-/// restores it; the text matrices are not part of it, as they reset at `BT`.
-/// A `Do`-invoked Form XObject starts from its caller's, with the form's
+/// restores it; the text matrices are not part of it, as they reset at `BT`. A
+/// `Do`-invoked Form XObject starts from its caller's, with the form's
 /// `/Matrix` composed onto the CTM, so the form's text is decoded with that
 /// font before its own `Tf`, positioned in the page's space, and a fill it
 /// makes before its own colour paints the caller's pattern.
@@ -118,9 +117,9 @@ pub(super) struct Graphics<'a> {
 }
 
 /// What a content stream is walked with: the stream its glyphs are stamped
-/// with, so a deletion edits the right one; the scope its names resolve in;
-/// the nesting depth left; and the caller's graphics state at the `Do` that
-/// drew it (`None` at page level, where the state starts fresh).
+/// with, so a deletion edits the right one; the scope its names resolve in; the
+/// nesting depth left; and the caller's graphics state at the `Do` that drew it
+/// (`None` at page level, where the state starts fresh).
 pub(super) struct Frame<'s, 'i, 'd> {
     pub(super) stream: StreamTarget,
     pub(super) scope: &'s Scope<'d>,
@@ -134,9 +133,9 @@ impl<'d> Walk<'_, 'd> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Redaction`] if the table
-    /// would outgrow its `u16` slots, so a deleted glyph's code could be
-    /// routed to the wrong `/ToUnicode`; or as [`FontText::of`].
+    /// [`ErrorKind::Redaction`] if the table would outgrow its `u16` slots, so
+    /// a deleted glyph's code could be routed to the wrong `/ToUnicode`; or as
+    /// [`FontText::of`].
     ///
     /// A font held as an object of its own is read once a page, however many
     /// streams' scopes name it, and keeps one slot.
@@ -194,9 +193,8 @@ impl<'d> Walk<'_, 'd> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Redaction`] if text is
-    /// drawn before a font is selected or in a font whose codes can't be
-    /// read; as [`fonts`], [`TextRun::show`] and
+    /// [`ErrorKind::Redaction`] if text is drawn before a font is selected or
+    /// in a font whose codes can't be read; as [`fonts`], [`TextRun::show`] and
     /// [`walk_xobject`].
     ///
     /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
@@ -379,16 +377,16 @@ impl<'d> Walk<'_, 'd> {
     }
 
     /// Show the text the text-showing operation `operation`, the `index`th of
-    /// its stream, draws in the font `graphics` selects: `'` moves to the
-    /// next line first, and `"` also sets word and character spacing from its
-    /// first two operands before showing its third. Its glyphs are placed
-    /// from `cursor` under the text state, kept only where the clip shows
-    /// them, and painted with the patterns.
+    /// its stream, draws in the font `graphics` selects: `'` moves to the next
+    /// line first, and `"` also sets word and character spacing from its first
+    /// two operands before showing its third. Its glyphs are placed from
+    /// `cursor` under the text state, kept only where the clip shows them, and
+    /// painted with the patterns.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Redaction`] if no font
-    /// is selected or its codes can't be read; as [`TextRun::show`].
+    /// [`ErrorKind::Redaction`] if no font is selected or its codes can't be
+    /// read; as [`TextRun::show`].
     ///
     /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
     fn show_text(
@@ -453,11 +451,11 @@ impl<'d> Walk<'_, 'd> {
     }
 
     /// Give the glyphs placed from the `from`th on `graphics`' clip, a form's
-    /// or a pattern cell's `/BBox` included: one it hides shows no box,
-    /// though its text is still read. Text drawn with a pattern
-    /// paints it where the glyphs are, its stroke reaching past those the
-    /// clip hides, so their extent is painted first; `outlines` says whether
-    /// a clipping rendering mode clips to them.
+    /// or a pattern cell's `/BBox` included: one it hides shows no box, though
+    /// its text is still read. Text drawn with a pattern paints it where the
+    /// glyphs are, its stroke reaching past those the clip hides, so their
+    /// extent is painted first; `outlines` says whether a clipping rendering
+    /// mode clips to them.
     fn clip_shown(&mut self, from: usize, graphics: &mut Graphics<'_>, outlines: bool) {
         let extent = self.accum.rects[from..]
             .iter()
@@ -474,9 +472,9 @@ impl<'d> Walk<'_, 'd> {
     }
 }
 
-/// The operands of the text-showing `operation` that show text, and the
-/// index of the first among all its operands: `"`'s third, after the word
-/// and character spacing it sets; every other operator's all.
+/// The operands of the text-showing `operation` that show text, and the index
+/// of the first among all its operands: `"`'s third, after the word and
+/// character spacing it sets; every other operator's all.
 fn shown_operands(operation: &Operation) -> (&[Object], usize) {
     if operation.operator != "\"" {
         return (&operation.operands, 0);

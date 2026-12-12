@@ -1,5 +1,5 @@
-//! What a charset writes: each character it writes as itself, and what only
-//! its decoder reads, written back as the bytes it was read from.
+//! What a charset writes: each character it writes as itself, and what only its
+//! decoder reads, written back as the bytes it was read from.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -10,8 +10,7 @@ use encoding_rs::{
 
 /// Whether `encoding` writes `c` as itself: every ASCII character but the
 /// escape and the shifts ISO-2022-JP switches its runs with, and past ASCII
-/// what [round-trips] or its decoder alone
-/// [reads].
+/// what [round-trips] or its decoder alone [reads].
 ///
 /// [round-trips]: text_round_trips
 /// [reads]: ReadOnly
@@ -35,10 +34,10 @@ const MULTI_BYTE: [&Encoding; 5] = [
 ];
 
 /// What a multi-byte charset's decoder reads that its encoder does not write
-/// back as read, and the bytes it was read from: Shift_JIS's user-defined
-/// area, Big5's HKSCS characters and the pairs it reads a letter and a
-/// combining mark as, EUC-JP's JIS X 0212. Text read from them is written
-/// back as it came, though no encoder would write it.
+/// back as read, and the bytes it was read from: Shift_JIS's user-defined area,
+/// Big5's HKSCS characters and the pairs it reads a letter and a combining mark
+/// as, EUC-JP's JIS X 0212. Text read from them is written back as it came,
+/// though no encoder would write it.
 ///
 /// Built once a charset, by decoding every sequence of its multi-byte forms.
 #[derive(Debug, Default)]
@@ -59,8 +58,7 @@ pub(super) enum Piece<'a> {
 }
 
 impl ReadOnly {
-    /// The table of `encoding`, if it is one of the [multi-byte]
-    /// charsets.
+    /// The table of `encoding`, if it is one of the [multi-byte] charsets.
     ///
     /// [multi-byte]: MULTI_BYTE
     pub(super) fn of(encoding: &'static Encoding) -> Option<&'static Self> {

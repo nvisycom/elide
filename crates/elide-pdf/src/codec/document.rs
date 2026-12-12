@@ -24,8 +24,8 @@ use crate::pdf::Pdf;
 use crate::sanitize::Check;
 
 /// A decoded PDF: its page-text body stream over the rebuilt document, and
-/// (feature `render`) an image stream per scanned page, with the
-/// embedded-image and attachment [`Blob`]s alongside.
+/// (feature `render`) an image stream per scanned page, with the embedded-image
+/// and attachment [`Blob`]s alongside.
 ///
 /// [`Blob`]: elide_codec::Blob
 pub(super) struct PdfDocument {

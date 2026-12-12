@@ -1,9 +1,8 @@
 //! Indian Permanent Account Number (PAN) validator.
 //!
-//! 10 chars in the structural format `AAAAA9999A`. The 4th
-//! character encodes the entity type per the Income Tax
-//! Department: `P` individual, `C` company, `H` HUF, `F` firm,
-//! `A` AOP, `T` trust, `B` BOI, `L` local authority, `J`
+//! 10 chars in the structural format `AAAAA9999A`. The 4th character encodes
+//! the entity type per the Income Tax Department: `P` individual, `C` company,
+//! `H` HUF, `F` firm, `A` AOP, `T` trust, `B` BOI, `L` local authority, `J`
 //! artificial juridical, `G` government. No published checksum.
 
 const ENTITY_TYPES: &str = "PCHFATBLJG";

@@ -1,5 +1,4 @@
-//! [`RigConfig`]: sampling, retry, and preamble settings for a
-//! [`RigBackend`].
+//! [`RigConfig`]: sampling, retry, and preamble settings for a [`RigBackend`].
 //!
 //! [`RigBackend`]: super::RigBackend
 

@@ -1,18 +1,17 @@
-//! Plain-text handler: holds the loaded text as a single source buffer
-//! and streams it as one [`Chunk<Text>`] per paragraph block, with
-//! random-access reads / redactions addressed by absolute byte offset.
+//! Plain-text handler: holds the loaded text as a single source buffer and
+//! streams it as one [`Chunk<Text>`] per paragraph block, with random-access
+//! reads / redactions addressed by absolute byte offset.
 //!
-//! A block is a maximal run of non-blank lines; blank lines delimit
-//! blocks and are not themselves emitted. Chunking by block rather than
-//! by line is what lets a multi-line pattern match: a PEM
-//! `-----BEGIN…END-----` private-key block or a PGP block spans several
-//! lines, so a per-line chunk could never contain it, while the block it
-//! lives in is a single chunk. This mirrors the other codecs, which each
-//! chunk by a semantic unit (CSV by cell, XML by text node, HTML by
-//! block element) rather than by an arbitrary physical span.
+//! A block is a maximal run of non-blank lines; blank lines delimit blocks and
+//! are not themselves emitted. Chunking by block rather than by line is what
+//! lets a multi-line pattern match: a PEM `-----BEGIN…END-----` private-key
+//! block or a PGP block spans several lines, so a per-line chunk could never
+//! contain it, while the block it lives in is a single chunk. This mirrors the
+//! other codecs, which each chunk by a semantic unit (CSV by cell, XML by text
+//! node, HTML by block element) rather than by an arbitrary physical span.
 //!
-//! The buffer holds the source bytes verbatim, blank-line gaps included,
-//! so a redaction splices it in place and encoding is byte-exact.
+//! The buffer holds the source bytes verbatim, blank-line gaps included, so a
+//! redaction splices it in place and encoding is byte-exact.
 
 use std::ops::Range;
 
@@ -40,9 +39,9 @@ pub fn format() -> Format {
 
 /// Handler for loaded plain-text content. The whole document is held in a
 /// single buffer whose bytes are the source verbatim; `blocks` indexes the
-/// paragraph spans a recognizer sees. A redaction splices the buffer in
-/// place, so encoding is byte-exact and block offsets stay valid because
-/// edits are applied right-to-left.
+/// paragraph spans a recognizer sees. A redaction splices the buffer in place,
+/// so encoding is byte-exact and block offsets stay valid because edits are
+/// applied right-to-left.
 #[derive(Debug, Component)]
 #[component(name = "elide.text.txt")]
 pub(crate) struct TxtHandler {
@@ -175,8 +174,8 @@ impl TxtHandler {
     ///
     /// # Errors
     ///
-    /// [`MalformedInput`] for a range the text as read does not hold, or
-    /// one taking part of what a character was read from.
+    /// [`MalformedInput`] for a range the text as read does not hold, or one
+    /// taking part of what a character was read from.
     ///
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn current_range(&self, read: &Range<usize>) -> Result<Range<usize>> {
@@ -206,10 +205,10 @@ impl TxtHandler {
 }
 
 /// Byte ranges of the paragraph blocks in `text`: each is a maximal run of
-/// consecutive non-blank lines. Blank (empty or whitespace-only) lines
-/// delimit blocks and are excluded, as is the trailing `\n` of a block's
-/// last line. A block therefore never spans a blank-line gap, so an entity
-/// found inside one is contiguous in the source.
+/// consecutive non-blank lines. Blank (empty or whitespace-only) lines delimit
+/// blocks and are excluded, as is the trailing `\n` of a block's last line. A
+/// block therefore never spans a blank-line gap, so an entity found inside one
+/// is contiguous in the source.
 fn paragraph_blocks(text: &str) -> Vec<Range<usize>> {
     let mut blocks = Vec::new();
     let mut offset = 0usize;
@@ -372,8 +371,8 @@ mod tests {
         Ok(())
     }
 
-    /// Covered text in a charset without `█`, read with no content type to
-    /// move to UTF-8 under, is drawn with a mark the charset has.
+    /// Covered text in a charset without `█`, read with no content type to move
+    /// to UTF-8 under, is drawn with a mark the charset has.
     #[tokio::test]
     async fn a_cover_in_a_charset_without_the_mark_is_drawn_in_it() -> Result<()> {
         let content = ContentData::from(&b"Gr\xFC\xDFe an J\xF6rg Gr\xFC\xDFe"[..]);
@@ -428,8 +427,8 @@ mod tests {
         assert_eq!(h.text(), src);
     }
 
-    /// After a write, a source reference still addresses the text as read:
-    /// it finds what it named where that now reads, or what replaced it.
+    /// After a write, a source reference still addresses the text as read: it
+    /// finds what it named where that now reads, or what replaced it.
     #[tokio::test]
     async fn a_mark_after_a_write_addresses_the_text_as_read() -> Result<()> {
         let src = "long secret and Bob";
@@ -458,8 +457,8 @@ mod tests {
         Ok(())
     }
 
-    /// After a write the blocks follow the text: each reads its paragraph as
-    /// it now stands.
+    /// After a write the blocks follow the text: each reads its paragraph as it
+    /// now stands.
     #[tokio::test]
     async fn blocks_follow_a_write() -> Result<()> {
         let mut h = handler("Jane Roe\n\nnext block\n");
@@ -562,8 +561,8 @@ mod tests {
         Ok(())
     }
 
-    /// txt decodes into a leaf [`Document`] (one `Text` stream), whose
-    /// stream can be redacted in place and re-encoded.
+    /// txt decodes into a leaf [`Document`] (one `Text` stream), whose stream
+    /// can be redacted in place and re-encoded.
     #[tokio::test]
     async fn leaf_document_decodes_redacts_and_encodes() -> Result<()> {
         let mut doc = format()

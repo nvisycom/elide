@@ -1,24 +1,24 @@
 //! The normal form: what every document the rebuild writes holds, and what
 //! everything that reads it afterwards may count on.
 //!
-//! - **References name objects.** A reference names a dictionary or a stream;
-//!   a number, name, string or array is held in place, so a value read where
-//!   one belongs is the value.
-//! - **Fonts and streams are objects.** Every stream, and every font a
-//!   resource dictionary names, is an object of its own, so a font, a form or
-//!   a glyph procedure is found among the document's objects.
+//! - **References name objects.** A reference names a dictionary or a stream; a
+//!   number, name, string or array is held in place, so a value read where one
+//!   belongs is the value.
+//! - **Fonts and streams are objects.** Every stream, and every font a resource
+//!   dictionary names, is an object of its own, so a font, a form or a glyph
+//!   procedure is found among the document's objects.
 //! - **Content carries its own resources.** Every page, form XObject, tiling
 //!   pattern and Type3 font has a `/Resources` dictionary of its own, held in
 //!   place with every category of it, so the names its content uses resolve
 //!   there and nowhere else.
 //! - **A page's content is one stream.**
-//! - **Streams are Flate.** A stream is compressed with `/FlateDecode`, or
-//!   not at all, with no `/DecodeParms`; only an image stored as a JPEG or
-//!   JPEG 2000 file keeps its own encoding, so a stream decodes the same way
+//! - **Streams are Flate.** A stream is compressed with `/FlateDecode`, or not
+//!   at all, with no `/DecodeParms`; only an image stored as a JPEG or JPEG
+//!   2000 file keeps its own encoding, so a stream decodes the same way
 //!   everywhere.
 //!
-//! The rebuild writes this form, the output check verifies it ([`verify`]),
-//! and every rebuild the tests make is verified too.
+//! The rebuild writes this form, the output check verifies it ([`verify`]), and
+//! every rebuild the tests make is verified too.
 
 use elide_core::{Error, Result};
 use lopdf::{Dictionary, Document, Object, ObjectId};
@@ -26,8 +26,8 @@ use lopdf::{Dictionary, Document, Object, ObjectId};
 use super::MAX_NESTING;
 use crate::pdf::reader::DictionaryExt;
 
-/// How deep the verifier looks into an object's values held in place: as
-/// deep as the rebuild writes them.
+/// How deep the verifier looks into an object's values held in place: as deep
+/// as the rebuild writes them.
 const MAX_DEPTH: usize = MAX_NESTING;
 
 /// The most faults one verification names.
@@ -37,8 +37,7 @@ const MAX_FAULTS: usize = 8;
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Sanitization`] naming
-/// what breaks it.
+/// [`ErrorKind::Sanitization`] naming what breaks it.
 ///
 /// [`ErrorKind::Sanitization`]: elide_core::ErrorKind::Sanitization
 pub(super) fn verify(doc: &Document) -> Result<()> {
@@ -94,8 +93,8 @@ impl Faults<'_> {
         }
     }
 
-    /// Check the object `id`, `object`, and every value it holds in place:
-    /// its references, and the resources of the content it is or holds.
+    /// Check the object `id`, `object`, and every value it holds in place: its
+    /// references, and the resources of the content it is or holds.
     fn object(&mut self, id: ObjectId, object: &Object, depth: usize) {
         if depth > MAX_DEPTH {
             self.too_deep(id);
@@ -183,8 +182,8 @@ impl Faults<'_> {
         }
     }
 
-    /// Check that the content `dict`, `what`, has `/Resources` of its own,
-    /// and that each font they name is an object of its own.
+    /// Check that the content `dict`, `what`, has `/Resources` of its own, and
+    /// that each font they name is an object of its own.
     fn own_resources(&mut self, dict: &Dictionary, what: &str) {
         let Ok(Object::Dictionary(resources)) = dict.get(b"Resources") else {
             self.push(format!("{what} has no /Resources of its own"));
@@ -234,8 +233,8 @@ mod tests {
     use super::*;
     use crate::fixtures::{DocBuilder, Page};
 
-    /// A one-page document drawing nothing, its page as `page` and with its
-    /// own resources unless `page` sets them.
+    /// A one-page document drawing nothing, its page as `page` and with its own
+    /// resources unless `page` sets them.
     fn document(page: Dictionary) -> (Document, ObjectId) {
         let mut pdf = DocBuilder::new();
         pdf.page(
@@ -338,8 +337,8 @@ mod tests {
         verify(&doc).unwrap();
     }
 
-    /// A value nested past what is verified is a fault, not passed over: a
-    /// leaf as deep as is verified is normal, one level deeper is not.
+    /// A value nested past what is verified is a fault, not passed over: a leaf
+    /// as deep as is verified is normal, one level deeper is not.
     #[test]
     fn a_value_nested_too_deep_is_not_normal() {
         let nested = |levels: usize| {

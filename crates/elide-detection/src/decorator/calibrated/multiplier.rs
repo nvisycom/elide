@@ -22,8 +22,7 @@ impl Multiplier {
     /// The multiplier that leaves a confidence as it is.
     pub const IDENTITY: Self = Self(1.0);
 
-    /// `factor` as a multiplier, or [`None`] when it is negative or not
-    /// finite.
+    /// `factor` as a multiplier, or [`None`] when it is negative or not finite.
     ///
     /// A `const fn`, so a literal is checked when the program compiles:
     ///

@@ -44,28 +44,27 @@ pub(crate) fn build_items(raw: &str, config: MarkupConfig<'_>) -> Result<Vec<Mar
     MarkupParser::new(raw, config).run()
 }
 
-/// One streaming pass over a markup document. Owns the accumulating item
-/// stream and the parse state (the open-element stack, the text-node records,
-/// and any skipped-subtree region), so the per-event handlers are methods
-/// sharing `self` rather than a function threading a half-dozen `&mut`
-/// locals.
+/// One streaming pass over a markup document. Owns the accumulating item stream
+/// and the parse state (the open-element stack, the text-node records, and any
+/// skipped-subtree region), so the per-event handlers are methods sharing
+/// `self` rather than a function threading a half-dozen `&mut` locals.
 struct MarkupParser<'a> {
     /// The document read.
     raw: &'a str,
     config: MarkupConfig<'a>,
     /// The growing item stream (offset kept in step by `MarkupSink::push`).
     items: MarkupSink,
-    /// Text-node records, kept with their engine-space span so a block
-    /// element can hint its text with its siblings when it closes; none
-    /// without block elements.
+    /// Text-node records, kept with their engine-space span so a block element
+    /// can hint its text with its siblings when it closes; none without block
+    /// elements.
     text_items: Vec<TextRecord>,
     /// The open-element stack: each frame names the element and where its text
     /// children begin, so a block element can group them for sibling hints.
     stack: Vec<Frame>,
     /// A skipped subtree (an HTML `<style>` the caller does not scan) is
-    /// opaque: while inside one, all content, text and any
-    /// markup-like inner tags, is ignored until the *matching* close, so a
-    /// nested element or a stray end tag cannot leak the body or pop early.
+    /// opaque: while inside one, all content, text and any markup-like inner
+    /// tags, is ignored until the *matching* close, so a nested element or a
+    /// stray end tag cannot leak the body or pop early.
     skip: Option<SkipRegion>,
     /// The pending text run: its text and character reference events, which
     /// read as one value.
@@ -156,9 +155,9 @@ impl<'a> MarkupParser<'a> {
         Ok(())
     }
 
-    /// Read what the end of the document leaves pending: the last text run,
-    /// the open passage, and the elements left open (lenient HTML with
-    /// unclosed blocks), whose gathered text is hinted too.
+    /// Read what the end of the document leaves pending: the last text run, the
+    /// open passage, and the elements left open (lenient HTML with unclosed
+    /// blocks), whose gathered text is hinted too.
     fn finish(mut self) -> Vec<MarkupItem> {
         if let Some(run) = self.run.take() {
             self.text(run);
@@ -282,11 +281,12 @@ impl<'a> MarkupParser<'a> {
 
     /// Close the element named by an end tag. Well-formed XML always closes the
     /// top of the stack, but lenient HTML permits a stray `</div>` with no open
-    /// `<div>`: popping unconditionally would then discard the *wrong* frame and
-    /// strip the enclosing element-name hint from the following text (which can
-    /// change context-gated detection). So match the name against the stack:
-    /// ignore an end tag with no open counterpart, and otherwise unwind through
-    /// the nearest matching frame, finalizing each block group closed on the way.
+    /// `<div>`: popping unconditionally would then discard the *wrong* frame
+    /// and strip the enclosing element-name hint from the following text (which
+    /// can change context-gated detection). So match the name against the
+    /// stack: ignore an end tag with no open counterpart, and otherwise unwind
+    /// through the nearest matching frame, finalizing each block group closed
+    /// on the way.
     fn close_element(&mut self, name: &str) {
         let Some(depth) = self.stack.iter().rposition(|frame| frame.name == name) else {
             // No matching open element: a stray end tag. Ignore it.
@@ -442,11 +442,10 @@ const MAX_SIBLING_HINT_GROUP: usize = 64;
 /// Give each text record in a block group one hint per record of the group in
 /// another passage, located at that sibling's engine-space span: the context a
 /// boost points back at when a label and its value sit in separate passages of
-/// one block (`<td>Card number<p>4111…</p></td>`). A sibling in the record's own
-/// passage is already in its chunk, so it adds no hint.
+/// one block (`<td>Card number<p>4111…</p></td>`). A sibling in the record's
+/// own passage is already in its chunk, so it adds no hint.
 ///
-/// The hints are appended to the item's, after its enclosing element-name
-/// hint.
+/// The hints are appended to the item's, after its enclosing element-name hint.
 fn attach_sibling_hints(group: &[TextRecord], items: &mut MarkupSink) {
     if group.len() < 2 || group.len() > MAX_SIBLING_HINT_GROUP {
         return;

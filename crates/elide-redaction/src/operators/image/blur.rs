@@ -9,10 +9,10 @@ use serde::{Deserialize, Serialize};
 
 /// Hides an image region under a Gaussian blur, which keeps its rough shape.
 ///
-/// The soft visual treatment: the region is smeared but its rough shape
-/// and surroundings stay legible, so the document still reads naturally.
-/// Common for faces and license plates in low-stakes contexts. Contrast
-/// [`Cover`], which hides the region behind a solid color.
+/// The soft visual treatment: the region is smeared but its rough shape and
+/// surroundings stay legible, so the document still reads naturally. Common for
+/// faces and license plates in low-stakes contexts. Contrast [`Cover`], which
+/// hides the region behind a solid color.
 ///
 /// [`Cover`]: crate::operators::Cover
 #[derive(Debug, Clone, Copy, Component)]
@@ -31,8 +31,8 @@ use serde::{Deserialize, Serialize};
     )
 )]
 pub struct Blur {
-    /// Standard deviation of the Gaussian kernel, in pixels. Larger is
-    /// blurrier (and harder to reverse).
+    /// Standard deviation of the Gaussian kernel, in pixels. Larger is blurrier
+    /// (and harder to reverse).
     sigma: f32,
 }
 
@@ -45,9 +45,8 @@ impl Blur {
     ///
     /// # Errors
     ///
-    /// [`Configuration`] if `sigma` is
-    /// not finite or is below `1.0`: a sub-pixel kernel leaves the region
-    /// readable.
+    /// [`Configuration`] if `sigma` is not finite or is below `1.0`: a
+    /// sub-pixel kernel leaves the region readable.
     ///
     /// [`Configuration`]: elide_core::ErrorKind::Configuration
     pub fn new(sigma: f32) -> Result<Self> {

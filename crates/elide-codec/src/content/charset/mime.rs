@@ -4,9 +4,9 @@
 use std::borrow::Cow;
 use std::iter;
 
-/// The value of the `charset` parameter of `content_type`, unquoted, its
-/// quoted pairs read (`"utf\-8"` is `utf-8`), and without the comments RFC
-/// 2045 lets surround it (`us-ascii (Plain text)`).
+/// The value of the `charset` parameter of `content_type`, unquoted, its quoted
+/// pairs read (`"utf\-8"` is `utf-8`), and without the comments RFC 2045 lets
+/// surround it (`us-ascii (Plain text)`).
 pub fn charset_param(content_type: &str) -> Option<Cow<'_, str>> {
     segments(content_type).skip(1).find_map(|param| {
         let (name, value) = split_param(param)?;
@@ -73,8 +73,8 @@ fn param_value(value: &str) -> Cow<'_, str> {
     Cow::Borrowed(&rest[..end])
 }
 
-/// `text`, which opens a comment, past that comment, nested ones and
-/// quoted pairs within it included.
+/// `text`, which opens a comment, past that comment, nested ones and quoted
+/// pairs within it included.
 fn skip_comment(text: &str) -> &str {
     let (mut depth, mut escaped) = (0usize, false);
     for (at, c) in text.char_indices() {
@@ -111,8 +111,8 @@ pub(super) fn with_charset_param(content_type: &str, charset: &str) -> String {
     out
 }
 
-/// The `;`-separated segments of `content_type`, its type then each
-/// parameter, a `;` inside a quoted value or a comment not separating them.
+/// The `;`-separated segments of `content_type`, its type then each parameter,
+/// a `;` inside a quoted value or a comment not separating them.
 fn segments(content_type: &str) -> impl Iterator<Item = &str> {
     let mut rest = Some(content_type);
     iter::from_fn(move || {
@@ -130,16 +130,16 @@ fn segments(content_type: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-/// The parameter `param` split at its `=` into its name and its value; an
-/// `=` inside a comment (`charset (a=b) = gbk`) separates nothing.
+/// The parameter `param` split at its `=` into its name and its value; an `=`
+/// inside a comment (`charset (a=b) = gbk`) separates nothing.
 fn split_param(param: &str) -> Option<(&str, &str)> {
     let at = find_outside(param, '=')?;
     Some((&param[..at], &param[at + 1..]))
 }
 
-/// Where the first `delimiter` in `text` stands outside its quoted strings
-/// and comments (RFC 2045 lets one stand between tokens, nested), inside
-/// which it delimits nothing.
+/// Where the first `delimiter` in `text` stands outside its quoted strings and
+/// comments (RFC 2045 lets one stand between tokens, nested), inside which it
+/// delimits nothing.
 fn find_outside(text: &str, delimiter: char) -> Option<usize> {
     let (mut quoted, mut escaped, mut depth) = (false, false, 0usize);
     for (at, c) in text.char_indices() {

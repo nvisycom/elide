@@ -8,17 +8,17 @@ use crate::primitive::LanguageClaim;
 /// The thing under recognition: one chunk of a source and what is known about
 /// it.
 ///
-/// The analyzer builds a `Subject` per chunk from the codec's payload, then hands
-/// it to the enrichers and recognizers. It carries the raw payload plus the
-/// working knowledge produced *for this chunk*: the medium's enrichment
-/// [`artifact`], the languages a detector found, and the
-/// out-of-band context [hints] its structural neighbours surface.
+/// The analyzer builds a `Subject` per chunk from the codec's payload, then
+/// hands it to the enrichers and recognizers. It carries the raw payload plus
+/// the working knowledge produced *for this chunk*: the medium's enrichment
+/// [`artifact`], the languages a detector found, and the out-of-band context
+/// [hints] its structural neighbours surface.
 ///
 /// This is the per-chunk half of a recognizer's input; the analysis-wide half
 /// (the caller's scope: target labels, jurisdictions, languages, and tags) is
-/// the [`Context`]. An enricher fills a subject in ([`&mut`]); a
-/// recognizer reads it. A fresh subject per chunk means working state never
-/// leaks between chunks.
+/// the [`Context`]. An enricher fills a subject in ([`&mut`]); a recognizer
+/// reads it. A fresh subject per chunk means working state never leaks between
+/// chunks.
 ///
 /// [`Context`]: super::Context
 /// [`&mut`]: Self::set_artifact
@@ -32,8 +32,8 @@ pub struct Subject<M: Modality> {
     /// `Transcription` for audio), or [`None`] until an enricher runs (or a
     /// saved artifact is restored), and always for a medium whose artifact is
     /// [`NoArtifact`]. `Some(empty)` — enriched to nothing — is distinct from
-    /// `None` (not yet enriched), so an enricher skips a restored empty artifact
-    /// rather than re-running.
+    /// `None` (not yet enriched), so an enricher skips a restored empty
+    /// artifact rather than re-running.
     ///
     /// [`NoArtifact`]: crate::modality::NoArtifact
     artifact: Option<M::Artifact>,
@@ -69,9 +69,9 @@ impl<M: Modality> Subject<M> {
         self
     }
 
-    /// Seed the enrichment [`artifact`] (consuming builder),
-    /// restoring a saved one so recognition can re-run without re-enriching; an
-    /// enricher then [skips] itself, even for an empty one.
+    /// Seed the enrichment [`artifact`] (consuming builder), restoring a saved
+    /// one so recognition can re-run without re-enriching; an enricher then
+    /// [skips] itself, even for an empty one.
     ///
     /// [`artifact`]: Self::artifact
     /// [skips]: Self::is_enriched
@@ -102,8 +102,8 @@ impl<M: Modality> Subject<M> {
 
     /// Record `artifact` as this chunk's enrichment, once an enricher has run.
     ///
-    /// Marks the subject [enriched] even when `artifact` is
-    /// empty, so a later enricher pass skips.
+    /// Marks the subject [enriched] even when `artifact` is empty, so a later
+    /// enricher pass skips.
     ///
     /// [enriched]: Self::is_enriched
     pub fn set_artifact(&mut self, artifact: M::Artifact) {
@@ -119,9 +119,8 @@ impl<M: Modality> Subject<M> {
         self.artifact.is_some()
     }
 
-    /// Record a [`LanguageClaim`] a detector found for this chunk. Build it with
-    /// [`LanguageClaim::detected`] (optionally
-    /// [`with_span`]).
+    /// Record a [`LanguageClaim`] a detector found for this chunk. Build it
+    /// with [`LanguageClaim::detected`] (optionally [`with_span`]).
     ///
     /// [`with_span`]: LanguageClaim::with_span
     pub fn detect_language(&mut self, language: LanguageClaim) {

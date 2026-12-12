@@ -1,11 +1,10 @@
 //! Turkish T.C. Kimlik No (TCKN) validator.
 //!
-//! 11-digit national identifier issued by Nüfus ve Vatandaşlık
-//! İşleri (NVI). The first digit cannot be zero. Two check
-//! digits:
+//! 11-digit national identifier issued by Nüfus ve Vatandaşlık İşleri (NVI).
+//! The first digit cannot be zero. Two check digits:
 //!
-//! - 10th = `(sum_odd_positions * 7 - sum_even_positions) mod 10`
-//!   (over the first 9 digits, 1-indexed odd/even).
+//! - 10th = `(sum_odd_positions * 7 - sum_even_positions) mod 10` (over the
+//!   first 9 digits, 1-indexed odd/even).
 //! - 11th = `sum_of_first_10 mod 10`.
 
 /// Return `true` when `value` is a valid 11-digit TCKN.

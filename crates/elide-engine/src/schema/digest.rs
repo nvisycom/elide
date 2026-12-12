@@ -130,8 +130,8 @@ pub(crate) fn coverage_fields(coverage: &Coverage) -> Vec<Vec<u8>> {
 
 /// The digest of `value`, by its kind's name and then its fields.
 ///
-/// Its [`NAME`] comes first, so no two kinds of value digest
-/// alike, then its [`digest_fields`].
+/// Its [`NAME`] comes first, so no two kinds of value digest alike, then its
+/// [`digest_fields`].
 ///
 /// What [`Schema::read`] checks a value against, so it is no method a type
 /// could override.
@@ -147,25 +147,24 @@ pub fn digest<T: Stored>(value: &T) -> AuditHash {
 
 /// A value a [`Schema`] reads back, checked against its digest.
 ///
-/// elide's own are the [`Report`], the [`AppliedReport`], the [`Review`],
-/// and the [`Artifacts`]. A downstream type implements it to be read through
-/// the same [`Schema::read`], under the registry the host reads everything
-/// else with: a value holding a report reads it through the registry it is
-/// handed ([`Schema::read_unchecked`]), and its digest covers the report's
+/// elide's own are the [`Report`], the [`AppliedReport`], the [`Review`], and
+/// the [`Artifacts`]. A downstream type implements it to be read through the
+/// same [`Schema::read`], under the registry the host reads everything else
+/// with: a value holding a report reads it through the registry it is handed
+/// ([`Schema::read_unchecked`]), and its digest covers the report's
 /// [`digest`][crate::report::Report::digest]. [`StoredSchema`] describes its
 /// wire form.
 ///
 /// # The digest contract
 ///
-/// A value's [`digest`] is over [`NAME`], then
-/// [`digest_fields`]. Each field must come out of the
-/// same value the same way every time, and out of the value read back as out
-/// of the one written: the digest a value was written with is what it is read
-/// back against, so a field that depends on anything else (a map's iteration
-/// order, a float's formatting) fails the read.
+/// A value's [`digest`] is over [`NAME`], then [`digest_fields`]. Each field
+/// must come out of the same value the same way every time, and out of the
+/// value read back as out of the one written: the digest a value was written
+/// with is what it is read back against, so a field that depends on anything
+/// else (a map's iteration order, a float's formatting) fails the read.
 ///
-/// - **A nested stored value** is one field: its own [`digest`], as its
-///   32 bytes.
+/// - **A nested stored value** is one field: its own [`digest`], as its 32
+///   bytes.
 /// - **The name** is digested first, so no two kinds of value may share one.
 ///   elide's own names are bare (`report`, `review`); a downstream type's is
 ///   prefixed with its crate (`elide-runtime/audit`).
@@ -173,10 +172,9 @@ pub fn digest<T: Stored>(value: &T) -> AuditHash {
 /// # Reading a nested value
 ///
 /// A type that derives its `Deserialize` holds a nested value as a
-/// [`SchemaPending`] and reads it with its
-/// [`read`], in a self-describing format; a
-/// hand-written visitor reads it in place with [`Schema::seed`], in any
-/// format.
+/// [`SchemaPending`] and reads it with its [`read`], in a self-describing
+/// format; a hand-written visitor reads it in place with [`Schema::seed`], in
+/// any format.
 ///
 /// ```
 /// use elide_core::{Error, Result};
@@ -226,8 +224,7 @@ pub fn digest<T: Stored>(value: &T) -> AuditHash {
 /// [`read`]: super::SchemaPending::read
 /// [crate::report::Report::digest]: crate::report::Report::digest
 pub trait Stored: Sized {
-    /// What the value is called in an error, and the first field of its
-    /// digest.
+    /// What the value is called in an error, and the first field of its digest.
     const NAME: &'static str;
 
     /// The fields the value's digest covers, in a fixed order.
@@ -237,8 +234,7 @@ pub trait Stored: Sized {
     ///
     /// # Errors
     ///
-    /// [`MalformedInput`] for a
-    /// payload that does not read as the value.
+    /// [`MalformedInput`] for a payload that does not read as the value.
     ///
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self>;

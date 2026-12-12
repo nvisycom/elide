@@ -29,8 +29,8 @@ fn content_type_key(mime: &str) -> Cow<'_, str> {
 
 /// Owns the registered [`Format`]s and resolves content to one of them.
 ///
-/// Resolves by file extension, MIME content type, or [`FormatId`], then
-/// decodes through the matched format's loader under the caller's
+/// Resolves by file extension, MIME content type, or [`FormatId`], then decodes
+/// through the matched format's loader under the caller's
 /// [`HiddenContentPolicy`]. Downstream crates register their own formats with
 /// [`with_format`]; there is no central enum to extend.
 ///
@@ -102,13 +102,13 @@ impl FormatRegistry {
 
     /// Register a [`Format`].
     ///
-    /// An extension or content type another format already claims now
-    /// resolves to this one (the last registration wins).
+    /// An extension or content type another format already claims now resolves
+    /// to this one (the last registration wins).
     ///
     /// # Panics
     ///
-    /// If the format's id is already registered: a new format must not
-    /// silently shadow an existing one. Override one deliberately with
+    /// If the format's id is already registered: a new format must not silently
+    /// shadow an existing one. Override one deliberately with
     /// [`with_replaced_format`].
     ///
     /// [`with_replaced_format`]: Self::with_replaced_format
@@ -138,9 +138,9 @@ impl FormatRegistry {
     /// Register a [`Format`], replacing any with the same [`FormatId`], or
     /// adding it if there is none.
     ///
-    /// The replaced format's extensions and content types stop resolving
-    /// unless the replacement declares them too. Use it to customize a
-    /// built-in while keeping the rest, such as swapping in
+    /// The replaced format's extensions and content types stop resolving unless
+    /// the replacement declares them too. Use it to customize a built-in while
+    /// keeping the rest, such as swapping in
     /// `elide_pdf::codec::pdf_format_with` to flatten PDF pages:
     ///
     /// ```
@@ -177,8 +177,8 @@ impl FormatRegistry {
         self.0.by_id.get(id).map(|&i| &self.0.formats[i])
     }
 
-    /// The format registered for a file extension (case-insensitive, no
-    /// leading dot).
+    /// The format registered for a file extension (case-insensitive, no leading
+    /// dot).
     pub fn by_extension(&self, ext: &str) -> Option<&Format> {
         self.0
             .by_extension
@@ -240,10 +240,10 @@ impl FormatRegistry {
     /// [`extension`] first, then its [`content_type`]. Its hidden content is
     /// handled under `policy`.
     ///
-    /// With the `sniff` feature, content that asserts neither resolves from
-    /// its leading bytes, which only the binary formats carry. An extension or
-    /// content type that is present but unregistered is still a claim about
-    /// the format, so it fails rather than falling through to the sniff.
+    /// With the `sniff` feature, content that asserts neither resolves from its
+    /// leading bytes, which only the binary formats carry. An extension or
+    /// content type that is present but unregistered is still a claim about the
+    /// format, so it fails rather than falling through to the sniff.
     ///
     /// # Errors
     ///
@@ -289,8 +289,8 @@ impl FormatRegistry {
 }
 
 impl FormatRegistryInner {
-    /// Insert `format`, reusing its id's slot if registered so the indices
-    /// the maps hold stay valid.
+    /// Insert `format`, reusing its id's slot if registered so the indices the
+    /// maps hold stay valid.
     ///
     /// On a replace, the outgoing format's keys still pointing at the slot are
     /// dropped first (one a later format claimed is left alone), so a key the

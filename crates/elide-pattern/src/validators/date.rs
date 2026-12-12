@@ -8,17 +8,17 @@ use jiff::civil::Date;
 
 /// Return `true` if `value` is a real calendar date in a supported format.
 ///
-/// Supported formats are `MM/DD/YYYY`, `DD/MM/YYYY`, `YYYY-MM-DD`,
-/// and `YYYY/MM/DD`, with `/` or `-` as separators. Leap years and
-/// month lengths are validated by [`jiff::civil::Date`], and the year
-/// must fall in `1900..=2100`.
+/// Supported formats are `MM/DD/YYYY`, `DD/MM/YYYY`, `YYYY-MM-DD`, and
+/// `YYYY/MM/DD`, with `/` or `-` as separators. Leap years and month lengths
+/// are validated by [`jiff::civil::Date`], and the year must fall in
+/// `1900..=2100`.
 ///
 /// # Ambiguity
 ///
-/// When both interpretations are valid (e.g. `02/03/1999` could
-/// mean Feb 3 or 3 Mar), the validator prefers `MM/DD/YYYY` and
-/// only falls back to `DD/MM/YYYY` when the first part is not a
-/// valid month. Locale disambiguation is out of scope.
+/// When both interpretations are valid (e.g. `02/03/1999` could mean Feb 3 or 3
+/// Mar), the validator prefers `MM/DD/YYYY` and only falls back to `DD/MM/YYYY`
+/// when the first part is not a valid month. Locale disambiguation is out of
+/// scope.
 pub fn date(value: &str) -> bool {
     let parts: Vec<&str> = value.split(['/', '-']).collect();
     if parts.len() != 3 {
@@ -42,7 +42,8 @@ pub fn date(value: &str) -> bool {
     }
 }
 
-/// A real calendar date in `year`/`month`/`day`, within the accepted year range.
+/// A real calendar date in `year`/`month`/`day`, within the accepted year
+/// range.
 fn is_valid_date(year: i16, month: i8, day: i8) -> bool {
     (1900..=2100).contains(&year) && Date::new(year, month, day).is_ok()
 }

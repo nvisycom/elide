@@ -1,6 +1,6 @@
-//! The core round-trip: every sensitive label is detected across the
-//! workbook's shared-string cells, each cell is redacted in place, and the
-//! shared-string pool is left with no orphaned PII.
+//! The core round-trip: every sensitive label is detected across the workbook's
+//! shared-string cells, each cell is redacted in place, and the shared-string
+//! pool is left with no orphaned PII.
 
 use elide::Result;
 use elide::entity::builtins;

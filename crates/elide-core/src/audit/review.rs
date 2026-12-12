@@ -111,11 +111,12 @@ pub struct Manual<M: Modality> {
     /// [`AuditLog::is_suppressed`]: crate::audit::AuditLog::is_suppressed
     #[cfg_attr(feature = "serde", serde(flatten))]
     pub intent: ManualIntent,
-    /// Where the decision applies, in modality-native coordinates: the
-    /// entity's location after a relocation, or the region a verdict covered.
+    /// Where the decision applies, in modality-native coordinates: the entity's
+    /// location after a relocation, or the region a verdict covered.
     pub location: M::Location,
-    /// The reviewer's rationale, when supplied (e.g. a freeform `"false
-    /// positive"`, or a cited authority). `None` for an unexplained override.
+    /// The reviewer's rationale, when supplied (e.g. a freeform
+    /// `"false positive"`, or a cited authority). `None` for an unexplained
+    /// override.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
@@ -169,11 +170,9 @@ impl<M: Modality> Manual<M> {
 
 /// Which reviewer decision a [`Manual`] event records, with what it set.
 ///
-/// A verdict, [`Suppress`] a false positive or
-/// [`Confirm`] a finding, or an amendment,
-/// [`Relabel`] it or
-/// [`Relocate`] it to the event's location. A miss a
-/// reviewer adds is an [`Included`] event, which starts its entity.
+/// A verdict, [`Suppress`] a false positive or [`Confirm`] a finding, or an
+/// amendment, [`Relabel`] it or [`Relocate`] it to the event's location. A miss
+/// a reviewer adds is an [`Included`] event, which starts its entity.
 ///
 /// [`Suppress`]: ManualIntent::Suppress
 /// [`Confirm`]: ManualIntent::Confirm

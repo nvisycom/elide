@@ -9,8 +9,8 @@
 //!   an identifier unique among tables.
 //! - A table column's name is non-empty and unique in its table.
 //!
-//! A hyperlink's location, a defined name or a sheet-qualified cell, follows
-//! a renamed name. A formula naming one does not.
+//! A hyperlink's location, a defined name or a sheet-qualified cell, follows a
+//! renamed name. A formula naming one does not.
 //!
 //! [`opc::names`]: crate::opc::names
 

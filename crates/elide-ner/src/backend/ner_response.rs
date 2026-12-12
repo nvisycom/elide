@@ -1,15 +1,14 @@
 //! [`NerResponse`] and [`NerSpan`]: what a NER backend returns.
 //!
-//! A backend emits [`NerSpan`]s already carrying a canonical
-//! [`LabelRef`]: a zero-shot model is *given* the catalog labels and
-//! echoes them, and a fixed-label model maps its raw output to canonical
-//! labels itself (the [`LabelMap`] utility in `elide-core` helps).
-//! The recognizer then only filters and scores; it does no label
-//! translation.
+//! A backend emits [`NerSpan`]s already carrying a canonical [`LabelRef`]: a
+//! zero-shot model is *given* the catalog labels and echoes them, and a
+//! fixed-label model maps its raw output to canonical labels itself (the
+//! [`LabelMap`] utility in `elide-core` helps). The recognizer then only
+//! filters and scores; it does no label translation.
 //!
 //! Score is the model's confidence in the raw `[0.0, 1.0]` range; the
-//! recognizer clamps to [`Confidence`] and may demote configured
-//! low-score labels.
+//! recognizer clamps to [`Confidence`] and may demote configured low-score
+//! labels.
 //!
 //! [`Confidence`]: elide_core::primitive::Confidence
 //! [`LabelMap`]: elide_core::recognition::LabelMap
@@ -45,10 +44,10 @@ impl NerResponse {
 
 /// One entity span a NER model predicted: its range, label, and score.
 ///
-/// The label is a canonical [`LabelRef`], not a raw model string: the
-/// backend is responsible for any raw-to-canonical translation (see the
-/// [`LabelMap`] utility). Coordinate space is byte offsets into the source
-/// text the backend was called with.
+/// The label is a canonical [`LabelRef`], not a raw model string: the backend
+/// is responsible for any raw-to-canonical translation (see the [`LabelMap`]
+/// utility). Coordinate space is byte offsets into the source text the backend
+/// was called with.
 ///
 /// [`LabelMap`]: elide_core::recognition::LabelMap
 #[derive(Debug, Clone, PartialEq)]
@@ -63,8 +62,8 @@ pub struct NerSpan {
 }
 
 impl NerSpan {
-    /// Construct a span from a canonical label name and a raw score,
-    /// clamping the score into `[0, 1]`.
+    /// Construct a span from a canonical label name and a raw score, clamping
+    /// the score into `[0, 1]`.
     pub fn new(label: impl Into<HipStr<'static>>, score: f32, offset: Range<usize>) -> Self {
         Self {
             label: LabelRef::new(label),

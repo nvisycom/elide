@@ -12,10 +12,9 @@ use super::policy::Decision;
 ///
 /// Who made it is named when the review is applied.
 ///
-/// Built through a [`ReviewPart`], and applied by
-/// [`Orchestrator::review`], which records it on
-/// the entities it touches: an include as the event that starts its entity,
-/// every other edit as a `Manual` decision.
+/// Built through a [`ReviewPart`], and applied by [`Orchestrator::review`],
+/// which records it on the entities it touches: an include as the event that
+/// starts its entity, every other edit as a `Manual` decision.
 ///
 /// [`ReviewPart`]: super::ReviewPart
 /// [`Orchestrator::review`]: crate::Orchestrator::review
@@ -48,13 +47,13 @@ pub struct Edit<M: Modality> {
 
 /// What an [`Edit`] changes: include, suppress, confirm, relabel, or relocate.
 ///
-/// An [`Include`] and a [`Confirm`] only add to
-/// what redaction hides: they narrow nothing. The rest can leave content
-/// unredacted that would have been hidden: a suppression, a relabel (another
-/// label may get a weaker operator), and a relocation (a rule may choose its
-/// operator by where an entity sits). The [`ReviewPolicy`]
-/// sees every edit, an include too, and can refuse any of them: one that wants
-/// every edit attributed refuses an unattributed include or confirmation.
+/// An [`Include`] and a [`Confirm`] only add to what redaction hides: they
+/// narrow nothing. The rest can leave content unredacted that would have been
+/// hidden: a suppression, a relabel (another label may get a weaker operator),
+/// and a relocation (a rule may choose its operator by where an entity sits).
+/// The [`ReviewPolicy`] sees every edit, an include too, and can refuse any of
+/// them: one that wants every edit attributed refuses an unattributed include
+/// or confirmation.
 ///
 /// [`Include`]: Self::Include
 /// [`Confirm`]: Self::Confirm
@@ -88,11 +87,11 @@ pub struct Edit<M: Modality> {
     )
 )]
 pub enum Change<M: Modality> {
-    /// Add an entity of `label` at `location`, one detection missed, with
-    /// the id `entity`, so later edits can address it.
+    /// Add an entity of `label` at `location`, one detection missed, with the
+    /// id `entity`, so later edits can address it.
     Include {
-        /// The new entity's id: one no entity of the report holds, in any
-        /// part, and no other include of the review gives.
+        /// The new entity's id: one no entity of the report holds, in any part,
+        /// and no other include of the review gives.
         entity: Uuid,
         /// The label of the entity.
         label: LabelRef,

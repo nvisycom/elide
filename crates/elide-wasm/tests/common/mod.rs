@@ -1,5 +1,5 @@
-//! Helpers the wasm tests share: building handles from JS values, and reading
-//! a run's report.
+//! Helpers the wasm tests share: building handles from JS values, and reading a
+//! run's report.
 
 #![allow(dead_code)]
 

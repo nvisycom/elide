@@ -10,13 +10,12 @@ shipped_pattern!(
     fn bsnr from "../../../assets/patterns/de/health/bsnr.toml"
 );
 shipped_pattern!(
-    /// Lebenslange Arztnummer (LANR), 9-digit physician ID with
-    /// KBV checksum.
+    /// Lebenslange Arztnummer (LANR), 9-digit physician ID with KBV checksum.
     fn lanr from "../../../assets/patterns/de/health/lanr.toml"
 );
 shipped_pattern!(
-    /// Krankenversichertennummer (KVNR), statutory health
-    /// insurance ID per §290 SGB V.
+    /// Krankenversichertennummer (KVNR), statutory health insurance ID per §290
+    /// SGB V.
     fn health_insurance from "../../../assets/patterns/de/health/health_insurance.toml"
 );
 shipped_pattern!(
@@ -47,13 +46,12 @@ shipped_pattern!(
     fn tax_number from "../../../assets/patterns/de/identity/tax_number.toml"
 );
 shipped_pattern!(
-    /// Umsatzsteuer-Identifikationsnummer (USt-IdNr), VAT
-    /// identification number.
+    /// Umsatzsteuer-Identifikationsnummer (USt-IdNr), VAT identification
+    /// number.
     fn vat_id from "../../../assets/patterns/de/identity/vat_id.toml"
 );
 shipped_pattern!(
-    /// Führerscheinnummer, EU-harmonized post-2013 driving
-    /// licence number.
+    /// Führerscheinnummer, EU-harmonized post-2013 driving licence number.
     fn fuehrerschein from "../../../assets/patterns/de/identity/fuehrerschein.toml"
 );
 shipped_pattern!(

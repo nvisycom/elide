@@ -10,11 +10,11 @@ use serde::{Deserialize, Serialize};
 
 /// Drops the entire row an entity sits in, rather than editing one cell.
 ///
-/// A structural treatment, not a cell edit: where [`Remove`] blanks one
-/// cell's text, [`DropRow`] removes the whole record. Useful for "this row
-/// names a sanctioned individual, drop it entirely". Any match in a row
-/// drops that row, so the table shrinks by one record per matched row; a
-/// match in the header row drops the header.
+/// A structural treatment, not a cell edit: where [`Remove`] blanks one cell's
+/// text, [`DropRow`] removes the whole record. Useful for "this row names a
+/// sanctioned individual, drop it entirely". Any match in a row drops that row,
+/// so the table shrinks by one record per matched row; a match in the header
+/// row drops the header.
 ///
 /// [`Remove`]: crate::operators::Remove
 #[derive(Debug, Clone, Copy, Default, Component)]

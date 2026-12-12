@@ -1,5 +1,5 @@
-//! End-to-end txt codec suite. Scenarios live under `format_txt/`; add
-//! one by dropping a file there and a `mod` line in `format_txt/mod.rs`.
+//! End-to-end txt codec suite. Scenarios live under `format_txt/`; add one by
+//! dropping a file there and a `mod` line in `format_txt/mod.rs`.
 
 #[path = "support/mod.rs"]
 mod support;

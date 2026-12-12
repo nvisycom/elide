@@ -1,5 +1,4 @@
-//! Folding pairwise [`Disposition`]s over a cluster into kept/dropped
-//! entities.
+//! Folding pairwise [`Disposition`]s over a cluster into kept/dropped entities.
 
 use elide_core::audit::AuditEvent;
 use elide_core::audit::detection::{Contested, Resolved};

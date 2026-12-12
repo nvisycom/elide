@@ -6,28 +6,26 @@ use serde::{Deserialize, Serialize};
 
 /// What a codec does with the content a reader of the document never sees.
 ///
-/// A document carries two kinds of content. Visible content (body text,
-/// pixels, cells, speech) is always kept and redacted through detection.
-/// Hidden content is handled at decode, before detection runs, so detection
-/// sees exactly what will ship. Only two kinds of hidden content are a choice,
-/// because only for these do reasonable callers want different outcomes:
+/// A document carries two kinds of content. Visible content (body text, pixels,
+/// cells, speech) is always kept and redacted through detection. Hidden content
+/// is handled at decode, before detection runs, so detection sees exactly what
+/// will ship. Only two kinds of hidden content are a choice, because only for
+/// these do reasonable callers want different outcomes:
 ///
-/// - [`metadata`]: document properties, EXIF and XMP, audio
-///   tags, HTML `<meta>` fields;
-/// - [`collaboration`]: comments, tracked revisions,
-///   annotations.
+/// - [`metadata`]: document properties, EXIF and XMP, audio tags, HTML `<meta>`
+///   fields;
+/// - [`collaboration`]: comments, tracked revisions, annotations.
 ///
-/// Everything else hidden is handled the same way whatever the policy:
-/// previews and thumbnails, external references, active content (scripts,
-/// macros, add-ins), and editor fingerprints are always stripped; an embedded
-/// object is decoded and redacted as content when a codec can read it and
-/// stripped when none can; and structure a codec does not recognize rejects
-/// the document.
+/// Everything else hidden is handled the same way whatever the policy: previews
+/// and thumbnails, external references, active content (scripts, macros,
+/// add-ins), and editor fingerprints are always stripped; an embedded object is
+/// decoded and redacted as content when a codec can read it and stripped when
+/// none can; and structure a codec does not recognize rejects the document.
 ///
-/// A format may honour only the stripping choice for a kind it does not
-/// model as content: it then strips that kind whatever the policy, and
-/// records what it stripped, so asking to scan or flag it is not a guarantee
-/// that it is kept. Each such format's documentation says so.
+/// A format may honour only the stripping choice for a kind it does not model
+/// as content: it then strips that kind whatever the policy, and records what
+/// it stripped, so asking to scan or flag it is not a guarantee that it is
+/// kept. Each such format's documentation says so.
 ///
 /// [`metadata`]: Self::metadata
 /// [`collaboration`]: Self::collaboration
@@ -38,14 +36,12 @@ use serde::{Deserialize, Serialize};
 pub struct HiddenContentPolicy {
     /// What to do with document metadata.
     ///
-    /// [`KeepOnlyEssential`] keeps only the
-    /// fields the format needs to render correctly (an image's orientation and
-    /// colour profile, an HTML page's character set).
-    /// [`ScanAsContent`] keeps the fields the
-    /// format labels (a location, an author, a device) and strips the rest;
-    /// each labelled field is an entity when the request's catalog declares its
-    /// label. [`FlagEverything`] makes every
-    /// labelled field an entity.
+    /// [`KeepOnlyEssential`] keeps only the fields the format needs to render
+    /// correctly (an image's orientation and colour profile, an HTML page's
+    /// character set). [`ScanAsContent`] keeps the fields the format labels (a
+    /// location, an author, a device) and strips the rest; each labelled field
+    /// is an entity when the request's catalog declares its label.
+    /// [`FlagEverything`] makes every labelled field an entity.
     ///
     /// [`KeepOnlyEssential`]: Disposition::KeepOnlyEssential
     /// [`ScanAsContent`]: Disposition::ScanAsContent
@@ -64,13 +60,12 @@ pub struct HiddenContentPolicy {
     pub metadata: Disposition,
     /// What to do with collaboration content.
     ///
-    /// [`KeepOnlyEssential`] produces the final
-    /// visible document: tracked insertions are accepted (their text kept),
-    /// tracked deletions applied, and comments and annotations dropped with
-    /// their authors. [`ScanAsContent`] keeps them
-    /// and detects in their text like body text.
-    /// [`FlagEverything`] also makes each
-    /// comment, author, and tracked deletion an entity of its own.
+    /// [`KeepOnlyEssential`] produces the final visible document: tracked
+    /// insertions are accepted (their text kept), tracked deletions applied,
+    /// and comments and annotations dropped with their authors.
+    /// [`ScanAsContent`] keeps them and detects in their text like body text.
+    /// [`FlagEverything`] also makes each comment, author, and tracked deletion
+    /// an entity of its own.
     ///
     /// [`KeepOnlyEssential`]: Disposition::KeepOnlyEssential
     /// [`ScanAsContent`]: Disposition::ScanAsContent
@@ -128,10 +123,10 @@ pub enum Disposition {
     /// finds under the request's label catalog is redacted, the rest is kept.
     /// Content the format cannot surface to detection is stripped.
     ScanAsContent,
-    /// Keep the content as [`ScanAsContent`] does, and
-    /// make every item the format labels (a metadata field, a comment, an
-    /// author, a tracked deletion) an entity, whatever the catalog declares.
-    /// The anonymizer decides how each is treated.
+    /// Keep the content as [`ScanAsContent`] does, and make every item the
+    /// format labels (a metadata field, a comment, an author, a tracked
+    /// deletion) an entity, whatever the catalog declares. The anonymizer
+    /// decides how each is treated.
     ///
     /// [`ScanAsContent`]: Self::ScanAsContent
     #[cfg_attr(
@@ -146,8 +141,8 @@ pub enum Disposition {
 }
 
 impl Disposition {
-    /// The disposition's name, as it serializes (`keep_only_essential`), for
-    /// a digest that covers it.
+    /// The disposition's name, as it serializes (`keep_only_essential`), for a
+    /// digest that covers it.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -157,9 +152,8 @@ impl Disposition {
         }
     }
 
-    /// Whether the content is kept and handled as content, as
-    /// [`ScanAsContent`] and
-    /// [`FlagEverything`] do.
+    /// Whether the content is kept and handled as content, as [`ScanAsContent`]
+    /// and [`FlagEverything`] do.
     ///
     /// [`ScanAsContent`]: Self::ScanAsContent
     /// [`FlagEverything`]: Self::FlagEverything
@@ -170,10 +164,10 @@ impl Disposition {
 
 /// One item of hidden content a codec strips, like a comment or EXIF tag.
 ///
-/// An item is named by what it is, never by the format that carries it: EXIF,
-/// a PDF's `/Info`, an ID3 tag, and an HTML `<meta>` field are all
-/// [`Properties`]. Every item belongs to exactly one
-/// [`HiddenContentKind`], its [`kind`].
+/// An item is named by what it is, never by the format that carries it: EXIF, a
+/// PDF's `/Info`, an ID3 tag, and an HTML `<meta>` field are all
+/// [`Properties`]. Every item belongs to exactly one [`HiddenContentKind`], its
+/// [`kind`].
 ///
 /// [`Properties`]: Self::Properties
 /// [`kind`]: Self::kind
@@ -251,11 +245,11 @@ pub enum HiddenContent {
     FormField,
     /// Navigation outside the page: bookmarks, article threads.
     Outline,
-    /// Text describing the content for assistive technology, and the
-    /// structure that carries it.
+    /// Text describing the content for assistive technology, and the structure
+    /// that carries it.
     AlternativeText,
-    /// An optional-content layer: its configuration, and the content of a
-    /// layer hidden by default.
+    /// An optional-content layer: its configuration, and the content of a layer
+    /// hidden by default.
     Layer,
     /// An embedded file no codec can read, so it cannot be redacted.
     Unreadable,
@@ -292,9 +286,8 @@ impl HiddenContent {
 
 /// The kind of a [`HiddenContent`] item, for choosing what to do with it.
 ///
-/// [`Metadata`] and [`Collaboration`] are
-/// what a [`HiddenContentPolicy`] chooses for; every other kind is always
-/// stripped.
+/// [`Metadata`] and [`Collaboration`] are what a [`HiddenContentPolicy`]
+/// chooses for; every other kind is always stripped.
 ///
 /// [`Metadata`]: Self::Metadata
 /// [`Collaboration`]: Self::Collaboration
@@ -329,8 +322,8 @@ pub enum HiddenContentKind {
     /// Content the file carries that is not part of what a reader sees:
     /// leftovers of earlier revisions, content never displayed.
     Remnant = 6,
-    /// Content a reader can reach that no extraction reads, so detection
-    /// cannot redact it.
+    /// Content a reader can reach that no extraction reads, so detection cannot
+    /// redact it.
     Unextracted = 7,
     /// Embedded content that cannot be redacted because no codec reads it.
     EmbeddedObject = 8,

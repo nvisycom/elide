@@ -1,11 +1,10 @@
 //! Redacting a PDF's embedded images: a redacted image written back over its
 //! XObject, and an image no codec could read cut from every drawing.
 //!
-//! A replacement's XObject is rebuilt from the encoded image the pipeline
-//! hands back, so its stream and dictionary (dimensions, colour space,
-//! filter) stay consistent and the redacted pixels genuinely replace the
-//! original. A removed image leaves its area empty, since a page positions
-//! everything it draws.
+//! A replacement's XObject is rebuilt from the encoded image the pipeline hands
+//! back, so its stream and dictionary (dimensions, colour space, filter) stay
+//! consistent and the redacted pixels genuinely replace the original. A removed
+//! image leaves its area empty, since a page positions everything it draws.
 
 use std::collections::HashSet;
 
@@ -24,17 +23,16 @@ use crate::pdf::writer::{compressed, encoded};
 /// Replace the embedded images named in `replacements` in `doc` with redacted
 /// images.
 ///
-/// Each [`ImageReplacement`] carries an encoded image (PNG/JPEG); its XObject is
-/// rebuilt so the stream and dictionary stay consistent.
+/// Each [`ImageReplacement`] carries an encoded image (PNG/JPEG); its XObject
+/// is rebuilt so the stream and dictionary stay consistent.
 ///
-/// **Fail-closed:** a replacement naming an object that is not an image XObject,
-/// or an image that cannot be decoded, refuses the whole rewrite rather than
-/// emitting a document with a broken or unredacted image.
+/// **Fail-closed:** a replacement naming an object that is not an image
+/// XObject, or an image that cannot be decoded, refuses the whole rewrite
+/// rather than emitting a document with a broken or unredacted image.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`] if a replacement could
-/// not be applied.
+/// [`ErrorKind::Redaction`] if a replacement could not be applied.
 ///
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(super) fn replace(edit: &mut Edit, replacements: &[ImageReplacement]) -> Result<()> {
@@ -82,8 +80,8 @@ pub(super) fn replace(edit: &mut Edit, replacements: &[ImageReplacement]) -> Res
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`] if the bytes are
-/// not an image, and as [`compressed`].
+/// [`ErrorKind::Redaction`] if the bytes are not an image, and as
+/// [`compressed`].
 ///
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn stencil_from(bytes: &[u8]) -> Result<Stream> {
@@ -118,18 +116,18 @@ fn is_image(doc: &Document, id: ObjectId) -> bool {
     matches!(doc.get_object(id), Ok(Object::Stream(stream)) if stream.dict.is_subtype(doc, b"Image"))
 }
 
-/// Remove the image XObjects `images` from every page and form XObject
-/// `edit` draws, returning how many drawings were cut. Each is dropped from
-/// every resource dictionary, and from every image it masks, so saving the
-/// edit prunes it from the file.
+/// Remove the image XObjects `images` from every page and form XObject `edit`
+/// draws, returning how many drawings were cut. Each is dropped from every
+/// resource dictionary, and from every image it masks, so saving the edit
+/// prunes it from the file.
 ///
 /// A page positions everything it draws, so cutting an image leaves its area
 /// empty without moving anything else.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if a
-/// content stream cannot be decoded or encoded.
+/// [`ErrorKind::MalformedInput`] if a content stream cannot be decoded or
+/// encoded.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(super) fn remove(edit: &mut Edit, images: &HashSet<ObjectId>) -> Result<usize> {
@@ -172,8 +170,7 @@ fn drop_masks(edit: &mut Edit, images: &HashSet<ObjectId>) {
     }
 }
 
-/// Whether the `Do` `operation` draws one of `images`, by its name in
-/// `scope`.
+/// Whether the `Do` `operation` draws one of `images`, by its name in `scope`.
 fn draws(
     doc: &Document,
     operation: &Operation,
@@ -215,8 +212,8 @@ mod tests {
         assert!(is_image(&doc, image));
     }
 
-    /// A redacted stencil mask goes back as a stencil: what was painted
-    /// paints, and the redaction box (black) paints too.
+    /// A redacted stencil mask goes back as a stencil: what was painted paints,
+    /// and the redaction box (black) paints too.
     #[test]
     fn a_stencil_stays_a_stencil() {
         let mut doc = Document::with_version("1.5");

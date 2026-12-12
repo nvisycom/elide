@@ -1,12 +1,12 @@
-//! [`SttEnricher`]: transcribe an audio clip and stamp the transcript onto
-//! the call so the text recognizers can read it.
+//! [`SttEnricher`]: transcribe an audio clip and stamp the transcript onto the
+//! call so the text recognizers can read it.
 //!
 //! The speech-to-text counterpart to language detection: it produces no
-//! entities, it *enriches*. On each call it transcribes the [`AudioData`]
-//! bytes through its STT backend and stamps the resulting [`Transcription`]
-//! onto the call as `Audio`'s [`artifact`]. Recognizers running afterward read
-//! the transcript text and resolve each match back to the audio time it was
-//! spoken in (see [`Audio`]'s [`TextRecognizable`] impl).
+//! entities, it *enriches*. On each call it transcribes the [`AudioData`] bytes
+//! through its STT backend and stamps the resulting [`Transcription`] onto the
+//! call as `Audio`'s [`artifact`]. Recognizers running afterward read the
+//! transcript text and resolve each match back to the audio time it was spoken
+//! in (see [`Audio`]'s [`TextRecognizable`] impl).
 //!
 //! [`AudioData`]: crate::modality::AudioData
 //! [`artifact`]: elide_core::recognition::Subject::artifact
@@ -29,10 +29,9 @@ use crate::modality::{Audio, Transcription};
 /// Generic over its backend `B`: any [`Backend`] whose request is
 /// [`SttRequest`] and whose response is [`SttResponse`].
 ///
-/// Stamps the resulting [`Transcription`] onto the call's artifact. Registered on
-/// an `Analyzer<Audio>` ahead of its recognizers, the same way a language
-/// detector is registered on a text analyzer. `B` may be a
-/// decorated backend.
+/// Stamps the resulting [`Transcription`] onto the call's artifact. Registered
+/// on an `Analyzer<Audio>` ahead of its recognizers, the same way a language
+/// detector is registered on a text analyzer. `B` may be a decorated backend.
 #[derive(Clone, Component)]
 pub struct SttEnricher<B = ()> {
     /// Enricher name, its id; the crate name unless set.
@@ -48,8 +47,8 @@ where
 {
     /// A transcription enricher over `backend`.
     ///
-    /// Named after the crate until [`with_name`] sets another;
-    /// set one when running more than one so their ids stay distinct.
+    /// Named after the crate until [`with_name`] sets another; set one when
+    /// running more than one so their ids stay distinct.
     ///
     /// [`with_name`]: Self::with_name
     #[must_use]
@@ -81,8 +80,8 @@ impl SttEnricher<MockBackend> {
 }
 
 impl<B> SttEnricher<B> {
-    /// This enricher's name — the one set with
-    /// [`with_name`], or the crate name when unset.
+    /// This enricher's name — the one set with [`with_name`], or the crate name
+    /// when unset.
     ///
     /// [`with_name`]: Self::with_name
     #[must_use]
@@ -205,8 +204,8 @@ mod tests {
         assert_eq!(loc.span.end_millis(), 900);
     }
 
-    /// A spy STT backend that counts its calls and answers each with the
-    /// canned segment, for asserting the enricher's self-skip on a re-run.
+    /// A spy STT backend that counts its calls and answers each with the canned
+    /// segment, for asserting the enricher's self-skip on a re-run.
     #[derive(Clone, Default)]
     struct SttSpy {
         calls: Arc<AtomicUsize>,

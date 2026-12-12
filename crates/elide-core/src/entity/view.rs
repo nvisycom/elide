@@ -11,12 +11,12 @@ use crate::primitive::Confidence;
 
 /// An [`Entity`] read without naming its modality, its location left out.
 ///
-/// It reads the entity's id, label, confidence, coreference, whether
-/// redaction leaves it alone, and its audit trail's events and line. Its
-/// location depends on the modality; read it from the typed entity.
+/// It reads the entity's id, label, confidence, coreference, whether redaction
+/// leaves it alone, and its audit trail's events and line. Its location depends
+/// on the modality; read it from the typed entity.
 ///
-/// It borrows the entity, so reading one allocates nothing: its events are
-/// read as they are walked.
+/// It borrows the entity, so reading one allocates nothing: its events are read
+/// as they are walked.
 #[derive(Clone, Copy)]
 pub struct EntityView<'a> {
     id: Uuid,
@@ -91,24 +91,22 @@ impl<'a> EntityView<'a> {
         self.coref
     }
 
-    /// Whether redaction leaves the entity alone, as
-    /// [`Entity::is_suppressed`] reads it.
+    /// Whether redaction leaves the entity alone, as [`Entity::is_suppressed`]
+    /// reads it.
     #[must_use]
     pub fn is_suppressed(&self) -> bool {
         self.suppressed
     }
 
-    /// The events of the entity's audit trail, in the order they were
-    /// recorded.
+    /// The events of the entity's audit trail, in the order they were recorded.
     pub fn events(&self) -> impl ExactSizeIterator<Item = AuditEventView<'a>> + 'a {
         let trail = self.trail;
         (0..trail.len()).map(move |index| trail.event(index))
     }
 
-    /// The events on the entity's line, newest first, as
-    /// [`AuditLog::line`] walks them: what holds for the entity now (its
-    /// current pick, its redaction) is the latest such event on its line,
-    /// not on its whole trail.
+    /// The events on the entity's line, newest first, as [`AuditLog::line`]
+    /// walks them: what holds for the entity now (its current pick, its
+    /// redaction) is the latest such event on its line, not on its whole trail.
     pub fn line(&self) -> impl Iterator<Item = AuditEventView<'a>> + 'a {
         let trail = self.trail;
         iter::successors(trail.len().checked_sub(1), move |&index| {
@@ -164,8 +162,8 @@ mod tests {
         base
     }
 
-    /// An absorbed trail's pick stays among the events but is not on the
-    /// line, so it is not what the entity is picked for now.
+    /// An absorbed trail's pick stays among the events but is not on the line,
+    /// so it is not what the entity is picked for now.
     #[test]
     fn the_line_leaves_out_an_absorbed_pick() {
         let entity = fused_with_a_pick();

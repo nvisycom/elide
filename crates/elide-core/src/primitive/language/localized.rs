@@ -18,11 +18,11 @@ use super::LanguageTag;
 /// requested locale is absent, so a caller that supplied English always gets
 /// *some* value.
 ///
-/// Generic over the stored value `T`, so it carries a bare `HipStr`
-/// (a bucket label) or a richer struct (a label's name-plus-description)
-/// equally. It is a thin wrapper over a `HashMap<LanguageTag, T>`; the
-/// added value is the fallback policy in [`resolve`], kept in one place
-/// rather than reimplemented at each use site.
+/// Generic over the stored value `T`, so it carries a bare `HipStr` (a bucket
+/// label) or a richer struct (a label's name-plus-description) equally. It is a
+/// thin wrapper over a `HashMap<LanguageTag, T>`; the added value is the
+/// fallback policy in [`resolve`], kept in one place rather than reimplemented
+/// at each use site.
 ///
 /// Serialized as a map from tag to text, sorted by tag, so the same value
 /// always writes the same bytes and a digest over it holds.
@@ -69,9 +69,9 @@ impl<T> LocalizedText<T> {
 
     /// The value for `language`, falling back to English, then to any entry.
     ///
-    /// `None` only when the map is empty (e.g. deserialized with no
-    /// entries); constructors always seed English, so anything they built
-    /// resolves to `Some`. Never panics.
+    /// `None` only when the map is empty (e.g. deserialized with no entries);
+    /// constructors always seed English, so anything they built resolves to
+    /// `Some`. Never panics.
     pub fn resolve(&self, language: &LanguageTag) -> Option<&T> {
         self.0
             .get(language)

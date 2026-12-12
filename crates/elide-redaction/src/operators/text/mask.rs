@@ -18,8 +18,8 @@ use serde::{Deserialize, Serialize};
 /// `keep_prefix + keep_suffix` covers the whole value, every character is
 /// masked: keeping them would reveal it all.
 ///
-/// Common patterns: mask everything ([`Mask::stars`]); show the last 4
-/// of a card (`Mask::stars().with_keep_suffix(4)`).
+/// Common patterns: mask everything ([`Mask::stars`]); show the last 4 of a
+/// card (`Mask::stars().with_keep_suffix(4)`).
 #[derive(Debug, Clone, Copy, Component)]
 #[component(name = "mask", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -70,8 +70,8 @@ impl Mask {
         self
     }
 
-    /// Render `value`: keep `keep_prefix` leading and `keep_suffix`
-    /// trailing characters verbatim, replace the rest with `mask_char`.
+    /// Render `value`: keep `keep_prefix` leading and `keep_suffix` trailing
+    /// characters verbatim, replace the rest with `mask_char`.
     ///
     /// Character-based. When the kept regions cover the whole value, every
     /// character is masked instead.
@@ -121,8 +121,8 @@ mod tests {
         assert_eq!(mask.render("4111111111111234"), "************1234");
     }
 
-    /// Kept ends that cover the whole value would reveal it, so every
-    /// character is masked instead.
+    /// Kept ends that cover the whole value would reveal it, so every character
+    /// is masked instead.
     #[test]
     fn masks_everything_when_the_kept_ends_cover_the_value() {
         let mask = Mask::stars().with_keep_suffix(4);

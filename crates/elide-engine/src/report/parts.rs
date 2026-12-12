@@ -19,12 +19,11 @@ use crate::PartId;
 /// Every part of a report, keyed by its [`PartId`], with its entities to read.
 ///
 /// It also reads the hidden content stripped from them, and the parts no
-/// pipeline analyzed. Returned by
-/// [`Report::parts`] and [`AppliedReport::parts`], so a report is read the
-/// same way before it is applied and after. Read a part as modality
-/// `M` with [`get`]; the view resolves the part and checks its
-/// modality once. To reach an entity when only its [`id`] is known, use
-/// [`entity`].
+/// pipeline analyzed. Returned by [`Report::parts`] and
+/// [`AppliedReport::parts`], so a report is read the same way before it is
+/// applied and after. Read a part as modality `M` with [`get`]; the view
+/// resolves the part and checks its modality once. To reach an entity when only
+/// its [`id`] is known, use [`entity`].
 ///
 /// [`Report::parts`]: super::Report::parts
 /// [`AppliedReport::parts`]: super::AppliedReport::parts
@@ -45,8 +44,8 @@ impl<'r> Parts<'r> {
     ///
     /// # Errors
     ///
-    /// [`NotFound`] when the report holds no
-    /// part `id`, or holds it as another modality.
+    /// [`NotFound`] when the report holds no part `id`, or holds it as another
+    /// modality.
     ///
     /// [`NotFound`]: elide_core::ErrorKind::NotFound
     pub fn get<M: Modality>(self, id: &PartId) -> Result<Part<'r, M>> {
@@ -75,8 +74,8 @@ impl<'r> Parts<'r> {
 
     /// Each part's [`PartId`], paired with its modality's name
     /// ([`Modality::NAME`], the tag the wire form carries), in path order: the
-    /// document's own content (the [root]) first, a part before
-    /// the parts nested in it, siblings by name.
+    /// document's own content (the [root]) first, a part before the parts
+    /// nested in it, siblings by name.
     ///
     /// [root]: PartId::root
     pub fn ids(self) -> impl Iterator<Item = (&'r PartId, &'static str)> {
@@ -91,8 +90,8 @@ impl<'r> Parts<'r> {
     ///
     /// For what does not depend on the modality (an entity's id, label,
     /// confidence, its trail's kinds and actors), so a reader walks every
-    /// modality the report holds, one added later too, without listing them.
-    /// A location depends on the modality; read it through [`get`].
+    /// modality the report holds, one added later too, without listing them. A
+    /// location depends on the modality; read it through [`get`].
     ///
     /// [`get`]: Self::get
     pub fn entities(self) -> impl Iterator<Item = PartEntity<'r>> {
@@ -116,16 +115,16 @@ impl<'r> Parts<'r> {
         reviewers
     }
 
-    /// Every item of hidden content stripped from the document, ordered by
-    /// part then item.
+    /// Every item of hidden content stripped from the document, ordered by part
+    /// then item.
     ///
     /// The section is a record of what a walk over the document saw, never a
     /// decision a reviewer edits. [`analyze`] fills it, so the removals can be
     /// reviewed before anything is redacted, and [`anonymize_with`] replaces it
     /// with what its own walk saw, so an [`AppliedReport`] is the audit of that
-    /// run whatever report was passed in. Both are read back with the
-    /// report, and its digest covers them, so a review in another process
-    /// sees what will be removed as it was recorded.
+    /// run whatever report was passed in. Both are read back with the report,
+    /// and its digest covers them, so a review in another process sees what
+    /// will be removed as it was recorded.
     ///
     /// [`analyze`]: crate::Orchestrator::analyze
     /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
@@ -150,9 +149,8 @@ impl<'r> Parts<'r> {
     /// The charset each text part was read in when it was not UTF-8, with how
     /// it was found, ordered by part.
     ///
-    /// Like the [stripped] section, a record of what a walk
-    /// saw. A charset [guessed]
-    /// from the bytes tells a reviewer the text was read on a guess.
+    /// Like the [stripped] section, a record of what a walk saw. A charset
+    /// [guessed] from the bytes tells a reviewer the text was read on a guess.
     ///
     /// [stripped]: Self::stripped
     /// [guessed]: elide_codec::content::CharsetSource::Guessed
@@ -161,8 +159,8 @@ impl<'r> Parts<'r> {
     }
 
     /// Each part no registered pipeline analyzed, in path order, with its
-    /// modality's [name]: it was passed through as it was, so
-    /// nothing in it was detected or redacted.
+    /// modality's [name]: it was passed through as it was, so nothing in it was
+    /// detected or redacted.
     ///
     /// Recorded by the analysis, and carried as it was when the report is
     /// applied: an orchestrator analyzing with no pipeline for a modality (no

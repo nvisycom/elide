@@ -2,11 +2,10 @@
 //!
 //! Built in two layers. The [`engine`] layer owns everything `ocrs` and `rten`:
 //! loading the two model files and running the recognition pipeline, exposing a
-//! single elide-shaped [`Engine::recognize`] that
-//! takes image bytes and returns core [`LayoutRegion`]s. This backend layer holds
-//! only elide concerns: the [`Backend`] impl,
-//! the model its responses name, and the async offload of the CPU-bound engine call, no
-//! `ocrs`/`rten` type appears here.
+//! single elide-shaped [`Engine::recognize`] that takes image bytes and returns
+//! core [`LayoutRegion`]s. This backend layer holds only elide concerns: the
+//! [`Backend`] impl, the model its responses name, and the async offload of the
+//! CPU-bound engine call, no `ocrs`/`rten` type appears here.
 //!
 //! Construct once (loading the models is not cheap) via
 //! [`OcrsBackend::from_env`] or [`OcrsBackend::from_models_dir`], and share the
@@ -53,9 +52,8 @@ impl OcrsBackend {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Configuration`] if a
-    /// model file cannot be read or is not a valid RTen model, or the engine
-    /// cannot be initialised.
+    /// [`ErrorKind::Configuration`] if a model file cannot be read or is not a
+    /// valid RTen model, or the engine cannot be initialised.
     ///
     /// [`ErrorKind::Configuration`]: elide_core::ErrorKind::Configuration
     pub fn new(detection_model: &Path, recognition_model: &Path) -> Result<Self> {
@@ -79,9 +77,8 @@ impl OcrsBackend {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::CapabilityUnavailable`]
-    /// if the variable is unset (the models are not installed), otherwise as
-    /// [`new`].
+    /// [`ErrorKind::CapabilityUnavailable`] if the variable is unset (the
+    /// models are not installed), otherwise as [`new`].
     ///
     /// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
     /// [`new`]: Self::new

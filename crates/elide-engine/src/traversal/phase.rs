@@ -19,8 +19,8 @@ use crate::report::{Artifacts, Coverage, ModalityTag, Report, Seen};
 
 /// The analysis phase: batch each level's streams through the pipeline for
 /// their modality and scatter the findings and enrichment artifact into the
-/// report, keyed by part id. Blob children never fold back (analysis mutates the
-/// report, not the document).
+/// report, keyed by part id. Blob children never fold back (analysis mutates
+/// the report, not the document).
 pub(crate) struct Analyze<'p> {
     /// Prior enrichment to seed each part with: a re-run's restored artifacts,
     /// or none on a first pass.
@@ -108,9 +108,9 @@ impl PartVisitor for Analyze<'_> {
     }
 }
 
-/// The redaction phase: redact each stream in place through its report
-/// entry, fold a changed blob child's re-encoded bytes back into its parent,
-/// and remove a blob no codec can read.
+/// The redaction phase: redact each stream in place through its report entry,
+/// fold a changed blob child's re-encoded bytes back into its parent, and
+/// remove a blob no codec can read.
 pub(crate) struct Redact<'p> {
     /// The (possibly edited) report to apply; entities gain a redaction event.
     pub(crate) report: &'p mut Report,
@@ -203,8 +203,7 @@ impl<'r, M: Modality> Read<'r, M> {
     }
 
     /// The read at each location, in the order they were given: its data, or
-    /// [`NotFound`] when its part is not in
-    /// the document walked.
+    /// [`NotFound`] when its part is not in the document walked.
     ///
     /// [`NotFound`]: elide_core::ErrorKind::NotFound
     pub(crate) fn finish(self) -> Vec<Result<M::Data>> {

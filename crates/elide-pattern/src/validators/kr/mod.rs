@@ -1,8 +1,7 @@
 //! Post-match validators for South Korean identifiers: RRN, FRN, BRN, licence.
 //!
-//! Registered under the [`ValidatorRegistry::builtin`] set with
-//! dotted names, `"kr.rrn"`, `"kr.frn"`, `"kr.brn"`,
-//! `"kr.driver_license"`.
+//! Registered under the [`ValidatorRegistry::builtin`] set with dotted names,
+//! `"kr.rrn"`, `"kr.frn"`, `"kr.brn"`, `"kr.driver_license"`.
 //!
 //! [`ValidatorRegistry::builtin`]: super::ValidatorRegistry::builtin
 

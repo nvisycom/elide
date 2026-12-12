@@ -1,10 +1,9 @@
-//! End-to-end: shipped patterns + dictionaries against the
-//! UK-jurisdiction fixtures (`testdata/inputs/uk/<domain>.txt`).
+//! End-to-end: shipped patterns + dictionaries against the UK-jurisdiction
+//! fixtures (`testdata/inputs/uk/<domain>.txt`).
 //!
-//! Each test scans one UK fixture through a recognizer wired
-//! with every shipped pattern and dictionary, then asserts the
-//! entities a real UK document of that domain is expected to
-//! surface (substring + label).
+//! Each test scans one UK fixture through a recognizer wired with every shipped
+//! pattern and dictionary, then asserts the entities a real UK document of that
+//! domain is expected to surface (substring + label).
 
 mod fixtures;
 

@@ -92,8 +92,8 @@ fn appending_a_valid_tail_event_breaks_verification() {
 }
 
 /// Splicing a self-consistent origin (parentless) event from *another* trail
-/// into the middle is caught on read: its hash is referenced by nothing here, so it is
-/// an extra sink.
+/// into the middle is caught on read: its hash is referenced by nothing here,
+/// so it is an extra sink.
 #[test]
 fn inserting_an_orphan_event_breaks_verification() {
     let victim = serde_json::to_value(redacted_entity("EMAIL_ADDRESS").audit()).unwrap();

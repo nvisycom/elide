@@ -26,20 +26,18 @@ use crate::context::matching::KeywordMatcher;
 use crate::context::{self, Booster, CompiledContext, Surroundings};
 use crate::rule::{CompiledDictionary, CompiledPattern, DictionaryTerms};
 
-/// Runtime text recognizer composed of a regex pool and an
-/// Aho-Corasick automaton.
+/// Runtime text recognizer composed of a regex pool and an Aho-Corasick
+/// automaton.
 ///
-/// Every registered [`Pattern`] variant goes into one
-/// [`::regex::RegexSet`] for a single one-pass scan across every
-/// regex; every distinct [`Dictionary`] term goes into one
-/// [`::aho_corasick::AhoCorasick`] automaton for a single one-pass
-/// scan across every literal, and a term several dictionaries share
+/// Every registered [`Pattern`] variant goes into one [`::regex::RegexSet`] for
+/// a single one-pass scan across every regex; every distinct [`Dictionary`]
+/// term goes into one [`::aho_corasick::AhoCorasick`] automaton for a single
+/// one-pass scan across every literal, and a term several dictionaries share
 /// matches for each of them. Both emit entities in modality-local byte
 /// coordinates.
 ///
-/// Each rule's `[context]` then lifts the confidence of its own matches
-/// whose neighbourhood holds one of its keywords or anchor matches; see
-/// [`context`].
+/// Each rule's `[context]` then lifts the confidence of its own matches whose
+/// neighbourhood holds one of its keywords or anchor matches; see [`context`].
 ///
 /// Construct via [`PatternRecognizer::builder`].
 ///
@@ -71,8 +69,8 @@ pub struct PatternRecognizer {
 impl PatternRecognizer {
     /// Start a chainable builder.
     ///
-    /// A recognizer built with no patterns and no dictionaries is
-    /// valid, it emits zero entities on every call.
+    /// A recognizer built with no patterns and no dictionaries is valid, it
+    /// emits zero entities on every call.
     #[must_use]
     pub fn builder() -> PatternRecognizerBuilder {
         PatternRecognizerBuilder::default()
@@ -122,9 +120,9 @@ impl PatternRecognizer {
     }
 
     /// Place a match at `range` of the recognized text into a located
-    /// [`Entity`], keeping the range as the entity's `recognized_range`.
-    /// Drops the match (`None`) when its range can't be placed in the medium
-    /// (an OCR/transcript range no enrichment covers).
+    /// [`Entity`], keeping the range as the entity's `recognized_range`. Drops
+    /// the match (`None`) when its range can't be placed in the medium (an
+    /// OCR/transcript range no enrichment covers).
     fn build_entity<M: TextRecognizable>(
         &self,
         raw: RawMatch,
@@ -136,9 +134,10 @@ impl PatternRecognizer {
         Some(Entity::new(raw.score, found))
     }
 
-    /// Record `boost` on `entity` as a refinement event, located where its keyword
-    /// was found: on the hint it came from, or at its range in the medium (a pixel
-    /// box, a time span), mirroring how the entity itself was located.
+    /// Record `boost` on `entity` as a refinement event, located where its
+    /// keyword was found: on the hint it came from, or at its range in the
+    /// medium (a pixel box, a time span), mirroring how the entity itself was
+    /// located.
     fn record_boost<M: TextRecognizable>(
         &self,
         entity: &mut Entity<M>,

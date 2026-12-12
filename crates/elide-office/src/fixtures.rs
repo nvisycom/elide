@@ -1,15 +1,14 @@
 //! Test fixtures for Office documents: build OPC packages and read them back.
 //!
-//! Reading a part out of a rewritten package means reversing the same
-//! zip container the engine writes. Downstream crates test redaction by
-//! asserting on individual parts, and doing so soundly means
-//! *decompressing* each part, a plaintext value can straddle the deflate
-//! stream, so a substring check over the raw container bytes would give a
-//! false pass. This module owns that decompression so a test never has to
-//! reconstruct the packaging itself.
+//! Reading a part out of a rewritten package means reversing the same zip
+//! container the engine writes. Downstream crates test redaction by asserting
+//! on individual parts, and doing so soundly means *decompressing* each part, a
+//! plaintext value can straddle the deflate stream, so a substring check over
+//! the raw container bytes would give a false pass. This module owns that
+//! decompression so a test never has to reconstruct the packaging itself.
 //!
-//! Gated behind the `fixtures` feature: it is scaffolding for tests in
-//! this crate and its dependents, not part of the shipped surface.
+//! Gated behind the `fixtures` feature: it is scaffolding for tests in this
+//! crate and its dependents, not part of the shipped surface.
 
 use std::io::{Cursor, Read, Write};
 
@@ -26,8 +25,8 @@ use crate::opc::props;
 ///
 /// # Panics
 ///
-/// Panics if writing the in-memory zip fails, a fixture-builder error, never
-/// a runtime condition.
+/// Panics if writing the in-memory zip fails, a fixture-builder error, never a
+/// runtime condition.
 #[must_use]
 pub fn pack_parts(parts: &[(&str, &[u8])]) -> Vec<u8> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
@@ -100,9 +99,9 @@ pub fn read_text_part(package: &[u8], name: &str) -> String {
 ///
 /// # Panics
 ///
-/// Panics if the package is not a valid zip container or an entry name is
-/// not valid UTF-8, as [`text_parts`] does: an empty list for unreadable
-/// output would let a part-absence assertion pass on a corrupt package.
+/// Panics if the package is not a valid zip container or an entry name is not
+/// valid UTF-8, as [`text_parts`] does: an empty list for unreadable output
+/// would let a part-absence assertion pass on a corrupt package.
 #[must_use]
 pub fn part_names(package: &[u8]) -> Vec<String> {
     let mut zip = ZipArchive::new(Cursor::new(package)).expect("package is a valid zip container");
@@ -176,13 +175,12 @@ fn repack(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
 /// media) hold none and are skipped, so a leak scan over the result covers
 /// every part that could carry text PII.
 ///
-/// A text part that is not valid UTF-8 **panics** rather than being
-/// dropped: silently omitting a part a leak scan can't read would let PII
-/// in that part pass unseen, the same false-pass this module exists to
-/// prevent. UTF-8 is also the only encoding the package engine itself
-/// accepts (a non-UTF-8 part fails extraction as `NotUtf8`), so an
-/// undecodable part here is a malformed fixture, not an encoding the
-/// product supports.
+/// A text part that is not valid UTF-8 **panics** rather than being dropped:
+/// silently omitting a part a leak scan can't read would let PII in that part
+/// pass unseen, the same false-pass this module exists to prevent. UTF-8 is
+/// also the only encoding the package engine itself accepts (a non-UTF-8 part
+/// fails extraction as `NotUtf8`), so an undecodable part here is a malformed
+/// fixture, not an encoding the product supports.
 #[must_use]
 pub fn text_parts(package: &[u8]) -> Vec<(String, String)> {
     let mut zip = ZipArchive::new(Cursor::new(package)).expect("package is a valid zip container");
@@ -210,8 +208,8 @@ pub fn text_parts(package: &[u8]) -> Vec<(String, String)> {
 /// The privacy-relevant fields of a document-property part, with their values.
 ///
 /// The part is `docProps/core.xml`, `app.xml`, or `custom.xml`; each field
-/// comes back as a `(key, value)` pair with a non-empty value, keyed as
-/// the property reader keys it: an element's local name (`creator`, a repeat
+/// comes back as a `(key, value)` pair with a non-empty value, keyed as the
+/// property reader keys it: an element's local name (`creator`, a repeat
 /// `creator#2`), a list entry by position (`TitlesOfParts/0`), or a custom
 /// property by position (`property/0`, its name `property/0/name`).
 #[must_use]

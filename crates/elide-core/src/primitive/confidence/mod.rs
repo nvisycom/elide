@@ -1,9 +1,8 @@
 //! Confidence scores and the thresholds they are compared against.
 //!
 //! [`Confidence`] is a *produced* score; [`ConfidenceThreshold`] is a
-//! *configured* cutoff. Both are range-checked newtypes over `f32`
-//! constrained to `0.0..=1.0`, kept distinct so the two cannot be
-//! confused at a call site.
+//! *configured* cutoff. Both are range-checked newtypes over `f32` constrained
+//! to `0.0..=1.0`, kept distinct so the two cannot be confused at a call site.
 
 mod threshold;
 
@@ -17,13 +16,13 @@ pub use self::threshold::ConfidenceThreshold;
 /// How sure a detection is: a score in the closed range `0.0..=1.0`.
 ///
 /// Carried by every provenance [`AuditEvent`] (the `before`/`after` of a
-/// recognition, fusion, or calibration) and by the effective confidence
-/// of an [`Entity`]. The newtype enforces the range at construction so
-/// no downstream code has to defend against values outside `[0, 1]`.
+/// recognition, fusion, or calibration) and by the effective confidence of an
+/// [`Entity`]. The newtype enforces the range at construction so no downstream
+/// code has to defend against values outside `[0, 1]`.
 ///
-/// Distinct from [`ConfidenceThreshold`] so the two cannot be confused
-/// at a call site: a score is *produced* by detection, a threshold is a
-/// *cutoff* configured to filter scores. Compare the two with
+/// Distinct from [`ConfidenceThreshold`] so the two cannot be confused at a
+/// call site: a score is *produced* by detection, a threshold is a *cutoff*
+/// configured to filter scores. Compare the two with
 /// [`ConfidenceThreshold::passes`].
 ///
 /// [`AuditEvent`]: crate::audit::AuditEvent
@@ -48,9 +47,8 @@ impl Confidence {
     ///
     /// The score to assign a detection that carries none of its own (e.g. a
     /// backend span with no model probability). Mirrors
-    /// [`ConfidenceThreshold::BASELINE`]: a weak-but-plausible level that
-    /// sits at the default acceptance cutoff, for a later layer to confirm
-    /// or drop.
+    /// [`ConfidenceThreshold::BASELINE`]: a weak-but-plausible level that sits
+    /// at the default acceptance cutoff, for a later layer to confirm or drop.
     ///
     /// [`ConfidenceThreshold::BASELINE`]: super::ConfidenceThreshold::BASELINE
     pub const BASELINE: Self = Self(0.35);

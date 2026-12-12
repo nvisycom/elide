@@ -1,10 +1,9 @@
-//! End-to-end: shipped patterns + dictionaries against the
-//! PL-jurisdiction fixtures (`testdata/inputs/pl/<domain>.txt`).
+//! End-to-end: shipped patterns + dictionaries against the PL-jurisdiction
+//! fixtures (`testdata/inputs/pl/<domain>.txt`).
 //!
-//! Each test scans one PL fixture through a recognizer wired
-//! with every shipped pattern and dictionary, then asserts the
-//! entities a real Polish document of that domain is expected
-//! to surface (substring + label).
+//! Each test scans one PL fixture through a recognizer wired with every shipped
+//! pattern and dictionary, then asserts the entities a real Polish document of
+//! that domain is expected to surface (substring + label).
 
 mod fixtures;
 

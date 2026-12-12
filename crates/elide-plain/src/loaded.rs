@@ -19,9 +19,9 @@ pub(crate) fn encode(
     handler.encode(elide_codec::EncodeContext::leaf(Charset::utf8()))
 }
 
-/// A text format's content read as text: the text, the charset it was read
-/// in, and the map from the text onto the bytes it was read from, which
-/// every source reference addresses.
+/// A text format's content read as text: the text, the charset it was read in,
+/// and the map from the text onto the bytes it was read from, which every
+/// source reference addresses.
 #[cfg(any(feature = "txt", feature = "json"))]
 pub(crate) struct ReadText {
     /// The text.
@@ -50,9 +50,8 @@ impl ReadText {
     }
 }
 
-/// The handler a loader read, the charset it read it in, and what it
-/// stripped: the runs of terminal control sequences
-/// ([`control`]), recorded as
+/// The handler a loader read, the charset it read it in, and what it stripped:
+/// the runs of terminal control sequences ([`control`]), recorded as
 /// [`Undisplayed`] content.
 ///
 /// [`control`]: crate::control
@@ -68,8 +67,8 @@ pub(crate) struct Loaded<H> {
 }
 
 impl<H> Loaded<H> {
-    /// `handler`, read in `charset`, its loader having stripped `removed`
-    /// runs of control sequences.
+    /// `handler`, read in `charset`, its loader having stripped `removed` runs
+    /// of control sequences.
     pub(crate) fn new(handler: H, removed: usize, charset: Charset) -> Self {
         let mut stripped = StrippedContent::new();
         stripped.record(HiddenContent::Undisplayed, None, removed);

@@ -15,7 +15,8 @@ use elide_redaction::operators::Replace;
 use elide_redaction::{Anonymizer, Rule};
 use tokio::runtime::{Builder, Runtime};
 
-/// A current-thread runtime (the `rt` feature; benches don't need multi-thread).
+/// A current-thread runtime (the `rt` feature; benches don't need
+/// multi-thread).
 fn runtime() -> Runtime {
     Builder::new_current_thread()
         .build()

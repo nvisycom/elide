@@ -1,12 +1,12 @@
 //! [`LlmRecognizer`]: LLM-driven recognizer.
 //!
-//! Generic over its LLM backend `B`, whose [`Modality`]
-//! it recognizes for, so one type drives text and image detection through the
-//! same surface. Holds `B` for the swappable LLM plumbing plus an
-//! `Arc<dyn Prompt<B::Modality>>` for the swappable prompt wording. The
-//! recognizer renders the prompt, asks the backend to extract the candidate
-//! batch, then lifts each candidate into an entity via [`LlmModality::lift`],
-//! attributed to the model its response names.
+//! Generic over its LLM backend `B`, whose [`Modality`] it recognizes for, so
+//! one type drives text and image detection through the same surface. Holds `B`
+//! for the swappable LLM plumbing plus an `Arc<dyn Prompt<B::Modality>>` for
+//! the swappable prompt wording. The recognizer renders the prompt, asks the
+//! backend to extract the candidate batch, then lifts each candidate into an
+//! entity via [`LlmModality::lift`], attributed to the model its response
+//! names.
 //!
 //! [`Modality`]: LlmBackend::Modality
 
@@ -30,8 +30,8 @@ const TARGET: &str = "elide_llm::recognition";
 ///
 /// The backend fixes both the plumbing and the modality: `B::Modality` is what
 /// the recognizer recognizes for, so there is no separate modality type
-/// parameter. Built with [`new`] (an explicit [`Prompt`]) or
-/// [`with_default`] (the built-in [`DefaultPrompt`]).
+/// parameter. Built with [`new`] (an explicit [`Prompt`]) or [`with_default`]
+/// (the built-in [`DefaultPrompt`]).
 ///
 /// [`new`]: Self::new
 /// [`with_default`]: Self::with_default
@@ -72,16 +72,15 @@ impl<B: LlmBackend> LlmRecognizer<B> {
         Self::new(backend, DefaultPrompt)
     }
 
-    /// Set the recognizer name, surfaced as its id; set one to tell several
-    /// LLM recognizers apart.
+    /// Set the recognizer name, surfaced as its id; set one to tell several LLM
+    /// recognizers apart.
     #[must_use]
     pub fn with_name(mut self, name: impl Into<HipStr<'static>>) -> Self {
         self.name = name.into();
         self
     }
 
-    /// Recognizer name: the one set with [`with_name`], or the
-    /// crate name.
+    /// Recognizer name: the one set with [`with_name`], or the crate name.
     ///
     /// [`with_name`]: Self::with_name
     #[must_use]
@@ -109,8 +108,8 @@ where
     MockBackend<M>: LlmBackend<Modality = M>,
     DefaultPrompt: Prompt<M>,
 {
-    /// An LLM recognizer over the no-op [`MockBackend`] and the built-in prompt.
-    /// Produces no entities.
+    /// An LLM recognizer over the no-op [`MockBackend`] and the built-in
+    /// prompt. Produces no entities.
     ///
     /// The modality is fixed only by the backend type, so name it at the call
     /// site — `LlmRecognizer::<MockBackend<Text>>::mock()` — unless it is
@@ -272,8 +271,8 @@ mod tests {
         assert_eq!(event.model.name, "jane-finder");
     }
 
-    /// Entities name the recognizer that found them, as `with_name` set it,
-    /// on the single and the batch path alike.
+    /// Entities name the recognizer that found them, as `with_name` set it, on
+    /// the single and the batch path alike.
     #[tokio::test]
     async fn entities_name_their_recognizer() {
         let recognizer = LlmRecognizer::with_default(Jane::default()).with_name("llm-strict");

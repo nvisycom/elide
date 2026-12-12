@@ -1,5 +1,5 @@
-//! Writing a page's image back: its whole content replaced by that one
-//! image, so nothing of the original survives underneath.
+//! Writing a page's image back: its whole content replaced by that one image,
+//! so nothing of the original survives underneath.
 
 use elide_core::{Error, Result};
 use lopdf::{Object, Stream, dictionary};
@@ -8,8 +8,8 @@ use super::PageReplacement;
 use crate::pdf::Edit;
 use crate::pdf::reader::{PRINT_BOXES, PageBoxes, page_boxes};
 
-/// Replace the whole content of each page `replacements` names with its
-/// image; see [`PageRedaction`].
+/// Replace the whole content of each page `replacements` names with its image;
+/// see [`PageRedaction`].
 ///
 /// [`PageRedaction`]: super::PageRedaction
 pub(super) fn reflatten(edit: &mut Edit, replacements: &[PageReplacement]) -> Result<()> {

@@ -92,8 +92,8 @@ mod tests {
         assert_eq!(bbox.max.y, 80.0);
     }
 
-    /// Swapped corners and coordinates outside the image still cover the
-    /// region the model meant, clamped to the image.
+    /// Swapped corners and coordinates outside the image still cover the region
+    /// the model meant, clamped to the image.
     #[test]
     fn lift_orders_corners_and_clamps_to_the_image() {
         let data = fixtures::image_data(

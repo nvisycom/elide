@@ -17,12 +17,12 @@ use crate::codec::ooxml::props::DocProps;
 use crate::opc::check::check;
 use crate::text_package::{OoxmlFormat, OoxmlPackage};
 
-/// A decoded OOXML document: its body text stream and document-property
-/// streams over the retained package.
+/// A decoded OOXML document: its body text stream and document-property streams
+/// over the retained package.
 ///
-/// [`encode`] turns the body items into text replacements, and
-/// the property streams and blobs (embeddings) into part replacements, then
-/// re-packs through [`rewrite_with_parts`].
+/// [`encode`] turns the body items into text replacements, and the property
+/// streams and blobs (embeddings) into part replacements, then re-packs through
+/// [`rewrite_with_parts`].
 ///
 /// [`encode`]: Native::encode
 /// [`rewrite_with_parts`]: OoxmlPackage::rewrite_with_parts

@@ -75,11 +75,11 @@ const LAME_EXTENSION_LEN: usize = 36;
 /// Blank the encoder version a LAME tag records in an MP3's first frame,
 /// returning whether there was one to blank.
 ///
-/// The Xing/Info frame opening an MP3 is a silent frame that holds what a player
-/// needs (the frame count and seek table, the encoder delay and padding for
-/// gapless playback) and, in its LAME extension, the encoder's name and version
-/// (`LAME3.100`, `Lavc58.91`). Decoders read the delay and padding only when
-/// the name is a known encoder, so the four-byte family stays and only the
+/// The Xing/Info frame opening an MP3 is a silent frame that holds what a
+/// player needs (the frame count and seek table, the encoder delay and padding
+/// for gapless playback) and, in its LAME extension, the encoder's name and
+/// version (`LAME3.100`, `Lavc58.91`). Decoders read the delay and padding only
+/// when the name is a known encoder, so the four-byte family stays and only the
 /// version that fingerprints the tool chain is blanked. The tag's CRC is then
 /// recomputed, so a decoder still trusts the rest of the tag.
 #[cfg(feature = "mp3")]

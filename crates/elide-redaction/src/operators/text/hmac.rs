@@ -1,5 +1,5 @@
-//! [`HmacHash`]: replace the matched value with a keyed HMAC digest.
-//! Distinct from [`Sha2Hash`], whose salt is not a secret key.
+//! [`HmacHash`]: replace the matched value with a keyed HMAC digest. Distinct
+//! from [`Sha2Hash`], whose salt is not a secret key.
 //!
 //! [`Sha2Hash`]: crate::operators::Sha2Hash
 
@@ -27,14 +27,13 @@ use crate::operators::{KeyProvider, Sha2Algorithm, StaticKey};
 /// This is the "keyed cryptographic hash" PCI DSS v4.0.1 §3.5.1 lists as a
 /// permitted method for rendering a stored PAN unreadable.
 ///
-/// The digest is deterministic for a given key, so equal plaintexts
-/// tokenize to equal digests, the property that makes it a stable token.
-/// Key material comes from a [`KeyProvider`] wired at construction, never
-/// from serialized policy.
+/// The digest is deterministic for a given key, so equal plaintexts tokenize to
+/// equal digests, the property that makes it a stable token. Key material comes
+/// from a [`KeyProvider`] wired at construction, never from serialized policy.
 ///
 /// Only the policy config (`algorithm`) serializes; the [`KeyProvider`] is
-/// skipped, key material is never part of serialized policy and is re-wired
-/// at construction when a selection is rebuilt. `Serialize` only: the skipped
+/// skipped, key material is never part of serialized policy and is re-wired at
+/// construction when a selection is rebuilt. `Serialize` only: the skipped
 /// provider has no default to deserialize back into.
 ///
 /// [`Sha2Hash`]: crate::operators::Sha2Hash

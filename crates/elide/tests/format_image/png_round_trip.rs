@@ -1,9 +1,9 @@
 //! End-to-end PNG codec round-trip: decode → analyze → anonymize → encode.
 //!
-//! Recognition reads OCR text an `OcrEnricher` stamps onto the call; the
-//! mock OCR backend recognizes nothing, so nothing is detected and the
-//! image round-trips unchanged, exercising the whole image + OCR path on
-//! real PNG bytes.
+//! Recognition reads OCR text an `OcrEnricher` stamps onto the call; the mock
+//! OCR backend recognizes nothing, so nothing is detected and the image
+//! round-trips unchanged, exercising the whole image + OCR path on real PNG
+//! bytes.
 
 use elide::Result;
 

@@ -18,13 +18,11 @@ shipped_pattern!(
     fn frn from "../../../assets/patterns/kr/identity/frn.toml"
 );
 shipped_pattern!(
-    /// BRN, Business Registration Number with magic-keys
-    /// Mod-10 checksum.
+    /// BRN, Business Registration Number with magic-keys Mod-10 checksum.
     fn brn from "../../../assets/patterns/kr/finance/brn.toml"
 );
 shipped_pattern!(
-    /// Korean passport, current (`LDDDLDDDD`) and legacy
-    /// (`LDDDDDDDD`) formats.
+    /// Korean passport, current (`LDDDLDDDD`) and legacy (`LDDDDDDDD`) formats.
     fn passport from "../../../assets/patterns/kr/identity/passport.toml"
 );
 shipped_pattern!(

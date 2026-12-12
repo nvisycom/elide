@@ -9,11 +9,10 @@ use super::Coordinate;
 /// [`Coordinate`]).
 ///
 /// `Dimensions<u32>` is an image or canvas size in whole pixels;
-/// `Dimensions<f64>` a fractional extent. Paired with a [`Point`]
-/// origin, it constructs a [`BoundingBox`]. It also converts
-/// between normalized `0.0..=1.0` coordinates (what vision models typically emit)
-/// and absolute pixels; see
-/// [`UnitBoundingBoxExt::denormalize`].
+/// `Dimensions<f64>` a fractional extent. Paired with a [`Point`] origin, it
+/// constructs a [`BoundingBox`]. It also converts between normalized
+/// `0.0..=1.0` coordinates (what vision models typically emit) and absolute
+/// pixels; see [`UnitBoundingBoxExt::denormalize`].
 ///
 /// [`Point`]: super::Point
 /// [`BoundingBox`]: super::BoundingBox

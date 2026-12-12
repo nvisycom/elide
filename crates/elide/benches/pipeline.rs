@@ -52,17 +52,18 @@ fn build_orchestrator() -> Orchestrator {
         .with_modality::<Text>(analyzer, anonymizer)
 }
 
-/// A big, PII-dense `.docx`: a real OPC package (~100 KB of decoded text) so the
-/// bench exercises the container decode + part model + encode, not just plain
-/// text. Committed under testdata so the bench has no synthesis code.
+/// A big, PII-dense `.docx`: a real OPC package (~100 KB of decoded text) so
+/// the bench exercises the container decode + part model + encode, not just
+/// plain text. Committed under testdata so the bench has no synthesis code.
 const LARGE_DOCX: &[u8] = include_bytes!("../tests/testdata/docx/large.docx");
 
-/// Approximate decoded body-text size of `large.docx` (400 PII-dense paragraphs,
-/// ~255 bytes each). The zipped file is ~1 KB; this is the size that drives the
-/// pipeline's cost, so throughput is reported against it.
+/// Approximate decoded body-text size of `large.docx` (400 PII-dense
+/// paragraphs, ~255 bytes each). The zipped file is ~1 KB; this is the size
+/// that drives the pipeline's cost, so throughput is reported against it.
 const DECODED_TEXT_LEN: u64 = 102_000;
 
-/// Decode a fresh text document from the corpus (async: the codec runs on the rt).
+/// Decode a fresh text document from the corpus (async: the codec runs on the
+/// rt).
 async fn fresh_text(registry: &FormatRegistry, text: &str) -> Document {
     registry
         .decode(text, "txt", HiddenContentPolicy::default())
@@ -115,7 +116,8 @@ fn bench_pipeline(c: &mut Criterion) {
 }
 
 /// The same pipeline over a big `.docx`, so decode/part-model/encode cost is
-/// visible alongside the plain-text number. Throughput is the decoded-text size.
+/// visible alongside the plain-text number. Throughput is the decoded-text
+/// size.
 fn bench_docx(c: &mut Criterion) {
     let rt = runtime();
     let orchestrator = build_orchestrator();

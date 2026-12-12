@@ -1,13 +1,13 @@
 //! Real documents: those `testdata/corpus/fetched.tsv` lists, which
-//! `scripts/pdf/fetch-corpus.py` fetches into the directory
-//! `ELIDE_PDF_CORPUS` names, and those generated into `testdata/corpus`,
-//! each page compared as [`super`] compares a case's.
+//! `scripts/pdf/fetch-corpus.py` fetches into the directory `ELIDE_PDF_CORPUS`
+//! names, and those generated into `testdata/corpus`, each page compared as
+//! [`super`] compares a case's.
 //!
-//! A document or page the codec doesn't read from its text layer (one it
-//! can't open or rebuild, or whose text it refuses or can't place, which it
-//! redacts from its render instead) is passed over and counted, as is a
-//! glyph placed alike but read unlike. One PDFium can't read fails, and so
-//! does a fetched corpus none of whose pages is compared.
+//! A document or page the codec doesn't read from its text layer (one it can't
+//! open or rebuild, or whose text it refuses or can't place, which it redacts
+//! from its render instead) is passed over and counted, as is a glyph placed
+//! alike but read unlike. One PDFium can't read fails, and so does a fetched
+//! corpus none of whose pages is compared.
 
 use std::path::{Path, PathBuf};
 use std::{env, fs};
@@ -19,8 +19,8 @@ use crate::pdf::Pdf;
 /// The variable naming the directory the fetched corpus is in.
 const CORPUS: &str = "ELIDE_PDF_CORPUS";
 
-/// The fetched corpus's manifest: a line per document, its name first, and
-/// `#` lines of comment.
+/// The fetched corpus's manifest: a line per document, its name first, and `#`
+/// lines of comment.
 const FETCHED: &str = include_str!("../../../../testdata/corpus/fetched.tsv");
 
 /// The most disagreements reported of one page.
@@ -47,8 +47,8 @@ enum Reading {
     Compared(Outcome),
 }
 
-/// Compare every page of the document `bytes`, unless the codec doesn't
-/// read it from its text layer.
+/// Compare every page of the document `bytes`, unless the codec doesn't read it
+/// from its text layer.
 ///
 /// # Errors
 ///
@@ -172,8 +172,8 @@ fn files(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// The reader places every glyph of every page of the corpus the codec
-/// reads from its text layer where PDFium does.
+/// The reader places every glyph of every page of the corpus the codec reads
+/// from its text layer where PDFium does.
 #[test]
 #[ignore = "requires the native PDFium library and the corpus scripts/pdf/fetch-corpus.py fetches"]
 fn documents_are_placed_as_pdfium_places_them() {

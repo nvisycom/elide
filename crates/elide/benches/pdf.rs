@@ -1,7 +1,7 @@
-//! PDF pipeline benchmark, one stage at a time: `decode` (parse and lay out
-//! the text layer), `analyze` (detect), `anonymize` (redact), and `encode`
-//! (rebuild the file). Each stage is timed alone, its input prepared outside
-//! the measurement, so a regression points at the stage that caused it.
+//! PDF pipeline benchmark, one stage at a time: `decode` (parse and lay out the
+//! text layer), `analyze` (detect), `anonymize` (redact), and `encode` (rebuild
+//! the file). Each stage is timed alone, its input prepared outside the
+//! measurement, so a regression points at the stage that caused it.
 //!
 //! The committed documents are the generated placement corpus in
 //! `elide-pdf/testdata/corpus`, born-digital and fictional. A real document
@@ -32,8 +32,8 @@ use elide::redaction::{Anonymizer, HiddenContentPolicy, Rule};
 use elide::report::Report;
 use tokio::runtime::{Builder, Runtime};
 
-/// The committed documents: a typst report (embedded CID fonts, justified
-/// text) and a Chrome letter (composite TrueType, Type3, spacing).
+/// The committed documents: a typst report (embedded CID fonts, justified text)
+/// and a Chrome letter (composite TrueType, Type3, spacing).
 const CORPUS: [(&str, &[u8]); 2] = [
     (
         "typst-report",
@@ -69,8 +69,8 @@ fn build_orchestrator(registry: FormatRegistry) -> Orchestrator {
         )
 }
 
-/// The documents to bench: the committed corpus, and the one
-/// `ELIDE_BENCH_PDF` names when set.
+/// The documents to bench: the committed corpus, and the one `ELIDE_BENCH_PDF`
+/// names when set.
 fn documents() -> Vec<(String, Vec<u8>)> {
     let mut documents: Vec<_> = CORPUS
         .into_iter()

@@ -4,9 +4,9 @@
 //! `elide-ner` ships no model; the backend is caller-provided. On wasm the
 //! natural backend is the browser itself — a remote inference endpoint, a
 //! transformers.js model, a WebGPU pipeline. [`Recognizer::ner`] takes a
-//! [`Backend`] whose callback is `(text, labels) => Promise<NerSpan[]>`, so Rust
-//! runs the NER recognizer (scoring, alignment, label filtering) around whatever
-//! inference the app supplies.
+//! [`Backend`] whose callback is `(text, labels) => Promise<NerSpan[]>`, so
+//! Rust runs the NER recognizer (scoring, alignment, label filtering) around
+//! whatever inference the app supplies.
 //!
 //! [`Recognizer::ner`]: super::Recognizer::ner
 
@@ -21,8 +21,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::backend::{Backend, Composed, JsCallback};
 
-/// The component's name, and the model every response of the callback
-/// names.
+/// The component's name, and the model every response of the callback names.
 const NAME: &str = "js-callback-ner";
 
 /// One span the JS callback returns, deserialized from a plain object.

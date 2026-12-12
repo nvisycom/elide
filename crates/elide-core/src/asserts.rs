@@ -3,11 +3,9 @@
 //!
 //! They are `macro_rules!` rather than functions so a failure is reported at
 //! the *test* call site (like `assert_eq!`), and each takes one or more labels
-//! in a single call. They operate on any slice of
-//! [`Entity<M>`], so a text, tabular, or image suite
-//! uses the same assertions. An entity detection
-//! [dropped] is no finding, so they pass
-//! over it.
+//! in a single call. They operate on any slice of [`Entity<M>`], so a text,
+//! tabular, or image suite uses the same assertions. An entity detection
+//! [dropped] is no finding, so they pass over it.
 //!
 //! Gated behind the `fixtures` feature and intended for `[dev-dependencies]`:
 //! `elide-core = { ..., features = ["fixtures"] }`, then

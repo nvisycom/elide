@@ -1,7 +1,7 @@
 //! A link that spells its address or number with percent escapes
-//! (`mailto:jane.roe%40example.com`, `tel:%2B1…`) is read as whatever opens
-//! it reads it, so the value is detected and redacted over its whole raw
-//! spelling, while the escapes around it and a `%` in text stay.
+//! (`mailto:jane.roe%40example.com`, `tel:%2B1…`) is read as whatever opens it
+//! reads it, so the value is detected and redacted over its whole raw spelling,
+//! while the escapes around it and a `%` in text stay.
 
 use elide::Result;
 

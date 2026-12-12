@@ -1,20 +1,18 @@
 //! Italian Codice Fiscale (CF) checksum validator.
 //!
-//! 16 characters: 6 letters (surname/name initials) + 2 digits
-//! (year) + 1 letter (month) + 2 digits (day, +40 for female) +
-//! 1 letter + 3 digits (municipality code) + 1 control letter.
+//! 16 characters: 6 letters (surname/name initials) + 2 digits (year) + 1
+//! letter (month) + 2 digits (day, +40 for female) + 1 letter + 3 digits
+//! (municipality code) + 1 control letter.
 //!
-//! Omocodia: when two people would receive the same CF, certain
-//! digit positions get rewritten as specific letters
-//! (`0→L, 1→M, 2→N, 3→P, 4→Q, 5→R, 6→S, 7→T, 8→U, 9→V`). The
-//! checksum operates over the original alphanumeric (the regex
-//! gate already allowed both forms).
+//! Omocodia: when two people would receive the same CF, certain digit positions
+//! get rewritten as specific letters
+//! (`0→L, 1→M, 2→N, 3→P, 4→Q, 5→R, 6→S, 7→T, 8→U, 9→V`). The checksum operates
+//! over the original alphanumeric (the regex gate already allowed both forms).
 //!
-//! Checksum: split body (first 15 chars) into odd-indexed (1st,
-//! 3rd, …) and even-indexed characters. Odd characters get a
-//! lookup-table value, even characters get their plain
-//! letter/digit value. Total mod 26 indexes into `A-Z` for the
-//! control letter.
+//! Checksum: split body (first 15 chars) into odd-indexed (1st, 3rd, …) and
+//! even-indexed characters. Odd characters get a lookup-table value, even
+//! characters get their plain letter/digit value. Total mod 26 indexes into
+//! `A-Z` for the control letter.
 
 const ODD_TABLE: [u32; 36] = [
     // 0-9

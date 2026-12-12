@@ -1,15 +1,15 @@
-//! XLSX codec: a workbook is a [`Document`] whose body is a
-//! [`Stream<Tabular>`] of cells, plus a text stream over its content outside the
-//! cells (comments, drawings, charts, external hyperlink targets), a [`Blob`]
-//! per embedding, and a metadata stream per document-property part.
+//! XLSX codec: a workbook is a [`Document`] whose body is a [`Stream<Tabular>`]
+//! of cells, plus a text stream over its content outside the cells (comments,
+//! drawings, charts, external hyperlink targets), a [`Blob`] per embedding, and
+//! a metadata stream per document-property part.
 //!
 //! A cell holds text, so a `TabularReplacement`'s cell treatment applies
 //! through the shared text-redaction helper. Only the *location* is tabular: a
 //! `(sheet, row, column)` address with an optional intra-cell byte range. The
-//! [`XlsxDocument`] re-packs the workbook
-//! byte-faithfully, de-sharing any shared-string cell that a redaction changed so
-//! other cells keep the pooled value, and splicing the redacted text and folding
-//! the redacted embedding/property parts in alongside.
+//! [`XlsxDocument`] re-packs the workbook byte-faithfully, de-sharing any
+//! shared-string cell that a redaction changed so other cells keep the pooled
+//! value, and splicing the redacted text and folding the redacted
+//! embedding/property parts in alongside.
 //!
 //! [`Document`]: elide_codec::Document
 //! [`Stream<Tabular>`]: elide_codec::Stream
@@ -38,8 +38,7 @@ impl CodecIdentity for XlsxCodec {
 }
 
 /// The non-cell text stream's document-local id (not a zip entry), beside the
-/// cell body stream's shared
-/// [`BODY_STREAM_ID`].
+/// cell body stream's shared [`BODY_STREAM_ID`].
 ///
 /// [`BODY_STREAM_ID`]: crate::codec::ooxml::BODY_STREAM_ID
 const TEXT_STREAM_ID: &str = "text";

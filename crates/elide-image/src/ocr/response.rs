@@ -7,8 +7,8 @@ use crate::modality::LayoutRegion;
 
 /// What an OCR backend recognized in one image: its regions, and the model.
 ///
-/// The [`LayoutRegion`]s come in reading order. They are the core OCR type,
-/// so an enricher folds them into a [`Layout`] and onto the call's artifacts
+/// The [`LayoutRegion`]s come in reading order. They are the core OCR type, so
+/// an enricher folds them into a [`Layout`] and onto the call's artifacts
 /// without any remapping.
 ///
 /// [`Layout`]: crate::modality::Layout

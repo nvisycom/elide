@@ -26,9 +26,9 @@ const FLAGGED_ATTRIBUTION: &str = "flagged-hidden-content";
 ///
 /// A flagged item is hidden content the policy chose to redact, so it is not
 /// kept merely because the caller's rules name none of its labels. A caller
-/// rule matching it still wins, [`Keep`]
-/// included. Only text and metadata streams flag items, so only their
-/// modalities have the rule; [`entities`] refuses an item flagged in any other.
+/// rule matching it still wins, [`Keep`] included. Only text and metadata
+/// streams flag items, so only their modalities have the rule; [`entities`]
+/// refuses an item flagged in any other.
 ///
 /// [`Keep`]: elide_redaction::operators::Keep
 pub(crate) fn erase_rule<M: Modality>() -> Option<Rule<M>> {
@@ -56,18 +56,16 @@ where
 
 /// One entity per item `stream` flags that `policy` selects.
 ///
-/// Under [`FlagEverything`] every item is
-/// selected. Under [`ScanAsContent`] an item of a
-/// metadata stream is selected when the scope's catalog declares its label,
-/// since its label is what the field is, whatever a recognizer finds in its
-/// value; an item of a text stream is not, since recognizers scan it like body
-/// text.
+/// Under [`FlagEverything`] every item is selected. Under [`ScanAsContent`] an
+/// item of a metadata stream is selected when the scope's catalog declares its
+/// label, since its label is what the field is, whatever a recognizer finds in
+/// its value; an item of a text stream is not, since recognizers scan it like
+/// body text.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::CapabilityUnavailable`]
-/// if a selected item's modality has no [`erase_rule`], so it would be kept
-/// unredacted.
+/// [`ErrorKind::CapabilityUnavailable`] if a selected item's modality has no
+/// [`erase_rule`], so it would be kept unredacted.
 ///
 /// [`FlagEverything`]: Disposition::FlagEverything
 /// [`ScanAsContent`]: Disposition::ScanAsContent
@@ -104,7 +102,8 @@ fn selects<M: Modality>(policy: HiddenContentPolicy, scope: &Scope, item: &Flagg
     }
 }
 
-/// The entity for `item`, attributed to the stream `flagged_by` that flagged it.
+/// The entity for `item`, attributed to the stream `flagged_by` that flagged
+/// it.
 ///
 /// A flagged item is present or it is not, nothing probabilistic to weigh, so
 /// the entity carries [`Confidence::MAX`].

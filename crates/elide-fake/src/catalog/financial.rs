@@ -1,7 +1,7 @@
 //! Financial category: currency codes and monetary amounts. The structured
-//! kinds (IBAN, payment card, bank account/routing, SWIFT, crypto address,
-//! card security code, card expiry) pattern-preserve their original and don't
-//! go through this module.
+//! kinds (IBAN, payment card, bank account/routing, SWIFT, crypto address, card
+//! security code, card expiry) pattern-preserve their original and don't go
+//! through this module.
 
 use fake::Fake;
 use fake::faker::currency::raw as currency;

@@ -1,12 +1,11 @@
 //! XLSX scenarios and their shared fixtures.
 //!
-//! The primary fixture is a real Excel-authored workbook whose cell text
-//! lives in the shared-string table; redacting a shared-string cell
-//! de-shares it (the cell becomes an inline string) and blanks any pooled
-//! value left with no reference, so no PII survives anywhere in the
-//! output package, not even as an orphaned shared string. A second fixture
-//! carries non-cell PII (a cell comment, a drawing's text) surfaced as XML
-//! container parts.
+//! The primary fixture is a real Excel-authored workbook whose cell text lives
+//! in the shared-string table; redacting a shared-string cell de-shares it (the
+//! cell becomes an inline string) and blanks any pooled value left with no
+//! reference, so no PII survives anywhere in the output package, not even as an
+//! orphaned shared string. A second fixture carries non-cell PII (a cell
+//! comment, a drawing's text) surfaced as XML container parts.
 
 // Each scenario module uses a different subset of these.
 #![allow(dead_code)]
@@ -44,9 +43,9 @@ pub const FIXTURE_NON_CELL: Fixture = Fixture {
 /// The non-cell PII carried by [`FIXTURE_NON_CELL`].
 pub const NON_CELL_PII: &[&str] = &["carol@example.com", "+1 (510) 555-0199", "dave@example.com"];
 
-/// Every PII value `xlsx/shared_string_cells.xlsx` carries; a redacted document must contain none of
-/// them. All values are synthetic: `@example.com` addresses, a Luhn-valid test
-/// card, an RFC 5737 documentation IP.
+/// Every PII value `xlsx/shared_string_cells.xlsx` carries; a redacted document
+/// must contain none of them. All values are synthetic: `@example.com`
+/// addresses, a Luhn-valid test card, an RFC 5737 documentation IP.
 pub const FIXTURE_PII: &[&str] = &[
     "alice.johnson@example.com",
     "bob.smith@example.com",

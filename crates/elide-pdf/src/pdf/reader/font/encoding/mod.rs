@@ -1,5 +1,5 @@
-//! Simple-font encodings (9.6.5): the glyph name each code of a font
-//! selects, and the text a glyph name stands for.
+//! Simple-font encodings (9.6.5): the glyph name each code of a font selects,
+//! and the text a glyph name stands for.
 
 mod encodings;
 mod glyph_list;
@@ -20,8 +20,8 @@ pub(crate) type GlyphNames<'a> = [Option<&'a str>; 256];
 pub(crate) const SYMBOLIC: i64 = 1 << 2;
 pub(crate) const NONSYMBOLIC: i64 = 1 << 5;
 
-/// An encoding a simple font's codes are read by when its `/Encoding`
-/// gives none of their names (Annex D, 9.6.5.4).
+/// An encoding a simple font's codes are read by when its `/Encoding` gives
+/// none of their names (Annex D, 9.6.5.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BaseEncoding {
     Standard,
@@ -118,8 +118,8 @@ impl<'a> Encoding<'a> {
     }
 
     /// Whether the base encoding named is `WinAnsiEncoding` or
-    /// `MacRomanEncoding`, which makes a TrueType font read its codes by
-    /// glyph name (9.6.5.4).
+    /// `MacRomanEncoding`, which makes a TrueType font read its codes by glyph
+    /// name (9.6.5.4).
     pub(crate) fn is_latin(&self) -> bool {
         matches!(
             self.base(),
@@ -127,12 +127,12 @@ impl<'a> Encoding<'a> {
         )
     }
 
-    /// Apply the `/Differences` to `names`: each integer is the code the
-    /// names after it start at (9.6.5.1), and names before any integer start
-    /// at code 0. A name for a code past 255 selects nothing, the names after
-    /// a negative code are skipped up to the next integer, and an entry
-    /// neither an integer nor a name is skipped. A name that isn't UTF-8 is
-    /// kept as the empty name: it names a glyph, but spells no text.
+    /// Apply the `/Differences` to `names`: each integer is the code the names
+    /// after it start at (9.6.5.1), and names before any integer start at
+    /// code 0. A name for a code past 255 selects nothing, the names after a
+    /// negative code are skipped up to the next integer, and an entry neither
+    /// an integer nor a name is skipped. A name that isn't UTF-8 is kept as the
+    /// empty name: it names a glyph, but spells no text.
     pub(crate) fn apply(&self, doc: &'a Document, names: &mut GlyphNames<'a>) {
         let mut code = Some(0_usize);
         for entry in self.differences.unwrap_or_default() {

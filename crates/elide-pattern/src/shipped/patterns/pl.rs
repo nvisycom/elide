@@ -12,18 +12,15 @@ shipped_pattern!(
     fn pesel from "../../../assets/patterns/pl/identity/pesel.toml"
 );
 shipped_pattern!(
-    /// NIP, 10-digit taxpayer identification number, mod-11
-    /// weighted checksum.
+    /// NIP, 10-digit taxpayer identification number, mod-11 weighted checksum.
     fn nip from "../../../assets/patterns/pl/finance/nip.toml"
 );
 shipped_pattern!(
-    /// REGON, 9 or 14-digit company registry number, mod-11
-    /// weighted checksum.
+    /// REGON, 9 or 14-digit company registry number, mod-11 weighted checksum.
     fn regon from "../../../assets/patterns/pl/finance/regon.toml"
 );
 shipped_pattern!(
-    /// Kod pocztowy, `NN-NNN` postal code (Poczta Polska,
-    /// 1973-present).
+    /// Kod pocztowy, `NN-NNN` postal code (Poczta Polska, 1973-present).
     fn kod_pocztowy from "../../../assets/patterns/pl/contact/kod_pocztowy.toml"
 );
 shipped_pattern!(

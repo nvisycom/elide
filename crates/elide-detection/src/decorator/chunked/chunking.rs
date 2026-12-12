@@ -1,6 +1,5 @@
-//! [`Chunking`]: the windowing strategy [`Chunked`]
-//! drives, and its word-count ([`WordWindows`]) and character-count
-//! ([`CharWindows`]) implementations.
+//! [`Chunking`]: the windowing strategy [`Chunked`] drives, and its word-count
+//! ([`WordWindows`]) and character-count ([`CharWindows`]) implementations.
 //!
 //! Split out as a trait so the strategy is a seam: another budget (a
 //! tokenizer-backed one) needs no change to the rebase-and-merge machinery in
@@ -38,9 +37,9 @@ impl Window {
 /// Each window is small enough for a length-limited recognizer.
 ///
 /// Returns the windows in order; each is a byte range into the text passed in.
-/// Consecutive windows overlap so an entity on a boundary still appears whole in
-/// a neighbour (the amount is the strategy's own policy). Text that already fits
-/// yields a single window spanning all of it, and empty text yields none.
+/// Consecutive windows overlap so an entity on a boundary still appears whole
+/// in a neighbour (the amount is the strategy's own policy). Text that already
+/// fits yields a single window spanning all of it, and empty text yields none.
 pub trait Chunking: Send + Sync {
     /// The windows to recognize `text` over, in order.
     fn windows(&self, text: &str) -> Vec<Window>;
@@ -51,10 +50,9 @@ pub trait Chunking: Send + Sync {
 /// Each window starts `size - overlap` words after the previous, so consecutive
 /// windows share `overlap` words.
 ///
-/// This is the GLiNER long-document strategy; [`default`] is its
-/// 384-word / 64-word-overlap setting. Word count is a proxy for a model's token
-/// limit, so set `size` below the real token cap for scripts where words run
-/// long.
+/// This is the GLiNER long-document strategy; [`default`] is its 384-word /
+/// 64-word-overlap setting. Word count is a proxy for a model's token limit, so
+/// set `size` below the real token cap for scripts where words run long.
 ///
 /// [`default`]: Self::default
 #[derive(Debug, Clone, Copy)]
@@ -116,8 +114,8 @@ impl Chunking for WordWindows {
 /// It is still a *proxy*, not a guarantee: set `size` conservatively below the
 /// model's token cap (assume near one character per token for the worst input),
 /// and prefer a tokenizer-backed strategy where an exact bound matters. For a
-/// 512-token model, [`for_gliner`] is the conservative setting
-/// that holds even for emoji-dense text.
+/// 512-token model, [`for_gliner`] is the conservative setting that holds even
+/// for emoji-dense text.
 ///
 /// [`for_gliner`]: Self::for_gliner
 #[derive(Debug, Clone, Copy)]
@@ -127,7 +125,8 @@ pub struct CharWindows {
 }
 
 impl CharWindows {
-    /// Windows of at most `size` characters overlapping by `overlap` characters.
+    /// Windows of at most `size` characters overlapping by `overlap`
+    /// characters.
     ///
     /// # Panics
     ///
@@ -147,13 +146,13 @@ impl CharWindows {
     ///
     /// 500-character windows overlapping by 84 (about one sixth).
     ///
-    /// The budget assumes nearly one character per token — the floor observed on
-    /// emoji- and punctuation-dense text, where a larger char budget (or any word
-    /// budget) blows past 512. The price is that ordinary prose, which runs
-    /// several characters per token, chunks well under the cap and so issues more
-    /// requests than a token-exact window would; that is the cost of a character
-    /// bound that is safe across every script, pending a tokenizer-backed
-    /// strategy.
+    /// The budget assumes nearly one character per token — the floor observed
+    /// on emoji- and punctuation-dense text, where a larger char budget (or any
+    /// word budget) blows past 512. The price is that ordinary prose, which
+    /// runs several characters per token, chunks well under the cap and so
+    /// issues more requests than a token-exact window would; that is the cost
+    /// of a character bound that is safe across every script, pending a
+    /// tokenizer-backed strategy.
     #[must_use]
     pub fn for_gliner() -> Self {
         Self::new(500, 84)
@@ -173,14 +172,15 @@ impl Chunking for CharWindows {
     }
 }
 
-/// Window over `units` (each unit's byte range in the source, in order): at most
-/// `size` units per window, stepping `size - overlap` units, each window's byte
-/// range running from its first unit's start to its last unit's end.
+/// Window over `units` (each unit's byte range in the source, in order): at
+/// most `size` units per window, stepping `size - overlap` units, each window's
+/// byte range running from its first unit's start to its last unit's end.
 ///
 /// The shared core of [`WordWindows`] and [`CharWindows`] — they differ only in
 /// what a unit is (a word, a character). `size > 0` and `overlap < size` (the
-/// constructors assert both), so the step is positive. A window that reaches the
-/// final unit ends the sequence: a later one would be a suffix already covered.
+/// constructors assert both), so the step is positive. A window that reaches
+/// the final unit ends the sequence: a later one would be a suffix already
+/// covered.
 fn windows_over(units: &[Range<usize>], size: usize, overlap: usize) -> Vec<Window> {
     let step = size - overlap;
     let mut windows = Vec::new();

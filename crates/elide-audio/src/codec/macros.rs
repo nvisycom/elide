@@ -24,8 +24,7 @@ macro_rules! impl_audio_handler {
 
         /// This container's [`Format`], decoding a clip with its tags stripped.
         ///
-        /// Decodes into a one-stream [`Document`] of the
-        /// clip.
+        /// Decodes into a one-stream [`Document`] of the clip.
         ///
         /// [`Format`]: elide_codec::Format
         /// [`Document`]: elide_codec::Document

@@ -1,5 +1,5 @@
-//! [`LocalId`]: a [`Document`]'s own, local id for one of its
-//! streams or [`Blob`]s.
+//! [`LocalId`]: a [`Document`]'s own, local id for one of its streams or
+//! [`Blob`]s.
 //!
 //! [`Document`]: super::Document
 //! [`Blob`]: super::Blob
@@ -8,8 +8,7 @@ use std::borrow::Cow;
 use std::fmt;
 use std::path::Path;
 
-/// A [`Document`]'s own, local id for one of its
-/// streams or [`Blob`]s.
+/// A [`Document`]'s own, local id for one of its streams or [`Blob`]s.
 ///
 /// A zip entry name (`word/media/image1.png`) or a PDF object reference, unique
 /// only **within that one document**. The orchestrator composes these into a

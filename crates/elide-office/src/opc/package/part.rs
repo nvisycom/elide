@@ -1,6 +1,6 @@
 //! [`PartPath`]: a typed package-part path, and the [`PartRole`] /
-//! [`PartClassifier`] seam a format supplies to tell the engine how each kind of
-//! part is treated.
+//! [`PartClassifier`] seam a format supplies to tell the engine how each kind
+//! of part is treated.
 
 use std::cmp::Ordering;
 use std::fmt;
@@ -18,9 +18,8 @@ use crate::opc::xml::attributes::TextAttribute;
 /// `word/media/image1.png`).
 ///
 /// A newtype so a part is never addressed by a bare `String`: extraction hands
-/// these back on every [`Block`], and a
-/// [`Replacement`] targets one. Held as a [`HipStr`]
-/// so a path clones cheaply (short paths inline; longer ones share).
+/// these back on every [`Block`], and a [`Replacement`] targets one. Held as a
+/// [`HipStr`] so a path clones cheaply (short paths inline; longer ones share).
 ///
 /// OPC part names are ASCII case-insensitive, so two paths are equal, hash
 /// alike, and order by their names with ASCII letters folded:
@@ -78,8 +77,8 @@ impl PartPath {
             .is_some_and(|e| e.eq_ignore_ascii_case(ext))
     }
 
-    /// Whether the path lies within the directory `dir` (a `/`-terminated or bare
-    /// prefix), i.e. `dir/...`, compared ASCII case-insensitively.
+    /// Whether the path lies within the directory `dir` (a `/`-terminated or
+    /// bare prefix), i.e. `dir/...`, compared ASCII case-insensitively.
     /// `in_dir("xl/media")` matches `xl/media/image1.png` but not
     /// `xl/media.xml`.
     #[must_use]
@@ -91,11 +90,11 @@ impl PartPath {
             && path[dir.len()..].starts_with('/')
     }
 
-    /// Whether this is an OPC relationships part: the package root `_rels/.rels`,
-    /// or a `<dir>/_rels/<name>.rels` sidecar. Both live in a `_rels/` directory
-    /// and end in `.rels`, which uniquely identifies the OPC relationships parts
-    /// across every OOXML format. Like any part name, compared ASCII
-    /// case-insensitively.
+    /// Whether this is an OPC relationships part: the package root
+    /// `_rels/.rels`, or a `<dir>/_rels/<name>.rels` sidecar. Both live in a
+    /// `_rels/` directory and end in `.rels`, which uniquely identifies the OPC
+    /// relationships parts across every OOXML format. Like any part name,
+    /// compared ASCII case-insensitively.
     #[must_use]
     pub(crate) fn is_relationships(&self) -> bool {
         self.has_extension("rels")
@@ -174,11 +173,10 @@ impl From<String> for PartPath {
 ///
 /// A format's classifier maps its detailed part kinds down to one of these
 /// roles, and the engine acts on the role alone, so the neutral core never
-/// needs to know a `word/header2.xml` from a `word/comments.xml`, only that both
-/// hold element text.
+/// needs to know a `word/header2.xml` from a `word/comments.xml`, only that
+/// both hold element text.
 ///
-/// Whatever its role, an XML part's [text
-/// attributes] are redacted as well.
+/// Whatever its role, an XML part's [text attributes] are redacted as well.
 ///
 /// [text attributes]: PartClassifier::text_attributes
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,12 +187,12 @@ pub(crate) enum PartRole {
     /// relationships part.
     RelationshipTargets,
     /// A binary embedding (image, audio or video clip, embedded object)
-    /// surfaced as bytes,
-    /// tagged with what kind of embedding it is.
+    /// surfaced as bytes, tagged with what kind of embedding it is.
     Binary(EmbeddingKind),
     /// A document-property part (docProps/core.xml, app.xml): its named fields
     /// carry personal data (author, timestamps, company), so it is surfaced for
-    /// whole-part replacement, but it is not prose, so it is never text-spliced.
+    /// whole-part replacement, but it is not prose, so it is never
+    /// text-spliced.
     Property,
     /// A spreadsheet's cell part (a worksheet or the shared-string table): its
     /// cell text is redacted out of band through the cell model and the part
@@ -225,10 +223,10 @@ impl PartRole {
     }
 
     /// Whether a whole-part byte replacement may target this part: a binary
-    /// embedding is replaced wholesale, and a property or cell part is rewritten
-    /// out of band. A text part is only ever spliced, and a structure part
-    /// (the main part, the manifest, styles) never replaced, so redacted bytes
-    /// can never overwrite the package's structure.
+    /// embedding is replaced wholesale, and a property or cell part is
+    /// rewritten out of band. A text part is only ever spliced, and a structure
+    /// part (the main part, the manifest, styles) never replaced, so redacted
+    /// bytes can never overwrite the package's structure.
     pub(crate) fn is_whole_part_replaceable(self) -> bool {
         matches!(self, Self::Binary(_) | Self::Property | Self::Cells)
     }
@@ -248,8 +246,7 @@ pub(crate) trait PartClassifier {
     }
 
     /// The names the format holds to rules of their own, and the attributes
-    /// that refer to them; each is among the
-    /// [`text_attributes`].
+    /// that refer to them; each is among the [`text_attributes`].
     ///
     /// [`text_attributes`]: Self::text_attributes
     fn names(&self) -> &'static Names {
@@ -295,8 +292,8 @@ mod tests {
         assert!(!media.in_dir("ppt"));
     }
 
-    /// Part names compare as OPC compares them, ASCII case-insensitively,
-    /// while each path keeps its own spelling.
+    /// Part names compare as OPC compares them, ASCII case-insensitively, while
+    /// each path keeps its own spelling.
     #[test]
     fn paths_differing_only_in_case_are_one_part() {
         use std::collections::{BTreeSet, HashSet};

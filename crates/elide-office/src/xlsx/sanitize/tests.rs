@@ -5,8 +5,8 @@ use crate::fixtures::{pack_typed, part_names, read_text_part};
 use crate::opc::sanitize::{Sanitized, sanitize};
 use crate::opc::xml::edit::expect_edit;
 
-/// A workbook with a revision log and a legacy drawing holding one comment
-/// note and one button.
+/// A workbook with a revision log and a legacy drawing holding one comment note
+/// and one button.
 fn workbook() -> Vec<u8> {
     let workbook = format!(r#"<?xml version="1.0"?><workbook xmlns="{X}"/>"#);
     let revisions = format!(
@@ -49,9 +49,9 @@ fn count(stripped: &elide_codec::StrippedContent, content: HiddenContent) -> usi
         .sum()
 }
 
-/// A threaded comment and its people, rebuilt from [MS-XLSX]'s schema: kept
-/// and read when comments are scanned, its date and mentions dropped, and
-/// removed when they are not.
+/// A threaded comment and its people, rebuilt from [MS-XLSX]'s schema: kept and
+/// read when comments are scanned, its date and mentions dropped, and removed
+/// when they are not.
 #[test]
 fn threaded_comments_are_read_when_scanned() {
     let workbook = format!(r#"<?xml version="1.0"?><workbook xmlns="{X}"/>"#);
@@ -154,16 +154,16 @@ fn an_escaped_note_kind_is_a_note() {
     assert!(!edited.text.contains("v:shape"), "{}", edited.text);
 }
 
-/// Only the unqualified `ObjectType` is a shape's kind; a foreign one is
-/// an undeclared attribute the rebuild drops.
+/// Only the unqualified `ObjectType` is a shape's kind; a foreign one is an
+/// undeclared attribute the rebuild drops.
 #[test]
 fn a_qualified_object_type_is_not_a_kind() {
     let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:z="urn:vendor"><v:shape><x:ClientData ObjectType="Button" z:ObjectType="Note"/></v:shape></xml>"#;
     assert!(CommentNotes.apply(raw).unwrap().is_none());
 }
 
-/// A note's kind that cannot be read refuses the drawing rather than
-/// passing for no note.
+/// A note's kind that cannot be read refuses the drawing rather than passing
+/// for no note.
 #[test]
 fn a_malformed_note_kind_is_refused() {
     let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape><x:ClientData Other="1" Other="2" ObjectType="Note"/></v:shape></xml>"#;

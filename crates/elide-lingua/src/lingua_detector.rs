@@ -12,15 +12,15 @@ use lingua::{IsoCode639_1, Language, LanguageDetector, LanguageDetectorBuilder};
 /// A `lingua` language detector over a fixed set of candidate languages.
 ///
 /// Detects per region: mixed-language input yields one [`LanguageClaim`] per
-/// region, each with its span; monolingual input yields one claim covering
-/// the whole text.
+/// region, each with its span; monolingual input yields one claim covering the
+/// whole text.
 pub(crate) struct LinguaDetector {
     inner: LanguageDetector,
 }
 
 impl LinguaDetector {
-    /// A detector over the languages of `tags` that `lingua` was compiled
-    /// with, matched by primary subtag; `None` when none of them is.
+    /// A detector over the languages of `tags` that `lingua` was compiled with,
+    /// matched by primary subtag; `None` when none of them is.
     pub(crate) fn for_languages<'a>(
         tags: impl IntoIterator<Item = &'a LanguageTag>,
     ) -> Option<Self> {
@@ -61,16 +61,16 @@ impl LinguaDetector {
     }
 }
 
-/// The `lingua` language of `tag`, matched by primary subtag, when `lingua`
-/// was compiled with it.
+/// The `lingua` language of `tag`, matched by primary subtag, when `lingua` was
+/// compiled with it.
 pub(crate) fn compiled_language(tag: &LanguageTag) -> Option<Language> {
     IsoCode639_1::from_str(tag.primary_subtag())
         .ok()
         .map(|iso| Language::from_iso_code_639_1(&iso))
 }
 
-/// The language tag of a `lingua` language: its ISO 639-1 code, which is
-/// always a valid two-letter primary subtag.
+/// The language tag of a `lingua` language: its ISO 639-1 code, which is always
+/// a valid two-letter primary subtag.
 fn tag(language: Language) -> LanguageTag {
     language
         .iso_code_639_1()
@@ -123,8 +123,8 @@ mod tests {
         assert!(LinguaDetector::for_languages(&tags).is_none());
     }
 
-    /// Each region of mixed text is scored on its own text, so every
-    /// language is confident in its own region.
+    /// Each region of mixed text is scored on its own text, so every language
+    /// is confident in its own region.
     #[cfg(any(feature = "common", feature = "all"))]
     #[test]
     fn each_region_is_scored_on_its_own_text() {

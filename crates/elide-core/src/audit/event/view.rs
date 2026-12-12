@@ -1,5 +1,5 @@
-//! [`AuditEventView`]: an [`AuditEvent`] read without naming its modality,
-//! and the [`AuditKindTag`] of its kind.
+//! [`AuditEventView`]: an [`AuditEvent`] read without naming its modality, and
+//! the [`AuditKindTag`] of its kind.
 
 use jiff::Timestamp;
 #[cfg(feature = "serde")]
@@ -60,8 +60,8 @@ pub enum AuditKindTag {
         schemars(description = "Several detections were fused into one entity.")
     )]
     Fused,
-    /// A competing detection of another label over the same span was resolved in
-    /// this entity's favor: [`AuditKind::Resolved`].
+    /// A competing detection of another label over the same span was resolved
+    /// in this entity's favor: [`AuditKind::Resolved`].
     #[cfg_attr(
         feature = "schema",
         schemars(
@@ -155,9 +155,9 @@ impl<M: Modality> AuditKind<M> {
         }
     }
 
-    /// The attribution the event carries: a reviewer's reason for an
-    /// inclusion or a decision, or the policy rationale of the rule that
-    /// selected an operator.
+    /// The attribution the event carries: a reviewer's reason for an inclusion
+    /// or a decision, or the policy rationale of the rule that selected an
+    /// operator.
     #[must_use]
     pub fn attribution(&self) -> Option<&Attribution> {
         match self {
@@ -173,8 +173,8 @@ impl<M: Modality> AuditKind<M> {
 ///
 /// It holds what kind the event is, who acted, what it named and matched by, a
 /// reviewer's decision, the confidence after it, when it happened, and the
-/// attribution it carries. Its locations depend on the modality; read them
-/// from the typed event.
+/// attribution it carries. Its locations depend on the modality; read them from
+/// the typed event.
 #[derive(Debug, Clone, Copy)]
 pub struct AuditEventView<'a> {
     tag: AuditKindTag,
@@ -228,8 +228,8 @@ impl<'a> AuditEventView<'a> {
         self.tag
     }
 
-    /// Who acted: a component, or a reviewer by the id they gave. `None` for
-    /// an event no one acted in (an operator's application, an annotation).
+    /// Who acted: a component, or a reviewer by the id they gave. `None` for an
+    /// event no one acted in (an operator's application, an annotation).
     #[must_use]
     pub fn actor(&self) -> Option<Actor<'a>> {
         self.actor
@@ -277,8 +277,8 @@ impl<'a> AuditEventView<'a> {
         self.timestamp
     }
 
-    /// The attribution the event carries, as
-    /// [`AuditKind::attribution`] reads it.
+    /// The attribution the event carries, as [`AuditKind::attribution`] reads
+    /// it.
     #[must_use]
     pub fn attribution(&self) -> Option<&'a Attribution> {
         self.attribution

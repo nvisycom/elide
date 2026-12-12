@@ -26,8 +26,7 @@ shipped_pattern!(
     fn cif from "../../../assets/patterns/es/finance/cif.toml"
 );
 shipped_pattern!(
-    /// Código postal, 5-digit postal code (province 01-52 in
-    /// the leading pair).
+    /// Código postal, 5-digit postal code (province 01-52 in the leading pair).
     fn codigo_postal from "../../../assets/patterns/es/contact/codigo_postal.toml"
 );
 

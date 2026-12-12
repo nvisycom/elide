@@ -1,11 +1,10 @@
 //! The [`OperatorRegistry`]: an ordered list of [`Rule`]s resolving which
 //! operator hides which entity.
 //!
-//! Rules are tried in registration order; the first whose matcher accepts
-//! the entity wins. An exact-label mapping, a tag mapping, an arbitrary
-//! predicate, and a catch-all fallback are all just matchers, so one
-//! ordered list expresses every selection policy with no hidden
-//! precedence between kinds.
+//! Rules are tried in registration order; the first whose matcher accepts the
+//! entity wins. An exact-label mapping, a tag mapping, an arbitrary predicate,
+//! and a catch-all fallback are all just matchers, so one ordered list
+//! expresses every selection policy with no hidden precedence between kinds.
 
 use elide_core::audit::redaction::RuleMatch;
 use elide_core::entity::{Entity, LabelCatalog};
@@ -27,8 +26,8 @@ pub(crate) struct Resolved<'a, M: Modality> {
 
 /// Ordered list of selection rules plus the catalog tag matchers consult.
 ///
-/// Resolving an entity walks the rules in order and returns the first
-/// matching operator. An entity that matches no rule is left untouched.
+/// Resolving an entity walks the rules in order and returns the first matching
+/// operator. An entity that matches no rule is left untouched.
 pub(crate) struct OperatorRegistry<M: Modality> {
     rules: Vec<Rule<M>>,
     catalog: LabelCatalog,
@@ -59,10 +58,10 @@ impl<M: Modality> OperatorRegistry<M> {
         self.rules.extend(rules);
     }
 
-    /// Resolve the operator for `entity`: the first rule whose matcher
-    /// accepts it, with a [`RuleMatch`] summary of *why* it matched and the
-    /// rule's [`Attribution`] (the policy "why"), or `None` when no rule
-    /// matches. `scope` is passed to scope-aware predicate rules.
+    /// Resolve the operator for `entity`: the first rule whose matcher accepts
+    /// it, with a [`RuleMatch`] summary of *why* it matched and the rule's
+    /// [`Attribution`] (the policy "why"), or `None` when no rule matches.
+    /// `scope` is passed to scope-aware predicate rules.
     pub(crate) fn resolve(&self, entity: &Entity<M>, scope: &Scope) -> Option<Resolved<'_, M>> {
         self.rules
             .iter()

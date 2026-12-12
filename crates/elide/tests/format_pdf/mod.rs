@@ -19,8 +19,8 @@ use elide::codec::{ContentData, Document};
 use elide::redaction::HiddenContentPolicy;
 
 /// Decode `pdf` under `policy` on the glyph-deletion path. A synthetic page
-/// without text would otherwise be rendered as a scanned page under the
-/// default `Auto` mode, pulling in PDFium for nothing.
+/// without text would otherwise be rendered as a scanned page under the default
+/// `Auto` mode, pulling in PDFium for nothing.
 pub(super) async fn decode(pdf: Bytes, policy: HiddenContentPolicy) -> Document {
     pdf_format_with(RasterMode::Never)
         .decode(ContentData::new(pdf), policy)

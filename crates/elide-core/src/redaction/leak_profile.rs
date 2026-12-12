@@ -5,12 +5,12 @@ use serde::{Deserialize, Serialize};
 
 /// What a redacted output leaks about the original it replaced.
 ///
-/// It measures what survives of the value itself: its content, or its
-/// extent. Where the value sat (which sentence, cell, or second of audio) is
-/// not counted, since every treatment keeps its surroundings.
+/// It measures what survives of the value itself: its content, or its extent.
+/// Where the value sat (which sentence, cell, or second of audio) is not
+/// counted, since every treatment keeps its surroundings.
 ///
-/// Variants are ordered from most-leaky to least-leaky, so `Exposed <
-/// Recoverable < Partial < Irrecoverable`. Surfaced through
+/// Variants are ordered from most-leaky to least-leaky, so
+/// `Exposed < Recoverable < Partial < Irrecoverable`. Surfaced through
 /// [`Operator::leak_profile`] for policy authoring and audit reporting.
 ///
 /// [`Operator::leak_profile`]: crate::redaction::Operator::leak_profile
@@ -43,9 +43,9 @@ pub enum LeakProfile {
     /// metadata: an encryption key, the token vault or pseudonym map, or the
     /// candidate entity list against a hash.
     Recoverable = 1,
-    /// Part of the value survives: some of its content (masked digits, a
-    /// date's year, a bucket, a blur), or its extent (a cover's length, a
-    /// box's size, a stretch of silence).
+    /// Part of the value survives: some of its content (masked digits, a date's
+    /// year, a bucket, a blur), or its extent (a cover's length, a box's size,
+    /// a stretch of silence).
     Partial = 2,
     /// Nothing of the value survives: neither its content nor its extent.
     Irrecoverable = 3,

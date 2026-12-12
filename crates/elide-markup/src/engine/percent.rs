@@ -1,5 +1,5 @@
-//! [`decode_percent`]: reading an attribute value's percent-encoded
-//! characters as the text they stand for.
+//! [`decode_percent`]: reading an attribute value's percent-encoded characters
+//! as the text they stand for.
 //!
 //! A URL in an attribute may spell a character as its UTF-8 bytes in `%XX`
 //! escapes (`mailto:jane%40example.com`, `tel:%2B14155550142`). Whatever opens
@@ -29,8 +29,8 @@ pub(crate) fn decode_percent(read: DecodedText) -> DecodedText {
 
 /// Each percent-encoded character of `text`, in order, spanning its escapes.
 ///
-/// A run of escapes decodes as UTF-8, a character at a time; an escape not
-/// part of a whole character stays as written.
+/// A run of escapes decodes as UTF-8, a character at a time; an escape not part
+/// of a whole character stays as written.
 fn escapes(text: &str) -> Vec<Token> {
     let mut found = Vec::new();
     let mut at = 0;

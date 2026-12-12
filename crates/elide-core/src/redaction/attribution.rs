@@ -17,8 +17,7 @@ use crate::audit::{AuditHash, AuditHasher};
 /// back to the policy that demanded it.
 ///
 /// The rationale takes one of two shapes, by how much structure the author has:
-/// a [`Freeform`] label or a formal
-/// [`Cited`] authority. Start one with
+/// a [`Freeform`] label or a formal [`Cited`] authority. Start one with
 /// [`Attribution::freeform`] / [`Attribution::cited`], refine it with the
 /// shape's `with_*` builder, and let it convert into an `Attribution`:
 ///
@@ -57,8 +56,7 @@ pub enum Attribution {
     Cited(CitedAttribution),
 }
 
-/// A [`Freeform`] rationale: a policy label, no
-/// citation.
+/// A [`Freeform`] rationale: a policy label, no citation.
 ///
 /// It may carry a human description too.
 ///
@@ -83,8 +81,8 @@ pub struct FreeformAttribution {
 }
 
 impl FreeformAttribution {
-    /// A freeform attribution named `name`, with no description. Attach one with
-    /// [`with_description`].
+    /// A freeform attribution named `name`, with no description. Attach one
+    /// with [`with_description`].
     ///
     /// [`with_description`]: Self::with_description
     pub fn new(name: impl Into<HipStr<'static>>) -> Self {
@@ -110,8 +108,7 @@ impl FreeformAttribution {
     }
 }
 
-/// A [`Cited`] rationale: an authority and a citation in
-/// it.
+/// A [`Cited`] rationale: an authority and a citation in it.
 ///
 /// It may also carry a rationale for why the citation applies.
 ///
@@ -176,10 +173,9 @@ impl Attribution {
     /// Start a [`Freeform`] attribution named `name`.
     ///
     /// It returns a [`FreeformAttribution`] to refine (e.g.
-    /// [`with_description`]) before it
-    /// [converts] into an `Attribution`. So
-    /// `Attribution::freeform("gdpr-art-17").with_description("right to
-    /// erasure")` reads naturally where an `Attribution` is expected.
+    /// [`with_description`]) before it [converts] into an `Attribution`. So
+    /// `Attribution::freeform("gdpr-art-17").with_description("right to erasure")`
+    /// reads naturally where an `Attribution` is expected.
     ///
     /// [`Freeform`]: Attribution::Freeform
     /// [`with_description`]: FreeformAttribution::with_description
@@ -191,8 +187,7 @@ impl Attribution {
     /// Start a [`Cited`] attribution from an `authority`.
     ///
     /// The `citation` names the passage within it. Returns a
-    /// [`CitedAttribution`] to refine (e.g.
-    /// [`with_rationale`]) before it
+    /// [`CitedAttribution`] to refine (e.g. [`with_rationale`]) before it
     /// [converts] into an `Attribution`.
     ///
     /// [`Cited`]: Attribution::Cited
@@ -238,7 +233,8 @@ impl From<CitedAttribution> for Attribution {
 }
 
 /// Fold an optional [`Attribution`] into `out`: a presence byte, then the
-/// attribution's own bytes if present. Shared by every payload that carries one.
+/// attribution's own bytes if present. Shared by every payload that carries
+/// one.
 pub(crate) fn hash_opt(out: &mut AuditHasher, attribution: Option<&Attribution>) {
     match attribution {
         Some(attribution) => {

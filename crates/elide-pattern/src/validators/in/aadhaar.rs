@@ -1,8 +1,8 @@
 //! Indian Aadhaar number validator.
 //!
-//! 12 digits issued by UIDAI. Structural rules: leading digit
-//! ≥ 2 (UIDAI reserves 0xx and 1xx); the number must not be a
-//! palindrome; Verhoeff checksum over all 12 digits.
+//! 12 digits issued by UIDAI. Structural rules: leading digit ≥ 2 (UIDAI
+//! reserves 0xx and 1xx); the number must not be a palindrome; Verhoeff
+//! checksum over all 12 digits.
 
 use super::super::verhoeff::verhoeff;
 

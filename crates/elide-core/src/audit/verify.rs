@@ -9,8 +9,8 @@ impl<M: Modality> AuditLog<M> {
     ///
     /// Checks, in one pass, that
     ///
-    /// - every event's [`hash`] recomputes from its payload
-    ///   and parents (no event was altered);
+    /// - every event's [`hash`] recomputes from its payload and parents (no
+    ///   event was altered);
     /// - every parent an event names is the hash of an *earlier* event (no
     ///   dangling link, no forward reference, no reorder that moves a parent
     ///   after its child);
@@ -30,14 +30,14 @@ impl<M: Modality> AuditLog<M> {
     /// so whoever rewrites every event can recompute every hash; and a trail
     /// cut back to an earlier event, its tip dropped, is a shorter trail that
     /// is intact in its own right. Both need the trail's tip compared against
-    /// one held where its writer cannot change it: see
-    /// `Report::digest` in `elide-engine`, which anchors a whole report.
+    /// one held where its writer cannot change it: see `Report::digest` in
+    /// `elide-engine`, which anchors a whole report.
     ///
     /// A trail deserializes only once it verifies.
     ///
-    /// Returns `Ok(())` for an intact DAG (an empty log trivially passes), or an
-    /// [`Error`] of kind [`ErrorKind::Integrity`] naming the first break. This
-    /// is the tamper check to run on a loaded trail.
+    /// Returns `Ok(())` for an intact DAG (an empty log trivially passes), or
+    /// an [`Error`] of kind [`ErrorKind::Integrity`] naming the first break.
+    /// This is the tamper check to run on a loaded trail.
     ///
     /// [`Redacted`]: super::redaction::Redacted
     /// [`Selected`]: super::redaction::Selected

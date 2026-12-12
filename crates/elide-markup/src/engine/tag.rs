@@ -1,20 +1,19 @@
 //! Reading a start tag: [`start_tag`], the name and redactable attributes the
 //! engine reads from a tag in either dialect, over [`HtmlTagExt`], which reads
-//! an HTML tag's name and attributes the way a browser does, as an extension
-//! of quick-xml's tag events.
+//! an HTML tag's name and attributes the way a browser does, as an extension of
+//! quick-xml's tag events.
 //!
 //! quick-xml finds where a tag starts and ends, but reads its name and
-//! attributes by XML's rules, which differ from the HTML tokenizer's
-//! (WHATWG HTML §13.2.5) in ways a sanitizer cannot afford: in
-//! `<a/onclick=b>` a browser reads an `a` with an `onclick` handler, where XML
-//! reads one tag named `a/onclick=b`. This module re-reads the tag's bytes
-//! with the tokenizer's tag name and attribute states, so every HTML reader
-//! sees the name and attributes a browser sees.
+//! attributes by XML's rules, which differ from the HTML tokenizer's (WHATWG
+//! HTML §13.2.5) in ways a sanitizer cannot afford: in `<a/onclick=b>` a
+//! browser reads an `a` with an `onclick` handler, where XML reads one tag
+//! named `a/onclick=b`. This module re-reads the tag's bytes with the
+//! tokenizer's tag name and attribute states, so every HTML reader sees the
+//! name and attributes a browser sees.
 //!
 //! Where a tag, comment, or other construct starts and ends is still
 //! quick-xml's call; the sanitizer refuses the constructs a browser ends
-//! earlier than quick-xml does, and a tag a browser ends early is refused
-//! here.
+//! earlier than quick-xml does, and a tag a browser ends early is refused here.
 
 use std::borrow::Cow;
 use std::ops::Range;
@@ -58,10 +57,8 @@ pub(crate) struct AttributeSpan {
 /// values, and a `/` between attributes, included; every `content` of a
 /// `<meta>` field is flagged as the metadata it is. Strict XML validates
 /// attributes (rejecting e.g. a duplicate key or an unquoted value) and reports
-/// an [`AttrError`] as
-/// [`ErrorKind::MalformedInput`]. An
-/// attribute without a value, or with only whitespace, has nothing to redact
-/// and is left out.
+/// an [`AttrError`] as [`ErrorKind::MalformedInput`]. An attribute without a
+/// value, or with only whitespace, has nothing to redact and is left out.
 ///
 /// [`AttrError`]: quick_xml::events::attributes::AttrError
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
@@ -136,8 +133,8 @@ fn span_in(raw: &str, slice: &str) -> Option<Range<usize>> {
     raw.substr_range(slice).map(Range::from)
 }
 
-/// An HTML attribute's raw `value` as a browser compares an enumerated
-/// keyword: character references decoded and lowercased, but not trimmed, so
+/// An HTML attribute's raw `value` as a browser compares an enumerated keyword:
+/// character references decoded and lowercased, but not trimmed, so
 /// `" hidden "` is no keyword at all.
 pub(crate) fn keyword(value: &str) -> String {
     decoded(value, CharacterReferences::Html).to_ascii_lowercase()
@@ -150,8 +147,8 @@ pub(crate) struct HtmlTag<'a> {
     pub(crate) name: &'a str,
     /// The attributes, in source order.
     pub(crate) attributes: Vec<HtmlAttribute<'a>>,
-    /// Whether the tag carries the self-closing flag: a `/` before its `>`
-    /// that no unquoted value read as its own.
+    /// Whether the tag carries the self-closing flag: a `/` before its `>` that
+    /// no unquoted value read as its own.
     pub(crate) self_closing: bool,
 }
 
@@ -178,11 +175,10 @@ pub(crate) trait HtmlTagExt {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`]
-    /// when the event was not read from `raw`, or when a browser would end the
-    /// tag before quick-xml does: the two would disagree on everything after
-    /// it, so the document is refused rather than read differently from how it
-    /// renders.
+    /// [`ErrorKind::MalformedInput`] when the event was not read from `raw`, or
+    /// when a browser would end the tag before quick-xml does: the two would
+    /// disagree on everything after it, so the document is refused rather than
+    /// read differently from how it renders.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn html5_tag<'a>(&self, raw: &'a str) -> Result<HtmlTag<'a>>;
@@ -363,8 +359,8 @@ mod tests {
     /// A tag's attributes as `(name, value)` pairs.
     type Pairs = Vec<(String, Option<String>)>;
 
-    /// The first start tag of `raw`, or `None` when quick-xml reads none
-    /// before the end or an error.
+    /// The first start tag of `raw`, or `None` when quick-xml reads none before
+    /// the end or an error.
     fn first_start(raw: &str) -> Option<BytesStart<'_>> {
         let mut reader = Reader::from_str(raw);
         loop {
@@ -591,10 +587,10 @@ mod tests {
         assert!(compared > 5_000, "only {compared} generated tags compared");
     }
 
-    /// The first start tag of `raw` as this reader reads it, in the
-    /// reference's terms (names lowercased, the first of a repeated name kept,
-    /// a missing value empty, the self-closing flag); `None` when quick-xml
-    /// cannot read the tag or this reader refuses it.
+    /// The first start tag of `raw` as this reader reads it, in the reference's
+    /// terms (names lowercased, the first of a repeated name kept, a missing
+    /// value empty, the self-closing flag); `None` when quick-xml cannot read
+    /// the tag or this reader refuses it.
     fn ours(raw: &str) -> Option<ReferenceTag> {
         let tag = first_start(raw)?.html5_tag(raw).ok()?;
         let mut attributes: Vec<(String, String)> = Vec::new();

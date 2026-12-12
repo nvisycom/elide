@@ -1,8 +1,8 @@
 //! Canadian Social Insurance Number (SIN) validator.
 //!
-//! 9 digits with a Luhn check digit over the first 8. Numbers
-//! beginning with `0` or `8` are reserved by Employment and
-//! Social Development Canada (ESDC) and never assigned.
+//! 9 digits with a Luhn check digit over the first 8. Numbers beginning with
+//! `0` or `8` are reserved by Employment and Social Development Canada (ESDC)
+//! and never assigned.
 
 /// Return `true` when `value` is a valid Canadian SIN.
 ///

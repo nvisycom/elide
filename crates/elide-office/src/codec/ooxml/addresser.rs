@@ -9,8 +9,8 @@ use elide_core::modality::text::SourceRef;
 
 use super::OoxmlAddress;
 
-/// Maps an OOXML block's decoded value range to/from its raw source span via the
-/// block's [`OffsetMap`], part-tagged, through [`source_span`] and
+/// Maps an OOXML block's decoded value range to/from its raw source span via
+/// the block's [`OffsetMap`], part-tagged, through [`source_span`] and
 /// [`locate_source`].
 #[derive(Debug, Default)]
 pub(crate) struct OoxmlAddresser;
@@ -33,9 +33,9 @@ impl SourceAddresser<OoxmlAddress> for OoxmlAddresser {
     }
 }
 
-/// The raw source range(s), part-tagged, that a decoded-value `local` range
-/// in a block at `part` came from, via the block's offset map. The forward
-/// half of the map; [`OoxmlAddresser::source_span`] is a thin wrapper.
+/// The raw source range(s), part-tagged, that a decoded-value `local` range in
+/// a block at `part` came from, via the block's offset map. The forward half of
+/// the map; [`OoxmlAddresser::source_span`] is a thin wrapper.
 fn source_span(part: &str, offsets: &OffsetMap, local: Range<usize>) -> Vec<SourceRef> {
     offsets
         .raw_ranges(local)
@@ -46,8 +46,8 @@ fn source_span(part: &str, offsets: &OffsetMap, local: Range<usize>) -> Vec<Sour
 
 /// Reverse of [`source_span`]: locate the block indices and decoded-local
 /// ranges that raw `source` references address. `blocks` yields each block's
-/// address in item order. Each reference must lie within one block of its
-/// part, and resolves to one edit of it.
+/// address in item order. Each reference must lie within one block of its part,
+/// and resolves to one edit of it.
 ///
 /// Fails closed (no edits) when a reference names no part or lies in no block:
 /// raw offsets are part-local, so a reference is never matched against another

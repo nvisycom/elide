@@ -3,12 +3,13 @@
 //! driven by an `Orchestrator` a caller assembles from the re-exported
 //! vocabulary.
 //!
-//! The `docx/body_header_hyperlink.docx` fixture carries `lastModifiedBy = "Oleh Martsokha"` in its
-//! core properties. Under a hidden-content policy that treats metadata as
-//! content, the built-in metadata pipeline detects that labelled field and
-//! erases it; the DOCX re-encode writes the cleared property part back into the
-//! package, so the output no longer names the editor. Under the default policy
-//! the property parts are removed whole at decode.
+//! The `docx/body_header_hyperlink.docx` fixture carries
+//! `lastModifiedBy = "Oleh Martsokha"` in its core properties. Under a
+//! hidden-content policy that treats metadata as content, the built-in metadata
+//! pipeline detects that labelled field and erases it; the DOCX re-encode
+//! writes the cleared property part back into the package, so the output no
+//! longer names the editor. Under the default policy the property parts are
+//! removed whole at decode.
 
 use elide::Orchestrator;
 use elide::codec::FormatRegistry;

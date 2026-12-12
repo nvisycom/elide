@@ -1,10 +1,9 @@
 //! UK Driving Licence (DVLA) structural validator.
 //!
-//! The 16-char DVLA number opens with a 5-char surname slot,
-//! letters padded on the right with `9`s when the surname is
-//! shorter than five characters. A licence whose surname slot
-//! is *all* `9`s, or that places a `9` before a letter (e.g.
-//! `9ABCD…`, `A9BCD…`), violates the padding rule and is
+//! The 16-char DVLA number opens with a 5-char surname slot, letters padded on
+//! the right with `9`s when the surname is shorter than five characters. A
+//! licence whose surname slot is *all* `9`s, or that places a `9` before a
+//! letter (e.g. `9ABCD…`, `A9BCD…`), violates the padding rule and is
 //! structurally invalid.
 
 /// Return `true` when a UK driving licence's surname slot is well-formed.
@@ -12,9 +11,9 @@
 /// Checks the leading 5-character surname slot of a 16-character DVLA driving
 /// licence number.
 ///
-/// Rejects an all-`9` surname and any `9` that appears before a
-/// letter within the slot. Does not re-validate the rest of the
-/// regex-matched number, that is the regex's job.
+/// Rejects an all-`9` surname and any `9` that appears before a letter within
+/// the slot. Does not re-validate the rest of the regex-matched number, that is
+/// the regex's job.
 pub fn driving_licence(value: &str) -> bool {
     let surname: Vec<char> = value
         .chars()

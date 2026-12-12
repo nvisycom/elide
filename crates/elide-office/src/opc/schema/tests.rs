@@ -122,8 +122,8 @@ fn a_root_its_content_type_does_not_name_is_refused() {
     assert!(rebuild(r#"<doc/>"#, DOCUMENT).is_err());
 }
 
-/// A document type declaration is refused before the root and inside an
-/// element being left out alike.
+/// A document type declaration is refused before the root and inside an element
+/// being left out alike.
 #[test]
 fn a_document_type_is_refused() {
     let declared = format!(r#"<!DOCTYPE d [<!ENTITY x "Jane">]>{}"#, word("<w:p/>"));
@@ -132,8 +132,8 @@ fn a_document_type_is_refused() {
     assert!(rebuild(&nested, DOCUMENT).is_err());
 }
 
-/// A part with no root element, or one left open, is refused; a root
-/// written as an empty element is whole.
+/// A part with no root element, or one left open, is refused; a root written as
+/// an empty element is whole.
 #[test]
 fn a_part_without_a_whole_root_is_refused() {
     let open = format!(r#"<w:document xmlns:w="{W}"><w:body>"#);
@@ -200,8 +200,7 @@ fn a_fallback_hands_its_namespaces_to_its_children() {
 }
 
 /// Nested unwrapped frames carry what those around them declared, an inner
-/// declaration shadowing an outer one of the same name until its frame
-/// closes.
+/// declaration shadowing an outer one of the same name until its frame closes.
 #[test]
 fn nested_fallbacks_carry_the_innermost_declarations() {
     let fallback = |inner: &str| {
@@ -354,8 +353,8 @@ fn attributes_of_an_unwrapped_tag_are_recorded() {
     assert_eq!(removed, [(HiddenContent::ApplicationData, 3)]);
 }
 
-/// The part size limit holds the rebuilt part, the bytes cut counted
-/// against those declared again.
+/// The part size limit holds the rebuilt part, the bytes cut counted against
+/// those declared again.
 #[test]
 fn the_size_limit_holds_the_net_growth() {
     let raw = word(
@@ -431,10 +430,10 @@ fn the_newer_microsoft_parts_pass_unchanged() {
     }
 }
 
-/// An extension keeps the payload its `uri` names where that payload
-/// references a part the rebuild keeps: a slide's modern comments.
-/// Every other extension goes whole, including one left empty, one holding
-/// something else, and one naming another payload.
+/// An extension keeps the payload its `uri` names where that payload references
+/// a part the rebuild keeps: a slide's modern comments. Every other extension
+/// goes whole, including one left empty, one holding something else, and one
+/// naming another payload.
 #[test]
 fn an_extension_keeps_only_the_payload_its_uri_names() {
     const SLIDE: Root = Root::Element {

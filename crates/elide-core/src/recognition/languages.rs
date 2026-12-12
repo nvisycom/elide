@@ -10,17 +10,16 @@ use crate::primitive::{LanguageClaim, LanguageTag};
 /// The caller-asserted ones (from the scope) and the ones a detector found (on
 /// the subject), viewed together.
 ///
-/// A borrowed view built by
-/// [`Context::languages`]; it
-/// owns nothing, just the two slices, and folds them for the queries a
-/// recognizer runs — which language is primary, whether a language-scoped rule
-/// applies, attributing an entity to the language of its span.
+/// A borrowed view built by [`Context::languages`]; it owns nothing, just the
+/// two slices, and folds them for the queries a recognizer runs — which
+/// language is primary, whether a language-scoped rule applies, attributing an
+/// entity to the language of its span.
 ///
-/// The asserted / detected distinction is deliberate: detection is unreliable on
-/// short, word-poor input, so a *detected* language never hard-filters a rule
-/// (only [`asserted_apply_to`] does), while ranking and
-/// span attribution use both. A caller assertion is full confidence, so it sorts
-/// ahead of any detection.
+/// The asserted / detected distinction is deliberate: detection is unreliable
+/// on short, word-poor input, so a *detected* language never hard-filters a
+/// rule (only [`asserted_apply_to`] does), while ranking and span attribution
+/// use both. A caller assertion is full confidence, so it sorts ahead of any
+/// detection.
 ///
 /// [`Context::languages`]: super::Context::languages
 /// [`asserted_apply_to`]: Self::asserted_apply_to
@@ -76,9 +75,11 @@ impl<'a> Languages<'a> {
     /// Whether a rule scoped to `allowed` languages should run, considering
     /// **all** the call's languages (asserted or detected).
     ///
-    /// - An empty `allowed` list means the rule is language-agnostic: always runs.
+    /// - An empty `allowed` list means the rule is language-agnostic: always
+    ///   runs.
     /// - Otherwise it runs when any of the call's languages shares a primary
-    ///   subtag with an entry in `allowed` (so an `["en"]` rule fires on `en-US`).
+    ///   subtag with an entry in `allowed` (so an `["en"]` rule fires on
+    ///   `en-US`).
     /// - When the call has no languages, it still runs — applicability can't be
     ///   disproven without information.
     #[must_use]
@@ -94,10 +95,10 @@ impl<'a> Languages<'a> {
     /// The locale hard filter: a language-scoped pattern is suppressed when the
     /// caller asserted a language and none of the asserted languages match the
     /// rule's scope (declaring a document Spanish stops the German/Italian/…
-    /// locale patterns firing on same-shaped values). A *detected* language never
-    /// participates here — detection is too unreliable to suppress a valid match.
-    /// Always runs for a language-agnostic rule (empty `allowed`) or when no
-    /// language is asserted.
+    /// locale patterns firing on same-shaped values). A *detected* language
+    /// never participates here — detection is too unreliable to suppress a
+    /// valid match. Always runs for a language-agnostic rule (empty `allowed`)
+    /// or when no language is asserted.
     #[must_use]
     pub fn asserted_apply_to(&self, allowed: &[LanguageTag]) -> bool {
         matches_any(self.asserted.iter(), allowed)
@@ -106,18 +107,18 @@ impl<'a> Languages<'a> {
     /// Stamp each entity's [`language`] by matching its [`recognized_range`]
     /// against the [`LanguageClaim`] whose span covers it.
     ///
-    /// When the call carries any *spanned* claim (per-region detection ran, as it
-    /// does whenever more than one language is in play), attribution is by
-    /// coverage: an entity gets the language of the best-ranked claim whose span
-    /// contains its range, and is left unset when no span covers it — a
+    /// When the call carries any *spanned* claim (per-region detection ran, as
+    /// it does whenever more than one language is in play), attribution is by
+    /// coverage: an entity gets the language of the best-ranked claim whose
+    /// span contains its range, and is left unset when no span covers it — a
     /// linguistically-empty entity, such as a bare account number between two
-    /// asserted languages, has no language to attribute rather than defaulting to
-    /// whichever was asserted first. A span-less claim (whole-payload scope) is
-    /// used only when there are *no* spanned claims at all — the monolingual
+    /// asserted languages, has no language to attribute rather than defaulting
+    /// to whichever was asserted first. A span-less claim (whole-payload scope)
+    /// is used only when there are *no* spanned claims at all — the monolingual
     /// case, where every entity is that one language.
     ///
-    /// Entities with no `recognized_range` (a natively-located VLM box) are left
-    /// untouched, as is the whole set when no language is known.
+    /// Entities with no `recognized_range` (a natively-located VLM box) are
+    /// left untouched, as is the whole set when no language is known.
     ///
     /// [`language`]: crate::entity::Entity::language
     /// [`recognized_range`]: crate::entity::Entity::recognized_range
@@ -237,7 +238,8 @@ mod tests {
     }
 }
 
-/// Whether any claim's language shares a primary subtag with an `allowed` entry.
+/// Whether any claim's language shares a primary subtag with an `allowed`
+/// entry.
 ///
 /// An empty `allowed` (language-agnostic rule) or an empty claim iterator
 /// (nothing to disprove applicability) both return `true`.

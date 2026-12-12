@@ -1,14 +1,13 @@
 //! Entity labels: the taxonomy of what an entity *is*.
 //!
 //! A [`Label`] is a kind of sensitive information identified by a stable
-//! lowercase [`id`] (`"phone_number"`), with a localized human
-//! [`LabelLocale`] (display name + description) per language. Detections
-//! and entities don't carry the full label; they carry a lightweight
-//! [`LabelRef`] (the id only), and the localizations live once in a
-//! [`LabelCatalog`]. This keeps the per-detection footprint small while
-//! still letting a consumer resolve a reference back to its full,
-//! localized definition, the NER label set and LLM prompt render the
-//! display name and description in the analysis language.
+//! lowercase [`id`] (`"phone_number"`), with a localized human [`LabelLocale`]
+//! (display name + description) per language. Detections and entities don't
+//! carry the full label; they carry a lightweight [`LabelRef`] (the id only),
+//! and the localizations live once in a [`LabelCatalog`]. This keeps the
+//! per-detection footprint small while still letting a consumer resolve a
+//! reference back to its full, localized definition, the NER label set and LLM
+//! prompt render the display name and description in the analysis language.
 //!
 //! [`id`]: Label::id
 
@@ -28,11 +27,11 @@ use crate::primitive::{LanguageTag, LocalizedText};
 ///
 /// The description is optional and fuller than the name.
 ///
-/// The `name` is a short, natural-language phrase (`"phone number"`), the
-/// label a zero-shot NER model like GLiNER matches on, and the primary
-/// text an LLM prompt shows. The `description` is optional extra guidance
-/// for backends that consume it (GLiNER-2.0's bi-encoder, an LLM); leave
-/// it `None` when the name alone is clear.
+/// The `name` is a short, natural-language phrase (`"phone number"`), the label
+/// a zero-shot NER model like GLiNER matches on, and the primary text an LLM
+/// prompt shows. The `description` is optional extra guidance for backends that
+/// consume it (GLiNER-2.0's bi-encoder, an LLM); leave it `None` when the name
+/// alone is clear.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -105,11 +104,11 @@ impl LabelLocale {
 ///
 /// # Localization
 ///
-/// The display name and description are localized per [`LanguageTag`].
-/// English (`"en"`) is required at construction and is the fallback when a
-/// requested locale is absent, so [`localization`] always returns some
-/// text, NER and LLM read the analysis language's name and description to
-/// prompt the model, keyed by the stable id.
+/// The display name and description are localized per [`LanguageTag`]. English
+/// (`"en"`) is required at construction and is the fallback when a requested
+/// locale is absent, so [`localization`] always returns some text, NER and LLM
+/// read the analysis language's name and description to prompt the model, keyed
+/// by the stable id.
 ///
 /// # Category and tags
 ///
@@ -162,8 +161,7 @@ pub struct Label {
 
 impl Label {
     /// Label with a stable `id` and its English display `name`. Add a
-    /// description with [`with_localization`], or other languages with it
-    /// too.
+    /// description with [`with_localization`], or other languages with it too.
     ///
     /// A redaction certificate shows each finding's label id, so an id named
     /// after a person or a case discloses that name.
@@ -248,8 +246,8 @@ impl Label {
         self.localizations.resolve(language)
     }
 
-    /// Display name in `language` (English fallback), or `""` for a label
-    /// with no localizations at all. See [`localization`].
+    /// Display name in `language` (English fallback), or `""` for a label with
+    /// no localizations at all. See [`localization`].
     ///
     /// [`localization`]: Self::localization
     pub fn name(&self, language: &LanguageTag) -> &str {
@@ -279,8 +277,8 @@ impl Label {
 
     /// Lightweight [`LabelRef`] to this label, by [`id`].
     ///
-    /// `to_` rather than `as_`: this clones the id into an owned
-    /// [`LabelRef`] (a value conversion), it does not borrow.
+    /// `to_` rather than `as_`: this clones the id into an owned [`LabelRef`]
+    /// (a value conversion), it does not borrow.
     ///
     /// [`id`]: Self::id
     #[must_use]

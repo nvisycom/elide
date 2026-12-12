@@ -3,14 +3,13 @@
 //! A [`Token`] is one lexical unit: its surface text, its lemma (== `text` when
 //! the producer has no lemmatizer), the byte range it occupies in the source
 //! text, and two precomputed predicates a context enhancer reads (`is_stop`,
-//! `is_punct`). [`Tokens`] is the owning `Vec<Token>` newtype, the
-//! [`Text`] modality's [`Artifact`],
-//! produced by a tokenizing enricher and read by the recognizers/enhancer that
-//! want lemma-aware keyword matching.
+//! `is_punct`). [`Tokens`] is the owning `Vec<Token>` newtype, the [`Text`]
+//! modality's [`Artifact`], produced by a tokenizing enricher and read by the
+//! recognizers/enhancer that want lemma-aware keyword matching.
 //!
 //! The shape is intentionally minimal. POS tags, morphology, and dependency
-//! trees are not part of the surface; they get added as fields when a downstream
-//! consumer needs them. `text == lemma`, `is_stop == false`, and
+//! trees are not part of the surface; they get added as fields when a
+//! downstream consumer needs them. `text == lemma`, `is_stop == false`, and
 //! `is_punct == false` are the defaults for a tokenizer-only engine.
 //!
 //! [`Text`]: super::Text
@@ -95,9 +94,9 @@ impl Token {
 ///
 /// Tokens are sorted by `offset.start` (producers should emit them in order;
 /// consumer-side code assumes this). A context enhancer borrows the underlying
-/// slice via [`as_slice`] and walks it by count when scoring
-/// an entity's neighbourhood. Empty ([`Default`]) until a tokenizing enricher
-/// fills it; the enhancer then tokenizes on demand instead.
+/// slice via [`as_slice`] and walks it by count when scoring an entity's
+/// neighbourhood. Empty ([`Default`]) until a tokenizing enricher fills it; the
+/// enhancer then tokenizes on demand instead.
 ///
 /// [`Text`]: super::Text
 /// [`as_slice`]: Tokens::as_slice

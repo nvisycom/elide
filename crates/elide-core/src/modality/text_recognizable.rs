@@ -16,8 +16,7 @@ use super::text::Token;
 /// modality that recognizes over text but redacts in its own medium qualifies.
 ///
 /// Where the text lives differs by modality, so both methods receive the chunk
-/// `data` *and* the medium's [`Artifact`] and each draws
-/// from the one it uses:
+/// `data` *and* the medium's [`Artifact`] and each draws from the one it uses:
 ///
 /// - [`Text`] and `Tabular` read their payload directly (it *is* [`TextData`]),
 ///   ignoring the artifact.
@@ -41,15 +40,16 @@ pub trait TextRecognizable: Modality {
     /// OCR'd) so a recognizer skips the chunk rather than scan an empty string.
     fn as_text<'a>(data: &'a Self::Data, artifact: Option<&'a Self::Artifact>) -> Option<&'a str>;
 
-    /// Place a match spanning `range` of the recognizable text into the medium's
-    /// location, or `None` when the range cannot be placed.
+    /// Place a match spanning `range` of the recognizable text into the
+    /// medium's location, or `None` when the range cannot be placed.
     ///
     /// `Text` and `Tabular` keep the byte range as a *chunk-local* location and
     /// let a later lift fill the outer coordinates (a cell's row/column), so
-    /// they always succeed. Audio and image resolve `range` against the artifact
-    /// (the transcript's timings, the OCR layout) into a time span or pixel
-    /// region, returning `None` when no enrichment covers it. A caller that gets
-    /// `None` drops the match rather than emit an entity that addresses nowhere.
+    /// they always succeed. Audio and image resolve `range` against the
+    /// artifact (the transcript's timings, the OCR layout) into a time span or
+    /// pixel region, returning `None` when no enrichment covers it. A caller
+    /// that gets `None` drops the match rather than emit an entity that
+    /// addresses nowhere.
     fn locate(
         range: Range<usize>,
         data: &Self::Data,
@@ -59,10 +59,10 @@ pub trait TextRecognizable: Modality {
     /// The producer-provided [`Token`]s over the recognizable text, when the
     /// modality carries them.
     ///
-    /// `Text` and `Tabular` tokenize into their [`Artifact`],
-    /// so their tokens — each with its lemma — feed lemma-aware context matching.
-    /// Modalities that do not tokenize return the default `None`, and context
-    /// matches on the surface text alone.
+    /// `Text` and `Tabular` tokenize into their [`Artifact`], so their tokens —
+    /// each with its lemma — feed lemma-aware context matching. Modalities that
+    /// do not tokenize return the default `None`, and context matches on the
+    /// surface text alone.
     ///
     /// [`Artifact`]: Modality::Artifact
     fn as_tokens(_artifact: Option<&Self::Artifact>) -> Option<&[Token]> {

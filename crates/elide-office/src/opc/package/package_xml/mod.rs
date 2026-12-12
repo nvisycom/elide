@@ -1,5 +1,5 @@
-//! The allowlist of the package's own XML parts: the content-types manifest
-//! and the relationships parts.
+//! The allowlist of the package's own XML parts: the content-types manifest and
+//! the relationships parts.
 //!
 //! Every other XML part is rebuilt from its schema; these two are written by
 //! their own readers, so they are cut down to their OPC vocabulary here
@@ -24,8 +24,8 @@ use crate::opc::xml::edit::{
 use crate::opc::xml::ns;
 use crate::opc::{attribute_value, malformed_xml};
 
-/// The vocabulary of a package part: its root, and each entry the root may
-/// hold with the unqualified attributes it may carry.
+/// The vocabulary of a package part: its root, and each entry the root may hold
+/// with the unqualified attributes it may carry.
 #[derive(Debug)]
 pub(crate) struct Vocabulary {
     /// What the part is called in an error.
@@ -75,8 +75,8 @@ pub(crate) static RELATIONSHIPS: Vocabulary = Vocabulary {
     }],
 };
 
-/// The vocabulary of the package part `path`, or `None` when it is neither
-/// the manifest nor a relationships part.
+/// The vocabulary of the package part `path`, or `None` when it is neither the
+/// manifest nor a relationships part.
 pub(crate) fn vocabulary_of(path: &PartPath) -> Option<&'static Vocabulary> {
     if path.is_content_types() {
         Some(&CONTENT_TYPES)
@@ -135,15 +135,15 @@ pub(crate) fn without_entries(
     Ok(splice(xml, cuts))
 }
 
-/// The entries of the package part `xml` as [`PackageMarkup`] keeps them:
-/// the root's children in `vocabulary`'s namespace (or none), with their
-/// unqualified allowed attributes. Anything the allowlist cuts is not read,
-/// so the part reads the same before and after it.
+/// The entries of the package part `xml` as [`PackageMarkup`] keeps them: the
+/// root's children in `vocabulary`'s namespace (or none), with their
+/// unqualified allowed attributes. Anything the allowlist cuts is not read, so
+/// the part reads the same before and after it.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if
-/// `xml` is not well-formed, naming the part as `vocabulary` calls it.
+/// [`ErrorKind::MalformedInput`] if `xml` is not well-formed, naming the part
+/// as `vocabulary` calls it.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn entries(xml: &str, vocabulary: &Vocabulary) -> Result<Vec<Entry>> {

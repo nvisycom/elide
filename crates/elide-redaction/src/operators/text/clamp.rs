@@ -1,5 +1,5 @@
-//! [`Clamp`]: collapse a numeric value above a ceiling or below a floor
-//! into a bucket label, passing the middle range through unchanged.
+//! [`Clamp`]: collapse a numeric value above a ceiling or below a floor into a
+//! bucket label, passing the middle range through unchanged.
 
 use elide_core::entity::Entity;
 use elide_core::modality::TextRedactable;
@@ -15,11 +15,10 @@ use crate::operators::{Attempt, TryOperator};
 
 /// The text a clamped value collapses to.
 ///
-/// Either an [`Explicit`] label the caller wrote (a
-/// [`LocalizedText`], so it can carry per-language variants), or one
-/// [`Derived`] from the threshold via a format template so
-/// the caller doesn't repeat the number, `"{n}+"` renders `"90+"` for a
-/// ceiling of `90`.
+/// Either an [`Explicit`] label the caller wrote (a [`LocalizedText`], so it
+/// can carry per-language variants), or one [`Derived`] from the threshold via
+/// a format template so the caller doesn't repeat the number, `"{n}+"` renders
+/// `"90+"` for a ceiling of `90`.
 ///
 /// [`Explicit`]: Bucket::Explicit
 /// [`Derived`]: Bucket::Derived
@@ -46,8 +45,8 @@ enum Bucket {
         LocalizedText<HipStr<'static>>,
     ),
     /// A format template with `{n}` standing in for the threshold, e.g.
-    /// `"{n}+"` or `"{n} or older"`. Rendered the same in every language
-    /// (it's derived from the number, not written per-locale).
+    /// `"{n}+"` or `"{n} or older"`. Rendered the same in every language (it's
+    /// derived from the number, not written per-locale).
     Derived(#[cfg_attr(feature = "schema", schemars(with = "String"))] HipStr<'static>),
 }
 
@@ -63,9 +62,9 @@ const THRESHOLD_PLACEHOLDER: &str = "{n}";
 impl Bucket {
     /// Render this bucket for `threshold` in `language`.
     ///
-    /// An explicit bucket resolves its localized text (English fallback);
-    /// a derived bucket substitutes the threshold into its template,
-    /// formatting a whole number without a trailing `.0`.
+    /// An explicit bucket resolves its localized text (English fallback); a
+    /// derived bucket substitutes the threshold into its template, formatting a
+    /// whole number without a trailing `.0`.
     fn render(&self, threshold: f64, language: Option<&LanguageTag>) -> String {
         match self {
             Bucket::Explicit(text) => {
@@ -101,18 +100,18 @@ fn format_threshold(n: f64) -> String {
 /// ceiling is tested before the floor, so if a misconfigured pair overlaps
 /// (`floor >= ceiling`) a matching value takes the ceiling bucket.
 ///
-/// A bucket label is either **explicit**, text the caller writes, which
-/// can be a [`LocalizedText`] so the same policy emits `"90 or older"` for
-/// an English document and `"90 ou plus"` for a French one (a bare `&str`
-/// is English-only), or **derived** from the threshold via a format
-/// template, so the caller doesn't repeat the number: `with_ceiling_auto(90.0)`
-/// renders `"90+"`, and `with_ceiling_fmt(90.0, "{n} or older")` renders
+/// A bucket label is either **explicit**, text the caller writes, which can be
+/// a [`LocalizedText`] so the same policy emits `"90 or older"` for an English
+/// document and `"90 ou plus"` for a French one (a bare `&str` is
+/// English-only), or **derived** from the threshold via a format template, so
+/// the caller doesn't repeat the number: `with_ceiling_auto(90.0)` renders
+/// `"90+"`, and `with_ceiling_fmt(90.0, "{n} or older")` renders
 /// `"90 or older"`. A derived label is the same in every language.
 ///
 /// [`Clamp`] only reasons about numbers, so it is a [`TryOperator`]: a value
-/// that doesn't parse as one is *declined*, not erased-by-fiat. Used
-/// directly as an [`Operator`] it erases a declined value (the safe
-/// default); wrap it in [`WithFallback`] to choose a different treatment.
+/// that doesn't parse as one is *declined*, not erased-by-fiat. Used directly
+/// as an [`Operator`] it erases a declined value (the safe default); wrap it in
+/// [`WithFallback`] to choose a different treatment.
 ///
 /// # Example
 ///
@@ -158,14 +157,14 @@ pub struct Clamp {
 }
 
 impl Clamp {
-    /// A clamp with no bounds, every value passes through until a
-    /// ceiling or floor is added.
+    /// A clamp with no bounds, every value passes through until a ceiling or
+    /// floor is added.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Collapse values `>= ceiling` into an explicit `label`, like `"90 or
-    /// older"`.
+    /// Collapse values `>= ceiling` into an explicit `label`, like
+    /// `"90 or older"`.
     ///
     /// The label is any [`Into<LocalizedText>`]: a bare `&str` is English-only;
     /// pass a [`LocalizedText`] for other languages.
@@ -248,8 +247,8 @@ impl Clamp {
     }
 
     /// Clamp `value`, rendering any bucket label in `language` (English
-    /// fallback): the bucket when out of range, the original when in range,
-    /// or `None` when `value` isn't a number (the operator declines it).
+    /// fallback): the bucket when out of range, the original when in range, or
+    /// `None` when `value` isn't a number (the operator declines it).
     pub fn render(&self, value: &str, language: Option<&LanguageTag>) -> Option<String> {
         // Only finite numbers are clamped. `NaN`/`inf` parse as `f64` but
         // compare false against every bound, so without this filter they

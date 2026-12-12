@@ -1,5 +1,5 @@
-//! Reading a PDF's embedded files: the `/EmbeddedFiles` name tree and the
-//! `/AF` associated-file arrays, each file decoded.
+//! Reading a PDF's embedded files: the `/EmbeddedFiles` name tree and the `/AF`
+//! associated-file arrays, each file decoded.
 
 use std::collections::BTreeSet;
 
@@ -10,8 +10,8 @@ use lopdf::{DecompressError, Document, Error as PdfError, Object, ObjectId, deco
 use super::{Attachment, AttachmentId};
 use crate::pdf::reader::{DictionaryExt, NameTree, Node, ObjectExt};
 
-/// The most the attached files may decompress to, together. A stream may
-/// claim any size, so each decode is bounded by what is left, to refuse a
+/// The most the attached files may decompress to, together. A stream may claim
+/// any size, so each decode is bounded by what is left, to refuse a
 /// decompression bomb spread across many files.
 const MAX_ATTACHMENT_BYTES: usize = 512 * 1024 * 1024;
 
@@ -83,8 +83,8 @@ impl<'a> Tree<'a> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// a node of the tree cannot be read, so a file under it would go unseen.
+    /// [`ErrorKind::MalformedInput`] if a node of the tree cannot be read, so a
+    /// file under it would go unseen.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn read(doc: &'a Document) -> Result<Self> {
@@ -108,8 +108,8 @@ impl<'a> Tree<'a> {
     }
 }
 
-/// The file entry a name-tree `key` / `value` pair describes, or `None` when the
-/// value is not a file specification with an embedded file.
+/// The file entry a name-tree `key` / `value` pair describes, or `None` when
+/// the value is not a file specification with an embedded file.
 pub(super) fn entry<'a>(doc: &'a Document, key: &Object, value: &'a Object) -> Option<Entry<'a>> {
     let spec = match value {
         Object::Reference(id) => doc.get_dictionary(*id).ok()?,

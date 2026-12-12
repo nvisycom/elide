@@ -19,8 +19,8 @@ pub enum Standing {
     ///
     /// [`Suppress`]: crate::audit::review::ManualIntent::Suppress
     Suppressed,
-    /// A reviewer marked it a true finding, a [`Confirm`], taking back any
-    /// drop or suppression before it.
+    /// A reviewer marked it a true finding, a [`Confirm`], taking back any drop
+    /// or suppression before it.
     ///
     /// [`Confirm`]: crate::audit::review::ManualIntent::Confirm
     Confirmed,

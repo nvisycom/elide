@@ -5,16 +5,15 @@
 //! (rather than re-encoding a replacement, which corrupts subset/CID fonts),
 //! keeping a real selectable text layer with the detected spans gone. The
 //! structures that would retain copies of the text (annotations, `/Info`,
-//! `/Metadata`) were already removed at decode by
-//! [`rebuild`].
+//! `/Metadata`) were already removed at decode by [`rebuild`].
 //!
 //! A detected character span resolves through the page's [`OffsetMap`] to the
 //! exact glyph byte ranges to delete, in whichever content stream drew them.
 //!
-//! A span is removed, its text closing up, or covered in place: its glyphs
-//! are deleted all the same, but a `TJ` number of exactly their advance takes
-//! their place, so the text after them stays where it was, and a black box is
-//! drawn over them wherever they showed.
+//! A span is removed, its text closing up, or covered in place: its glyphs are
+//! deleted all the same, but a `TJ` number of exactly their advance takes their
+//! place, so the text after them stays where it was, and a black box is drawn
+//! over them wherever they showed.
 //!
 //! [`rebuild`]: crate::sanitize
 
@@ -40,9 +39,9 @@ use crate::pdf::reader::{
 };
 use crate::pdf::writer::{encoded, scrub};
 
-/// One glyph to delete: its byte range within its string, and how it is
-/// covered in place, if it is: the [`Covering`] it is written with, or, as a
-/// detection asks for it, the cover's color alone.
+/// One glyph to delete: its byte range within its string, and how it is covered
+/// in place, if it is: the [`Covering`] it is written with, or, as a detection
+/// asks for it, the cover's color alone.
 #[derive(Debug, Clone, PartialEq)]
 struct Cut<C = Covering> {
     bytes: Range<usize>,
@@ -57,9 +56,9 @@ struct Covering {
     color: Color,
 }
 
-/// The glyphs to delete: grouped first by the content stream object they
-/// edit (a page's one content stream, or a form's), then by the string
-/// operand ([`Address`]) within that stream.
+/// The glyphs to delete: grouped first by the content stream object they edit
+/// (a page's one content stream, or a form's), then by the string operand
+/// ([`Address`]) within that stream.
 type Deletions = BTreeMap<ObjectId, BTreeMap<Address, Vec<Cut>>>;
 
 /// A map looked up once per glyph of a page, under a fast hasher seeded per
@@ -70,8 +69,8 @@ type HashMap<K, V> = std::collections::HashMap<K, V, RandomState>;
 /// process.
 type HashSet<T> = std::collections::HashSet<T, RandomState>;
 
-/// A glyph in the content stream object it is drawn in, as one form two
-/// pages draw is one stream.
+/// A glyph in the content stream object it is drawn in, as one form two pages
+/// draw is one stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct Located {
     stream: ObjectId,
@@ -92,8 +91,8 @@ struct StringCovers {
     covers: Vec<Cover>,
 }
 
-/// A string `Tj`, `'` or `"` showed, split around its covers into the
-/// elements of the `TJ` array that shows it instead.
+/// A string `Tj`, `'` or `"` showed, split around its covers into the elements
+/// of the `TJ` array that shows it instead.
 struct ShownString {
     op: usize,
     pieces: Vec<Object>,
@@ -128,35 +127,33 @@ type Emptied = BTreeMap<ObjectId, BTreeSet<usize>>;
 /// its address there.
 type Zeroed = BTreeSet<(ObjectId, Address)>;
 
-/// Glyph codes, keyed by the object id of the `/ToUnicode` CMap that maps
-/// them.
+/// Glyph codes, keyed by the object id of the `/ToUnicode` CMap that maps them.
 type Codes = BTreeMap<ObjectId, BTreeSet<Vec<u8>>>;
 
-/// A glyph's code, as collected before it joins its [`Codes`]: the
-/// `/ToUnicode` CMap that maps it, its length in bytes, and its value.
+/// A glyph's code, as collected before it joins its [`Codes`]: the `/ToUnicode`
+/// CMap that maps it, its length in bytes, and its value.
 type Code = (ObjectId, usize, u32);
 
-/// Redact `detections` in `edit` by deleting the glyphs that drew them,
-/// located through `blocks`, the walk of the pristine document `source` that
-/// the detections index.
+/// Redact `detections` in `edit` by deleting the glyphs that drew them, located
+/// through `blocks`, the walk of the pristine document `source` that the
+/// detections index.
 ///
 /// The output keeps a selectable text layer: only the detected glyphs are
 /// removed, with the original fonts and remaining text intact. Because it
 /// deletes rather than re-encodes, it does not corrupt subset/CID fonts.
 ///
 /// Every deletion is gathered before any stream is written: a form several
-/// pages draw is one stream, and each stream is written once, from its
-/// pristine bytes, with every page's deletions in it. A page's content is
-/// its one content stream, as the rebuild writes it.
+/// pages draw is one stream, and each stream is written once, from its pristine
+/// bytes, with every page's deletions in it. A page's content is its one
+/// content stream, as the rebuild writes it.
 ///
 /// # Errors
 ///
-/// - [`ErrorKind::MalformedInput`] if the
-///   document cannot be read or re-saved;
-/// - [`ErrorKind::Redaction`] if a detected
-///   glyph cannot be found in its content stream, a stream changed since
-///   `source`, or a page's content is not one stream: redaction is refused
-///   rather than silently leaving that text in place.
+/// - [`ErrorKind::MalformedInput`] if the document cannot be read or re-saved;
+/// - [`ErrorKind::Redaction`] if a detected glyph cannot be found in its
+///   content stream, a stream changed since `source`, or a page's content is
+///   not one stream: redaction is refused rather than silently leaving that
+///   text in place.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
@@ -203,10 +200,10 @@ impl Deleting<'_> {
     /// scrubbed only if no surviving glyph anywhere uses it, as fonts and their
     /// CMaps are shared and the same code recurs in text that stays; a font
     /// without a `/ToUnicode` contributes nothing, having no code-to-Unicode
-    /// table to leak. A glyph is deleted whole, wherever it is drawn: one drawing
-    /// a ligature some of whose characters are detected is gone, and so is one
-    /// in a form another page's detection deletes from, so its code survives in
-    /// no text.
+    /// table to leak. A glyph is deleted whole, wherever it is drawn: one
+    /// drawing a ligature some of whose characters are detected is gone, and so
+    /// is one in a form another page's detection deletes from, so its code
+    /// survives in no text.
     ///
     /// # Errors
     ///
@@ -274,10 +271,9 @@ impl Deleting<'_> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Redaction`] for a stream
-    /// changed since it was read; as [`apply_deletions`]; and
-    /// [`ErrorKind::MalformedInput`] if
-    /// one can't be decoded or encoded.
+    /// [`ErrorKind::Redaction`] for a stream changed since it was read; as
+    /// [`apply_deletions`]; and [`ErrorKind::MalformedInput`] if one can't be
+    /// decoded or encoded.
     ///
     /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
@@ -307,18 +303,18 @@ impl Deleting<'_> {
     }
 
     /// Draw a box of its color over the covered glyphs of `to_delete` on every
-    /// page of `blocks` that shows them, a form's on each page drawing it: a box per
-    /// line, over their glyph boxes joined across the word gaps between them,
-    /// drawn after the page's content at its initial graphics state. A glyph a
-    /// clip hides has no box, so draws none. Each box is drawn where its glyphs
-    /// are once the removals and `zeroed` kerns before them on their line have
-    /// closed up.
+    /// page of `blocks` that shows them, a form's on each page drawing it: a
+    /// box per line, over their glyph boxes joined across the word gaps between
+    /// them, drawn after the page's content at its initial graphics state. A
+    /// glyph a clip hides has no box, so draws none. Each box is drawn where
+    /// its glyphs are once the removals and `zeroed` kerns before them on their
+    /// line have closed up.
     ///
     /// # Errors
     ///
-    /// As [`Streams::of`], [`content_stream`] and [`Deleting::moved_rects`], and
-    /// [`ErrorKind::MalformedInput`] if a
-    /// page's content can't be read or the boxes encoded.
+    /// As [`Streams::of`], [`content_stream`] and [`Deleting::moved_rects`],
+    /// and [`ErrorKind::MalformedInput`] if a page's content can't be read or
+    /// the boxes encoded.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn draw_covers(&self, doc: &mut Document, zeroed: &Zeroed) -> Result<()> {
@@ -438,16 +434,16 @@ impl Deleting<'_> {
     }
 }
 
-/// The glyphs of `blocks`, read from `pristine`, that `detections` delete,
-/// by the content stream each is drawn in, each covered one with its advance,
-/// and each string's cuts [`resolved`], so the rewrite and the boxes agree on
-/// which glyphs are covered.
+/// The glyphs of `blocks`, read from `pristine`, that `detections` delete, by
+/// the content stream each is drawn in, each covered one with its advance, and
+/// each string's cuts [`resolved`], so the rewrite and the boxes agree on which
+/// glyphs are covered.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`] as
-/// [`Streams::of`] and [`cover_number`], and for a string whose cuts partly
-/// overlap: the pages drawing it decode its glyphs differently.
+/// [`ErrorKind::Redaction`] as [`Streams::of`] and [`cover_number`], and for a
+/// string whose cuts partly overlap: the pages drawing it decode its glyphs
+/// differently.
 ///
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn deletions(
@@ -525,15 +521,14 @@ fn deletions(
 }
 
 /// Check that every drawing of a string `to_delete` cuts, on every page of
-/// `blocks`, read from `pristine`, decodes its glyphs where the cuts do: a
-/// form a page draws in a font of its own decodes the same bytes as other
-/// glyphs, and cutting one page's glyph would split another's.
+/// `blocks`, read from `pristine`, decodes its glyphs where the cuts do: a form
+/// a page draws in a font of its own decodes the same bytes as other glyphs,
+/// and cutting one page's glyph would split another's.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`] for a cut a
-/// glyph drawn elsewhere overlaps without matching it, and as
-/// [`Streams::of`].
+/// [`ErrorKind::Redaction`] for a cut a glyph drawn elsewhere overlaps without
+/// matching it, and as [`Streams::of`].
 ///
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn check_boundaries(
@@ -611,14 +606,14 @@ fn numbers(pristine: &Document, blocks: &[TextBlock]) -> Result<Numbers> {
     Ok(numbers)
 }
 
-/// The `TJ` number that takes the place of the covered `glyph`: its advance,
-/// as `numbers` gives it.
+/// The `TJ` number that takes the place of the covered `glyph`: its advance, as
+/// `numbers` gives it.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`] for a glyph no
-/// number spaces as it is drawn: at font size 0, or drawn more than once
-/// with different spacings. It can't be covered in place.
+/// [`ErrorKind::Redaction`] for a glyph no number spaces as it is drawn: at
+/// font size 0, or drawn more than once with different spacings. It can't be
+/// covered in place.
 ///
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn cover_number(numbers: &Numbers, glyph: Located) -> Result<f64> {
@@ -633,8 +628,8 @@ fn cover_number(numbers: &Numbers, glyph: Located) -> Result<f64> {
     })
 }
 
-/// The calibrated RGB colour space covers are drawn in (8.6.5.3): sRGB's
-/// white point, primaries and, close to its curve, a gamma of 2.2. Unlike
+/// The calibrated RGB colour space covers are drawn in (8.6.5.3): sRGB's white
+/// point, primaries and, close to its curve, a gamma of 2.2. Unlike
 /// `DeviceRGB`, a page's `DefaultRGB` (8.6.5.6) doesn't remap it, and a
 /// document whose output intent isn't RGB can still use it.
 fn cover_space() -> Object {
@@ -651,15 +646,15 @@ fn cover_space() -> Object {
     ])
 }
 
-/// Name [`cover_space`] among the colour spaces of the page `page` of
-/// `doc`, under a name the page doesn't use, and return the name. The page's
+/// Name [`cover_space`] among the colour spaces of the page `page` of `doc`,
+/// under a name the page doesn't use, and return the name. The page's
 /// resources, and their colour spaces, are copied onto it before the name is
 /// added, so a dictionary other pages share is left as it was.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if the
-/// page, its resources, or their colour spaces can't be read.
+/// [`ErrorKind::MalformedInput`] if the page, its resources, or their colour
+/// spaces can't be read.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 fn name_cover_space(doc: &mut Document, page: ObjectId) -> Result<Vec<u8>> {
@@ -757,8 +752,8 @@ fn located_set(to_delete: &Deletions, keep: impl Fn(&Cut) -> bool) -> HashSet<Lo
         .collect()
 }
 
-/// Each glyph `to_delete` cuts that `pick` picks, where it is drawn, with
-/// what `pick` picks of it.
+/// Each glyph `to_delete` cuts that `pick` picks, where it is drawn, with what
+/// `pick` picks of it.
 fn located<T>(to_delete: &Deletions, pick: impl Fn(&Cut) -> Option<T>) -> HashMap<Located, T> {
     let mut found = HashMap::default();
     for (&stream, sites) in to_delete {
@@ -835,9 +830,9 @@ impl<'a> Streams<'a> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`] for a page
-/// whose content is not one stream: the rebuild writes each page's as one,
-/// so a page of several is not the document its text was read from.
+/// [`ErrorKind::Redaction`] for a page whose content is not one stream: the
+/// rebuild writes each page's as one, so a page of several is not the document
+/// its text was read from.
 ///
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn content_stream(doc: &Document, page: ObjectId) -> Result<ObjectId> {
@@ -862,8 +857,8 @@ fn stream_content(doc: &Document, id: ObjectId) -> Result<Vec<u8>> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`] if the glyph
-/// names no font of the page, or spells no code.
+/// [`ErrorKind::Redaction`] if the glyph names no font of the page, or spells
+/// no code.
 ///
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn glyph_code(block: &TextBlock, glyph: &GlyphBytes) -> Result<Option<Code>> {
@@ -907,18 +902,17 @@ fn missing_glyph(address: &Address) -> Error {
 /// earlier offsets stay valid, and put each covered run of them back as one
 /// `TJ` number of exactly its advance.
 ///
-/// Deleting a removed glyph's bytes alone is not enough to redact text: a
-/// `TJ` array interleaves strings with numeric position adjustments (kerns,
-/// in thousandths of an em), and those numbers, plus the advances of the
-/// removed glyphs, still encode where the deleted text sat and how wide it
-/// was, enough to reconstruct it (the sub-pixel glyph-position leak). So the
-/// numeric adjustments next to a removed glyph are zeroed too: those before a
-/// `TJ` string element that lost its first glyph, and those after one that
-/// lost its last, destroying the positional residue. The surviving text
-/// reflows (there are no font metrics here to preserve exact layout); a
-/// caller needing pixel-faithful layout uses the raster path instead. A
-/// covered glyph keeps its place on purpose, so the adjustments beside it
-/// stay.
+/// Deleting a removed glyph's bytes alone is not enough to redact text: a `TJ`
+/// array interleaves strings with numeric position adjustments (kerns, in
+/// thousandths of an em), and those numbers, plus the advances of the removed
+/// glyphs, still encode where the deleted text sat and how wide it was, enough
+/// to reconstruct it (the sub-pixel glyph-position leak). So the numeric
+/// adjustments next to a removed glyph are zeroed too: those before a `TJ`
+/// string element that lost its first glyph, and those after one that lost its
+/// last, destroying the positional residue. The surviving text reflows (there
+/// are no font metrics here to preserve exact layout); a caller needing
+/// pixel-faithful layout uses the raster path instead. A covered glyph keeps
+/// its place on purpose, so the adjustments beside it stay.
 fn apply_deletions(
     content: &mut Content,
     sites: &BTreeMap<Address, Vec<Cut>>,
@@ -967,15 +961,14 @@ fn apply_deletions(
 
 /// Put each covered run back where it was drained from, as the `TJ` number
 /// `covers` gives it at its offset in its drained string: each `TJ` array with
-/// covered elements is rebuilt once, its elements split around their numbers;
-/// a string shown by `Tj`, `'` or `"` becomes a `TJ` array, the line move and
+/// covered elements is rebuilt once, its elements split around their numbers; a
+/// string shown by `Tj`, `'` or `"` becomes a `TJ` array, the line move and
 /// spacing `'` and `"` make written as their own operators, last operation
 /// first so earlier addresses stay valid.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`] for an address
-/// that no longer names a string.
+/// [`ErrorKind::Redaction`] for an address that no longer names a string.
 ///
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn put_covers(
@@ -1071,8 +1064,8 @@ fn put_covers(
     Ok(())
 }
 
-/// The string `bytes`, of `format`, split around each of `covers`' numbers
-/// at its offset, as the elements of a `TJ` array: no empty string.
+/// The string `bytes`, of `format`, split around each of `covers`' numbers at
+/// its offset, as the elements of a `TJ` array: no empty string.
 fn split(bytes: &[u8], format: StringFormat, covers: &[Cover]) -> Vec<Object> {
     let mut pieces = Vec::new();
     let mut at = 0;
@@ -1108,19 +1101,19 @@ fn string_at<'c>(content: &'c mut Content, address: &Address) -> Option<&'c mut 
     }
 }
 
-/// What draining one string's cuts did: which of its ends it lost to a
-/// removal, and where each covered run's `TJ` number goes in what is left.
+/// What draining one string's cuts did: which of its ends it lost to a removal,
+/// and where each covered run's `TJ` number goes in what is left.
 struct Drained {
     lost: Lost,
     covers: Vec<Cover>,
 }
 
-/// The glyph `cuts` of one string, sorted, each byte range once. The same
-/// glyph can be cut more than once (a ligature whose one code spans several
-/// detected characters, or overlapping detections); draining it twice would
-/// consume later, still-valid bytes. A glyph both removed and covered is
-/// removed. `None` when two cuts partly overlap: the pages drawing the string
-/// decode its glyphs differently.
+/// The glyph `cuts` of one string, sorted, each byte range once. The same glyph
+/// can be cut more than once (a ligature whose one code spans several detected
+/// characters, or overlapping detections); draining it twice would consume
+/// later, still-valid bytes. A glyph both removed and covered is removed.
+/// `None` when two cuts partly overlap: the pages drawing the string decode its
+/// glyphs differently.
 fn resolved<C: Clone>(cuts: &[Cut<C>]) -> Option<Vec<Cut<C>>> {
     let mut sorted = cuts.to_vec();
     sorted.sort_by_key(|cut| (cut.bytes.start, cut.bytes.end));
@@ -1203,9 +1196,9 @@ type Edges = BTreeMap<usize, Lost>;
 /// Zero the numeric position adjustments of the `TJ` array `items` beside a
 /// deleted glyph: those after a string that lost its last glyph, and those
 /// before one that lost its first, each up to the nearest string that drew a
-/// glyph before any deletion (one empty all along sets nothing apart).
-/// `edges` gives what each string lost. One pass each way, so every element
-/// is visited twice however many strings lost glyphs.
+/// glyph before any deletion (one empty all along sets nothing apart). `edges`
+/// gives what each string lost. One pass each way, so every element is visited
+/// twice however many strings lost glyphs.
 ///
 /// The numbers are zeroed in place rather than removed: other [`Deletions`]
 /// entries for the same operation address array elements by index, so removing
@@ -1340,8 +1333,8 @@ mod tests {
         assert_eq!(resolved(&[cut(0, 2), cut(0, 2)]), Some(vec![cut(0, 2)]));
     }
 
-    /// Draining moves the bytes between the cuts down once, and a covered
-    /// run's number goes where its glyphs began in what is left.
+    /// Draining moves the bytes between the cuts down once, and a covered run's
+    /// number goes where its glyphs began in what is left.
     #[test]
     fn draining_keeps_the_bytes_between_cuts() {
         let mut bytes = b"abcdef".to_vec();

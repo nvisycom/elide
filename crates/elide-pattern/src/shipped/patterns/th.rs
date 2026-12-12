@@ -1,7 +1,7 @@
 //! Thailand, patterns scoped to TH jurisdictional formats.
 //!
-//! Algorithm sourced from the Department of Provincial
-//! Administration spec (not from the Presidio bundle).
+//! Algorithm sourced from the Department of Provincial Administration spec (not
+//! from the Presidio bundle).
 
 use super::shipped_pattern;
 use crate::Pattern;

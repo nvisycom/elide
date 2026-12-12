@@ -1,7 +1,7 @@
 //! XML loader: rebuilds decoded content as parsed (without processing
-//! instructions, its document type, XInclude, or, under the policy, comments) and
-//! reads the rest with the shared markup engine ([`MarkupLoader`]) into a leaf
-//! [`Document`] whose body is an [`ExtractStream`] re-serialised by
+//! instructions, its document type, XInclude, or, under the policy, comments)
+//! and reads the rest with the shared markup engine ([`MarkupLoader`]) into a
+//! leaf [`Document`] whose body is an [`ExtractStream`] re-serialised by
 //! [`MarkupDocument`].
 //!
 //! [`MarkupLoader`]: crate::engine::document::MarkupLoader

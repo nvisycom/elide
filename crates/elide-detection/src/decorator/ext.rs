@@ -23,9 +23,9 @@ use super::resilient::Resilient;
 /// ```
 ///
 /// Implemented for every [`Component`], the supertrait of every recognizer,
-/// rather than for each modality's `Recognizer`: a decorator wraps a
-/// recognizer whatever modality it serves, and a recognizer serving several
-/// would leave the modality to name at every call.
+/// rather than for each modality's `Recognizer`: a decorator wraps a recognizer
+/// whatever modality it serves, and a recognizer serving several would leave
+/// the modality to name at every call.
 pub trait RecognizerExt: Component + Sized {
     /// Log this recognizer's errors and carry on without its findings; see
     /// [`Resilient`].
@@ -43,8 +43,7 @@ pub trait RecognizerExt: Component + Sized {
         Chunked::with_chunking(self, chunking)
     }
 
-    /// Scale this recognizer's findings by `calibration`; see
-    /// [`Calibrated`].
+    /// Scale this recognizer's findings by `calibration`; see [`Calibrated`].
     fn calibrated(self, calibration: Calibration) -> Calibrated<Self> {
         Calibrated::new(self, calibration)
     }

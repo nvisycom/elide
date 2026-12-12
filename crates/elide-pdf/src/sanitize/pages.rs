@@ -157,14 +157,13 @@ impl<'a> Builder<'a> {
     }
 }
 
-/// The content drawing the flattened form fields `appearances`, each its
-/// form under its graphics state and matrix, inside `q … Q`; their forms and
+/// The content drawing the flattened form fields `appearances`, each its form
+/// under its graphics state and matrix, inside `q … Q`; their forms and
 /// graphics states are added to `resources` under fresh names.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if
-/// the content can't be encoded.
+/// [`ErrorKind::MalformedInput`] if the content can't be encoded.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 fn drawn(appearances: Vec<Flattened>, resources: &mut Dictionary) -> Result<Vec<u8>> {

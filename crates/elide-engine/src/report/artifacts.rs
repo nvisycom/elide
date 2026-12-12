@@ -1,19 +1,18 @@
-//! [`Artifacts`]: the enrichment content a document's analysis produced,
-//! keyed the same way as its [`Report`] but carrying *content* rather than
+//! [`Artifacts`]: the enrichment content a document's analysis produced, keyed
+//! the same way as its [`Report`] but carrying *content* rather than
 //! *references*.
 //!
 //! A [`Report`] is references only, each entity is a location into a part plus
 //! its audit trail, adding no content of its own. Enrichment (an image's OCR
-//! `Layout`, an audio clip's STT `Transcription`) is the opposite: it is content
-//! *extracted from* a part, the very thing an entity's location points into.
-//! Keeping it out of the report preserves that separation; it lives here, in a
-//! parallel structure with the same parts-by-[`PartId`] shape, the
+//! `Layout`, an audio clip's STT `Transcription`) is the opposite: it is
+//! content *extracted from* a part, the very thing an entity's location points
+//! into. Keeping it out of the report preserves that separation; it lives here,
+//! in a parallel structure with the same parts-by-[`PartId`] shape, the
 //! document's own artifact at the [root].
 //!
 //! Its purpose is re-recognition after a time gap: persist the [`Artifacts`]
-//! alongside the report, and [`re_analyze`]
-//! seeds each group's recognition with its artifact so the OCR/transcript is
-//! reused instead of recomputed.
+//! alongside the report, and [`re_analyze`] seeds each group's recognition with
+//! its artifact so the OCR/transcript is reused instead of recomputed.
 //!
 //! [`Report`]: crate::report::Report
 //! [root]: PartId::root
@@ -43,8 +42,8 @@ pub(crate) struct ArtifactEntry {
     pub(crate) artifact: Box<dyn ArtifactGroup>,
 }
 
-/// Which modality an artifact was produced for: its [`TypeId`], to downcast
-/// the artifact, and its name, to tag it on the wire.
+/// Which modality an artifact was produced for: its [`TypeId`], to downcast the
+/// artifact, and its name, to tag it on the wire.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ModalityTag {
     pub(crate) id: TypeId,
@@ -72,21 +71,18 @@ impl ModalityTag {
 /// Every enriched part's artifact from an analysis of one document, by
 /// [`PartId`].
 ///
-/// It carries its document's [source], and is keyed exactly as
-/// the [`Report`] keys its parts: the document's own artifact is under the
-/// [root].
-/// [`re_analyze`] refuses a set made from
-/// another document, so one document's content never seeds another's.
+/// It carries its document's [source], and is keyed exactly as the [`Report`]
+/// keys its parts: the document's own artifact is under the [root].
+/// [`re_analyze`] refuses a set made from another document, so one document's
+/// content never seeds another's.
 ///
-/// Produced beside a [`Report`] by [`analyze`]
-/// (see [`AnalyzedDocument`]) and consumed by
-/// [`re_analyze`]. A part is in the set only
-/// when it was enriched or restored, even to an empty artifact (an image OCR'd
-/// to no text); a part of a modality with nothing to enrich (metadata, whose
-/// artifact is [`NoArtifact`]) has no
-/// entry. An artifact whose type serializes to `null` is held in memory, but
-/// is written as `null` and so reads back as no entry; the digest leaves it
-/// out to match.
+/// Produced beside a [`Report`] by [`analyze`] (see [`AnalyzedDocument`]) and
+/// consumed by [`re_analyze`]. A part is in the set only when it was enriched
+/// or restored, even to an empty artifact (an image OCR'd to no text); a part
+/// of a modality with nothing to enrich (metadata, whose artifact is
+/// [`NoArtifact`]) has no entry. An artifact whose type serializes to `null` is
+/// held in memory, but is written as `null` and so reads back as no entry; the
+/// digest leaves it out to match.
 ///
 /// [`Report`]: crate::report::Report
 /// [source]: Self::source
@@ -102,8 +98,7 @@ pub struct Artifacts {
 }
 
 impl Artifacts {
-    /// An empty set of the document whose [source] is
-    /// `source`, no parts.
+    /// An empty set of the document whose [source] is `source`, no parts.
     ///
     /// [source]: Document::source
     #[must_use]
@@ -114,8 +109,8 @@ impl Artifacts {
         }
     }
 
-    /// The [source] of the set's document: the digest of
-    /// its bytes and decode policy.
+    /// The [source] of the set's document: the digest of its bytes and decode
+    /// policy.
     ///
     /// [source]: Document::source
     #[must_use]
@@ -123,8 +118,8 @@ impl Artifacts {
         self.source
     }
 
-    /// Whether the set was made from `document` (its source is the
-    /// document's), so it can seed a re-analysis of it.
+    /// Whether the set was made from `document` (its source is the document's),
+    /// so it can seed a re-analysis of it.
     #[must_use]
     pub fn covers(&self, document: &Document) -> bool {
         document.source() == self.source
@@ -138,8 +133,7 @@ impl Artifacts {
         self.parts.is_empty()
     }
 
-    /// The enrichment [`artifact`] of part `id`, as
-    /// modality `P`.
+    /// The enrichment [`artifact`] of part `id`, as modality `P`.
     ///
     /// Read-only. `None` for an unknown part or a modality mismatch.
     ///
@@ -152,8 +146,8 @@ impl Artifacts {
         entry.artifact.as_any().downcast_ref::<P::Artifact>()
     }
 
-    /// Set the artifact of the part `id`, as modality `P`, replacing any already
-    /// set for that part.
+    /// Set the artifact of the part `id`, as modality `P`, replacing any
+    /// already set for that part.
     #[must_use]
     pub fn insert_part<P: Modality>(mut self, id: PartId, artifact: P::Artifact) -> Self
     where
@@ -173,9 +167,8 @@ impl Artifacts {
         self.parts.insert(id, ArtifactEntry { modality, artifact });
     }
 
-    /// A digest of the set, what a [`Schema`] checks it
-    /// against when it is read back: an altered layout would change what
-    /// re-analysis reads.
+    /// A digest of the set, what a [`Schema`] checks it against when it is read
+    /// back: an altered layout would change what re-analysis reads.
     ///
     /// [`Schema`]: crate::schema::Schema
     #[must_use]
@@ -183,8 +176,8 @@ impl Artifacts {
         digest(self)
     }
 
-    /// The fields the set's digest covers: its source, then each part
-    /// by path, with its modality and its artifact.
+    /// The fields the set's digest covers: its source, then each part by path,
+    /// with its modality and its artifact.
     ///
     /// An artifact is covered by its serialized form, so the digest holds every
     /// field the set carries across a review gap, whatever its type. One that

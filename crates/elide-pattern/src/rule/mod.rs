@@ -1,7 +1,7 @@
 //! The rules a [`PatternRecognizer`] runs, one module per rule type.
 //!
-//! Each holds the rule as authored (TOML or a builder) and its compiled form:
-//! a [`Pattern`] with its [`Variant`]s, and a [`Dictionary`] of [`Term`]s.
+//! Each holds the rule as authored (TOML or a builder) and its compiled form: a
+//! [`Pattern`] with its [`Variant`]s, and a [`Dictionary`] of [`Term`]s.
 //!
 //! [`PatternRecognizer`]: crate::PatternRecognizer
 

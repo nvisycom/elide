@@ -10,17 +10,17 @@ use tokio::sync::Semaphore;
 /// The request and response pass through untouched.
 ///
 /// Concurrency against a provider is bounded here, at the one place every call
-/// to that provider passes through, rather than at each fan-out site above it (an
-/// analyzer running recognizers in parallel, an escalation decorator running
-/// subjects in parallel). A caller may spawn any number of concurrent calls; the
-/// permit count decides how many run at the provider at a time, so a burst waits
-/// instead of all hitting the provider at once. [`call_batch`]
+/// to that provider passes through, rather than at each fan-out site above it
+/// (an analyzer running recognizers in parallel, an escalation decorator
+/// running subjects in parallel). A caller may spawn any number of concurrent
+/// calls; the permit count decides how many run at the provider at a time, so a
+/// burst waits instead of all hitting the provider at once. [`call_batch`]
 /// takes a single permit — a batch is one round-trip.
 ///
-/// This caps *simultaneity*, not requests over time: it bounds open connections,
-/// not a requests-per-interval quota. For the latter, wrap with [`RateLimited`]
-/// — the two compose. Because it is itself a `Backend` (same request and
-/// response), it drops in anywhere the inner backend goes.
+/// This caps *simultaneity*, not requests over time: it bounds open
+/// connections, not a requests-per-interval quota. For the latter, wrap with
+/// [`RateLimited`] — the two compose. Because it is itself a `Backend` (same
+/// request and response), it drops in anywhere the inner backend goes.
 ///
 /// [`RateLimited`]: crate::limit::RateLimited
 /// [`call_batch`]: Backend::call_batch
@@ -105,9 +105,9 @@ mod tests {
         }
     }
 
-    /// A backend that records how many calls are in flight at once, so a test can
-    /// assert the limiter's cap. Each call holds for a beat, then returns the
-    /// in-flight count it observed.
+    /// A backend that records how many calls are in flight at once, so a test
+    /// can assert the limiter's cap. Each call holds for a beat, then returns
+    /// the in-flight count it observed.
     struct Tracking {
         in_flight: AtomicUsize,
         peak: AtomicUsize,

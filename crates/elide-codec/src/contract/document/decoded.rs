@@ -1,5 +1,5 @@
-//! [`Decoded`]: what a [`DocumentLoader`] reads from
-//! a document's bytes, before its format makes it a [`Document`].
+//! [`Decoded`]: what a [`DocumentLoader`] reads from a document's bytes, before
+//! its format makes it a [`Document`].
 //!
 //! [`DocumentLoader`]: crate::DocumentLoader
 
@@ -13,13 +13,13 @@ use super::{Blob, Document, Encode, LeafDocument, Native, StrippedContent};
 use crate::content::Charset;
 use crate::contract::{FormatId, Stream};
 
-/// What a [`DocumentLoader`] decoded: the format's
-/// [`Native`] document, the blobs embedded in it, what decode stripped from
-/// it, and for text the charset it was read in.
+/// What a [`DocumentLoader`] decoded: the format's [`Native`] document, the
+/// blobs embedded in it, what decode stripped from it, and for text the charset
+/// it was read in.
 ///
-/// [`Format::decode`] makes it a [`Document`],
-/// recording the format, the policy it was decoded under, and its source, so
-/// every [`Document`] is tied to the bytes it was decoded from.
+/// [`Format::decode`] makes it a [`Document`], recording the format, the policy
+/// it was decoded under, and its source, so every [`Document`] is tied to the
+/// bytes it was decoded from.
 ///
 /// [`DocumentLoader`]: crate::DocumentLoader
 /// [`Format::decode`]: crate::Format::decode
@@ -58,18 +58,18 @@ impl Decoded {
         self
     }
 
-    /// This document, of a text format, with the charset its text was read
-    /// in: its native document writes UTF-8, each character `charset` lacks
-    /// escaped as its format escapes it ([`Charset::has`]), and
-    /// [`Document::encode`] writes that back in `charset`.
+    /// This document, of a text format, with the charset its text was read in:
+    /// its native document writes UTF-8, each character `charset` lacks escaped
+    /// as its format escapes it ([`Charset::has`]), and [`Document::encode`]
+    /// writes that back in `charset`.
     #[must_use]
     pub fn with_charset(mut self, charset: Charset) -> Self {
         self.charset = Some(charset);
         self
     }
 
-    /// The [`Document`] of format `format_id`, decoded under `policy` from
-    /// what `source` digests.
+    /// The [`Document`] of format `format_id`, decoded under `policy` from what
+    /// `source` digests.
     pub(crate) fn into_document(
         self,
         format_id: FormatId,

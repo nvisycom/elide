@@ -18,15 +18,15 @@ pub(super) type JsonItem = ExtractedItem<JsonSpan>;
 /// Where a JSON value was read from in the source, and how a new value is
 /// written back there.
 ///
-/// The value is the text a reader sees: a string's escapes (`\"`, `\u00e9`)
-/// are decoded, and [`offsets`] maps it back onto the raw
-/// bytes, each escape atomically.
+/// The value is the text a reader sees: a string's escapes (`\"`, `\u00e9`) are
+/// decoded, and [`offsets`] maps it back onto the raw bytes, each escape
+/// atomically.
 ///
 /// [`offsets`]: Self::offsets
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct JsonSpan {
-    /// The raw bytes the value was read from: a string's between its quotes,
-    /// a scalar's whole literal.
+    /// The raw bytes the value was read from: a string's between its quotes, a
+    /// scalar's whole literal.
     pub(super) range: Range<usize>,
     /// The map from the value back onto [`range`].
     ///
@@ -109,10 +109,10 @@ impl SourceAddresser<JsonSpan> for JsonAddresser {
 /// The edit `reference` addresses: the part of one item's value its raw bytes
 /// decode to.
 ///
-/// The reference must lie within one token, and may take a string's quotes
-/// with what they enclose (the whole `"…"` addresses the whole value), but
-/// none addresses a quote alone, nothing, or half an escape, which have no
-/// value of their own to redact.
+/// The reference must lie within one token, and may take a string's quotes with
+/// what they enclose (the whole `"…"` addresses the whole value), but none
+/// addresses a quote alone, nothing, or half an escape, which have no value of
+/// their own to redact.
 fn locate(items: &[JsonItem], reference: &SourceRef) -> Option<ItemEdit> {
     let raw = &reference.range;
     if reference.part.is_some() || raw.start >= raw.end {

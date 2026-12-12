@@ -4,11 +4,12 @@
 //! - **Editor fingerprints**, always: the `rsid` editing-session ids, paragraph
 //!   and text ids, document ids, the session table, range permissions (which
 //!   name their editors), and document protection (a password hash).
-//! - **Tracked revisions**, under [`KeepOnlyEssential`]: insertions
-//!   are accepted (their marks unwrapped, their content kept), deletions applied
-//!   (removed with their content, a deleted table row or cell whole), moves resolved the same way, and every
-//!   property-change record dropped, so the document is its final visible text.
-//!   The setting that turns tracking back on goes too.
+//! - **Tracked revisions**, under [`KeepOnlyEssential`]: insertions are
+//!   accepted (their marks unwrapped, their content kept), deletions applied
+//!   (removed with their content, a deleted table row or cell whole), moves
+//!   resolved the same way, and every property-change record dropped, so the
+//!   document is its final visible text. The setting that turns tracking back
+//!   on goes too.
 //! - **Comment anchors**, under the same action: the range marks and reference
 //!   runs that tie text to a removed comment.
 //! - **Settings that leave the document**, always: the attached template,
@@ -116,11 +117,10 @@ const REVISIONS: Declared = Declared {
     attributes: &[],
 };
 
-/// The table rows and cells a tracked change deletes: a `w:tr` whose
-/// `w:trPr` holds `w:del`, and a `w:tc` whose `w:tcPr` holds `w:cellDel`.
-/// The deletion is marked in a child, so this edit reads each row and cell
-/// whole before cutting it; it runs before [`REVISIONS`], which removes the
-/// markers.
+/// The table rows and cells a tracked change deletes: a `w:tr` whose `w:trPr`
+/// holds `w:del`, and a `w:tc` whose `w:tcPr` holds `w:cellDel`. The deletion
+/// is marked in a child, so this edit reads each row and cell whole before
+/// cutting it; it runs before [`REVISIONS`], which removes the markers.
 struct DeletedTableParts;
 
 impl Edit for DeletedTableParts {
@@ -148,8 +148,8 @@ enum Opened {
     Other,
 }
 
-/// `raw` without the table rows and cells a tracked change deletes. The
-/// count is of the rows and cells cut.
+/// `raw` without the table rows and cells a tracked change deletes. The count
+/// is of the rows and cells cut.
 fn cut_deleted_table_parts(raw: &str) -> Result<Option<Edited>> {
     if !raw.contains("cellDel") && !raw.contains("trPr") {
         return Ok(None);

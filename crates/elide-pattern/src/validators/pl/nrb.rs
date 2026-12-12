@@ -1,17 +1,16 @@
 //! Polish NRB (Numer Rachunku Bankowego) validator.
 //!
-//! 26 digits: two check digits followed by a 24-digit BBAN (an
-//! 8-digit bank/branch number and a 16-digit account number). The
-//! NRB is the domestic rendering of a Polish IBAN with the `PL`
-//! prefix dropped — bank statements routinely print it this way —
-//! so it carries the same ISO 13616 check: rearrange as
-//! `BBAN + "2521" + check` (2521 encodes `PL`) and require the
+//! 26 digits: two check digits followed by a 24-digit BBAN (an 8-digit
+//! bank/branch number and a 16-digit account number). The NRB is the domestic
+//! rendering of a Polish IBAN with the `PL` prefix dropped — bank statements
+//! routinely print it this way — so it carries the same ISO 13616 check:
+//! rearrange as `BBAN + "2521" + check` (2521 encodes `PL`) and require the
 //! value mod 97 to equal 1.
 
 /// Return `true` when `value` is a valid 26-digit Polish NRB.
 ///
-/// Space and hyphen separators in the conventional `CC BBBB BBBB AAAA AAAA AAAA
-/// AAAA` grouping are stripped before validation.
+/// Space and hyphen separators in the conventional
+/// `CC BBBB BBBB AAAA AAAA AAAA AAAA` grouping are stripped before validation.
 pub fn nrb(value: &str) -> bool {
     // Strip Unicode whitespace, not just ASCII: the pattern's `\s` matches
     // `White_Space`, so a PDF-extracted NRB can carry a U+00A0 non-breaking

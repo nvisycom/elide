@@ -6,8 +6,8 @@ use elide_core::audit::recognition::PatternRule;
 use elide_core::entity::LabelRef;
 use elide_core::primitive::Confidence;
 
-/// One pattern/dictionary hit before placement: context lifts its
-/// `confidence`, then the recognizer places it as a located [`Entity`] via
+/// One pattern/dictionary hit before placement: context lifts its `confidence`,
+/// then the recognizer places it as a located [`Entity`] via
 /// `M::locate(range)`, keeping `range` as the entity's `recognized_range`.
 ///
 /// [`Entity`]: elide_core::entity::Entity
@@ -30,9 +30,8 @@ pub(crate) struct RawMatch {
 /// inside an identifier like `my_term`. Context keywords use the looser
 /// [`is_whole_word`], which splits on `_` and `-`.
 ///
-/// Operates on `char` boundaries, not raw bytes, so multibyte
-/// codepoints don't trigger false rejections (`é` is one char,
-/// not two).
+/// Operates on `char` boundaries, not raw bytes, so multibyte codepoints don't
+/// trigger false rejections (`é` is one char, not two).
 ///
 /// [`is_whole_word`]: crate::context::matching
 pub(crate) fn is_whole_token(text: &str, range: Range<usize>) -> bool {

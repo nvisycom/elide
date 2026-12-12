@@ -1,9 +1,8 @@
 //! Australian Medicare number validator.
 //!
-//! Card numbers are 10 or 11 digits where the first 9 form the
-//! identifier (first digit in `[2..=6]`) followed by a check
-//! digit; the trailing digit(s) encode the individual reference
-//! and issue number (not part of the checksum).
+//! Card numbers are 10 or 11 digits where the first 9 form the identifier
+//! (first digit in `[2..=6]`) followed by a check digit; the trailing digit(s)
+//! encode the individual reference and issue number (not part of the checksum).
 //!
 //! Algorithm: weighted sum of the first 8 digits with
 //! `[1, 3, 7, 9, 1, 3, 7, 9]` mod 10 equals the 9th digit.

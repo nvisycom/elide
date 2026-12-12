@@ -31,9 +31,10 @@ impl FromStr for CellCoord {
 
     /// The cell a reference like `B2` addresses.
     ///
-    /// Columns are base-26 bijective (`A`=0, `Z`=25, `AA`=26, `AB`=27); rows are
-    /// the 1-based number in the reference minus one. Only ASCII `A`–`Z` and
-    /// digits are accepted; a lowercase or non-ASCII byte rejects the reference.
+    /// Columns are base-26 bijective (`A`=0, `Z`=25, `AA`=26, `AB`=27); rows
+    /// are the 1-based number in the reference minus one. Only ASCII `A`–`Z`
+    /// and digits are accepted; a lowercase or non-ASCII byte rejects the
+    /// reference.
     fn from_str(reference: &str) -> Result<Self, Self::Err> {
         parse(reference).ok_or(InvalidCellRef)
     }

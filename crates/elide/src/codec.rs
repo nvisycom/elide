@@ -1,16 +1,16 @@
 //! Codec: decode documents into modality payloads, then re-encode them.
 //!
 //! Format handlers (text, JSON, HTML, images, audio, …) sit behind a
-//! [`FormatRegistry`]: each turns raw bytes into something recognizers
-//! and operators can address, then folds the redactions back into the
-//! original container. The codec *contracts* come from [`elide_codec`]; the
+//! [`FormatRegistry`]: each turns raw bytes into something recognizers and
+//! operators can address, then folds the redactions back into the original
+//! container. The codec *contracts* come from [`elide_codec`]; the
 //! [`FormatRegistry`] that assembles the handlers comes from [`elide_format`].
 //!
 //! Every decode takes a [`HiddenContentPolicy`]: hidden content (metadata,
-//! comments and revisions, previews, scripts, external references) is
-//! stripped before detection runs, every document embedded in the decoded one
-//! is handled under the same policy, and every encode checks the output still
-//! carries none.
+//! comments and revisions, previews, scripts, external references) is stripped
+//! before detection runs, every document embedded in the decoded one is handled
+//! under the same policy, and every encode checks the output still carries
+//! none.
 //!
 //! [`FormatRegistry`]: elide_format::FormatRegistry
 //! [`HiddenContentPolicy`]: crate::redaction::HiddenContentPolicy

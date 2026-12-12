@@ -12,8 +12,8 @@ use crate::Dictionary;
 const DEFAULT_BOOST: f32 = 0.35;
 
 /// A rule's context, compiled once at build time: its keywords per language
-/// (dictionary-sourced terms included), how they match, how much they lift,
-/// and its anchor.
+/// (dictionary-sourced terms included), how they match, how much they lift, and
+/// its anchor.
 pub(crate) struct CompiledContext {
     pub(super) keywords: Vec<Keywords>,
     pub(super) word_boundary: bool,

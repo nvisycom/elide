@@ -1,10 +1,10 @@
-//! The PDF access layer: an opened document ([`Pdf`]), read through
-//! [`reader`], changed through an [`Edit`] of it, and rendered through
-//! `render` (feature `render`).
+//! The PDF access layer: an opened document ([`Pdf`]), read through [`reader`],
+//! changed through an [`Edit`] of it, and rendered through `render` (feature
+//! `render`).
 //!
 //! Every other module reads a document as a [`Read`] (`pdf.read(Text)`) and
-//! changes one as a [`Redact`] (`edit.redact(ImageRedaction { .. })`), so
-//! `Pdf` and `Edit` stay the same however many modalities build on them.
+//! changes one as a [`Redact`] (`edit.redact(ImageRedaction { .. })`), so `Pdf`
+//! and `Edit` stay the same however many modalities build on them.
 
 pub(crate) mod reader;
 #[cfg(feature = "render")]
@@ -63,10 +63,9 @@ impl Pdf {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`] if the input
-    /// exceeds [`MAX_DOCUMENT_BYTES`], or
-    /// [`ErrorKind::MalformedInput`] if the
-    /// bytes are not a readable PDF.
+    /// [`ErrorKind::ResourceLimit`] if the input exceeds
+    /// [`MAX_DOCUMENT_BYTES`], or [`ErrorKind::MalformedInput`] if the bytes
+    /// are not a readable PDF.
     ///
     /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     /// [`MAX_DOCUMENT_BYTES`]: Self::MAX_DOCUMENT_BYTES
@@ -137,15 +136,14 @@ impl Pdf {
 }
 
 /// Each stream's `/Filter` and `/DecodeParms` with the references in them
-/// followed. lopdf reads both only as direct values: it decodes a stream
-/// whose filter is a reference as if it had none, so its encoded bytes would
-/// be read, and written back, as its content.
+/// followed. lopdf reads both only as direct values: it decodes a stream whose
+/// filter is a reference as if it had none, so its encoded bytes would be read,
+/// and written back, as its content.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::ResourceLimit`] if
-/// the values inlined, shared ones counted once per stream that holds them,
-/// come to more than [`MAX_INLINED_BYTES`].
+/// [`ErrorKind::ResourceLimit`] if the values inlined, shared ones counted once
+/// per stream that holds them, come to more than [`MAX_INLINED_BYTES`].
 ///
 /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
 fn inline_encodings(doc: &mut Document) -> Result<()> {
@@ -175,8 +173,8 @@ fn inline_encodings(doc: &mut Document) -> Result<()> {
 }
 
 /// The most bytes of values [`inline_encodings`] copies into a document's
-/// stream dictionaries, each value costing [`INLINED_VALUE_COST`] and a
-/// string or name its bytes too.
+/// stream dictionaries, each value costing [`INLINED_VALUE_COST`] and a string
+/// or name its bytes too.
 const MAX_INLINED_BYTES: usize = 16 * 1024 * 1024;
 
 /// What one inlined value costs, beyond its bytes.
@@ -208,8 +206,7 @@ impl Inlining<'_> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`] if
-    /// the budget runs out.
+    /// [`ErrorKind::ResourceLimit`] if the budget runs out.
     ///
     /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn inline(&mut self, value: &Object, depth: usize) -> Result<Object> {
@@ -247,8 +244,8 @@ impl Inlining<'_> {
     }
 }
 
-/// What a copy of `value` costs: [`INLINED_VALUE_COST`] for it and each
-/// value it holds, and the bytes of each string and name.
+/// What a copy of `value` costs: [`INLINED_VALUE_COST`] for it and each value
+/// it holds, and the bytes of each string and name.
 fn size(value: &Object) -> usize {
     INLINED_VALUE_COST
         + match value {
@@ -260,15 +257,15 @@ fn size(value: &Object) -> usize {
         }
 }
 
-/// How many `endobj`s past the encryption dictionary's offset are tried as
-/// its end.
+/// How many `endobj`s past the encryption dictionary's offset are tried as its
+/// end.
 const MAX_ENCRYPT_ENDS: usize = 16;
 
 /// Whether the decrypted `doc`, parsed from `bytes`, holds embedded files
 /// encrypted under a crypt filter of their own (`/EFF`, 7.6.2), which lopdf
-/// does not apply, so their data is still ciphertext: it has an embedded
-/// file, and its encryption dictionary selects for them a filter other than
-/// its stream default.
+/// does not apply, so their data is still ciphertext: it has an embedded file,
+/// and its encryption dictionary selects for them a filter other than its
+/// stream default.
 ///
 /// lopdf drops the encryption dictionary on load, so `/EFF` is read from the
 /// dictionary's own bytes. When that can't be read, the filter the files are
@@ -299,8 +296,8 @@ fn own_file_filter(doc: &Document, bytes: &[u8]) -> bool {
 }
 
 /// Whether `object`, or a value it holds up to [`MAX_ENCRYPT_DEPTH`] levels
-/// down, is a file specification embedding a file (its `/EF` names a
-/// stream) or an embedded file stream.
+/// down, is a file specification embedding a file (its `/EF` names a stream) or
+/// an embedded file stream.
 fn embeds_files(doc: &Document, object: &Object, depth: usize) -> bool {
     if depth > MAX_ENCRYPT_DEPTH {
         return false;
@@ -330,14 +327,14 @@ fn embeds_files(doc: &Document, object: &Object, depth: usize) -> bool {
 /// How deep [`embeds_files`] looks into an object's values held in place.
 const MAX_ENCRYPT_DEPTH: usize = 32;
 
-/// The `/EFF` of `doc`'s encryption dictionary, read from `bytes` with
-/// lopdf's content parser (which reads a dictionary as an operand):
-/// `Some(None)` when it has none, `None` when the dictionary, or an `/EFF`
-/// that is not a name, cannot be read.
+/// The `/EFF` of `doc`'s encryption dictionary, read from `bytes` with lopdf's
+/// content parser (which reads a dictionary as an operand): `Some(None)` when
+/// it has none, `None` when the dictionary, or an `/EFF` that is not a name,
+/// cannot be read.
 ///
 /// The dictionary ends at the first `endobj` that parses as the operator
-/// closing it: one inside a comment or a string is no end, so each is tried
-/// in turn, up to [`MAX_ENCRYPT_ENDS`].
+/// closing it: one inside a comment or a string is no end, so each is tried in
+/// turn, up to [`MAX_ENCRYPT_ENDS`].
 fn file_filter(doc: &Document, bytes: &[u8]) -> Option<Option<Vec<u8>>> {
     let id = doc.encryption_state.as_ref()?.encrypt_object_id()?;
     let Some(XrefEntry::Normal { offset, .. }) = doc.reference_table.get(id.0) else {
@@ -389,9 +386,9 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::ResourceLimit);
     }
 
-    /// A large value many streams name as their encoding is inlined into
-    /// each, so the copies are bounded together: past the bound the
-    /// document is refused, not expanded.
+    /// A large value many streams name as their encoding is inlined into each,
+    /// so the copies are bounded together: past the bound the document is
+    /// refused, not expanded.
     #[test]
     fn inlined_encodings_are_bounded() {
         let mut doc = blank();
@@ -496,9 +493,8 @@ mod tests {
     }
 
     /// Attached files under a crypt filter of their own are still ciphertext
-    /// once lopdf decrypts the rest, so the document is refused; one that
-    /// only defines such a filter, or selects the stream default for them,
-    /// is read.
+    /// once lopdf decrypts the rest, so the document is refused; one that only
+    /// defines such a filter, or selects the stream default for them, is read.
     #[test]
     fn a_pdf_whose_files_have_their_own_crypt_filter_is_refused() {
         let mut doc = document();

@@ -6,8 +6,7 @@ use super::shipped_pattern;
 use crate::Pattern;
 
 shipped_pattern!(
-    /// HETU, Finnish personal identity code with mod-31 control
-    /// character.
+    /// HETU, Finnish personal identity code with mod-31 control character.
     fn hetu from "../../../assets/patterns/fi/identity/hetu.toml"
 );
 

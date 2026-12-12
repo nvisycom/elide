@@ -1,5 +1,5 @@
-//! End-to-end: shipped patterns + dictionaries against the
-//! SE-jurisdiction fixtures (`testdata/inputs/se/<domain>.txt`).
+//! End-to-end: shipped patterns + dictionaries against the SE-jurisdiction
+//! fixtures (`testdata/inputs/se/<domain>.txt`).
 
 mod fixtures;
 

@@ -7,14 +7,13 @@
 //! - `T`, Singapore citizen / PR born 2000+
 //! - `F`, foreigner (Long-Term Pass) issued before 2000
 //! - `G`, foreigner issued 2000+
-//! - `M`, foreigner issued 2022+ (introduced after the original
-//!   NRIC spec; check digit uses a different table and offset).
+//! - `M`, foreigner issued 2022+ (introduced after the original NRIC spec;
+//!   check digit uses a different table and offset).
 //!
-//! Algorithm: weighted sum of the 7 digits with
-//! `[2, 7, 6, 5, 4, 3, 2]`, plus an offset of 4 for `T`/`G`
-//! and 3 for `M`. The remainder mod 11 indexes into a
-//! prefix-specific letter alphabet; for `M`, the table is read
-//! at position `10 - r`.
+//! Algorithm: weighted sum of the 7 digits with `[2, 7, 6, 5, 4, 3, 2]`, plus
+//! an offset of 4 for `T`/`G` and 3 for `M`. The remainder mod 11 indexes into
+//! a prefix-specific letter alphabet; for `M`, the table is read at position
+//! `10 - r`.
 
 const ST_TABLE: &[u8; 11] = b"JZIHGFEDCBA";
 const FG_TABLE: &[u8; 11] = b"XWUTRQPNMLK";

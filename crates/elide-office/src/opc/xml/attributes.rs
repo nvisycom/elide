@@ -3,11 +3,10 @@
 //!
 //! A format names its text attributes in two closed lists. A visible one (a
 //! sheet name, a dropdown entry) or one the policy keeps (a comment's author
-//! under [`ScanAsContent`]) is surfaced
-//! for detection like element text, through the format's
-//! [`PartClassifier::text_attributes`].
-//! A hidden one (alternative text, a tooltip) is stripped by
-//! [`HiddenAttributes`] and recorded.
+//! under [`ScanAsContent`]) is surfaced for detection like element text,
+//! through the format's [`PartClassifier::text_attributes`]. A hidden one
+//! (alternative text, a tooltip) is stripped by [`HiddenAttributes`] and
+//! recorded.
 //!
 //! [`ScanAsContent`]: elide_core::redaction::Disposition::ScanAsContent
 //! [`PartClassifier::text_attributes`]: crate::opc::PartClassifier::text_attributes
@@ -187,9 +186,9 @@ impl Rules for HiddenAttributes {
 /// it says nothing about when.
 pub(crate) const NEUTRAL_DATE: &str = "1970-01-01T00:00:00Z";
 
-/// Alternative text, in every format: the description and title of a drawing
-/// or picture, and a legacy VML shape's alternative text and title, which may
-/// hold the file name the picture was inserted from.
+/// Alternative text, in every format: the description and title of a drawing or
+/// picture, and a legacy VML shape's alternative text and title, which may hold
+/// the file name the picture was inserted from.
 pub(crate) const ALTERNATIVE_TEXT: HiddenAttributes = HiddenAttributes::strip(
     HiddenContent::AlternativeText,
     &[

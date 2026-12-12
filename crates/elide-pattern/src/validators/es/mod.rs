@@ -1,7 +1,7 @@
 //! Post-match validators for Spanish identifiers: the NIE, NIF, and CIF.
 //!
-//! Registered under the [`ValidatorRegistry::builtin`] set with
-//! dotted names, `"es.nif"`, `"es.nie"`, `"es.cif"`.
+//! Registered under the [`ValidatorRegistry::builtin`] set with dotted names,
+//! `"es.nif"`, `"es.nie"`, `"es.cif"`.
 //!
 //! [`ValidatorRegistry::builtin`]: super::ValidatorRegistry::builtin
 

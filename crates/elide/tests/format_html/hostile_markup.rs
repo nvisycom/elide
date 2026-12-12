@@ -1,6 +1,6 @@
 //! Markup a browser reads differently from an XML parser: attributes after a
-//! `/`, unquoted values, and script URLs spelled with HTML references are
-//! read as a browser reads them, so their handlers are removed and their PII
+//! `/`, unquoted values, and script URLs spelled with HTML references are read
+//! as a browser reads them, so their handlers are removed and their PII
 //! redacted; a construct a browser ends early refuses the document.
 
 use elide::Result;

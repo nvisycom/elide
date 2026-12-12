@@ -9,10 +9,10 @@ use crate::primitive::ComponentId;
 /// A named, versioned part of the pipeline: a recognizer, enricher, or
 /// operator.
 ///
-/// Its [`id`] is recorded on every audit event it produces, so a
-/// trail names not just *which* component ran but *which build* of it. A
-/// component built into a crate versions with the crate; an operator versions
-/// its algorithm by hand, bumping it when its output changes.
+/// Its [`id`] is recorded on every audit event it produces, so a trail names
+/// not just *which* component ran but *which build* of it. A component built
+/// into a crate versions with the crate; an operator versions its algorithm by
+/// hand, bumping it when its output changes.
 ///
 /// Derive it rather than writing it: `#[derive(Component)]` takes the crate's
 /// name and version, `#[component(name = "...", version = "...")]` fixes

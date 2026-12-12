@@ -18,8 +18,8 @@ use crate::{FlaggedItem, FormatId, Stream};
 /// document stores across several items is read whole; reads and redacts by
 /// decoded offset, across items; and lifts a chunk-local finding to source
 /// coordinates via the [`SourceAddresser`]. It owns the decoded items; the
-/// format's [`Native`] document reads the redacted ones through
-/// [`items`] to write the document out.
+/// format's [`Native`] document reads the redacted ones through [`items`] to
+/// write the document out.
 ///
 /// It is named after the format it was decoded from.
 ///
@@ -79,8 +79,8 @@ impl<A: Send + Sync + 'static> ExtractStream<A> {
         TextLocation::source(range, source)
     }
 
-    /// `hint`, located in the source the items were parsed from, located in
-    /// the raw source instead ([`SourceAddresser::in_source`]), so a boost it
+    /// `hint`, located in the source the items were parsed from, located in the
+    /// raw source instead ([`SourceAddresser::in_source`]), so a boost it
     /// causes records where its context is. A hint inline in the text, or one
     /// that maps onto nothing, keeps its location.
     fn hint_in_source(&self, hint: &ResolvedHint<Text>) -> ResolvedHint<Text> {
@@ -98,12 +98,11 @@ impl<A: Send + Sync + 'static> ExtractStream<A> {
 
     /// The decoded span `location` addresses, checked against the text.
     ///
-    /// A resolved location is addressed by its decoded
-    /// [`range`] alone, the span a read covers; its
-    /// source references describe it but never narrow it. A reviewer mark has
-    /// no span yet: each of its references is reverse-resolved via
-    /// [`SourceAddresser::locate_source`], and together they must cover one
-    /// run of text.
+    /// A resolved location is addressed by its decoded [`range`] alone, the
+    /// span a read covers; its source references describe it but never narrow
+    /// it. A reviewer mark has no span yet: each of its references is
+    /// reverse-resolved via [`SourceAddresser::locate_source`], and together
+    /// they must cover one run of text.
     ///
     /// # Errors
     ///
@@ -284,9 +283,9 @@ mod tests {
 
     impl SourceAddresser<()> for Unaddressed {}
 
-    /// Addresses each item's value as its own source: a reference is a range
-    /// of the concatenated values, within one item. It reads `item.value`, so
-    /// it holds only before a write, when each value is as read.
+    /// Addresses each item's value as its own source: a reference is a range of
+    /// the concatenated values, within one item. It reads `item.value`, so it
+    /// holds only before a write, when each value is as read.
     struct Identity;
 
     impl SourceAddresser<()> for Identity {
@@ -423,8 +422,8 @@ mod tests {
         );
     }
 
-    /// A cover marks each item's part in place, keeping every item's extent
-    /// and the separator between them.
+    /// A cover marks each item's part in place, keeping every item's extent and
+    /// the separator between them.
     #[tokio::test]
     async fn a_cover_across_items_marks_each_in_place() {
         let mut stream = stream();
@@ -533,8 +532,8 @@ mod tests {
         );
     }
 
-    /// A range past the text, or a mark the addresser cannot place, is an
-    /// error rather than a skipped entity.
+    /// A range past the text, or a mark the addresser cannot place, is an error
+    /// rather than a skipped entity.
     #[tokio::test]
     async fn an_unaddressable_location_is_an_error() {
         let mut stream = stream();
@@ -547,8 +546,8 @@ mod tests {
         assert!(stream.write_at(batch).await.is_err());
     }
 
-    /// Addresses each item by the source range its value was read from,
-    /// byte for byte.
+    /// Addresses each item by the source range its value was read from, byte
+    /// for byte.
     struct Spans;
 
     impl SourceAddresser<Range<usize>> for Spans {
@@ -582,8 +581,8 @@ mod tests {
         }
     }
 
-    /// `{"a":"long secret","b":"Bob"}` as read: its two values, at their
-    /// source bytes.
+    /// `{"a":"long secret","b":"Bob"}` as read: its two values, at their source
+    /// bytes.
     fn spans() -> ExtractStream<Range<usize>> {
         let item = |value: &str, at: usize| ExtractedItem {
             address: at..at + value.len(),
@@ -596,10 +595,10 @@ mod tests {
         ExtractStream::new(FormatId::new("test"), items, Spans)
     }
 
-    /// After a write, source references still address the source as read:
-    /// text a redaction left lifts to its own bytes there, what it wrote to
-    /// the bytes it replaced, and a reference to them finds them where they
-    /// now read.
+    /// After a write, source references still address the source as read: text
+    /// a redaction left lifts to its own bytes there, what it wrote to the
+    /// bytes it replaced, and a reference to them finds them where they now
+    /// read.
     #[tokio::test]
     async fn source_references_address_the_source_as_read_after_a_write() {
         let mut stream = spans();
@@ -660,9 +659,9 @@ mod tests {
         assert_eq!(values_of(&stream), ["X Y", "Bob"]);
     }
 
-    /// A reference to bytes a removal took at the end of the stream resolves
-    /// to the empty span there, and redacts nothing; one past the stream is
-    /// still refused.
+    /// A reference to bytes a removal took at the end of the stream resolves to
+    /// the empty span there, and redacts nothing; one past the stream is still
+    /// refused.
     #[tokio::test]
     async fn a_removal_at_the_end_of_the_stream_resolves_empty() {
         let item = ExtractedItem {

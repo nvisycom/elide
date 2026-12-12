@@ -6,8 +6,7 @@ use super::shipped_pattern;
 use crate::Pattern;
 
 shipped_pattern!(
-    /// NIN, 11-digit National Identification Number with
-    /// Verhoeff checksum.
+    /// NIN, 11-digit National Identification Number with Verhoeff checksum.
     fn nin from "../../../assets/patterns/ng/identity/nin.toml"
 );
 shipped_pattern!(

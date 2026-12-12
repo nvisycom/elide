@@ -14,10 +14,9 @@ use crate::fixtures::{
 };
 use crate::pdf::Pdf;
 
-/// A case: a document, and whether its source document is compared too, as
-/// it is where a font gives no widths but embeds a program the rebuild reads
-/// them from ([`reads_programs`]), unless the case says the two read it
-/// unlike.
+/// A case: a document, and whether its source document is compared too, as it
+/// is where a font gives no widths but embeds a program the rebuild reads them
+/// from ([`reads_programs`]), unless the case says the two read it unlike.
 struct Case {
     name: String,
     bytes: Vec<u8>,
@@ -54,8 +53,7 @@ impl Case {
             .collect()
     }
 
-    /// What the reader and PDFium disagree on, or why they can't be
-    /// compared.
+    /// What the reader and PDFium disagree on, or why they can't be compared.
     fn compared(&self) -> Result<Vec<String>, String> {
         let source = Pdf::open(&self.bytes).map_err(|e| format!("it can't be opened: {e}"))?;
         let rebuilt = rebuilt(&source)?;
@@ -95,10 +93,10 @@ impl Case {
     }
 }
 
-/// Text showing `codes` in `/F1` at `size`, in rows of 16 from the top left
-/// of a 612 by 792 page, each ending in `|`, which every encoding here gives
-/// a glyph with a width, so every code is followed on its line and how far
-/// it moves the pen is told.
+/// Text showing `codes` in `/F1` at `size`, in rows of 16 from the top left of
+/// a 612 by 792 page, each ending in `|`, which every encoding here gives a
+/// glyph with a width, so every code is followed on its line and how far it
+/// moves the pen is told.
 fn rows(size: i64, codes: &[u8]) -> Vec<Operation> {
     let mut ops = vec![
         Operation::new("BT", vec![]),
@@ -129,8 +127,8 @@ fn drawn(font: Dictionary, ops: Vec<Operation>) -> Vec<u8> {
     document(|pdf| Page::new().font("F1", pdf.add(font)).ops(ops))
 }
 
-/// A one-page document drawing every single-byte code past the control
-/// codes with `font` as `/F1`.
+/// A one-page document drawing every single-byte code past the control codes
+/// with `font` as `/F1`.
 fn every_code(font: Dictionary) -> Vec<u8> {
     drawn(font, rows(12, &(0x20..=0xFF).collect::<Vec<u8>>()))
 }
@@ -173,12 +171,11 @@ fn flagged(subtype: &str, base_font: &str, flags: i64) -> Dictionary {
     }
 }
 
-/// Fonts naming a standard face and embedding no program: each face, by
-/// its own name and by others, with each base encoding and with
-/// differences, and flagged in each way that picks the encoding a code
-/// reads by. Only their rebuilt documents are compared, as they embed no
-/// program: a renderer sizes and selects their glyphs by its own substitute
-/// for the face.
+/// Fonts naming a standard face and embedding no program: each face, by its own
+/// name and by others, with each base encoding and with differences, and
+/// flagged in each way that picks the encoding a code reads by. Only their
+/// rebuilt documents are compared, as they embed no program: a renderer sizes
+/// and selects their glyphs by its own substitute for the face.
 fn standard() -> Vec<Case> {
     let mut cases = Vec::new();
     for face in FACES {
@@ -252,8 +249,8 @@ fn standard() -> Vec<Case> {
     cases
 }
 
-/// What text state, matrices and operators move glyphs by, drawn in
-/// Helvetica, so only their rebuilt documents are compared.
+/// What text state, matrices and operators move glyphs by, drawn in Helvetica,
+/// so only their rebuilt documents are compared.
 fn placement() -> Vec<Case> {
     const SAMPLE: &str = "(Jane Roe, jane@roe.io 555 0100)";
     vec![
@@ -662,11 +659,10 @@ const SANS_JP: &[u8] = include_bytes!("../../../../testdata/fonts/ElideTestSansJ
 const MATH: &[u8] = include_bytes!("../../../../testdata/fonts/ElideTestMath.ttf");
 const CMR10: &[u8] = include_bytes!("../../../../testdata/fonts/cmr10.pfb");
 
-/// Fonts embedding a real program and giving no widths: TrueType programs
-/// with several `cmap` subtables, one with fewer horizontal metrics than
-/// glyphs and one with a format 12 subtable past the BMP, a CFF program with
-/// subroutines, as OpenType and bare, and a Type 1 program from its PFB
-/// segments.
+/// Fonts embedding a real program and giving no widths: TrueType programs with
+/// several `cmap` subtables, one with fewer horizontal metrics than glyphs and
+/// one with a format 12 subtable past the BMP, a CFF program with subroutines,
+/// as OpenType and bare, and a Type 1 program from its PFB segments.
 fn real() -> Vec<Case> {
     let font = |subtype: &str, file: FontFile, program: &[u8], flags: i64, extra: Dictionary| {
         document(|pdf| {
@@ -756,8 +752,8 @@ fn sans_glyphs() -> Vec<CidGlyph> {
 }
 
 /// The glyphs of the Japanese subset, by the CIDs of Source Han Sans's
-/// `Adobe-Identity-0` collection: its proportional Latin, kana, punctuation
-/// and ideographs.
+/// `Adobe-Identity-0` collection: its proportional Latin, kana, punctuation and
+/// ideographs.
 const SANS_JP_GLYPHS: [CidGlyph; 35] = [
     ('山', 15891, 1000),
     ('田', 27065, 1000),
@@ -796,12 +792,12 @@ const SANS_JP_GLYPHS: [CidGlyph; 35] = [
     ('ナ', 1595, 1000),
 ];
 
-/// A document drawing `glyphs` in two lines, the second with character and
-/// word spacing, by a Type0 font over `Identity-H` whose descendant of
-/// `subtype` embeds `program` as `file`, with the entries `extra` adds to it,
-/// and gives each glyph's width in `/W` if `widths`. Each glyph's code, the
-/// CID it draws, is what `code` gives it from its place in `glyphs`; its
-/// `/ToUnicode` maps each code to the glyph's text.
+/// A document drawing `glyphs` in two lines, the second with character and word
+/// spacing, by a Type0 font over `Identity-H` whose descendant of `subtype`
+/// embeds `program` as `file`, with the entries `extra` adds to it, and gives
+/// each glyph's width in `/W` if `widths`. Each glyph's code, the CID it draws,
+/// is what `code` gives it from its place in `glyphs`; its `/ToUnicode` maps
+/// each code to the glyph's text.
 fn composite_drawn(
     subtype: &str,
     file: FontFile,
@@ -873,13 +869,12 @@ fn composite_drawn(
 }
 
 /// Composite fonts embedding a real program, with and without `/W`: a
-/// CIDFontType2 with a TrueType program, its CIDs glyph indices by
-/// `Identity` or through a `/CIDToGIDMap` stream, and a CIDFontType0 with a
-/// CID-keyed CFF program, bare and as OpenType, whose CIDs reach glyphs
-/// through its charset. Without a `/ToUnicode` their text is unknown to
-/// both readers: their `Identity` ordering has no character collection, so
-/// the reader refuses them, and PDFium reads each code as the character of
-/// its value.
+/// CIDFontType2 with a TrueType program, its CIDs glyph indices by `Identity`
+/// or through a `/CIDToGIDMap` stream, and a CIDFontType0 with a CID-keyed CFF
+/// program, bare and as OpenType, whose CIDs reach glyphs through its charset.
+/// Without a `/ToUnicode` their text is unknown to both readers: their
+/// `Identity` ordering has no character collection, so the reader refuses them,
+/// and PDFium reads each code as the character of its value.
 fn composite_programs() -> Vec<Case> {
     let sans = sans_glyphs();
     let by_cid = |_: usize, &(_, cid, _): &CidGlyph| cid;

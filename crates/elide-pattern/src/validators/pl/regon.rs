@@ -1,9 +1,8 @@
 //! Polish REGON (Rejestr Gospodarki Narodowej) validator.
 //!
-//! 9 digits (entity-level) or 14 digits (unit-level). Both use
-//! a weighted-sum mod-11 check, with the 9-digit weights
-//! `[8, 9, 2, 3, 4, 5, 6, 7]` and the 14-digit weights
-//! `[2, 4, 8, 5, 0, 9, 7, 3, 6, 1, 2, 4, 8]`. A computed value
+//! 9 digits (entity-level) or 14 digits (unit-level). Both use a weighted-sum
+//! mod-11 check, with the 9-digit weights `[8, 9, 2, 3, 4, 5, 6, 7]` and the
+//! 14-digit weights `[2, 4, 8, 5, 0, 9, 7, 3, 6, 1, 2, 4, 8]`. A computed value
 //! of 10 means the REGON is invalid (never assigned).
 
 const WEIGHTS_9: [u32; 8] = [8, 9, 2, 3, 4, 5, 6, 7];

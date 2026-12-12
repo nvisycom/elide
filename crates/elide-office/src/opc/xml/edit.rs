@@ -8,8 +8,8 @@
 //! neutral one. Nothing is re-serialized, so formatting, namespace
 //! declarations, and every untouched element round-trip exactly. Element and
 //! attribute names are matched by namespace URI, never by prefix, so a part
-//! that binds `w:` to an unusual prefix is still recognized; a URI written
-//! with a reference is matched as the URI it spells, and a strict namespace is
+//! that binds `w:` to an unusual prefix is still recognized; a URI written with
+//! a reference is matched as the URI it spells, and a strict namespace is
 //! matched as its transitional twin, so a strict part is edited as a
 //! transitional one: every [`Name`] a [`Rules`] sees is already mapped.
 
@@ -71,16 +71,16 @@ pub(crate) enum Action {
     Keep,
     /// Remove the element with everything inside it.
     Remove,
-    /// Remove the element's own tags, keeping its children in its place,
-    /// each declaring again the namespaces the tags declared.
+    /// Remove the element's own tags, keeping its children in its place, each
+    /// declaring again the namespaces the tags declared.
     Unwrap,
 }
 
 /// The decisions an [`edit`] asks of a format, for each element it meets.
 pub(crate) trait Rules {
     /// The hidden content every removal these rules make is, or `None` for
-    /// rules whose removals are not hidden content of their own (a cascade
-    /// that follows another removal, or a check that removes nothing).
+    /// rules whose removals are not hidden content of their own (a cascade that
+    /// follows another removal, or a check that removes nothing).
     fn content(&self) -> Option<HiddenContent>;
 
     /// What to do with the element `name` carrying `attributes`: by default,
@@ -112,8 +112,8 @@ pub(crate) trait Rules {
 pub(crate) struct FirstSeen(RefCell<Option<String>>);
 
 impl FirstSeen {
-    /// Record the value `value` makes, unless one already is; `value` is
-    /// called only then.
+    /// Record the value `value` makes, unless one already is; `value` is called
+    /// only then.
     pub(crate) fn record(&self, value: impl FnOnce() -> String) {
         self.0.borrow_mut().get_or_insert_with(value);
     }
@@ -159,13 +159,12 @@ impl Edit for XmlComments {
     }
 }
 
-/// `raw` without each event `cuts` picks, each counted, or `None` when it
-/// picks none.
+/// `raw` without each event `cuts` picks, each counted, or `None` when it picks
+/// none.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if
-/// `raw` is not well-formed XML.
+/// [`ErrorKind::MalformedInput`] if `raw` is not well-formed XML.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn cut_events(raw: &str, cuts: impl Fn(&Event<'_>) -> bool) -> Result<Option<Edited>> {
@@ -330,9 +329,9 @@ impl<S: Default> Cut<S> {
     }
 }
 
-/// A part as an [`Edit`] changed it: its new text, and how many items the
-/// edit changed (an element removed or unwrapped, an attribute removed or
-/// given a neutral value, an event cut, as the edit counts them).
+/// A part as an [`Edit`] changed it: its new text, and how many items the edit
+/// changed (an element removed or unwrapped, an attribute removed or given a
+/// neutral value, an event cut, as the edit counts them).
 #[derive(Debug)]
 pub(crate) struct Edited {
     pub(crate) text: String,
@@ -340,8 +339,8 @@ pub(crate) struct Edited {
 }
 
 impl Edited {
-    /// `raw` with `cuts` [spliced], each kept span [joined],
-    /// `count` items changed, or `None` when there are no cuts.
+    /// `raw` with `cuts` [spliced], each kept span [joined], `count` items
+    /// changed, or `None` when there are no cuts.
     ///
     /// [spliced]: splice
     /// [joined]: push_joined
@@ -490,8 +489,8 @@ pub(crate) fn edit(raw: &str, rules: &dyn Rules) -> Result<Option<Edited>> {
 }
 
 /// An element open in an [`edit`]: what was done with it, and where in the
-/// carried declarations those its children declare again, and those it
-/// carries itself, begin.
+/// carried declarations those its children declare again, and those it carries
+/// itself, begin.
 struct Opened {
     action: Action,
     carried_from: usize,
@@ -554,15 +553,15 @@ fn attributes<'a>(
     Ok(out)
 }
 
-/// The local name of the element `e` opens, its prefix dropped (`dc:creator`
-/// is `creator`).
+/// The local name of the element `e` opens, its prefix dropped (`dc:creator` is
+/// `creator`).
 pub(crate) fn local_name(e: &BytesStart<'_>) -> String {
     e.local_name().into_inner().to_owned()
 }
 
 /// The byte length of a leading UTF-8 BOM (`U+FEFF`), or 0 if absent. quick-xml
-/// skips it and reports positions past it, so spans over the original bytes must
-/// add it back.
+/// skips it and reports positions past it, so spans over the original bytes
+/// must add it back.
 pub(crate) fn bom_len(raw: &str) -> usize {
     const BOM: char = '\u{feff}';
     if raw.starts_with(BOM) {
@@ -577,7 +576,8 @@ pub(crate) fn bom_len(raw: &str) -> usize {
 pub(crate) struct SpannedReader<R> {
     /// The reader, for what else it tells (a namespace resolver).
     pub(crate) reader: R,
-    /// The byte length of the part's BOM, which quick-xml's positions leave out.
+    /// The byte length of the part's BOM, which quick-xml's positions leave
+    /// out.
     bom: usize,
     /// Where the last event read ended.
     last: usize,
@@ -694,13 +694,12 @@ impl Skipped {
 
     /// What a reader that removes elements does with each `event`, ending at
     /// `end`, once [`refuse_doctype`] has seen it: read an event inside the
-    /// element `removing` skips, cutting the element whole into `cuts` once
-    /// its end tag is read. `true` when the event was inside it.
+    /// element `removing` skips, cutting the element whole into `cuts` once its
+    /// end tag is read. `true` when the event was inside it.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// the part ends inside the element.
+    /// [`ErrorKind::MalformedInput`] if the part ends inside the element.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn skip<S: Default>(
@@ -724,8 +723,7 @@ impl Skipped {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// the part ends inside it.
+    /// [`ErrorKind::MalformedInput`] if the part ends inside it.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn read(&mut self, event: &Event<'_>, end: usize) -> Result<Option<Range<usize>>> {
@@ -744,14 +742,13 @@ impl Skipped {
     }
 }
 
-/// Refuse `event` if it is a document type declaration, which every reader
-/// that rewrites a part checks each event for: a DTD's entities expand into
-/// text no extraction reads, and OOXML never uses one.
+/// Refuse `event` if it is a document type declaration, which every reader that
+/// rewrites a part checks each event for: a DTD's entities expand into text no
+/// extraction reads, and OOXML never uses one.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] on
-/// a document type declaration.
+/// [`ErrorKind::MalformedInput`] on a document type declaration.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn refuse_doctype(event: &Event<'_>) -> Result<()> {
@@ -762,9 +759,9 @@ pub(crate) fn refuse_doctype(event: &Event<'_>) -> Result<()> {
 }
 
 /// `raw` with each of `cuts` replaced by its text, cuts applied in order of
-/// where they start (an insertion ahead of a cut starting where it does). A
-/// cut may nest in or overlap one before it: only the part past what is
-/// already cut goes, and its text is still written.
+/// where they start (an insertion ahead of a cut starting where it does). A cut
+/// may nest in or overlap one before it: only the part past what is already cut
+/// goes, and its text is still written.
 pub(crate) fn splice<S: AsRef<str>>(raw: &str, cuts: Vec<Cut<S>>) -> String {
     splice_with(raw, cuts, String::push_str)
 }
@@ -859,8 +856,7 @@ impl Growth {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`]
-    /// once the part outgrows its limit.
+    /// [`ErrorKind::MalformedInput`] once the part outgrows its limit.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn count<S: AsRef<str>>(&mut self, cuts: &[Cut<S>]) -> Result<()> {
@@ -877,9 +873,9 @@ impl Growth {
     }
 }
 
-/// Append the source span `kept` to `text`. A `]]>` is not allowed in text,
-/// so where a cut joins `]` to `]>` its `>` is written as a reference; no
-/// tag ends in `]`, so such a join is always in text.
+/// Append the source span `kept` to `text`. A `]]>` is not allowed in text, so
+/// where a cut joins `]` to `]>` its `>` is written as a reference; no tag ends
+/// in `]`, so such a join is always in text.
 pub(crate) fn push_joined(text: &mut String, kept: &str) {
     let before = text
         .bytes()
@@ -913,14 +909,13 @@ pub(crate) fn splice_checked<S: AsRef<str>>(
     Ok(splice(raw, cuts))
 }
 
-/// Check that each of `ranges`, in order of where they start, lies within
-/// `raw` on character boundaries and clear of the one before it, for a splice
-/// into the part `part`.
+/// Check that each of `ranges`, in order of where they start, lies within `raw`
+/// on character boundaries and clear of the one before it, for a splice into
+/// the part `part`.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Processing`] naming the
-/// first range that does not.
+/// [`ErrorKind::Processing`] naming the first range that does not.
 ///
 /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
 pub(crate) fn check_cuts(
@@ -963,8 +958,8 @@ pub(crate) struct AttributeSource {
 /// Where a whole attribute and its value are written in a part.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AttributeExtent {
-    /// From the whitespace before its name to past its closing quote: what
-    /// goes when the attribute is removed.
+    /// From the whitespace before its name to past its closing quote: what goes
+    /// when the attribute is removed.
     pub(crate) whole: Range<usize>,
     /// Its value inside the quotes.
     pub(crate) value: Range<usize>,
@@ -974,8 +969,7 @@ pub(crate) struct AttributeExtent {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if
-/// `attr` was not read straight out of `raw`.
+/// [`ErrorKind::MalformedInput`] if `attr` was not read straight out of `raw`.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn attribute_source(raw: &str, attr: &XmlAttribute<'_>) -> Result<AttributeSource> {
@@ -999,8 +993,8 @@ pub(crate) fn attribute_source(raw: &str, attr: &XmlAttribute<'_>) -> Result<Att
 ///
 /// As [`attribute_source`].
 pub(crate) fn attribute_extent(raw: &str, attr: &XmlAttribute<'_>) -> Result<AttributeExtent> {
-    /// The closing quote after a value, `"` or `'`: one byte, and always
-    /// there, as quick-xml reads no unquoted value.
+    /// The closing quote after a value, `"` or `'`: one byte, and always there,
+    /// as quick-xml reads no unquoted value.
     const CLOSING_QUOTE: usize = 1;
     let AttributeSource { key, value } = attribute_source(raw, attr)?;
     let start = raw[..key.start]

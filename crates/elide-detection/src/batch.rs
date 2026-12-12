@@ -13,8 +13,7 @@ use elide_core::{Error, Result};
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Recognition`] when the count
-/// differs.
+/// [`ErrorKind::Recognition`] when the count differs.
 ///
 /// [`Recognizer::recognize_batch`]: elide_core::recognition::Recognizer::recognize_batch
 /// [`ErrorKind::Recognition`]: elide_core::ErrorKind::Recognition

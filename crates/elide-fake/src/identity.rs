@@ -1,27 +1,24 @@
-//! [`Identity`]: stable per-entity key used to seed the
-//! generator RNG.
+//! [`Identity`]: stable per-entity key used to seed the generator RNG.
 //!
-//! Two-mention coreference (same real-world entity recognized
-//! more than once in a document) must collapse to the same fake
-//! value so a reader can follow it through the redacted text.
-//! The RNG seed therefore keys on the entity's coreference id
-//! when one is set, and on the entity's UUID bytes otherwise.
+//! Two-mention coreference (same real-world entity recognized more than once in
+//! a document) must collapse to the same fake value so a reader can follow it
+//! through the redacted text. The RNG seed therefore keys on the entity's
+//! coreference id when one is set, and on the entity's UUID bytes otherwise.
 
 use std::hash::{Hash, Hasher};
 
 use elide_core::entity::Entity;
 use elide_core::modality::Modality;
 
-/// Identity key used to seed the generator RNG. Prefers the
-/// coreference id (shared across mentions of the same
-/// real-world entity) and falls back to the entity's UUID bytes
-/// when the recognizer did not resolve a cluster.
+/// Identity key used to seed the generator RNG. Prefers the coreference id
+/// (shared across mentions of the same real-world entity) and falls back to the
+/// entity's UUID bytes when the recognizer did not resolve a cluster.
 pub(crate) enum Identity<'a> {
-    /// Coreference cluster id, every mention of the same
-    /// real-world entity shares this.
+    /// Coreference cluster id, every mention of the same real-world entity
+    /// shares this.
     Coref(&'a str),
-    /// Per-entity UUID bytes, distinct per recognized mention
-    /// when no coref is set.
+    /// Per-entity UUID bytes, distinct per recognized mention when no coref is
+    /// set.
     Uuid([u8; 16]),
 }
 

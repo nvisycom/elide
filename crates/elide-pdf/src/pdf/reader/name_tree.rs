@@ -1,5 +1,5 @@
-//! Reading name trees (7.9.6): the trees under the catalog's
-//! `/Names`, node by node.
+//! Reading name trees (7.9.6): the trees under the catalog's `/Names`, node by
+//! node.
 
 use std::collections::BTreeSet;
 
@@ -22,21 +22,21 @@ pub(crate) enum Node {
     InlineRoot(Option<ObjectId>),
 }
 
-/// One name tree of a document, read once: its nodes, so pairs can be
-/// dropped in place, and its key/value pairs in tree order.
+/// One name tree of a document, read once: its nodes, so pairs can be dropped
+/// in place, and its key/value pairs in tree order.
 pub(crate) struct NameTree<'a> {
     pub(crate) nodes: Vec<Node>,
     pub(crate) pairs: Vec<(&'a Object, &'a Object)>,
-    /// Whether every node was read: none failed to resolve, recurred, lay
-    /// past [`MAX_TREE_DEPTH`], or held an unpaired name. A caller that must
-    /// see every pair refuses an incomplete tree; one that may miss a pair
-    /// reads what was.
+    /// Whether every node was read: none failed to resolve, recurred, lay past
+    /// [`MAX_TREE_DEPTH`], or held an unpaired name. A caller that must see
+    /// every pair refuses an incomplete tree; one that may miss a pair reads
+    /// what was.
     pub(crate) complete: bool,
 }
 
 impl<'a> NameTree<'a> {
-    /// The tree `tree` (`/EmbeddedFiles`, `/Dests`, ...) of `doc`'s
-    /// `/Names`, empty when the document has none.
+    /// The tree `tree` (`/EmbeddedFiles`, `/Dests`, ...) of `doc`'s `/Names`,
+    /// empty when the document has none.
     pub(crate) fn read(doc: &'a Document, tree: &[u8]) -> Self {
         let mut reader = Reader {
             doc,
@@ -71,8 +71,8 @@ impl<'a> NameTree<'a> {
     }
 }
 
-/// One name tree being read: the document and tree, the objects already
-/// read, so none is read twice, and the tree as read so far.
+/// One name tree being read: the document and tree, the objects already read,
+/// so none is read twice, and the tree as read so far.
 struct Reader<'a, 't> {
     doc: &'a Document,
     tree: &'t [u8],
@@ -130,9 +130,9 @@ impl<'a> Reader<'a, '_> {
         }
     }
 
-    /// The array `value` resolves to, read once: an array object another
-    /// node already named, which no real tree shares, is not read again, so
-    /// a tree that shares one among many nodes costs its size once.
+    /// The array `value` resolves to, read once: an array object another node
+    /// already named, which no real tree shares, is not read again, so a tree
+    /// that shares one among many nodes costs its size once.
     fn array(&mut self, value: &'a Object) -> Option<&'a Vec<Object>> {
         let array = match value {
             Object::Reference(_) if !self.visit(value) => None,
@@ -143,8 +143,8 @@ impl<'a> Reader<'a, '_> {
     }
 
     /// Mark the object the reference `value` ends at, through any chain of
-    /// references, read: whether it was not already, and `false` when it
-    /// does not resolve.
+    /// references, read: whether it was not already, and `false` when it does
+    /// not resolve.
     fn visit(&mut self, value: &Object) -> bool {
         match self.doc.dereference(value) {
             Ok((Some(id), _)) => self.visited.insert(id),
@@ -189,8 +189,8 @@ mod tests {
     use super::*;
     use crate::fixtures::blank;
 
-    /// A document whose `/Dests` tree has a kid that does not resolve, then
-    /// a leaf held in a referenced `/Names` array.
+    /// A document whose `/Dests` tree has a kid that does not resolve, then a
+    /// leaf held in a referenced `/Names` array.
     fn document() -> Document {
         let mut doc = blank();
         let names = doc.add_object(Object::Array(vec![
@@ -242,8 +242,7 @@ mod tests {
         assert_eq!(tree.pairs.len(), 1);
     }
 
-    /// A node reached through two references, one to the other, is read
-    /// once.
+    /// A node reached through two references, one to the other, is read once.
     #[test]
     fn a_node_named_through_another_reference_is_read_once() {
         let mut doc = blank();
@@ -259,8 +258,8 @@ mod tests {
         assert_eq!(tree.pairs.len(), 1);
     }
 
-    /// A null `/Names`, held in place or referred to, is no entry: the
-    /// node's kids are still read.
+    /// A null `/Names`, held in place or referred to, is no entry: the node's
+    /// kids are still read.
     #[test]
     fn a_null_names_entry_is_skipped() {
         let mut doc = blank();
@@ -279,8 +278,8 @@ mod tests {
         assert_eq!(tree.pairs.len(), 1);
     }
 
-    /// A `/Names` referring to nothing holds no pairs, and the kids are
-    /// still read; a null root is no tree, read whole.
+    /// A `/Names` referring to nothing holds no pairs, and the kids are still
+    /// read; a null root is no tree, read whole.
     #[test]
     fn a_dangling_names_entry_and_a_null_root_are_absent() {
         let mut doc = blank();

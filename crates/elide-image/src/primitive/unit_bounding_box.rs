@@ -2,8 +2,8 @@
 //!
 //! The box itself lives in `elide-core` (a size-agnostic value). Image code
 //! needs to cross between it and pixel-space [`BoundingBox`]es, so
-//! [`UnitBoundingBoxExt`] adds that bridge here, where the pixel
-//! [`Dimensions`] it scales against live.
+//! [`UnitBoundingBoxExt`] adds that bridge here, where the pixel [`Dimensions`]
+//! it scales against live.
 
 use elide_core::primitive::UnitBoundingBox;
 
@@ -18,8 +18,8 @@ pub trait UnitBoundingBoxExt {
     /// Build a unit box from a pixel-space [`BoundingBox`] on an image of
     /// `dims`, dividing each axis by the matching dimension.
     ///
-    /// The inverse of [`denormalize`]. A zero `dims` axis
-    /// yields a zero on that axis rather than a non-finite value.
+    /// The inverse of [`denormalize`]. A zero `dims` axis yields a zero on that
+    /// axis rather than a non-finite value.
     ///
     /// [`denormalize`]: Self::denormalize
     fn normalize(bbox: &BoundingBox<f64>, dims: Dimensions<u32>) -> Self;

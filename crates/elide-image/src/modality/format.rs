@@ -10,10 +10,9 @@
 /// The variants are always present — naming a format is data, independent of
 /// whether this build can decode it. Whether a codec is compiled in is a
 /// separate, runtime question: [`can_decode`] answers it, and
-/// [`ImageBuffer::open`] returns a capability error
-/// for a format whose feature is off. This lets a caller that only needs to
-/// *name* a format (a remote OCR backend that never decodes locally) do so in
-/// any build.
+/// [`ImageBuffer::open`] returns a capability error for a format whose feature
+/// is off. This lets a caller that only needs to *name* a format (a remote OCR
+/// backend that never decodes locally) do so in any build.
 ///
 /// [`can_decode`]: Self::can_decode
 /// [`ImageBuffer::open`]: crate::ImageBuffer::open
@@ -63,15 +62,14 @@ impl ImageFormat {
     ///
     /// The ingestion registry resolves format from a hint (extension, content
     /// type) and only sniffs as a last resort, so most callers already know the
-    /// format and pass it to [`open`]. This is for a
-    /// caller that genuinely has only bytes.
+    /// format and pass it to [`open`]. This is for a caller that genuinely has
+    /// only bytes.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// the bytes are not a recognizable image, or
-    /// [`ErrorKind::CapabilityUnavailable`]
-    /// for a recognized format this crate does not model.
+    /// [`ErrorKind::MalformedInput`] if the bytes are not a recognizable image,
+    /// or [`ErrorKind::CapabilityUnavailable`] for a recognized format this
+    /// crate does not model.
     ///
     /// [`open`]: crate::ImageBuffer::open
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput

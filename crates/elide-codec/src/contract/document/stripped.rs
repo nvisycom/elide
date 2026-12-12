@@ -26,8 +26,8 @@ pub struct Stripped {
 ///
 /// A format records each item as it strips it; the record never holds the
 /// stripped value itself, only what it was, where, and how many, so it can be
-/// reported without shipping what was removed. A document whose record is
-/// empty was not changed by decode.
+/// reported without shipping what was removed. A document whose record is empty
+/// was not changed by decode.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StrippedContent(BTreeMap<(HiddenContent, Option<LocalId>), usize>);
 

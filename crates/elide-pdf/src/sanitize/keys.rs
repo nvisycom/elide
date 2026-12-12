@@ -11,10 +11,10 @@ use crate::pdf::reader::font::SymbolText;
 pub(super) enum Kind {
     /// A number, name, or boolean, or an array of them.
     Value,
-    /// A string or name identifying something the specification lets a
-    /// producer name: a character collection's registry and ordering, a
-    /// font's family, character set, language and classification, an output
-    /// condition's identifier and registry.
+    /// A string or name identifying something the specification lets a producer
+    /// name: a character collection's registry and ordering, a font's family,
+    /// character set, language and classification, an output condition's
+    /// identifier and registry.
     Label,
     /// A font dictionary (any subtype; a Type3 font's glyph procedures are
     /// rebuilt as content).
@@ -31,15 +31,13 @@ pub(super) enum Kind {
     Encoding,
     /// An embedded font program.
     FontProgram,
-    /// A CMap stream (a Type0 font's encoding, a `/UseCMap` base), or its
-    /// name.
+    /// A CMap stream (a Type0 font's encoding, a `/UseCMap` base), or its name.
     CMap,
     /// A font's `/ToUnicode` CMap stream: the text a viewer copies, its
     /// destinations in the symbol range read as the font reads them.
     ToUnicode(SymbolText),
-    /// Opaque data, a stream or (an Indexed colour space's palette) a
-    /// string: a palette, a CID set, a CID-to-glyph map, global JBIG2
-    /// segments.
+    /// Opaque data, a stream or (an Indexed colour space's palette) a string: a
+    /// palette, a CID set, a CID-to-glyph map, global JBIG2 segments.
     Data,
     /// An image XObject.
     Image,
@@ -87,15 +85,15 @@ pub(super) enum Kind {
     /// An output intent: the colour target the document is made for.
     OutputIntent,
     /// A dictionary whose every value is of the kind given: a CIDFont's
-    /// per-class font descriptors, DeviceN colorants, mixing solidities and
-    /// dot gains.
+    /// per-class font descriptors, DeviceN colorants, mixing solidities and dot
+    /// gains.
     Map(&'static Self),
 }
 
 impl Kind {
     /// Whether a value of this kind may be the scalar `value`: a number or
-    /// boolean only where values are, a name only where a kind can be named,
-    /// a string only where a label or data is. Every other kind is a dictionary,
+    /// boolean only where values are, a name only where a kind can be named, a
+    /// string only where a label or data is. Every other kind is a dictionary,
     /// stream or array.
     pub(super) fn holds(self, value: &Object) -> bool {
         match value {

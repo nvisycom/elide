@@ -19,13 +19,12 @@ shipped_pattern!(
     fn driving_licence from "../../../assets/patterns/uk/identity/driving_licence.toml"
 );
 shipped_pattern!(
-    /// The UK postcode pattern in the BS7666 format, plus the special `GIR
-    /// 0AA`.
+    /// The UK postcode pattern in the BS7666 format, plus the special
+    /// `GIR 0AA`.
     fn postcode from "../../../assets/patterns/uk/contact/postcode.toml"
 );
 shipped_pattern!(
-    /// UK vehicle registration numbers (current, prefix, and
-    /// suffix eras).
+    /// UK vehicle registration numbers (current, prefix, and suffix eras).
     fn vehicle_registration from "../../../assets/patterns/uk/vehicle/registration.toml"
 );
 shipped_pattern!(

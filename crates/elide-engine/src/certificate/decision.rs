@@ -1,5 +1,5 @@
-//! A reviewer's [`Decision`] as a certificate shows it, and the
-//! [`Reviewer`]s behind them.
+//! A reviewer's [`Decision`] as a certificate shows it, and the [`Reviewer`]s
+//! behind them.
 
 use elide_core::audit::AuditKind;
 use elide_core::audit::recognition::{Flagged, Model, Pattern};
@@ -17,8 +17,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 pub struct Decision {
-    /// The [id] of the finding, withheld or disclosed in
-    /// the same certificate.
+    /// The [id] of the finding, withheld or disclosed in the same certificate.
     ///
     /// [id]: super::Finding::id
     pub id: Uuid,
@@ -58,8 +57,7 @@ pub enum Action {
 
 /// A reviewer: how many decisions they made, and when.
 ///
-/// Read from a certificate's decisions by
-/// [`Certificate::reviewers`].
+/// Read from a certificate's decisions by [`Certificate::reviewers`].
 ///
 /// [`Certificate::reviewers`]: super::Certificate::reviewers
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -6,9 +6,9 @@ use lopdf::{Dictionary, Document, Object, ObjectId};
 
 use crate::pdf::reader::{DictionaryExt, DocumentExt};
 
-/// The resource dictionaries a content stream's names (`Tf`, `Do`, `gs`,
-/// `scn`, `BDC`, ...) resolve in, nearest first: a page's own and those it
-/// inherits, or the resources of a form, tiling pattern or Type3 font.
+/// The resource dictionaries a content stream's names (`Tf`, `Do`, `gs`, `scn`,
+/// `BDC`, ...) resolve in, nearest first: a page's own and those it inherits,
+/// or the resources of a form, tiling pattern or Type3 font.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Scope<'a>(Vec<&'a Dictionary>);
 
@@ -19,9 +19,9 @@ impl<'a> Scope<'a> {
     }
 
     /// The scope of page `page`: its `/Resources`, else the nearest page-tree
-    /// ancestor's, taken whole (7.7.3.4): an entry is inherited as a value,
-    /// so a page's own dictionary, even an empty one, hides its ancestors'.
-    /// Empty when no dictionary is found.
+    /// ancestor's, taken whole (7.7.3.4): an entry is inherited as a value, so
+    /// a page's own dictionary, even an empty one, hides its ancestors'. Empty
+    /// when no dictionary is found.
     pub(crate) fn page(doc: &'a Document, page: ObjectId) -> Self {
         // A null or dangling entry is absent, so inheritance goes on.
         let resources = doc.inherited(page, b"Resources", |resources| {
@@ -51,9 +51,9 @@ impl<'a> Scope<'a> {
         }
     }
 
-    /// The entry `name` of the `category` sub-dictionary (`/Font`,
-    /// `/XObject`, ...) of the nearest resource dictionary that has it. A
-    /// null entry, or one referring to nothing, is no entry (7.3.9).
+    /// The entry `name` of the `category` sub-dictionary (`/Font`, `/XObject`,
+    /// ...) of the nearest resource dictionary that has it. A null entry, or
+    /// one referring to nothing, is no entry (7.3.9).
     pub(crate) fn lookup(
         &self,
         doc: &'a Document,

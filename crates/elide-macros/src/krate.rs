@@ -38,8 +38,8 @@ pub(crate) fn fields<'a>(input: &'a DeriveInput, derive: &str) -> Result<&'a Fie
     }
 }
 
-/// How derived code reads `field`, the `index`th field: by name, or by
-/// position for a tuple struct.
+/// How derived code reads `field`, the `index`th field: by name, or by position
+/// for a tuple struct.
 pub(crate) fn member(field: &Field, index: usize) -> TokenStream {
     match &field.ident {
         Some(ident) => quote!(#ident),

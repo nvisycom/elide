@@ -56,8 +56,8 @@ impl<M: Modality> Recognizer<M> for MockRecognizer<M> {
 /// An operator that replaces every matched entity with a fixed string.
 ///
 /// [`Text`]-only: it produces a [`TextReplacement::Replaced`]. Its
-/// [`LeakProfile`] defaults to [`Irrecoverable`];
-/// override it for a test that asserts on leak reporting.
+/// [`LeakProfile`] defaults to [`Irrecoverable`]; override it for a test that
+/// asserts on leak reporting.
 ///
 /// [`Irrecoverable`]: LeakProfile::Irrecoverable
 #[derive(Debug, Clone, Component)]

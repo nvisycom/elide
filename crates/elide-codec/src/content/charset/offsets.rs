@@ -8,13 +8,12 @@ use super::Charset;
 use crate::extract::{OffsetMap, OffsetRun, RunKind};
 
 impl Charset {
-    /// Where the text [`read`] from `bytes` lies in them: each
-    /// stretch of the text mapped onto the bytes it was read from, past the
-    /// byte-order mark.
+    /// Where the text [`read`] from `bytes` lies in them: each stretch of the
+    /// text mapped onto the bytes it was read from, past the byte-order mark.
     ///
     /// ASCII a single byte reads as is mapped one-for-one; every other
-    /// character maps atomically onto all the bytes it was read from, an
-    /// escape sequence switching its run (ISO-2022-JP) included.
+    /// character maps atomically onto all the bytes it was read from, an escape
+    /// sequence switching its run (ISO-2022-JP) included.
     ///
     /// [`read`]: Self::read
     #[must_use]
@@ -54,8 +53,8 @@ impl Charset {
 }
 
 /// Add to `runs` that the text `decoded` was read from the bytes `raw`: an
-/// ASCII byte read as itself one-for-one, joined to the stretch before it,
-/// and any other character atomically.
+/// ASCII byte read as itself one-for-one, joined to the stretch before it, and
+/// any other character atomically.
 fn push_run(runs: &mut Vec<OffsetRun>, decoded: Range<usize>, raw: Range<usize>) {
     let single = decoded.len() == 1 && raw.len() == 1;
     match runs.last_mut() {

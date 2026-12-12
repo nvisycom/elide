@@ -1,6 +1,6 @@
 //! The review round trip: analyze → serialize the report → ship it out for
-//! editing → [`deserializer`] it back → [`anonymize_with`]. The
-//! reconstructed report redacts exactly as the original would have.
+//! editing → [`deserializer`] it back → [`anonymize_with`]. The reconstructed
+//! report redacts exactly as the original would have.
 //!
 //! [`deserializer`]: elide::Orchestrator::schema
 //! [`anonymize_with`]: elide::Orchestrator::anonymize_with
@@ -120,10 +120,10 @@ async fn deserialize_rejects_an_unregistered_modality_with_entities() -> Result<
     Ok(())
 }
 
-/// A standalone `Schema` rebuilds a serialized report with no
-/// orchestrator, the review-layer path that carries no analyzers, anonymizers,
-/// or codec registry. The rebuilt report is byte-for-byte the same shape as one
-/// deserialized through the orchestrator.
+/// A standalone `Schema` rebuilds a serialized report with no orchestrator, the
+/// review-layer path that carries no analyzers, anonymizers, or codec registry.
+/// The rebuilt report is byte-for-byte the same shape as one deserialized
+/// through the orchestrator.
 #[tokio::test]
 async fn report_deserializer_rebuilds_a_report_standalone() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
@@ -162,9 +162,10 @@ async fn report_deserializer_rebuilds_a_report_standalone() -> Result<()> {
     Ok(())
 }
 
-/// `with_analyzer` and `with_anonymizer` register each pipeline half separately,
-/// merging into one pipeline, equivalent to `with_modality(analyzer,
-/// anonymizer)`. Detection and redaction both run, so neither half was lost.
+/// `with_analyzer` and `with_anonymizer` register each pipeline half
+/// separately, merging into one pipeline, equivalent to
+/// `with_modality(analyzer, anonymizer)`. Detection and redaction both run, so
+/// neither half was lost.
 #[tokio::test]
 async fn split_pipeline_halves_detect_and_redact() -> Result<()> {
     let registry = FormatRegistry::with_builtin();

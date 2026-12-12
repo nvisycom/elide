@@ -1,10 +1,10 @@
 //! The shared orchestrator scaffolding for the e2e tests: [`TestOrchestrator`]
-//! (an opinionated orchestrator builder) and the analyzer/anonymizer builders it
-//! and the tests compose from, plus the [`docx`] fixture-bytes helper.
+//! (an opinionated orchestrator builder) and the analyzer/anonymizer builders
+//! it and the tests compose from, plus the [`docx`] fixture-bytes helper.
 //!
-//! [`TestOrchestrator`] wraps a partially-built [`Orchestrator`] with strong test
-//! defaults, the single construction path the pipeline tests and the [`Fixture`]
-//! round-trip driver share.
+//! [`TestOrchestrator`] wraps a partially-built [`Orchestrator`] with strong
+//! test defaults, the single construction path the pipeline tests and the
+//! [`Fixture`] round-trip driver share.
 //!
 //! [`Fixture`]: super::fixture::Fixture
 
@@ -26,10 +26,10 @@ use elide::{Orchestrator, Result};
 
 // ---- Fixture builders --------------------------------------------------------
 
-/// Build the detection side: the real built-in pattern recognizer (with
-/// context boosting) plus, when the `ner` feature is on, the NER
-/// recognizer, behind the standard dedup pipeline. Generic over any
-/// text-payload modality the recognizers serve.
+/// Build the detection side: the real built-in pattern recognizer (with context
+/// boosting) plus, when the `ner` feature is on, the NER recognizer, behind the
+/// standard dedup pipeline. Generic over any text-payload modality the
+/// recognizers serve.
 ///
 /// The NER recognizer rides a mock backend that finds nothing today, so
 /// name/organization/address fixtures round-trip un-redacted for now; the
@@ -71,9 +71,9 @@ pub fn build_analyzer<M: TextRecognizable>() -> Result<Analyzer<M>> {
 /// The default [`Text`] analyzer used by [`TestOrchestrator`] and [`Fixture`]:
 /// [`build_analyzer`] plus, when `llm` is on, the mock LLM recognizer. The LLM
 /// recognizer is bound to [`LlmModality`], which `Text` satisfies but `Tabular`
-/// does not (see `testdata/BUGS.md` B9), so only `Text` pipelines carry it today;
-/// a container's tabular body still drives its text streams through this `Text`
-/// pipeline.
+/// does not (see `testdata/BUGS.md` B9), so only `Text` pipelines carry it
+/// today; a container's tabular body still drives its text streams through this
+/// `Text` pipeline.
 ///
 /// Like the mock NER, the mock LLM finds nothing today; it makes the pipeline
 /// shape the intended one, so LLM-tier fixtures light up unchanged once a real
@@ -88,18 +88,18 @@ pub fn default_text_analyzer() -> Result<Analyzer<Text>> {
     Ok(build_analyzer::<Text>()?.with_recognizer(llm))
 }
 
-/// Without the `llm` feature the default text analyzer is just [`build_analyzer`]
-/// (no LLM tier), so the pipeline shape is identical modulo the mock LLM that
-/// finds nothing anyway.
+/// Without the `llm` feature the default text analyzer is just
+/// [`build_analyzer`] (no LLM tier), so the pipeline shape is identical modulo
+/// the mock LLM that finds nothing anyway.
 #[cfg(not(feature = "llm"))]
 pub fn default_text_analyzer() -> Result<Analyzer<Text>> {
     build_analyzer::<Text>()
 }
 
-/// Build the redaction side: `Replace::default()` (`[{label}]`) as the fallback,
-/// so every detected label redacts to its own `[<label_id>]` token (e.g.
-/// `[email_address]`, `[phone_number]`) that assertions can spot, with payment
-/// cards masked instead, since a masked card is what those tests check.
+/// Build the redaction side: `Replace::default()` (`[{label}]`) as the
+/// fallback, so every detected label redacts to its own `[<label_id>]` token
+/// (e.g. `[email_address]`, `[phone_number]`) that assertions can spot, with
+/// payment cards masked instead, since a masked card is what those tests check.
 pub fn build_anonymizer<M: TextRecognizable>() -> Anonymizer<M>
 where
     Replace: Operator<M>,
@@ -122,8 +122,8 @@ where
 
 /// The default image [`Analyzer`]: a mock LLM recognizer that detects nothing,
 /// enough to register the image pipeline so a container's embedded media is
-/// driven, without an OCR backend. Image tests that need real detection override
-/// with [`ocr_analyzer`] via [`TestOrchestrator::with_image`].
+/// driven, without an OCR backend. Image tests that need real detection
+/// override with [`ocr_analyzer`] via [`TestOrchestrator::with_image`].
 #[cfg(all(feature = "image", feature = "llm"))]
 pub fn image_analyzer() -> Result<Analyzer<Image>> {
     use elide::recognition::llm::LlmRecognizer;
@@ -132,9 +132,9 @@ pub fn image_analyzer() -> Result<Analyzer<Image>> {
     Ok(Analyzer::new().with_recognizer(llm))
 }
 
-/// An image [`Analyzer`] that enriches with OCR from `backend` (a mock returning
-/// canned layout blocks) and detects built-in patterns over the recognized text.
-/// The image override for the OCR tests.
+/// An image [`Analyzer`] that enriches with OCR from `backend` (a mock
+/// returning canned layout blocks) and detects built-in patterns over the
+/// recognized text. The image override for the OCR tests.
 #[cfg(feature = "ocr")]
 pub fn ocr_analyzer(backend: elide::enrichment::ocr::MockBackend) -> Result<Analyzer<Image>> {
     use elide::enrichment::ocr::OcrEnricher;
@@ -151,20 +151,20 @@ pub fn ocr_analyzer(backend: elide::enrichment::ocr::MockBackend) -> Result<Anal
 
 /// An orchestrator with strong test defaults: the built-in label catalog, the
 /// built-in format registry, and default Text (+ Image, with `llm`) pipelines,
-/// so a test wanting the standard setup writes `TestOrchestrator::new()?.build()`.
-/// Override any piece with the `with_*` methods, or start from
-/// [`bare`] (scope + registry, no pipelines) and add only the
-/// modalities the test needs.
+/// so a test wanting the standard setup writes
+/// `TestOrchestrator::new()?.build()`. Override any piece with the `with_*`
+/// methods, or start from [`bare`] (scope + registry, no pipelines) and add
+/// only the modalities the test needs.
 ///
-/// Wraps a partially-built [`Orchestrator`] and applies each modality eagerly, so
-/// [`with_body`] can register *any* modality (`Text`, `Tabular`,
-/// `Image`), the generic arm [`Fixture`] uses for a `Tabular` body.
+/// Wraps a partially-built [`Orchestrator`] and applies each modality eagerly,
+/// so [`with_body`] can register *any* modality (`Text`, `Tabular`, `Image`),
+/// the generic arm [`Fixture`] uses for a `Tabular` body.
 ///
 /// Defaults ([`new`]):
 /// - scope: [`LabelCatalog::with_builtins`] (detect every built-in).
 /// - registry: [`FormatRegistry::with_builtin`].
-/// - Text: [`default_text_analyzer`]; [`build_anonymizer`] (`[{label}]` fallback,
-///   card masked).
+/// - Text: [`default_text_analyzer`]; [`build_anonymizer`] (`[{label}]`
+///   fallback, card masked).
 /// - Image (with `image`+`llm`): a mock-LLM recognizer that detects nothing;
 ///   erase anonymizer.
 ///
@@ -178,8 +178,8 @@ pub struct TestOrchestrator {
 
 impl TestOrchestrator {
     /// Scope (built-in catalog) + registry (built-in), with **no** modality
-    /// pipelines. Opt in to each modality with [`with_body`] /
-    /// [`with_text`] / [`with_image`].
+    /// pipelines. Opt in to each modality with [`with_body`] / [`with_text`] /
+    /// [`with_image`].
     ///
     /// [`with_body`]: Self::with_body
     /// [`with_text`]: Self::with_text
@@ -193,9 +193,9 @@ impl TestOrchestrator {
         }
     }
 
-    /// The fully opinionated default (see the type docs): [`bare`]
-    /// plus the default Text pipeline and, with `image`+`llm`, the default
-    /// Image pipeline. Errors only if a default recognizer fails to build.
+    /// The fully opinionated default (see the type docs): [`bare`] plus the
+    /// default Text pipeline and, with `image`+`llm`, the default Image
+    /// pipeline. Errors only if a default recognizer fails to build.
     ///
     /// [`bare`]: Self::bare
     pub fn new() -> Result<Self> {
@@ -205,8 +205,8 @@ impl TestOrchestrator {
         Ok(this)
     }
 
-    /// Swap the format registry (e.g. a clone the test also holds, or a narrower
-    /// one).
+    /// Swap the format registry (e.g. a clone the test also holds, or a
+    /// narrower one).
     #[must_use]
     pub fn with_registry(mut self, registry: FormatRegistry) -> Self {
         self.inner = self.inner.with_registry(registry);
@@ -221,8 +221,7 @@ impl TestOrchestrator {
     }
 
     /// Register (or replace) the pipeline for **any** modality `M`, the generic
-    /// arm. [`with_text`] / [`with_image`] are
-    /// typed conveniences over this.
+    /// arm. [`with_text`] / [`with_image`] are typed conveniences over this.
     ///
     /// [`with_text`]: Self::with_text
     /// [`with_image`]: Self::with_image

@@ -25,11 +25,10 @@ pub enum Waveform {
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum AudioReplacement {
-    /// The range is silenced, its duration kept so the timeline does not
-    /// shift.
+    /// The range is silenced, its duration kept so the timeline does not shift.
     Silenced,
-    /// A synthesized tone (the broadcast "bleep") is played over the range,
-    /// its duration kept. More obviously redacted than silence.
+    /// A synthesized tone (the broadcast "bleep") is played over the range, its
+    /// duration kept. More obviously redacted than silence.
     Beeped {
         /// Tone frequency in hertz (1000 Hz is the broadcast standard).
         hz: f32,

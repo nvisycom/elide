@@ -55,8 +55,8 @@ impl RegexBudget {
 
 /// Accumulator of rules + validator registry for [`PatternRecognizer`].
 ///
-/// Patterns and dictionaries are stored as authored, compilation
-/// into the pooled scanners happens in [`build`].
+/// Patterns and dictionaries are stored as authored, compilation into the
+/// pooled scanners happens in [`build`].
 ///
 /// [`build`]: Self::build
 #[derive(Debug, Clone, Default)]
@@ -76,15 +76,14 @@ pub struct PatternRecognizerBuilder {
     variant_budget: RegexBudget,
     /// Byte budget for the shared [`RegexSet`] union (every registered variant
     /// compiled together). The shipped builtins union past several MB, so keep
-    /// this generous — a single budget cannot bound both a tight per-variant cap
-    /// and the large union.
+    /// this generous — a single budget cannot bound both a tight per-variant
+    /// cap and the large union.
     union_budget: RegexBudget,
     /// Cap on the total number of dictionary terms across every registered
-    /// dictionary (the Aho-Corasick automaton is shared). `None` is
-    /// unbounded.
+    /// dictionary (the Aho-Corasick automaton is shared). `None` is unbounded.
     term_count_limit: Option<usize>,
-    /// Cap on the total bytes of all dictionary terms across every
-    /// dictionary. `None` is unbounded.
+    /// Cap on the total bytes of all dictionary terms across every dictionary.
+    /// `None` is unbounded.
     term_bytes_limit: Option<usize>,
     /// How context keywords are matched; `None` is [`SubstringMatcher`].
     keyword_matcher: Option<Arc<dyn KeywordMatcher>>,
@@ -99,8 +98,8 @@ impl PatternRecognizerBuilder {
 
     /// Pre-seed with the shipped built-in patterns and dictionaries.
     ///
-    /// Shorthand for `Self::new().with_builtin_patterns()
-    /// .with_builtin_dictionaries()`.
+    /// Shorthand for
+    /// `Self::new().with_builtin_patterns() .with_builtin_dictionaries()`.
     #[must_use]
     pub fn builtin() -> Self {
         Self::new()
@@ -108,16 +107,14 @@ impl PatternRecognizerBuilder {
             .with_builtin_dictionaries()
     }
 
-    /// Register one pattern; patterns accumulate in registration
-    /// order.
+    /// Register one pattern; patterns accumulate in registration order.
     #[must_use]
     pub fn with_pattern(mut self, pattern: Pattern) -> Self {
         self.patterns.push(pattern);
         self
     }
 
-    /// Register one dictionary; dictionaries accumulate in
-    /// registration order.
+    /// Register one dictionary; dictionaries accumulate in registration order.
     #[must_use]
     pub fn with_dictionary(mut self, dictionary: Dictionary) -> Self {
         self.dictionaries.push(dictionary);
@@ -138,8 +135,7 @@ impl PatternRecognizerBuilder {
         self
     }
 
-    /// Override the validator registry used to resolve variant
-    /// validator names.
+    /// Override the validator registry used to resolve variant validator names.
     ///
     /// Defaults to [`ValidatorRegistry::builtin`] when unset.
     #[must_use]
@@ -154,8 +150,8 @@ impl PatternRecognizerBuilder {
     /// regex compiles well under 1 MiB, so a tight cap here rejects a
     /// pathological source at [`build`] without touching the (larger) union
     /// budget. A single budget cannot bound both, which is why the per-variant
-    /// and [union] budgets are separate. [`build`]
-    /// fails with a validation error when any one variant exceeds its budget.
+    /// and [union] budgets are separate. [`build`] fails with a validation
+    /// error when any one variant exceeds its budget.
     ///
     /// Any field left `None` leaves the `regex` crate's own default in place.
     ///
@@ -185,8 +181,8 @@ impl PatternRecognizerBuilder {
     }
 
     /// Cap the total number of dictionary terms across **every** registered
-    /// dictionary, they compile into one shared Aho-Corasick automaton, so
-    /// the limit is a recognizer-wide aggregate, not per-dictionary.
+    /// dictionary, they compile into one shared Aho-Corasick automaton, so the
+    /// limit is a recognizer-wide aggregate, not per-dictionary.
     ///
     /// Dictionaries are literal-match (no regex backtracking surface); this
     /// bounds compile cost and automaton memory, not a match-time hazard.
@@ -201,9 +197,9 @@ impl PatternRecognizerBuilder {
         self
     }
 
-    /// Cap the total bytes of all dictionary terms across every dictionary,
-    /// a finer proxy for automaton size than raw term count. [`build`] fails
-    /// with a validation error when the sum of term lengths exceeds `max`.
+    /// Cap the total bytes of all dictionary terms across every dictionary, a
+    /// finer proxy for automaton size than raw term count. [`build`] fails with
+    /// a validation error when the sum of term lengths exceeds `max`.
     ///
     /// Unbounded by default.
     ///
@@ -226,15 +222,15 @@ impl PatternRecognizerBuilder {
         self
     }
 
-    /// Drop every pattern and dictionary none of whose candidate
-    /// labels are declared in `catalog`.
+    /// Drop every pattern and dictionary none of whose candidate labels are
+    /// declared in `catalog`.
     ///
     /// The engine uses this to build a per-request recognizer from a
     /// workspace-wide template, rules that could emit no label any policy
     /// declared never run. A rule is kept when *any* of its candidates is in
-    /// the catalog; at recognize time it emits the first one that is. A
-    /// dropped dictionary that a kept rule's `[context]` names still supplies
-    /// that rule's keywords, without recognizing anything itself.
+    /// the catalog; at recognize time it emits the first one that is. A dropped
+    /// dictionary that a kept rule's `[context]` names still supplies that
+    /// rule's keywords, without recognizing anything itself.
     #[must_use]
     pub fn filter_by_catalog(mut self, catalog: &LabelCatalog) -> Self {
         self.patterns
@@ -263,8 +259,8 @@ impl PatternRecognizerBuilder {
 
     /// Return `true` when no patterns or dictionaries are registered.
     ///
-    /// The engine uses this to skip the per-request recognizer
-    /// entirely after a catalog filter dropped every rule.
+    /// The engine uses this to skip the per-request recognizer entirely after a
+    /// catalog filter dropped every rule.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.patterns.is_empty() && self.dictionaries.is_empty()
@@ -286,11 +282,10 @@ impl PatternRecognizerBuilder {
     ///
     /// # Errors
     ///
-    /// Returns a validation error when a pattern variant's regex
-    /// fails to compile, when a variant references an unknown
-    /// validator name, when a dictionary's `scoring` is invalid
-    /// or under-declared for some term's source column, or when
-    /// the shared automata cannot be constructed.
+    /// Returns a validation error when a pattern variant's regex fails to
+    /// compile, when a variant references an unknown validator name, when a
+    /// dictionary's `scoring` is invalid or under-declared for some term's
+    /// source column, or when the shared automata cannot be constructed.
     pub fn build(mut self) -> Result<PatternRecognizer> {
         let validators = self
             .validators
@@ -311,8 +306,8 @@ impl PatternRecognizerBuilder {
         })
     }
 
-    /// Compile `declared` into `contexts`, returning its index there, or
-    /// `None` when it declares nothing.
+    /// Compile `declared` into `contexts`, returning its index there, or `None`
+    /// when it declares nothing.
     fn compile_context(
         &self,
         declared: &RuleContext,
@@ -326,9 +321,8 @@ impl PatternRecognizerBuilder {
         Ok(Some(contexts.len() - 1))
     }
 
-    /// Compile every `(pattern, variant)` pair into a
-    /// [`CompiledPattern`] keyed by its slot in the shared
-    /// [`RegexSet`].
+    /// Compile every `(pattern, variant)` pair into a [`CompiledPattern`] keyed
+    /// by its slot in the shared [`RegexSet`].
     fn compile_patterns(
         &self,
         validators: &ValidatorRegistry,
@@ -397,9 +391,9 @@ impl PatternRecognizerBuilder {
         Ok((compiled, regex_set))
     }
 
-    /// Compile one regex source under the per-[`variant`]
-    /// budget. Unset budget fields leave the `regex` crate defaults untouched,
-    /// so an unconfigured builder compiles exactly as before.
+    /// Compile one regex source under the per-[`variant`] budget. Unset budget
+    /// fields leave the `regex` crate defaults untouched, so an unconfigured
+    /// builder compiles exactly as before.
     ///
     /// [`variant`]: Self::with_variant_budget
     fn compile_regex(&self, source: &str) -> StdResult<Regex, RegexError> {

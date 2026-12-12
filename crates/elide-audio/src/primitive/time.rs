@@ -20,11 +20,11 @@ const MICROS_PER_SECOND: u64 = 1_000_000;
 /// so a span never loses precision being carried as a `TimeSpan`; the endpoints
 /// are non-negative offsets by construction.
 ///
-/// Half-open like a byte range: `[start, end)`, so two intervals that
-/// merely touch (`a.end == b.start`) do not [`overlap`].
+/// Half-open like a byte range: `[start, end)`, so two intervals that merely
+/// touch (`a.end == b.start`) do not [`overlap`].
 ///
-/// [`from_millis`] and [`as_millis`] bridge the millisecond-based APIs
-/// that surround it (audio durations, provider timings reported in ms).
+/// [`from_millis`] and [`as_millis`] bridge the millisecond-based APIs that
+/// surround it (audio durations, provider timings reported in ms).
 ///
 /// [`overlap`]: Self::overlaps
 /// [`from_millis`]: Self::from_millis
@@ -130,8 +130,8 @@ impl TimeSpan {
         self.start_us <= other.start_us && other.end_us <= self.end_us
     }
 
-    /// How this span sits against `other`, disjoint, one containing the
-    /// other, or crossing with an intersection-over-union measure.
+    /// How this span sits against `other`, disjoint, one containing the other,
+    /// or crossing with an intersection-over-union measure.
     #[must_use]
     pub fn overlap(&self, other: &Self) -> Overlap {
         if !self.overlaps(other) {

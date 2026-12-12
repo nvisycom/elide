@@ -4,8 +4,8 @@
 //! One table serves DOCX, PPTX, and XLSX: the three share OPC's packaging, its
 //! metadata and embedding parts, and DrawingML, and differ only in the content
 //! types of their own stories. A content type the table does not name is
-//! [`Unknown`], and the sanitizer refuses a document holding
-//! one rather than carry structure it cannot vouch for.
+//! [`Unknown`], and the sanitizer refuses a document holding one rather than
+//! carry structure it cannot vouch for.
 //!
 //! [`Unknown`]: PartKind::Unknown
 
@@ -50,9 +50,9 @@ pub(crate) enum PartKind {
     Embedding(EmbeddingKind),
     /// An embedded font.
     Font,
-    /// A part that is hidden content in its entirety and always stripped,
-    /// named by what it is: the thumbnail, a macro project, an ActiveX control,
-    /// an add-in, a link to an external workbook, a data connection, printer
+    /// A part that is hidden content in its entirety and always stripped, named
+    /// by what it is: the thumbnail, a macro project, an ActiveX control, an
+    /// add-in, a link to an external workbook, a data connection, printer
     /// settings, a signature, or application-private data.
     Hidden(HiddenContent),
     /// Structure that carries no user content: styles, themes, settings,
@@ -65,8 +65,8 @@ pub(crate) enum PartKind {
     Unknown,
 }
 
-/// The relationships that reach a part, as far as they decide its kind: the
-/// two whose target's content type is a plain image or document type.
+/// The relationships that reach a part, as far as they decide its kind: the two
+/// whose target's content type is a plain image or document type.
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct Reached {
     /// Whether the package's thumbnail relationship targets the part.

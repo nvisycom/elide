@@ -1,23 +1,22 @@
 //! End-to-end example: detect and redact PII in a DOCX *container*.
 //!
-//! Where the plain-text example ([`redact_txt`]) drives a single text
-//! document, a `.docx` is a *container of parts across modalities*: body
-//! text in `word/document.xml` plus embedded images in `word/media/*`. This
-//! example wires the [`Orchestrator`], which drives each document and every
-//! container part through the right per-modality pipeline:
+//! Where the plain-text example ([`redact_txt`]) drives a single text document,
+//! a `.docx` is a *container of parts across modalities*: body text in
+//! `word/document.xml` plus embedded images in `word/media/*`. This example
+//! wires the [`Orchestrator`], which drives each document and every container
+//! part through the right per-modality pipeline:
 //!
 //! 1. [`FormatRegistry`] decodes the `.docx` into a codec `Document`, which
 //!    records the source (bytes and policy) a report on it is tied to.
-//! 2. An [`Orchestrator`] is assembled with a text pipeline for the body
-//!    text and an image pipeline for the embedded media (mock LLM backend,
-//!    so the example runs offline; swap in a real backend to detect in
-//!    images).
+//! 2. An [`Orchestrator`] is assembled with a text pipeline for the body text
+//!    and an image pipeline for the embedded media (mock LLM backend, so the
+//!    example runs offline; swap in a real backend to detect in images).
 //! 3. [`analyze`] detects across the document *and* each part, returning an
-//!    editable [`Report`] that keeps every part's entities separated. We
-//!    print what was found, grouped by part, then [`anonymize_with`] redacts
+//!    editable [`Report`] that keeps every part's entities separated. We print
+//!    what was found, grouped by part, then [`anonymize_with`] redacts
 //!    everything and re-zips the package.
-//! 4. We write the redacted `.docx` back out: a complete, drop-in
-//!    replacement package, only the redacted parts changed.
+//! 4. We write the redacted `.docx` back out: a complete, drop-in replacement
+//!    package, only the redacted parts changed.
 //!
 //! Run with: `cargo run -p elide-examples --bin redact_docx`.
 //!
@@ -104,10 +103,10 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-/// Print the detected entities grouped by where they live: each part by its
-/// id, one per line. The document's own content (its body text) is the depth-1
-/// part keyed by the document's name; its embedded media are the deeper parts.
-/// This is the detect → *inspect* → apply seam the orchestrator exposes via the
+/// Print the detected entities grouped by where they live: each part by its id,
+/// one per line. The document's own content (its body text) is the depth-1 part
+/// keyed by the document's name; its embedded media are the deeper parts. This
+/// is the detect → *inspect* → apply seam the orchestrator exposes via the
 /// [`Report`].
 fn print_report(report: &Report) {
     println!("--- detected ---");
@@ -130,9 +129,9 @@ fn print_report(report: &Report) {
     }
 }
 
-/// Build the body-text analyzer: the real built-in pattern recognizer
-/// (with context boosting) plus mock NER and LLM recognizers, behind the
-/// standard dedup pipeline.
+/// Build the body-text analyzer: the real built-in pattern recognizer (with
+/// context boosting) plus mock NER and LLM recognizers, behind the standard
+/// dedup pipeline.
 fn build_text_analyzer() -> Result<Analyzer<Text>> {
     // Real built-in patterns + dictionaries, with context boosting.
     let patterns = PatternRecognizer::builder()
@@ -186,18 +185,17 @@ fn build_text_anonymizer() -> Anonymizer<Text> {
         .with(Rule::fallback(Remove))
 }
 
-/// Build the image analyzer backed by the mock LLM. It detects nothing
-/// offline, but proves the multi-modal container path runs end to end;
-/// swap in a real backend to redact inside embedded images.
+/// Build the image analyzer backed by the mock LLM. It detects nothing offline,
+/// but proves the multi-modal container path runs end to end; swap in a real
+/// backend to redact inside embedded images.
 fn build_image_analyzer() -> Result<Analyzer<Image>> {
     let recognizer = LlmRecognizer::<MockBackend<Image>>::mock().with_name("image-mock");
     Ok(Analyzer::new().with_recognizer(recognizer))
 }
 
-/// Build the image anonymizer: blur a detected face, and black out a
-/// signature and anything else visual. Inert offline (the mock backend
-/// detects nothing), but it wires the image redaction operators the real
-/// backend would drive.
+/// Build the image anonymizer: blur a detected face, and black out a signature
+/// and anything else visual. Inert offline (the mock backend detects nothing),
+/// but it wires the image redaction operators the real backend would drive.
 fn build_image_anonymizer() -> Result<Anonymizer<Image>> {
     Ok(Anonymizer::new()
         .with(Rule::label(builtins::FACE.to_ref(), Blur::new(12.0)?))

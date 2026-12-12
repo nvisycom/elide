@@ -4,12 +4,11 @@
 //! ([`TextRedaction`]).
 //!
 //! The walker decodes a page's content and the forms and tiling patterns it
-//! draws, through the fonts [`pdf::reader::font`]
-//! reads, into a [`TextBlock`]. An [`Address`] pins where a glyph's bytes live
-//! in a content stream, and an [`OffsetMap`] of [`OffsetRun`]s ties decoded
-//! characters to the [`GlyphBytes`] at those addresses. Deleting a glyph also
-//! scrubs its code from its font's `/ToUnicode`, unless surviving text still
-//! draws it.
+//! draws, through the fonts [`pdf::reader::font`] reads, into a [`TextBlock`].
+//! An [`Address`] pins where a glyph's bytes live in a content stream, and an
+//! [`OffsetMap`] of [`OffsetRun`]s ties decoded characters to the
+//! [`GlyphBytes`] at those addresses. Deleting a glyph also scrubs its code
+//! from its font's `/ToUnicode`, unless surviving text still draws it.
 //!
 //! [`pdf::reader::font`]: crate::pdf::reader::font
 
@@ -25,17 +24,15 @@ use lopdf::ObjectId;
 use crate::pdf::reader::{GlyphRect, PageFrame, PageGeometry};
 use crate::pdf::{Edit, Pdf, Read, Redact};
 
-/// Every page's text, with the map from each character back to the glyph
-/// that drew it and that glyph's box.
+/// Every page's text, with the map from each character back to the glyph that
+/// drew it and that glyph's box.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] or
-/// [`ErrorKind::ResourceLimit`] for a
-/// page whose content cannot be read, and
-/// [`ErrorKind::Redaction`] for text that
-/// cannot be located: a page that cannot be read is never treated as one
-/// with nothing to redact.
+/// [`ErrorKind::MalformedInput`] or [`ErrorKind::ResourceLimit`] for a page
+/// whose content cannot be read, and [`ErrorKind::Redaction`] for text that
+/// cannot be located: a page that cannot be read is never treated as one with
+/// nothing to redact.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
@@ -51,19 +48,18 @@ impl Read for Text {
 }
 
 /// The glyphs of each detected span deleted, located through `blocks`, the
-/// [`Text`] of the unedited `source`, and the codes they leave unused
-/// scrubbed from their fonts' `/ToUnicode`.
+/// [`Text`] of the unedited `source`, and the codes they leave unused scrubbed
+/// from their fonts' `/ToUnicode`.
 ///
-/// A glyph is located by its byte range in the stream it was read from, so
-/// this is the first change to every stream it rewrites: one an earlier
-/// redaction changed is refused.
+/// A glyph is located by its byte range in the stream it was read from, so this
+/// is the first change to every stream it rewrites: one an earlier redaction
+/// changed is refused.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`] if a detected
-/// glyph cannot be found, or its stream changed since `source`, or
-/// [`ErrorKind::MalformedInput`] if a
-/// content stream cannot be rewritten.
+/// [`ErrorKind::Redaction`] if a detected glyph cannot be found, or its stream
+/// changed since `source`, or [`ErrorKind::MalformedInput`] if a content stream
+/// cannot be rewritten.
 ///
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
@@ -89,8 +85,8 @@ impl Redact for TextRedaction<'_> {
 /// offsets); `offsets` maps a detected character range to the glyph bytes to
 /// delete. `page_id` addresses the page object for content get/set, and `fonts`
 /// carries the per-glyph font table the `/ToUnicode` scrub needs. Text drawn
-/// through a `Do`-invoked Form XObject is included, so a detected span is located
-/// and redactable wherever it was drawn.
+/// through a `Do`-invoked Form XObject is included, so a detected span is
+/// located and redactable wherever it was drawn.
 #[derive(Debug, Clone)]
 pub(crate) struct TextBlock {
     /// 1-based page number.
@@ -108,26 +104,25 @@ pub(crate) struct TextBlock {
     /// The page's visible rectangle and rotation, for normalizing a device box
     /// to page fractions.
     pub(crate) frame: PageFrame,
-    /// Every move of the pen as the page draws its text, in draw order: how
-    /// far each glyph and `TJ` kern moved it, so a deletion can tell how far
-    /// the text after it moves.
+    /// Every move of the pen as the page draws its text, in draw order: how far
+    /// each glyph and `TJ` kern moved it, so a deletion can tell how far the
+    /// text after it moves.
     pub(crate) steps: Vec<PenStep>,
-    /// Each text object that draws glyphs in a clipping render mode, whose
-    /// `ET` clips what follows to their outlines.
+    /// Each text object that draws glyphs in a clipping render mode, whose `ET`
+    /// clips what follows to their outlines.
     pub(crate) clipping: Vec<ClippingText>,
     /// The fonts referenced by the glyphs in `offsets`, indexed by
-    /// [`GlyphBytes::font`]; each carries the font's
-    /// `/ToUnicode` CMap object id (when it has one) so a deleted glyph's code can
-    /// be scrubbed from the right CMap even when a font name recurs across
-    /// resource scopes.
+    /// [`GlyphBytes::font`]; each carries the font's `/ToUnicode` CMap object
+    /// id (when it has one) so a deleted glyph's code can be scrubbed from the
+    /// right CMap even when a font name recurs across resource scopes.
     pub(crate) fonts: Vec<FontEntry>,
     /// Whether the page draws text whose glyphs can't be placed: in a font
-    /// whose advances can't be known (one with no widths that names no
-    /// standard face and embeds no program they are read from, or a Type3
-    /// font whose matrix can't be used), or written vertically, which is
-    /// not laid out. Where its glyphs land, and so what they read as and
-    /// where a deletion leaves a gap, isn't known, so such a page is redacted
-    /// from its render instead.
+    /// whose advances can't be known (one with no widths that names no standard
+    /// face and embeds no program they are read from, or a Type3 font whose
+    /// matrix can't be used), or written vertically, which is not laid out.
+    /// Where its glyphs land, and so what they read as and where a deletion
+    /// leaves a gap, isn't known, so such a page is redacted from its render
+    /// instead.
     pub(crate) unplaced: bool,
 }
 
@@ -140,9 +135,9 @@ impl TextBlock {
         }
     }
 
-    /// Whether the page shows text: a glyph placed on it stands for a
-    /// character that is not whitespace. Text located but placed nowhere (a
-    /// pattern's that it never paints) shows nothing.
+    /// Whether the page shows text: a glyph placed on it stands for a character
+    /// that is not whitespace. Text located but placed nowhere (a pattern's
+    /// that it never paints) shows nothing.
     #[cfg(any(feature = "render", test))]
     pub(crate) fn shows_text(&self) -> bool {
         let chars: Vec<char> = self.text.chars().collect();
@@ -165,13 +160,11 @@ pub(crate) struct FontEntry {
 
 /// A detected span to redact: a character range into a page's text.
 ///
-/// The offsets are Unicode scalar (`char`) offsets into the page text, the
-/// same text and unit that [`Text`] produces. One
-/// `Detection` type serves every redaction path: the text-layer rewrite
-/// resolves the range to glyph bytes through the page's
-/// [`OffsetMap`], and the raster path resolves the
-/// same range to glyph pixel boxes. A caller never picks a coordinate unit per
-/// path.
+/// The offsets are Unicode scalar (`char`) offsets into the page text, the same
+/// text and unit that [`Text`] produces. One `Detection` type serves every
+/// redaction path: the text-layer rewrite resolves the range to glyph bytes
+/// through the page's [`OffsetMap`], and the raster path resolves the same
+/// range to glyph pixel boxes. A caller never picks a coordinate unit per path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Detection {
     /// 1-based page number the span is on.
@@ -202,8 +195,8 @@ impl Detection {
     }
 }
 
-/// Which content stream a glyph lives in: the page's own content, or the content
-/// of a Form XObject the page (or another XObject) draws with `Do`.
+/// Which content stream a glyph lives in: the page's own content, or the
+/// content of a Form XObject the page (or another XObject) draws with `Do`.
 ///
 /// A glyph's byte offsets are relative to the operand string within *this*
 /// stream, and a deletion edits *this* stream. Distinguishing the streams lets
@@ -219,7 +212,8 @@ pub(crate) enum StreamTarget {
 
 /// The address of the string that draws a glyph: which content stream, which
 /// operation within it, which operand of that operation, and which string
-/// *within* that operand (an element of a `TJ` array, or the whole `Tj` string).
+/// *within* that operand (an element of a `TJ` array, or the whole `Tj`
+/// string).
 ///
 /// Ordered so it can key a `BTreeMap` of pending edits; the byte range within
 /// the addressed string is carried separately (see [`OffsetRun`]).
@@ -240,11 +234,10 @@ pub(crate) struct Address {
 /// of decoded characters and the glyph bytes, at one [`Address`], that drew
 /// them.
 ///
-/// `chars` is the page-local decoded character range this run covers.
-/// `source` is the [`GlyphBytes`] of the glyph that drew the characters, its
-/// byte range within that address's string operand, or `None` for a synthetic
-/// gap (a word space between runs, which no glyph drew and which a redaction
-/// leaves alone).
+/// `chars` is the page-local decoded character range this run covers. `source`
+/// is the [`GlyphBytes`] of the glyph that drew the characters, its byte range
+/// within that address's string operand, or `None` for a synthetic gap (a word
+/// space between runs, which no glyph drew and which a redaction leaves alone).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct OffsetRun {
     /// The page-local decoded character range this run covers.
@@ -264,21 +257,20 @@ pub(crate) struct GlyphBytes {
     pub(crate) bytes: Range<usize>,
     /// The glyph's code: its bytes, big-endian.
     pub(crate) code: u32,
-    /// Index into the block's font table of the font that drew the glyph, so its
-    /// code can be scrubbed from that font's `/ToUnicode` CMap.
+    /// Index into the block's font table of the font that drew the glyph, so
+    /// its code can be scrubbed from that font's `/ToUnicode` CMap.
     pub(crate) font: u16,
 }
 
-/// Where a glyph's code is: the string that holds it, and its first byte
-/// there.
+/// Where a glyph's code is: the string that holds it, and its first byte there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct GlyphSite {
     pub(crate) address: Address,
     pub(crate) byte_start: usize,
 }
 
-/// A text object that draws glyphs in a clipping render mode (4 to 7,
-/// 9.3.6): its `ET` clips what follows to their outlines.
+/// A text object that draws glyphs in a clipping render mode (4 to 7, 9.3.6):
+/// its `ET` clips what follows to their outlines.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ClippingText {
     /// The content stream the text object is in.
@@ -293,11 +285,11 @@ pub(crate) struct ClippingText {
 /// kern, on its line, and how far it moved the pen along the line in text
 /// space.
 ///
-/// A line is a run of glyphs placed from one setting of the line matrix
-/// (`BT`, `Td`, `TD`, `T*`, `Tm`, `'`, `"`), numbered uniquely across the
-/// page and the forms it draws: a glyph deleted from a line moves only what
-/// the same line shows after it, by its advance in text space, whatever
-/// transform each later glyph is drawn under.
+/// A line is a run of glyphs placed from one setting of the line matrix (`BT`,
+/// `Td`, `TD`, `T*`, `Tm`, `'`, `"`), numbered uniquely across the page and the
+/// forms it draws: a glyph deleted from a line moves only what the same line
+/// shows after it, by its advance in text space, whatever transform each later
+/// glyph is drawn under.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PenStep {
     pub(crate) line: u64,
@@ -311,8 +303,8 @@ pub(crate) enum Mover {
     /// The glyph whose code is at `glyph`, drawing the page's characters
     /// `chars` (none for a glyph that reads as nothing), and the `TJ` number
     /// that moves the pen as this drawing of it does, the number that, put in
-    /// its place, leaves the text after it where it was: `None` at font size
-    /// 0, where no number does.
+    /// its place, leaves the text after it where it was: `None` at font size 0,
+    /// where no number does.
     Glyph {
         glyph: GlyphBytes,
         chars: Range<usize>,
@@ -335,11 +327,11 @@ impl GlyphBytes {
 /// The decoded-text-to-glyph-bytes correspondence for one page, as a list of
 /// [`runs`] contiguous in the decoded-character dimension.
 ///
-/// [`glyph_bytes`] maps a detected character range to the
-/// [`GlyphBytes`] it must delete, from which the redactor groups byte ranges by
-/// [`Address`] and collects the glyph codes to scrub from `/ToUnicode`. A glyph
-/// whose one code drew several characters (a ligature) appears in several runs
-/// sharing the same [`GlyphBytes`], so callers coalesce by address + byte range.
+/// [`glyph_bytes`] maps a detected character range to the [`GlyphBytes`] it
+/// must delete, from which the redactor groups byte ranges by [`Address`] and
+/// collects the glyph codes to scrub from `/ToUnicode`. A glyph whose one code
+/// drew several characters (a ligature) appears in several runs sharing the
+/// same [`GlyphBytes`], so callers coalesce by address + byte range.
 ///
 /// [`runs`]: OffsetRun
 /// [`glyph_bytes`]: Self::glyph_bytes
@@ -407,8 +399,8 @@ mod tests {
             .collect()
     }
 
-    /// An empty range covers no character, so it selects no glyph, even
-    /// inside a ligature's characters.
+    /// An empty range covers no character, so it selects no glyph, even inside
+    /// a ligature's characters.
     #[test]
     fn an_empty_range_selects_no_glyph() {
         let ligature = GlyphBytes {
@@ -480,8 +472,8 @@ mod tests {
         assert_eq!(starts(5..9), [] as [usize; 0]);
     }
 
-    /// Text a tiling pattern draws is detected and deleted like the page's:
-    /// the pattern's one stream draws every tile.
+    /// Text a tiling pattern draws is detected and deleted like the page's: the
+    /// pattern's one stream draws every tile.
     #[test]
     fn text_in_a_tiling_pattern_is_found_and_deleted() {
         tiling_text(Object::Integer(1), 1);
@@ -495,8 +487,7 @@ mod tests {
     }
 
     /// A pattern selected before every fill, more times than the page's walk
-    /// budget, is walked once: its text reads once and the page is not
-    /// refused.
+    /// budget, is walked once: its text reads once and the page is not refused.
     #[test]
     fn a_pattern_selected_many_times_is_walked_once() {
         tiling_text(Object::Integer(1), 5_000);
@@ -536,9 +527,9 @@ mod tests {
         );
     }
 
-    /// A glyph straddling the gap between two regions painting its tile
-    /// shows in each, apart: a box per region, neither over the gap the
-    /// pattern does not paint.
+    /// A glyph straddling the gap between two regions painting its tile shows
+    /// in each, apart: a box per region, neither over the gap the pattern does
+    /// not paint.
     #[test]
     fn a_glyph_between_regions_shows_in_each_apart() {
         let block = tiled_block(b"/Pattern cs /P0 scn 0 0 9 20 re f 11 0 39 20 re f");
@@ -557,8 +548,8 @@ mod tests {
         }
     }
 
-    /// A region painted twice places its tiles once, so painting over the
-    /// same tiles again is not charged again.
+    /// A region painted twice places its tiles once, so painting over the same
+    /// tiles again is not charged again.
     #[test]
     fn tiles_painted_twice_are_placed_once() {
         let once = tiled_rects(b"/Pattern cs /P0 scn 0 0 100 40 re f");
@@ -581,8 +572,8 @@ mod tests {
         }
     }
 
-    /// A pattern selected but never painted shows its text nowhere, so its
-    /// page shows no text, though the text is located for redaction.
+    /// A pattern selected but never painted shows its text nowhere, so its page
+    /// shows no text, though the text is located for redaction.
     #[test]
     fn an_unpainted_pattern_places_no_box() {
         assert!(tiled_rects(b"/Pattern cs /P0 scn").is_empty());
@@ -605,8 +596,8 @@ mod tests {
     }
 
     /// Pattern text shows on a tile only where it is painted: a fill of the
-    /// tile's top edge shows none of the text on its baseline, and one of
-    /// its right edge only the glyphs that reach it.
+    /// tile's top edge shows none of the text on its baseline, and one of its
+    /// right edge only the glyphs that reach it.
     #[test]
     fn a_tile_shows_only_where_it_is_painted() {
         assert!(tiled_rects(b"/Pattern cs /P0 scn 0 15 50 5 re f").is_empty());
@@ -617,8 +608,7 @@ mod tests {
     }
 
     /// Text paints with a pattern as its rendering mode draws it: filled,
-    /// stroked, or, invisible, not at all; and nothing paints at zero
-    /// alpha.
+    /// stroked, or, invisible, not at all; and nothing paints at zero alpha.
     #[test]
     fn text_and_alpha_paint_as_drawn() {
         let shown = |mode: &str| {
@@ -637,8 +627,8 @@ mod tests {
         assert!(tiled_rects(b"/Clear gs /Pattern cs /P0 scn 0 0 50 20 re f").is_empty());
     }
 
-    /// A glyph the clip hides has no box, though its text is read; text
-    /// shown under a clipping mode clips what follows its text object.
+    /// A glyph the clip hides has no box, though its text is read; text shown
+    /// under a clipping mode clips what follows its text object.
     #[test]
     fn clips_bound_glyphs_and_text_clips_what_follows() {
         let clipped = tiled_block(b"0 0 1 1 re W n BT /F2 12 Tf 50 50 Td (xx) Tj ET");
@@ -662,16 +652,16 @@ mod tests {
         tiled_block(b"/Pattern cs /G0 scn 0 0 100 100 re f");
     }
 
-    /// A stroke paints past its path by its width: a line along a row
-    /// boundary paints the tiles on either side.
+    /// A stroke paints past its path by its width: a line along a row boundary
+    /// paints the tiles on either side.
     #[test]
     fn a_stroke_paints_its_width() {
         assert!(!tiled_rects(b"/Pattern CS /P0 SCN 4 w 1 j 0 20 m 100 20 l S").is_empty());
     }
 
     /// A form fills with the pattern its caller selected; one selecting the
-    /// pattern itself, drawn at two places, tiles each on its own grid; and
-    /// a pattern filling another's cell shows on each of that one's tiles.
+    /// pattern itself, drawn at two places, tiles each on its own grid; and a
+    /// pattern filling another's cell shows on each of that one's tiles.
     #[test]
     fn patterns_follow_forms_and_other_patterns() {
         let one = tiled_rects(b"/Pattern cs /P0 scn 0 0 50 20 re f");
@@ -710,8 +700,8 @@ mod tests {
         assert_eq!(text, "alice@example.com Jane Roe ");
     }
 
-    /// A pattern that draws no text adds no gap: the text around its
-    /// selection reads as one.
+    /// A pattern that draws no text adds no gap: the text around its selection
+    /// reads as one.
     #[test]
     fn a_pattern_drawing_no_text_leaves_no_gap() {
         let mut pdf = DocBuilder::with_version("1.5");
@@ -756,8 +746,8 @@ mod tests {
             })
     }
 
-    /// The cover boxes the page `number` of `pdf` draws, as corners: the
-    /// `re` rectangles after the first `rg`, which only the covers set.
+    /// The cover boxes the page `number` of `pdf` draws, as corners: the `re`
+    /// rectangles after the first `rg`, which only the covers set.
     fn boxes(pdf: &Pdf, number: u32) -> Vec<[f64; 4]> {
         let id = pdf.doc().get_pages()[&number];
         let content = Content::decode(&pdf.doc().get_page_content(id)).unwrap();
@@ -773,8 +763,8 @@ mod tests {
             .collect()
     }
 
-    /// Whether `op` selects the colour space the covers draw in, which
-    /// starts them.
+    /// Whether `op` selects the colour space the covers draw in, which starts
+    /// them.
     fn selects_cover_space(op: &Operation) -> bool {
         op.operator == "cs"
             && op
@@ -824,8 +814,8 @@ mod tests {
         (before, out, after)
     }
 
-    /// Covered text is deleted, the text after it stays exactly where it
-    /// was, and a box is drawn over where it showed.
+    /// Covered text is deleted, the text after it stays exactly where it was,
+    /// and a box is drawn over where it showed.
     #[test]
     fn covered_text_keeps_its_place_under_a_box() {
         let (before, out, after) = covered(
@@ -852,9 +842,9 @@ mod tests {
         );
     }
 
-    /// Each cover's box is filled in its own color: covers of two colors on
-    /// one line are two boxes, one fill each, never joined across the gap
-    /// between them.
+    /// Each cover's box is filled in its own color: covers of two colors on one
+    /// line are two boxes, one fill each, never joined across the gap between
+    /// them.
     #[test]
     fn each_cover_is_boxed_in_its_color() {
         let red = Color::rgb(200, 0, 0);
@@ -869,8 +859,8 @@ mod tests {
         assert_eq!(fill_colors(&out, 1), [[200, 0, 0], [0, 0, 0]]);
     }
 
-    /// Covers are filled in a calibrated RGB space the page names, so a
-    /// page's `DefaultRGB` leaves their color as asked.
+    /// Covers are filled in a calibrated RGB space the page names, so a page's
+    /// `DefaultRGB` leaves their color as asked.
     #[test]
     fn covers_fill_in_a_calibrated_space_of_their_own() {
         let (_, out, _) = covered(
@@ -890,9 +880,9 @@ mod tests {
         assert!(content.operations.iter().any(selects_cover_space));
     }
 
-    /// In a `TJ` array the kerns beside a covered glyph keep their place,
-    /// and a line shown by `'` keeps its line move: every other glyph stays
-    /// where it was.
+    /// In a `TJ` array the kerns beside a covered glyph keep their place, and a
+    /// line shown by `'` keeps its line move: every other glyph stays where it
+    /// was.
     #[test]
     fn covered_text_keeps_kerns_and_line_moves() {
         let (before, _, after) = covered(
@@ -911,9 +901,8 @@ mod tests {
         assert!(same_origins(&kept, &now), "{kept:?} against {now:?}");
     }
 
-    /// One string can lose a removed span and keep a covered one: the
-    /// removed closes up, and what follows the covered keeps its place
-    /// relative to it.
+    /// One string can lose a removed span and keep a covered one: the removed
+    /// closes up, and what follows the covered keeps its place relative to it.
     #[test]
     fn removed_and_covered_spans_share_a_string() {
         let (before, out, after) = covered(
@@ -946,9 +935,9 @@ mod tests {
         glyph.transform.origin().x
     }
 
-    /// The one box drawn on `out`'s first page, checked to sit exactly over
-    /// the gap the covered characters `cover` of `before` leave in `after`,
-    /// which moved left by `moved`, and over no character left.
+    /// The one box drawn on `out`'s first page, checked to sit exactly over the
+    /// gap the covered characters `cover` of `before` leave in `after`, which
+    /// moved left by `moved`, and over no character left.
     fn box_over_gap(
         before: &[TextBlock],
         out: &Pdf,
@@ -993,8 +982,8 @@ mod tests {
         box_over_gap(&before, &out, &after, 17..21, moved);
     }
 
-    /// In a `TJ` array a removal's zeroed kern closes up too, and the box
-    /// moves by both.
+    /// In a `TJ` array a removal's zeroed kern closes up too, and the box moves
+    /// by both.
     #[test]
     fn a_box_moves_by_a_zeroed_kern_too() {
         let (before, out, after) = covered(
@@ -1009,9 +998,9 @@ mod tests {
         box_over_gap(&before, &out, &after, 17..21, moved);
     }
 
-    /// A `cm` between a removal and a cover on one line scales what the
-    /// removal moves after it: the box moves as the text does, by the removed
-    /// advance under the covered glyph's transform.
+    /// A `cm` between a removal and a cover on one line scales what the removal
+    /// moves after it: the box moves as the text does, by the removed advance
+    /// under the covered glyph's transform.
     #[test]
     fn a_box_moves_under_a_cm_between_removal_and_cover() {
         let content =
@@ -1115,8 +1104,8 @@ mod tests {
         );
     }
 
-    /// Tiles side by side draw a covered word on one line each: each gets a
-    /// box of its own, none spanning the gap between them.
+    /// Tiles side by side draw a covered word on one line each: each gets a box
+    /// of its own, none spanning the gap between them.
     #[test]
     fn tiles_side_by_side_are_boxed_apart() {
         let bytes = tiling_document(
@@ -1141,8 +1130,8 @@ mod tests {
     }
 
     /// A word covered across two regions painting its tile, with a gap the
-    /// pattern does not paint between them, is boxed in each region, its
-    /// glyphs there joined, and never over the gap.
+    /// pattern does not paint between them, is boxed in each region, its glyphs
+    /// there joined, and never over the gap.
     #[test]
     fn a_cover_across_regions_leaves_the_gap() {
         let bytes = tiling_document(
@@ -1170,10 +1159,10 @@ mod tests {
         }
     }
 
-    /// A box moves with its text but keeps to the clip it was drawn under,
-    /// and marks only text that showed: covered text moved past the clip's
-    /// edge loses the part beyond it, and covered text a clip hid draws no
-    /// box, even moved into the clip by a removal before it.
+    /// A box moves with its text but keeps to the clip it was drawn under, and
+    /// marks only text that showed: covered text moved past the clip's edge
+    /// loses the part beyond it, and covered text a clip hid draws no box, even
+    /// moved into the clip by a removal before it.
     #[test]
     fn a_moved_box_keeps_to_its_clip() {
         let drawn = |clip: &[u8]| {
@@ -1197,8 +1186,8 @@ mod tests {
         assert!(hidden.is_empty(), "{hidden:?}");
     }
 
-    /// A removal on another line moves nothing on this one: a line starts
-    /// where its line matrix puts it, whatever the line before lost.
+    /// A removal on another line moves nothing on this one: a line starts where
+    /// its line matrix puts it, whatever the line before lost.
     #[test]
     fn a_removal_on_another_line_leaves_the_box() {
         let (before, out, after) = covered(
@@ -1248,8 +1237,8 @@ mod tests {
         assert_eq!(boxes(&out, 2).len(), 1);
     }
 
-    /// A form's covered glyph gets one `TJ` number, written into the form, so
-    /// a page drawing it with other spacing would move the text after it: the
+    /// A form's covered glyph gets one `TJ` number, written into the form, so a
+    /// page drawing it with other spacing would move the text after it: the
     /// redaction is refused.
     #[test]
     fn a_form_spaced_unlike_on_another_page_is_refused() {
@@ -1283,8 +1272,8 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::Redaction);
     }
 
-    /// A glyph both removed and covered is removed: it closes up, and no box
-    /// is drawn over where it was.
+    /// A glyph both removed and covered is removed: it closes up, and no box is
+    /// drawn over where it was.
     #[test]
     fn a_glyph_removed_and_covered_is_removed_without_a_box() {
         let (_, out, after) = covered(
@@ -1374,8 +1363,8 @@ mod tests {
 
     /// Text in a clipping render mode clips what follows its `ET` to its
     /// outlines. Deleting all of it leaves the clip nothing to clip to, so an
-    /// empty clip follows its `ET`, and the fill after it still paints
-    /// nothing; deleting part of it leaves the rest to clip to.
+    /// empty clip follows its `ET`, and the fill after it still paints nothing;
+    /// deleting part of it leaves the rest to clip to.
     #[test]
     fn deleting_all_clipping_text_clips_to_nothing() {
         let content = b"BT /F1 12 Tf 7 Tr 10 50 Td (Jane) Tj ET 0 0 200 100 re f";
@@ -1392,9 +1381,9 @@ mod tests {
         assert!(!clip_after_et(&[Detection::new(1, 0..2)]));
     }
 
-    /// A glyph both removed and covered is removed, so it needs no `TJ`
-    /// number: at font size 0, where no number spaces it, the removal still
-    /// goes through.
+    /// A glyph both removed and covered is removed, so it needs no `TJ` number:
+    /// at font size 0, where no number spaces it, the removal still goes
+    /// through.
     #[test]
     fn a_removal_needs_no_number_where_it_wins_over_a_cover() {
         let mut pdf = DocBuilder::with_version("1.5");
@@ -1421,8 +1410,8 @@ mod tests {
         assert!(!streams_of(&out.bytes()).contains("Jane"));
     }
 
-    /// Text at font size 0 has no `TJ` number for its advance, so it can't
-    /// be covered in place, and the redaction is refused.
+    /// Text at font size 0 has no `TJ` number for its advance, so it can't be
+    /// covered in place, and the redaction is refused.
     #[test]
     fn text_no_number_spaces_is_refused() {
         let mut pdf = DocBuilder::with_version("1.5");
@@ -1507,8 +1496,8 @@ mod tests {
         out.read(Check).unwrap();
     }
 
-    /// A soft mask's text is read apart from the page's: a value the page
-    /// draws across the state that sets the mask stays whole.
+    /// A soft mask's text is read apart from the page's: a value the page draws
+    /// across the state that sets the mask stays whole.
     #[test]
     fn soft_mask_text_falls_outside_the_page_text() {
         let mut pdf = DocBuilder::with_version("1.5");
@@ -1538,8 +1527,8 @@ mod tests {
         assert!(text.contains("Jane Roe"), "{text:?}");
     }
 
-    /// A soft mask a tiling pattern's cell sets draws in that cell, so its
-    /// text shows on every tile the pattern paints.
+    /// A soft mask a tiling pattern's cell sets draws in that cell, so its text
+    /// shows on every tile the pattern paints.
     #[test]
     fn a_soft_mask_set_in_a_pattern_shows_on_its_tiles() {
         let rects = |area: &[u8]| {
@@ -1581,14 +1570,14 @@ mod tests {
         assert_eq!(four.len(), 4 * one.len());
     }
 
-    /// A one-page document drawing `content`, its `/F1` Helvetica, its `/P0`
-    /// a tiling pattern of `/PatternType` `kind` showing "Jane Roe", its
-    /// `/Q0` a pattern of the same cell filled with `/P0`, its `/Fm` a form
-    /// filling that cell with whatever it is drawn with, and its `/Fs` a form
-    /// filling it with `/P0`, and its `/Fo` a form filling outside its `/BBox`;
-    /// its `/F2` a Helvetica with widths, its `/Sm` a stencil mask, its `/G0`
-    /// a pattern of tiny tiles drawing no text, and its `/Clear` a graphics
-    /// state painting nothing.
+    /// A one-page document drawing `content`, its `/F1` Helvetica, its `/P0` a
+    /// tiling pattern of `/PatternType` `kind` showing "Jane Roe", its `/Q0` a
+    /// pattern of the same cell filled with `/P0`, its `/Fm` a form filling
+    /// that cell with whatever it is drawn with, and its `/Fs` a form filling
+    /// it with `/P0`, and its `/Fo` a form filling outside its `/BBox`; its
+    /// `/F2` a Helvetica with widths, its `/Sm` a stencil mask, its `/G0` a
+    /// pattern of tiny tiles drawing no text, and its `/Clear` a graphics state
+    /// painting nothing.
     fn tiling_document(kind: Object, content: Vec<u8>) -> Vec<u8> {
         let mut pdf = DocBuilder::with_version("1.5");
         let font = pdf.add(type1("Helvetica"));
@@ -1668,8 +1657,8 @@ mod tests {
     }
 
     /// The streams a deletion rewrites, the page's content and the font's
-    /// `/ToUnicode` CMap, are stored compressed, as the rebuild stores them,
-    /// so redacting a page doesn't grow the file.
+    /// `/ToUnicode` CMap, are stored compressed, as the rebuild stores them, so
+    /// redacting a page doesn't grow the file.
     #[test]
     fn rewritten_streams_stay_compressed() {
         let mut pdf = DocBuilder::with_version("1.5");
@@ -1715,8 +1704,8 @@ mod tests {
         assert!(compressed(cmap));
     }
 
-    /// Deleting the only glyph a font's `/ToUnicode` maps leaves a CMap of
-    /// no code, which the output still reads and passes the check with.
+    /// Deleting the only glyph a font's `/ToUnicode` maps leaves a CMap of no
+    /// code, which the output still reads and passes the check with.
     #[test]
     fn deleting_the_only_mapped_glyph_leaves_a_readable_cmap() {
         let mut pdf = DocBuilder::with_version("1.5");

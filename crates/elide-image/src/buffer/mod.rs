@@ -29,18 +29,17 @@ use crate::primitive::{BoundingBox, Dimensions, Point};
 
 /// An opened image source, the single entry point into the crate.
 ///
-/// [`open`] ingests the bytes once, as the caller-resolved format:
-/// it decodes the pixels into a [`RasterImage`] and retains the source container
-/// so metadata is available without a second decode. Reuse the buffer to
-/// [`redact`] pixel regions and [`encode`] back
-/// out, all paying the decode cost a single time. With the `exif` feature it
-/// also surfaces the source's privacy-relevant EXIF fields as labelled
-/// [`MetadataData`] values, [edits] them, and
-/// [strips] them.
+/// [`open`] ingests the bytes once, as the caller-resolved format: it decodes
+/// the pixels into a [`RasterImage`] and retains the source container so
+/// metadata is available without a second decode. Reuse the buffer to
+/// [`redact`] pixel regions and [`encode`] back out, all paying the decode cost
+/// a single time. With the `exif` feature it also surfaces the source's
+/// privacy-relevant EXIF fields as labelled [`MetadataData`] values, [edits]
+/// them, and [strips] them.
 ///
 /// The pixel work is the [`RasterImage`]'s; this type adds the source container
-/// and metadata story on top. Cropping a buffer ([`crop`]) hands
-/// back a bare `RasterImage` — a sub-image has no source of its own.
+/// and metadata story on top. Cropping a buffer ([`crop`]) hands back a bare
+/// `RasterImage` — a sub-image has no source of its own.
 ///
 /// [`open`]: Self::open
 /// [`redact`]: Self::redact
@@ -54,8 +53,7 @@ pub struct ImageBuffer {
     raster: RasterImage,
     /// The source container bytes, kept so metadata (which the pixel decode
     /// discards) can be read or carried through on encode. The original bytes,
-    /// or the metadata-stripped container once
-    /// [`strip_metadata`] ran.
+    /// or the metadata-stripped container once [`strip_metadata`] ran.
     ///
     /// [`strip_metadata`]: Self::strip_metadata
     source: Bytes,
@@ -69,20 +67,20 @@ impl ImageBuffer {
     /// Open `bytes` as the caller-resolved `format`, decoding pixels, keeping
     /// source.
     ///
-    /// The format is not detected here — the ingestion registry already resolved
-    /// it (from the extension, content type, or a magic-byte sniff) and routes
-    /// to the matching codec; this decodes the bytes as that format.
+    /// The format is not detected here — the ingestion registry already
+    /// resolved it (from the extension, content type, or a magic-byte sniff)
+    /// and routes to the matching codec; this decodes the bytes as that format.
     ///
     /// # Coordinate space
     ///
     /// The pixels are decoded as stored, with the EXIF `Orientation` tag *not*
     /// applied, so a coordinate is a raw stored-pixel coordinate, not a
-    /// display-space one. This is deliberate: recognition reads these same stored
-    /// pixels, so a region it reports and a region [`redact`] paints
+    /// display-space one. This is deliberate: recognition reads these same
+    /// stored pixels, so a region it reports and a region [`redact`] paints
     /// share one coordinate system and always line up. A caller that holds
-    /// display-space coordinates (e.g. from a viewer that honours `Orientation`)
-    /// must map them into stored space before calling in, or the wrong pixels are
-    /// edited. [`dimensions`] likewise reports stored size.
+    /// display-space coordinates (e.g. from a viewer that honours
+    /// `Orientation`) must map them into stored space before calling in, or the
+    /// wrong pixels are edited. [`dimensions`] likewise reports stored size.
     ///
     /// # Errors
     ///
@@ -117,8 +115,8 @@ impl ImageBuffer {
     ///
     /// A cheap probe for a caller that needs only the size (e.g. to scale a
     /// vision model's normalized boxes): it parses the header, not every pixel,
-    /// and does not retain the source. Use [`open`] when the pixels
-    /// are needed too.
+    /// and does not retain the source. Use [`open`] when the pixels are needed
+    /// too.
     ///
     /// # Errors
     ///
@@ -160,7 +158,8 @@ impl ImageBuffer {
         self.raster.format()
     }
 
-    /// The source container as an EXIF [`Source`], the receiver for metadata ops.
+    /// The source container as an EXIF [`Source`], the receiver for metadata
+    /// ops.
     #[cfg(feature = "exif")]
     fn exif_source(&self) -> Source<'_> {
         Source::new(&self.source, self.format())
@@ -171,7 +170,8 @@ impl ImageBuffer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if the metadata is present but unparseable.
+    /// [`ErrorKind::MalformedInput`] if the metadata is present but
+    /// unparseable.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     #[cfg(feature = "exif")]
@@ -258,9 +258,8 @@ impl ImageBuffer {
     ///
     /// When no redaction has been applied the source container is returned
     /// untouched (lossless). When pixels have been redacted, the modified image
-    /// is re-encoded and the source's metadata, whatever
-    /// [`strip_metadata`] left of it, is carried onto the
-    /// fresh bytes.
+    /// is re-encoded and the source's metadata, whatever [`strip_metadata`]
+    /// left of it, is carried onto the fresh bytes.
     ///
     /// # Errors
     ///
@@ -341,9 +340,8 @@ impl ImageBuffer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`]
-    /// if no pixel of the image falls in the region, and as
-    /// [`RasterImage::encode`].
+    /// [`ErrorKind::MalformedInput`] if no pixel of the image falls in the
+    /// region, and as [`RasterImage::encode`].
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn read_at(&self, location: &ImageLocation) -> Result<ImageData> {
@@ -361,8 +359,8 @@ impl ImageBuffer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`]
-    /// if a region falls outside the image; nothing is painted then.
+    /// [`ErrorKind::MalformedInput`] if a region falls outside the image;
+    /// nothing is painted then.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn redact_all(
@@ -596,8 +594,8 @@ mod tests {
     }
 
     /// A stripped then redacted image keeps the render-critical Orientation and
-    /// drops everything else (GPS): the re-encode carries exactly what the strip
-    /// left onto the redacted pixels.
+    /// drops everything else (GPS): the re-encode carries exactly what the
+    /// strip left onto the redacted pixels.
     #[cfg(all(feature = "jpeg", feature = "exif"))]
     #[test]
     fn strip_then_redact_keeps_only_the_orientation() {
@@ -628,9 +626,10 @@ mod tests {
         );
     }
 
-    /// Metadata-only strip on a TIFF (pixels untouched): the lossless path clears
-    /// the source TIFF's metadata and writes the whole file back. TIFF stores
-    /// EXIF as its own IFD, so this exercises the EXIF-as-IFD read-modify-write.
+    /// Metadata-only strip on a TIFF (pixels untouched): the lossless path
+    /// clears the source TIFF's metadata and writes the whole file back. TIFF
+    /// stores EXIF as its own IFD, so this exercises the EXIF-as-IFD
+    /// read-modify-write.
     #[cfg(all(feature = "tiff", feature = "exif"))]
     #[test]
     fn strip_gps_without_redaction_round_trips_tiff() {
@@ -693,8 +692,8 @@ mod tests {
 
     /// Metadata strip + pixel redaction on a TIFF, the leak-safety contract:
     /// every identifying field (GPS in its sub-IFD, a device Make in IFD0) is
-    /// gone, the redacted pixels survive, and the render-critical Orientation is
-    /// retained.
+    /// gone, the redacted pixels survive, and the render-critical Orientation
+    /// is retained.
     #[cfg(all(feature = "tiff", feature = "exif"))]
     #[test]
     fn strip_then_redact_tiff() {

@@ -1,5 +1,5 @@
-//! A legacy comment's note: the VML shape Excel draws it with, laid out as Excel
-//! writes it, with a root and text markup in no namespace.
+//! A legacy comment's note: the VML shape Excel draws it with, laid out as
+//! Excel writes it, with a root and text markup in no namespace.
 
 use elide::Orchestrator;
 use elide::codec::FormatRegistry;

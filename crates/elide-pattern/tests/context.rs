@@ -1,7 +1,6 @@
-//! End-to-end: feed real input through a [`Pattern`] →
-//! [`PatternRecognizer`] and verify that confidence is boosted, and a
-//! [`Refined`] step is appended only for matches that had a nearby
-//! keyword.
+//! End-to-end: feed real input through a [`Pattern`] → [`PatternRecognizer`]
+//! and verify that confidence is boosted, and a [`Refined`] step is appended
+//! only for matches that had a nearby keyword.
 //!
 //! [`Refined`]: elide_core::audit::AuditKind::Refined
 

@@ -11,12 +11,11 @@
 //! the deployment's to add around it.
 //!
 //! It names no digest of the original document. Its recipient holds the
-//! redacted output, so knows all of the original but the withheld values;
-//! with a digest of the original, they could fill in a guess for a
-//! low-entropy value (a date of birth, an account number), hash the result,
-//! and confirm it. The original's [source]
-//! stays on the applied report, with the issuer, and a deployment that hands
-//! out a commitment to the original salts it.
+//! redacted output, so knows all of the original but the withheld values; with
+//! a digest of the original, they could fill in a guess for a low-entropy value
+//! (a date of birth, an account number), hash the result, and confirm it. The
+//! original's [source] stays on the applied report, with the issuer, and a
+//! deployment that hands out a commitment to the original salts it.
 //!
 //! [`AppliedReport`]: crate::report::AppliedReport
 //! [source]: elide_codec::Document::source
@@ -52,10 +51,9 @@ use crate::report::{AppliedReport, StrippedItem};
 ///
 /// It holds none of the values withheld, and no digest of the original they
 /// could be confirmed against. Built by [`AppliedReport::certificate`], it
-/// names the report it was read from by [id] and
-/// [digest], so it can be checked against that report. Its
-/// findings are ordered by part, then by where they sit in the part, and its
-/// decisions by when they were made.
+/// names the report it was read from by [id] and [digest], so it can be checked
+/// against that report. Its findings are ordered by part, then by where they
+/// sit in the part, and its decisions by when they were made.
 ///
 /// It does not say how far the redaction reached (the labels in scope, what
 /// analyzed each modality, the parts nothing analyzed): that stays on the
@@ -87,8 +85,7 @@ use crate::report::{AppliedReport, StrippedItem};
 pub struct Certificate {
     /// The identity of the report the certificate was read from.
     pub report: Uuid,
-    /// The [digest] of that applied
-    /// report.
+    /// The [digest] of that applied report.
     ///
     /// [digest]: crate::report::AppliedReport::digest
     pub digest: AuditHash,
@@ -128,8 +125,8 @@ impl Certificate {
         pages
     }
 
-    /// Each reviewer behind the [decisions], with
-    /// how many they made and when, ordered by their first.
+    /// Each reviewer behind the [decisions], with how many they made and when,
+    /// ordered by their first.
     ///
     /// [decisions]: Self::decisions
     #[must_use]
@@ -157,8 +154,7 @@ impl Certificate {
         reviewers
     }
 
-    /// An empty certificate of `applied`, naming it, to
-    /// [record] its parts on.
+    /// An empty certificate of `applied`, naming it, to [record] its parts on.
     ///
     /// [record]: Self::record
     pub(crate) fn new(applied: &AppliedReport) -> Self {

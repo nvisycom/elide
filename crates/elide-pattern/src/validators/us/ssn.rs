@@ -11,8 +11,7 @@
 /// - **Group** (`GG`): 01–99.
 /// - **Serial** (`SSSS`): 0001–9999.
 ///
-/// This is a format check only, not a verification against SSA
-/// records.
+/// This is a format check only, not a verification against SSA records.
 pub fn ssn(value: &str) -> bool {
     let parts: Vec<&str> = if value.len() == 9 && value.bytes().all(|b| b.is_ascii_digit()) {
         vec![&value[..3], &value[3..5], &value[5..]]

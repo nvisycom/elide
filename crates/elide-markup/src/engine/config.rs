@@ -22,8 +22,7 @@ pub(crate) enum Dialect {
 ///
 /// The engine is document-format-agnostic: it knows nothing of `<style>` or
 /// "block level". The caller supplies those as plain element-name lists, XML
-/// supplies none ([`xml`]); HTML supplies its own
-/// ([`html`]).
+/// supplies none ([`xml`]); HTML supplies its own ([`html`]).
 ///
 /// [`xml`]: Self::xml
 /// [`html`]: Self::html
@@ -38,9 +37,9 @@ pub(crate) struct MarkupConfig<'a> {
     /// body the caller does not want scanned (HTML `<style>`). Empty scans
     /// every element's text (the XML default).
     pub(crate) skip_body_elements: &'a [&'a str],
-    /// Element names (lowercased) that end a passage besides the block
-    /// elements and skipped bodies: the elements text does not read across
-    /// (HTML's document structure, form controls, embedded content).
+    /// Element names (lowercased) that end a passage besides the block elements
+    /// and skipped bodies: the elements text does not read across (HTML's
+    /// document structure, form controls, embedded content).
     pub(crate) passage_bounds: &'a [&'a str],
 }
 
@@ -58,8 +57,8 @@ impl MarkupConfig<'static> {
 }
 
 impl<'a> MarkupConfig<'a> {
-    /// Lenient HTML with the caller's `block_elements` (sibling-hint groups
-    /// and passage bounds), `skip_body_elements` (bodies not to scan), and
+    /// Lenient HTML with the caller's `block_elements` (sibling-hint groups and
+    /// passage bounds), `skip_body_elements` (bodies not to scan), and
     /// `passage_bounds` (other elements that end a passage) vocabularies; text
     /// reads on across every other element.
     #[cfg(feature = "html")]
@@ -97,7 +96,8 @@ impl<'a> MarkupConfig<'a> {
         self.block_elements.contains(&name)
     }
 
-    /// Whether `name` (lowercased) is an element whose body text is not emitted.
+    /// Whether `name` (lowercased) is an element whose body text is not
+    /// emitted.
     pub(crate) fn skips_body(&self, name: &str) -> bool {
         self.skip_body_elements.contains(&name)
     }

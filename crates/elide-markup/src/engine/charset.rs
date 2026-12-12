@@ -1,5 +1,5 @@
-//! The charset a markup document declares of itself: HTML's `<meta>` (found
-//! the way the HTML standard's prescan finds it) or the XML declaration's
+//! The charset a markup document declares of itself: HTML's `<meta>` (found the
+//! way the HTML standard's prescan finds it) or the XML declaration's
 //! `encoding`, read from the raw bytes before they are text; and that
 //! declaration made to agree with the charset the document is written in.
 
@@ -10,12 +10,12 @@ use elide_codec::extract::OffsetMap;
 
 use super::config::Dialect;
 
-/// How far into a document its declaration is looked for, as the HTML
-/// prescan does.
+/// How far into a document its declaration is looked for, as the HTML prescan
+/// does.
 const PRESCAN: usize = 1024;
 
-/// A charset declaration: the label it reads as, and where the label it
-/// writes is.
+/// A charset declaration: the label it reads as, and where the label it writes
+/// is.
 struct Declaration {
     label: String,
     range: Range<usize>,
@@ -38,10 +38,10 @@ impl Declaration {
         }
     }
 
-    /// This declaration as an HTML document is read by it, as the standard
-    /// has it (UTF-16 as UTF-8, its bytes being ASCII the declaration was
-    /// read from, and `x-user-defined` as windows-1252); `None` for a label
-    /// no decoder reads, which is passed over.
+    /// This declaration as an HTML document is read by it, as the standard has
+    /// it (UTF-16 as UTF-8, its bytes being ASCII the declaration was read
+    /// from, and `x-user-defined` as windows-1252); `None` for a label no
+    /// decoder reads, which is passed over.
     fn for_html(self) -> Option<Self> {
         let label = match self.label.trim().to_ascii_lowercase().as_str() {
             "utf-16" | "utf-16le" | "utf-16be" => "utf-8".to_owned(),
@@ -52,9 +52,9 @@ impl Declaration {
     }
 }
 
-/// The charset label the document `bytes` of `dialect` declares, if any: in
-/// a `<meta>` within the first [`PRESCAN`] bytes, as the HTML prescan reads
-/// them, or in the XML declaration it opens with, read whole, however long.
+/// The charset label the document `bytes` of `dialect` declares, if any: in a
+/// `<meta>` within the first [`PRESCAN`] bytes, as the HTML prescan reads them,
+/// or in the XML declaration it opens with, read whole, however long.
 ///
 /// An HTML document declaring none in a `<meta>` may still open with an XML
 /// declaration, as XHTML does, whose `encoding` is then read.
@@ -76,19 +76,19 @@ fn declaration(head: &[u8], dialect: Dialect) -> Option<Declaration> {
     }
 }
 
-/// Make the declaration of `text`, the document of `dialect` as it is
-/// written in `charset`, name `charset` where it names another: the sanitizer
-/// may have taken out the one the document was read by, leaving one that
-/// disagrees. The map from the text as it then is back onto the text as it
-/// was: the identity where nothing was renamed.
+/// Make the declaration of `text`, the document of `dialect` as it is written
+/// in `charset`, name `charset` where it names another: the sanitizer may have
+/// taken out the one the document was read by, leaving one that disagrees. The
+/// map from the text as it then is back onto the text as it was: the identity
+/// where nothing was renamed.
 ///
 /// The whole text is searched, not the prescan's window: the text is UTF-8
-/// rebuilt by the sanitizer, so its first bytes are not the ones the
-/// document's own were, and a declaration a reader of the output does not
-/// reach is still made to agree.
+/// rebuilt by the sanitizer, so its first bytes are not the ones the document's
+/// own were, and a declaration a reader of the output does not reach is still
+/// made to agree.
 ///
-/// A byte-order mark outranks any declaration, so a document written after
-/// one is left as it is.
+/// A byte-order mark outranks any declaration, so a document written after one
+/// is left as it is.
 pub(crate) fn reconcile(text: &mut String, charset: &Charset, dialect: Dialect) -> OffsetMap {
     let len = text.len();
     let unchanged = || OffsetMap::identity(0, len);
@@ -203,8 +203,8 @@ impl Attribute<'_> {
     }
 }
 
-/// The attribute of a tag's `rest` at `at`; `Some(None)` at the tag's end,
-/// and none when `rest` ends first, as the prescan then does.
+/// The attribute of a tag's `rest` at `at`; `Some(None)` at the tag's end, and
+/// none when `rest` ends first, as the prescan then does.
 fn attribute(rest: &[u8], mut at: usize) -> Option<Option<Attribute<'_>>> {
     while rest
         .get(at)
@@ -253,17 +253,17 @@ fn attribute(rest: &[u8], mut at: usize) -> Option<Option<Attribute<'_>>> {
     Some(Some(Attribute { name, value, end }))
 }
 
-/// The value quoted at `at` of `bytes`, inside its quotes; `None` when no
-/// quote opens there, or it is not closed.
+/// The value quoted at `at` of `bytes`, inside its quotes; `None` when no quote
+/// opens there, or it is not closed.
 fn quoted(bytes: &[u8], at: usize) -> Option<Range<usize>> {
     let quote = *bytes.get(at).filter(|&&b| b == b'"' || b == b'\'')?;
     let len = bytes[at + 1..].iter().position(|&b| b == quote)?;
     Some(at + 1..at + 1 + len)
 }
 
-/// The `charset=` value of a `content` attribute, and where it is in it.
-/// As the HTML standard extracts it: each `charset` not followed by `=` is
-/// passed over for the next, and a quoted value left open is none.
+/// The `charset=` value of a `content` attribute, and where it is in it. As the
+/// HTML standard extracts it: each `charset` not followed by `=` is passed over
+/// for the next, and a quoted value left open is none.
 fn content_charset(content: &[u8]) -> Option<Declaration> {
     let mut from = 0;
     let at = loop {

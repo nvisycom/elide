@@ -1,5 +1,5 @@
-//! [`FormatRegistry`] end to end through the built-in formats: resolve
-//! content to a format, decode it, redact it, and re-encode it.
+//! [`FormatRegistry`] end to end through the built-in formats: resolve content
+//! to a format, decode it, redact it, and re-encode it.
 
 #![cfg(feature = "txt")]
 
@@ -146,8 +146,8 @@ async fn csv_decode_redact_reencode_round_trip() {
     assert_eq!(out.decode().unwrap(), "name,email\nAlice,[EMAIL]\n");
 }
 
-/// The same bytes read in another charset are another document: the charset
-/// is part of its source, so a report made on one is not applied to the other.
+/// The same bytes read in another charset are another document: the charset is
+/// part of its source, so a report made on one is not applied to the other.
 #[tokio::test]
 async fn the_charset_text_was_read_in_is_part_of_its_source() {
     let reg = FormatRegistry::with_builtin();

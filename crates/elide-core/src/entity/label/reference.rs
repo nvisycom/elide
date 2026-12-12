@@ -8,10 +8,9 @@ use serde::{Deserialize, Serialize};
 
 /// A lightweight reference to a [`Label`] by id, resolved through a catalog.
 ///
-/// This is what detections and entities hold: cloning is cheap (short
-/// ids inline into the [`HipStr`]), and the full [`Label`], with its
-/// localized names and descriptions, is resolved on demand from a
-/// [`LabelCatalog`].
+/// This is what detections and entities hold: cloning is cheap (short ids
+/// inline into the [`HipStr`]), and the full [`Label`], with its localized
+/// names and descriptions, is resolved on demand from a [`LabelCatalog`].
 ///
 /// Ordered by id, and displayed as its id.
 ///
@@ -42,9 +41,8 @@ impl LabelRef {
 
     /// Reference a label by a static id, in a `const` context.
     ///
-    /// The `const` counterpart to [`new`] for a `&'static str`
-    /// literal, so a `LabelRef` can be a `const`/`static` item with no runtime
-    /// construction:
+    /// The `const` counterpart to [`new`] for a `&'static str` literal, so a
+    /// `LabelRef` can be a `const`/`static` item with no runtime construction:
     ///
     /// ```
     /// # use elide_core::entity::LabelRef;

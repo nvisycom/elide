@@ -11,8 +11,8 @@ const SAMPLE_PPTX: &[u8] = include_bytes!("../../../testdata/pptx/slide_text.ppt
 const SAMPLE_XLSX: &[u8] = include_bytes!("../../../testdata/xlsx/shared_string_cells.xlsx");
 const SAMPLE2_XLSX: &[u8] = include_bytes!("../../../testdata/xlsx/non_cell_text.xlsx");
 
-/// Sanitize `document`, then check the result passes: nothing more to
-/// remove, every reference resolved, every vocabulary reviewed.
+/// Sanitize `document`, then check the result passes: nothing more to remove,
+/// every reference resolved, every vocabulary reviewed.
 fn sanitizes_to_a_clean_package(document: &[u8], sanitizer: &dyn Sanitizer) {
     for policy in [
         HiddenContentPolicy::default(),
@@ -36,8 +36,8 @@ fn fixtures_sanitize_to_clean_packages() {
     sanitizes_to_a_clean_package(SAMPLE2_XLSX, &SheetFormat);
 }
 
-/// A property no field surfaces fails the check under `ScanAsContent`,
-/// since nothing could have detected what it holds.
+/// A property no field surfaces fails the check under `ScanAsContent`, since
+/// nothing could have detected what it holds.
 #[test]
 fn an_unsurfaced_property_fails_the_check() {
     let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
@@ -52,8 +52,8 @@ fn an_unsurfaced_property_fails_the_check() {
     assert!(error.to_string().contains("Properties"), "{error}");
 }
 
-/// The fixture with vendor markup and text in its manifest and its
-/// document's relationships.
+/// The fixture with vendor markup and text in its manifest and its document's
+/// relationships.
 fn with_vendor_package_markup() -> Vec<u8> {
     let package = edit_part(SAMPLE_DOCX, "[Content_Types].xml", |manifest| {
         manifest
@@ -133,8 +133,8 @@ fn a_vendor_attribute_in_a_package_part_fails_the_check() {
     assert!(error.to_string().contains("_rels/.rels"), "{error}");
 }
 
-/// A strict document's relationship names are checked like a
-/// transitional one's.
+/// A strict document's relationship names are checked like a transitional
+/// one's.
 #[test]
 fn a_dangling_strict_reference_fails_the_check() {
     let policy = HiddenContentPolicy::default();
@@ -153,12 +153,11 @@ fn a_dangling_strict_reference_fails_the_check() {
     assert!(error.to_string().contains("R207b36bfad034c28"), "{error}");
 }
 
-/// Under `ScanAsContent` a property part keeps only what its fields read:
-/// an entry out of place, a heading of no text type, a field name inside
-/// a list, a variant in the core properties, and stray text all go, the
-/// result passes the check, and sanitizing it again changes nothing.
-/// Of two relationships parts that both dangle, the error names the first
-/// in the package, every time.
+/// Under `ScanAsContent` a property part keeps only what its fields read: an
+/// entry out of place, a heading of no text type, a field name inside a list, a
+/// variant in the core properties, and stray text all go, the result passes the
+/// check, and sanitizing it again changes nothing. Of two relationships parts
+/// that both dangle, the error names the first in the package, every time.
 #[test]
 fn a_dangling_reference_names_the_first_relationships_part() {
     let policy = HiddenContentPolicy::default();
@@ -258,8 +257,8 @@ fn a_strict_property_part_is_redacted_and_checked() {
     check(&sanitized, policy, &WordFormat).unwrap();
 }
 
-/// A reference is text to the stray-text check: one spelling a letter is
-/// stray as plain text is, and one spelling whitespace is blank.
+/// A reference is text to the stray-text check: one spelling a letter is stray
+/// as plain text is, and one spelling whitespace is blank.
 #[test]
 fn a_referenced_letter_is_stray_text() {
     let root = r#"<volTypes xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><volType><main><tp><v>"#;
@@ -271,11 +270,10 @@ fn a_referenced_letter_is_stray_text() {
     assert_eq!(stray("&#32;&#x9;"), None);
 }
 
-/// Part names compare ASCII case-insensitively, as OPC requires: a
-/// relationship whose target differs from the part's name only in case
-/// reaches the part. The thumbnail it reaches is classified as one and
-/// removed with its relationship, the core properties keep their own name,
-/// and the output passes the check.
+/// Part names compare ASCII case-insensitively, as OPC requires: a relationship
+/// whose target differs from the part's name only in case reaches the part. The
+/// thumbnail it reaches is classified as one and removed with its relationship,
+/// the core properties keep their own name, and the output passes the check.
 #[test]
 fn a_target_differing_only_in_case_reaches_its_part() {
     let package = edit_part(SAMPLE_DOCX, "_rels/.rels", |rels| {
@@ -323,8 +321,8 @@ fn a_target_differing_only_in_case_reaches_its_part() {
     }
 }
 
-/// A package whose archive holds two entries naming one part, their names
-/// equal but for case, is refused.
+/// A package whose archive holds two entries naming one part, their names equal
+/// but for case, is refused.
 #[test]
 fn two_entries_differing_only_in_case_are_refused() {
     let core = read_part(SAMPLE_DOCX, "docProps/core.xml").unwrap();

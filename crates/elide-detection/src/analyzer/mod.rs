@@ -1,22 +1,22 @@
 //! The [`Analyzer`]: the "find" engine.
 //!
-//! Wraps enrichers, recognizers, and a layer pipeline into one
-//! Presidio-style entry point. Enrichers, recognizers, and [`Layer`]s are added
-//! with the `with_*` builders; the `analyze*` entries run three phases in order:
-//! enrich (sequential), recognize (concurrent), reduce (the layers, then the
-//! catalog), returning the findings, with what the reduction dropped kept
-//! beside them, suppressed, so their trails say why, but what a [`Discard`]
-//! layer leaves out.
+//! Wraps enrichers, recognizers, and a layer pipeline into one Presidio-style
+//! entry point. Enrichers, recognizers, and [`Layer`]s are added with the
+//! `with_*` builders; the `analyze*` entries run three phases in order: enrich
+//! (sequential), recognize (concurrent), reduce (the layers, then the catalog),
+//! returning the findings, with what the reduction dropped kept beside them,
+//! suppressed, so their trails say why, but what a [`Discard`] layer leaves
+//! out.
 //!
 //! Streamed sources, one or many, run through one engine, [`analyze_streams`]:
 //! it drains each source's chunks into subjects, enriches the whole flat batch
 //! in one pass (so an OCR/STT enricher issues one `call_batch` across every
 //! subject), recognizes each, and re-aggregates per source. A text source
 //! contributes many subjects and a single-chunk image/audio source one — the
-//! same path, only the count differs. [`analyze_stream`] is its one-source form,
-//! and [`analyze`] runs a single in-memory payload, which has no chunks to lift
-//! back, straight through the per-subject core. The [`Analysis`] result type
-//! lives in [`analysis`].
+//! same path, only the count differs. [`analyze_stream`] is its one-source
+//! form, and [`analyze`] runs a single in-memory payload, which has no chunks
+//! to lift back, straight through the per-subject core. The [`Analysis`] result
+//! type lives in [`analysis`].
 //!
 //! [`Layer`]: crate::layer::Layer
 //! [`Discard`]: crate::filter::Discard
@@ -46,12 +46,12 @@ use crate::layer::{self, Layer};
 
 /// The find engine: enrichers, recognizers, and layers, in one call.
 ///
-/// Generic over the [`Modality`] `M`. Enrichers, recognizers, and
-/// layers are added with [`with_enricher`], [`with_recognizer`], and
-/// [`with_layer`], each in the order it should run. [`analyze`] runs the three
-/// phases and returns an [`Analysis`] carrying the reconciled entities, and
-/// every entity a layer or the request's catalog dropped, suppressed by a
-/// [`Dropped`] event on its trail, but what a [`Discard`] layer leaves out.
+/// Generic over the [`Modality`] `M`. Enrichers, recognizers, and layers are
+/// added with [`with_enricher`], [`with_recognizer`], and [`with_layer`], each
+/// in the order it should run. [`analyze`] runs the three phases and returns an
+/// [`Analysis`] carrying the reconciled entities, and every entity a layer or
+/// the request's catalog dropped, suppressed by a [`Dropped`] event on its
+/// trail, but what a [`Discard`] layer leaves out.
 ///
 /// ```ignore
 /// let analysis = Analyzer::new()
@@ -127,8 +127,8 @@ impl<M: Modality> Analyzer<M> {
     ///
     /// Runs the full analysis pipeline over `data`, with `scope` supplying the
     /// caller's modality-free assertions (languages, jurisdictions, labels,
-    /// catalog). Use [`analyze_stream`] for an I/O-backed
-    /// source that yields many chunks.
+    /// catalog). Use [`analyze_stream`] for an I/O-backed source that yields
+    /// many chunks.
     ///
     /// [`analyze_stream`]: Self::analyze_stream
     pub async fn analyze(&self, data: M::Data, scope: &Scope) -> Result<Analysis<M>> {
@@ -141,10 +141,9 @@ impl<M: Modality> Analyzer<M> {
 
     /// Analyze a streamed source end to end, in the source's own coordinates.
     ///
-    /// The [`analyze`] counterpart for I/O-backed sources (a
-    /// decoded codec document, say): the caller never sees a chunk or a
-    /// recognizer-local coordinate. The one-source, first-pass form of
-    /// [`analyze_streams`].
+    /// The [`analyze`] counterpart for I/O-backed sources (a decoded codec
+    /// document, say): the caller never sees a chunk or a recognizer-local
+    /// coordinate. The one-source, first-pass form of [`analyze_streams`].
     ///
     /// [`analyze`]: Self::analyze
     /// [`analyze_streams`]: Self::analyze_streams
@@ -165,18 +164,18 @@ impl<M: Modality> Analyzer<M> {
     /// Each source is seeded from its paired `seeds` entry: a prior run's
     /// enrichment artifact, so a re-run re-recognizes without re-enriching (the
     /// enrichers skip a subject that already has one), or `None` for a first
-    /// pass. Every source's chunks become
-    /// subjects in one flat batch, so enrichment coalesces across all of them; a
-    /// text source contributes many subjects and a single-chunk image/audio source
-    /// one — the same path, only the count differs. Each source's entities are
-    /// lifted back through its own chunks and aggregated, and its single enrichment
-    /// artifact (image/audio produce one; text none) is carried out.
+    /// pass. Every source's chunks become subjects in one flat batch, so
+    /// enrichment coalesces across all of them; a text source contributes many
+    /// subjects and a single-chunk image/audio source one — the same path, only
+    /// the count differs. Each source's entities are lifted back through its
+    /// own chunks and aggregated, and its single enrichment artifact
+    /// (image/audio produce one; text none) is carried out.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] when
-    /// `sources` and `seeds` differ in length (the caller must supply one seed
-    /// per source); otherwise the first enrichment or recognition error.
+    /// [`ErrorKind::MalformedInput`] when `sources` and `seeds` differ in
+    /// length (the caller must supply one seed per source); otherwise the first
+    /// enrichment or recognition error.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub async fn analyze_streams<S>(
@@ -284,14 +283,16 @@ impl<M: Modality> Analyzer<M> {
         Ok(self.finish_subject(subject, ctx, entities))
     }
 
-    /// Recognize the whole `subjects` batch: every recognizer runs concurrently,
-    /// each over all subjects, and the per-subject entities from every recognizer
-    /// are combined. Returns one entity list per subject, in order.
+    /// Recognize the whole `subjects` batch: every recognizer runs
+    /// concurrently, each over all subjects, and the per-subject entities from
+    /// every recognizer are combined. Returns one entity list per subject, in
+    /// order.
     ///
-    /// Concurrency is over recognizers (joined in place, not spawned, since they
-    /// borrow the subjects and `ctx`); a provider-backed recognizer coalesces its
-    /// per-subject calls into one [`Recognizer::recognize_batch`]. The first error
-    /// is returned (fail-fast).
+    /// Concurrency is over recognizers (joined in place, not spawned, since
+    /// they borrow the subjects and `ctx`); a provider-backed recognizer
+    /// coalesces its per-subject calls into one
+    /// [`Recognizer::recognize_batch`]. The first error is returned
+    /// (fail-fast).
     async fn recognize_batch(
         &self,
         subjects: &[&Subject<M>],
@@ -334,8 +335,8 @@ impl<M: Modality> Analyzer<M> {
 
     /// Run the layers over `entities`, then the [`CatalogFilter`], innermost:
     /// the survivors, then everything dropped, the outermost layer's first,
-    /// each with a [`Dropped`] event naming the layer that dropped it, but
-    /// what a [`Discard`] layer leaves out.
+    /// each with a [`Dropped`] event naming the layer that dropped it, but what
+    /// a [`Discard`] layer leaves out.
     ///
     /// The catalog runs last, so a strong out-of-catalog detection can subsume
     /// a weak in-catalog one nested inside it before being culled itself.
@@ -387,8 +388,8 @@ mod tests {
     use crate::layer::overlap::ReconcileLayer;
 
     /// A [`Text`] source over a fixed list of chunks, with the identity lift (a
-    /// chunk's decoded range already addresses the source), for driving the engine
-    /// without a codec.
+    /// chunk's decoded range already addresses the source), for driving the
+    /// engine without a codec.
     struct VecTextSource(Vec<Chunk<Text>>);
 
     impl VecTextSource {
@@ -415,8 +416,8 @@ mod tests {
 
     /// An enricher that records how many times it was batched and how many
     /// subjects it saw in total, to prove the engine coalesces across sources.
-    /// Counters are `Arc`-shared so the test can read them after the enricher is
-    /// moved into the analyzer.
+    /// Counters are `Arc`-shared so the test can read them after the enricher
+    /// is moved into the analyzer.
     #[derive(Clone, Default, Component)]
     #[component(name = "spy", version = "1")]
     struct SpyEnricher {
@@ -761,9 +762,9 @@ mod tests {
         }
     }
 
-    /// A registered recognizer that returns the wrong number of entity lists must
-    /// error at the aggregation boundary, not let the transpose silently leave
-    /// subjects under-attributed.
+    /// A registered recognizer that returns the wrong number of entity lists
+    /// must error at the aggregation boundary, not let the transpose silently
+    /// leave subjects under-attributed.
     #[tokio::test]
     async fn recognize_batch_rejects_a_recognizer_count_mismatch() {
         let analyzer = Analyzer::<Text>::new().with_recognizer(Miscounting);

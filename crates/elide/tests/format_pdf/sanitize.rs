@@ -1,5 +1,4 @@
-//! Hidden content through the codec: stripped at decode and checked on
-//! encode.
+//! Hidden content through the codec: stripped at decode and checked on encode.
 
 use bytes::Bytes;
 use elide::codec::Document;

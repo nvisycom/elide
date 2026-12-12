@@ -1,12 +1,11 @@
 //! A real PDF from outside the repository through the whole pipeline: decode →
 //! analyze → anonymize → encode → decode again.
 //!
-//! Real documents are third-party, so they stay out of the repository: the
-//! test reads the one `ELIDE_E2E_PDF` names, and is `#[ignore]`d so it runs
-//! only when asked for with one named.
-//! The report and the redacted PDF are written to the gitignored
-//! `testdata/pdf/audits/` and `testdata/pdf/results/`, under the document's
-//! file name, for inspection.
+//! Real documents are third-party, so they stay out of the repository: the test
+//! reads the one `ELIDE_E2E_PDF` names, and is `#[ignore]`d so it runs only
+//! when asked for with one named. The report and the redacted PDF are written
+//! to the gitignored `testdata/pdf/audits/` and `testdata/pdf/results/`, under
+//! the document's file name, for inspection.
 //!
 //! ```sh
 //! ELIDE_E2E_PDF=/path/to/document.pdf make test-pdf-e2e
@@ -27,13 +26,13 @@ use crate::support::fixture::Fixture;
 /// The variable naming the PDF to run.
 const VARIABLE: &str = "ELIDE_E2E_PDF";
 
-/// The shortest redacted value whose survival on its page is checked: a
-/// shorter one (a two-digit day, an initial) occurs in unrelated words too
-/// often to tell a leak from a coincidence.
+/// The shortest redacted value whose survival on its page is checked: a shorter
+/// one (a two-digit day, an initial) occurs in unrelated words too often to
+/// tell a leak from a coincidence.
 const SHORTEST_CHECKED: usize = 4;
 
-/// The characters beyond its own a redaction may take from its page's text:
-/// the spaces read from the gaps on either side of the deleted glyphs.
+/// The characters beyond its own a redaction may take from its page's text: the
+/// spaces read from the gaps on either side of the deleted glyphs.
 const GAP_SLACK: usize = 2;
 
 /// The fixture for the document `ELIDE_E2E_PDF` names. Its path sits in

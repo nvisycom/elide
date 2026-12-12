@@ -15,27 +15,27 @@ use zeroize::Zeroizing;
 /// The shared key-supply abstraction for the keyed operators, [`HmacHash`]
 /// (keyed hash) and [`AesEncrypt`] (reversible encryption). The provider is
 /// wired at operator construction from a secret store, an env var read at
-/// startup, or a per-tenant KMS, never from serialized policy, so key
-/// material never lives in a rule file. Keying by [`LabelRef`] lets one
-/// operator draw a distinct key per label class (card numbers under one
-/// key, SSNs under another).
+/// startup, or a per-tenant KMS, never from serialized policy, so key material
+/// never lives in a rule file. Keying by [`LabelRef`] lets one operator draw a
+/// distinct key per label class (card numbers under one key, SSNs under
+/// another).
 ///
-/// The returned buffer is [`Zeroizing`], so it is wiped from memory on
-/// drop. Length requirements are the operator's concern: HMAC accepts any
-/// length, AES-256 requires exactly 32 bytes and errors otherwise.
+/// The returned buffer is [`Zeroizing`], so it is wiped from memory on drop.
+/// Length requirements are the operator's concern: HMAC accepts any length,
+/// AES-256 requires exactly 32 bytes and errors otherwise.
 ///
 /// [`HmacHash`]: crate::operators::HmacHash
 /// [`AesEncrypt`]: crate::operators::AesEncrypt
 pub trait KeyProvider: Send + Sync {
-    /// The key for entities carrying `label`. The returned buffer is
-    /// zeroized on drop.
+    /// The key for entities carrying `label`. The returned buffer is zeroized
+    /// on drop.
     fn key(&self, label: &LabelRef) -> Result<Zeroizing<Vec<u8>>>;
 }
 
 /// A [`KeyProvider`] that returns one fixed key for every label.
 ///
-/// The common case when a single deployment-wide key backs the whole
-/// scheme. For per-label keys, implement [`KeyProvider`] directly.
+/// The common case when a single deployment-wide key backs the whole scheme.
+/// For per-label keys, implement [`KeyProvider`] directly.
 pub struct StaticKey(Zeroizing<Vec<u8>>);
 
 impl StaticKey {

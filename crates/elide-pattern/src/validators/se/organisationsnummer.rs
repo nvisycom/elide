@@ -1,8 +1,7 @@
 //! Swedish Organisationsnummer validator.
 //!
-//! 10 digits with the third digit ≥ 2 (Bolagsverket's rule that
-//! distinguishes organisationsnummer from personnummer) plus a
-//! Luhn checksum over all 10.
+//! 10 digits with the third digit ≥ 2 (Bolagsverket's rule that distinguishes
+//! organisationsnummer from personnummer) plus a Luhn checksum over all 10.
 
 use super::luhn::luhn10;
 

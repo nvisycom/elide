@@ -53,9 +53,9 @@ impl<M: Modality> Hint<M> {
 /// boost it causes.
 ///
 /// This is a recognition-time value only; it never serializes (it lives on a
-/// [`Chunk`] and in a `Context`, neither of which is a wire type), so
-/// carrying [`Data`] here — unlike on the serialized [`Hint`] — puts no
-/// serialization bound on the modality's data type.
+/// [`Chunk`] and in a `Context`, neither of which is a wire type), so carrying
+/// [`Data`] here — unlike on the serialized [`Hint`] — puts no serialization
+/// bound on the modality's data type.
 ///
 /// [`Data`]: Modality::Data
 /// [`as_text`]: super::TextRecognizable::as_text

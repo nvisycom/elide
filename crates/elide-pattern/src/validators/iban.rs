@@ -1,6 +1,6 @@
-//! ISO 13616 IBAN validator backed by the [`iban_validate`]
-//! crate, which ships the SWIFT IBAN registry (per-country
-//! length and BBAN structure) on top of the mod-97 checksum.
+//! ISO 13616 IBAN validator backed by the [`iban_validate`] crate, which ships
+//! the SWIFT IBAN registry (per-country length and BBAN structure) on top of
+//! the mod-97 checksum.
 //!
 //! [`iban_validate`]: https://crates.io/crates/iban_validate
 

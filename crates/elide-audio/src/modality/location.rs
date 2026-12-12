@@ -41,8 +41,7 @@ impl AudioLocation {
         }
     }
 
-    /// Location covering `[start_ms, end_ms)` in milliseconds, speaker
-    /// unset.
+    /// Location covering `[start_ms, end_ms)` in milliseconds, speaker unset.
     pub fn from_millis(start_ms: u64, end_ms: u64) -> Self {
         Self::new(TimeSpan::from_millis(start_ms, end_ms))
     }

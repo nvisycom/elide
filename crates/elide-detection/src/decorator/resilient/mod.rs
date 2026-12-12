@@ -1,7 +1,6 @@
 //! A [`Recognizer`] decorator that turns its errors into empty results.
 //!
-//! [`Resilient`] keeps one failing recognizer from failing the whole
-//! analysis.
+//! [`Resilient`] keeps one failing recognizer from failing the whole analysis.
 
 use elide_core::entity::Entity;
 use elide_core::modality::Modality;
@@ -15,23 +14,23 @@ use futures::future;
 ///
 /// The analyzer joins its recognizers and fails the whole analysis on the first
 /// error, which is the safe default: for a redaction tool, a recognizer that
-/// errors has *not* vouched that its subjects are clean, and silently dropping it
-/// could leave the entities it would have caught un-redacted. Wrap a recognizer
-/// in `Resilient` only where that trade is made deliberately — a flaky,
-/// best-effort, or optional recognizer whose failure should degrade coverage
-/// rather than stop the pipeline. Recognizers left unwrapped stay fail-fast.
+/// errors has *not* vouched that its subjects are clean, and silently dropping
+/// it could leave the entities it would have caught un-redacted. Wrap a
+/// recognizer in `Resilient` only where that trade is made deliberately — a
+/// flaky, best-effort, or optional recognizer whose failure should degrade
+/// coverage rather than stop the pipeline. Recognizers left unwrapped stay
+/// fail-fast.
 ///
 /// On failure it emits a `warn` log naming the wrapped recognizer (via its
-/// [`id`]) and the error, so a dropped recognizer is never
-/// silent, then returns empty results. A failed batch is retried subject by
-/// subject, so one subject's failure costs only that subject its findings, and
-/// the result keeps the one-list-per-subject contract the analyzer enforces.
-/// It adds no entities and alters none, so it is transparent on the success path.
+/// [`id`]) and the error, so a dropped recognizer is never silent, then returns
+/// empty results. A failed batch is retried subject by subject, so one
+/// subject's failure costs only that subject its findings, and the result keeps
+/// the one-list-per-subject contract the analyzer enforces. It adds no entities
+/// and alters none, so it is transparent on the success path.
 ///
 /// Because it is itself a `Recognizer` over the same modality, it drops in
 /// anywhere the inner recognizer goes and composes with the other decorators
-/// (e.g. wrap an [`Escalating`]
-/// to make its whole escalation best-effort).
+/// (e.g. wrap an [`Escalating`] to make its whole escalation best-effort).
 ///
 /// [`id`]: Component::id
 /// [`Escalating`]: crate::decorator::escalating::Escalating

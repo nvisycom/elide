@@ -1,5 +1,5 @@
-//! The JSON codec is a splice, not a re-serializer: irregular whitespace,
-//! key order, and indentation are preserved byte-for-byte outside the redacted
+//! The JSON codec is a splice, not a re-serializer: irregular whitespace, key
+//! order, and indentation are preserved byte-for-byte outside the redacted
 //! value spans. Only the detected values change.
 
 use elide::Result;
@@ -16,9 +16,9 @@ const FIXTURE: Fixture = Fixture {
     extension: "json",
 };
 
-/// The whole document as it must come out: the two PII values replaced by
-/// their tokens, and every other byte, key order, colon/comma spacing, the
-/// tab indent, trailing spaces, newlines, identical to the input.
+/// The whole document as it must come out: the two PII values replaced by their
+/// tokens, and every other byte, key order, colon/comma spacing, the tab
+/// indent, trailing spaces, newlines, identical to the input.
 const EXPECTED: &str = include_str!("../testdata/json/formatting_round_trip.expected.json");
 
 #[tokio::test]

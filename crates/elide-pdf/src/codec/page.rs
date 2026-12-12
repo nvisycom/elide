@@ -1,5 +1,5 @@
-//! [`PageStream`]: a page's render, an image stream of the document: a
-//! scanned page's, or one redacted from its render rather than its text.
+//! [`PageStream`]: a page's render, an image stream of the document: a scanned
+//! page's, or one redacted from its render rather than its text.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -19,8 +19,8 @@ use crate::content::page::ScannedPage;
 /// place, and each region it redacts is kept so encode can paint it over the
 /// page as the document then draws it.
 ///
-/// The render is held as its PNG and decoded only to be read or redacted, so
-/// a long scan does not hold every page's pixels at once.
+/// The render is held as its PNG and decoded only to be read or redacted, so a
+/// long scan does not hold every page's pixels at once.
 #[derive(Component)]
 #[component(name = "elide.document.pdf")]
 pub(super) struct PageStream {
@@ -30,11 +30,11 @@ pub(super) struct PageStream {
     render: Bytes,
     /// Each region of the render redacted, with how.
     redactions: Vec<(BoundingBox<u32>, ImageReplacement)>,
-    /// Whether the page is replaced by its render even with nothing redacted
-    /// on it: one redacted from its render, whose text layer must not ship.
+    /// Whether the page is replaced by its render even with nothing redacted on
+    /// it: one redacted from its render, whose text layer must not ship.
     replaced: bool,
-    /// Whether the whole render was read, as detection reads it: a read of
-    /// one region of it does not count.
+    /// Whether the whole render was read, as detection reads it: a read of one
+    /// region of it does not count.
     read: AtomicBool,
 }
 
@@ -66,10 +66,9 @@ impl PageStream {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::CapabilityUnavailable`]
-    /// for a page replaced by its render that nothing read: its text layer is
-    /// gone, and with no image pipeline to detect on the render, whatever the
-    /// page shows would ship unredacted.
+    /// [`ErrorKind::CapabilityUnavailable`] for a page replaced by its render
+    /// that nothing read: its text layer is gone, and with no image pipeline to
+    /// detect on the render, whatever the page shows would ship unredacted.
     ///
     /// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
     pub(super) fn scanned(&self) -> Result<Option<ScannedPage>> {
@@ -93,13 +92,12 @@ impl PageStream {
         ImageBuffer::open(&self.render, ImageFormat::Png)
     }
 
-    /// Check that `location` addresses this page: it names no page, or
-    /// this one.
+    /// Check that `location` addresses this page: it names no page, or this
+    /// one.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`]
-    /// if it names another page.
+    /// [`ErrorKind::MalformedInput`] if it names another page.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn on_this_page(&self, location: &ImageLocation) -> Result<()> {

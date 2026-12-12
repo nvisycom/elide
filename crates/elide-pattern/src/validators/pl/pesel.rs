@@ -1,10 +1,9 @@
-//! Polish PESEL (Powszechny Elektroniczny System Ewidencji
-//! Ludności) checksum validator.
+//! Polish PESEL (Powszechny Elektroniczny System Ewidencji Ludności) checksum
+//! validator.
 //!
-//! 11 digits encoding birth date + sex + serial + check digit.
-//! Check digit per the Ministerstwo Cyfryzacji spec: weights
-//! `[1, 3, 7, 9, 1, 3, 7, 9, 1, 3]` over the first 10 digits;
-//! check = `(10 - sum mod 10) mod 10`.
+//! 11 digits encoding birth date + sex + serial + check digit. Check digit per
+//! the Ministerstwo Cyfryzacji spec: weights `[1, 3, 7, 9, 1, 3, 7, 9, 1, 3]`
+//! over the first 10 digits; check = `(10 - sum mod 10) mod 10`.
 
 /// Return `true` when `value` is a valid 11-digit PESEL.
 pub fn pesel(value: &str) -> bool {

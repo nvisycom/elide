@@ -1,7 +1,7 @@
 //! German Rentenversicherungsnummer (RVNR / SVNR) validator.
 //!
-//! 12 characters: 8 digits + letter + 3 digits. VKVV §4
-//! (Deutsche Rentenversicherung) defines the structure:
+//! 12 characters: 8 digits + letter + 3 digits. VKVV §4 (Deutsche
+//! Rentenversicherung) defines the structure:
 //!
 //! - Pos 1–2: regional Bereichsnummer
 //! - Pos 3–4: birth day (`01`–`31` or `51`–`81` with the
@@ -12,13 +12,12 @@
 //! - Pos 10–11: serial number
 //! - Pos 12:  check digit (mod 10 with cross-sum)
 //!
-//! Checksum: expand the letter at pos 9 to its 2-digit ordinal,
-//! interleave with the surrounding digits, apply weights
-//! `[2,1,2,5,7,1,2,1,2,1,2,1]`, cross-sum each product (sum of
-//! its two decimal digits), accept when total mod 10 == check.
+//! Checksum: expand the letter at pos 9 to its 2-digit ordinal, interleave with
+//! the surrounding digits, apply weights `[2,1,2,5,7,1,2,1,2,1,2,1]`, cross-sum
+//! each product (sum of its two decimal digits), accept when total mod 10 ==
+//! check.
 
-/// Return `true` when `value` is a valid 12-character RVNR per
-/// VKVV §4.
+/// Return `true` when `value` is a valid 12-character RVNR per VKVV §4.
 pub fn social_security(value: &str) -> bool {
     let trimmed = value.trim().to_ascii_uppercase();
     let chars: Vec<char> = trimmed.chars().collect();

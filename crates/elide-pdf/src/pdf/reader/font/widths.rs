@@ -4,13 +4,13 @@
 //! moves after drawing it. A simple font carries a `/Widths` array indexed by
 //! byte code from `/FirstChar`; a composite (Type0) font carries a `/W` array
 //! keyed by CID with a `/DW` default. A simple font that names one of the
-//! standard 14 fonts and embeds no program may give no `/Widths`; a reader
-//! then supplies the face's own (see [`Standard`]). A simple font that embeds
-//! its program and gives none is given the program's by the rebuild (see
-//! [`Program`]). This module reads each into a uniform [`WidthSource`] that answers
-//! [`advance`] in text-space thousandths per unit of
-//! font size (the unit `/Widths` and `/W` use, `1000` to the em). A Type3 font's `/Widths` are in its glyph space, so
-//! are scaled by its `/FontMatrix` into that unit.
+//! standard 14 fonts and embeds no program may give no `/Widths`; a reader then
+//! supplies the face's own (see [`Standard`]). A simple font that embeds its
+//! program and gives none is given the program's by the rebuild (see
+//! [`Program`]). This module reads each into a uniform [`WidthSource`] that
+//! answers [`advance`] in text-space thousandths per unit of font size (the
+//! unit `/Widths` and `/W` use, `1000` to the em). A Type3 font's `/Widths` are
+//! in its glyph space, so are scaled by its `/FontMatrix` into that unit.
 //!
 //! Widths place glyphs: they decide where a word space is read, and the boxes a
 //! detection's rectangles and a reviewer's mark are resolved against. Deletion
@@ -31,15 +31,15 @@ use super::{descendant, descriptor};
 use crate::pdf::reader::{DictionaryExt, ObjectExt};
 
 /// The default glyph width (glyph-space thousandths) when a font declares none:
-/// the PDF default for a composite font's `/DW`, and a reasonable stand-in for a
-/// simple font's `/MissingWidth`.
+/// the PDF default for a composite font's `/DW`, and a reasonable stand-in for
+/// a simple font's `/MissingWidth`.
 const DEFAULT_WIDTH: f64 = 1000.0;
 
 /// A font's glyph advance widths, in glyph-space thousandths.
 #[derive(Debug, Clone)]
 pub(crate) enum WidthSource {
-    /// A simple font: `widths[code - first_char]`, falling back to `missing` for a
-    /// code outside the array.
+    /// A simple font: `widths[code - first_char]`, falling back to `missing`
+    /// for a code outside the array.
     Simple {
         first_char: i64,
         widths: Vec<f64>,
@@ -47,14 +47,14 @@ pub(crate) enum WidthSource {
     },
     /// A composite (Type0) font: a per-CID width `w`, then a covering `range`,
     /// then the default `dw`. For an `Identity-H`/`Identity-V` encoding the
-    /// character code equals the CID, so the caller keys directly by the decoded
-    /// code.
+    /// character code equals the CID, so the caller keys directly by the
+    /// decoded code.
     ///
-    /// Ranges are kept compact rather than expanded into `w`: a `/W` entry of the
-    /// form `c_first c_last w` may name an enormous CID span (it is document-
-    /// supplied, untrusted), so expanding it per CID would let a hostile font
-    /// exhaust memory. They are held disjoint and sorted, so a lookup is a
-    /// binary search however many the font gives.
+    /// Ranges are kept compact rather than expanded into `w`: a `/W` entry of
+    /// the form `c_first c_last w` may name an enormous CID span (it is
+    /// document- supplied, untrusted), so expanding it per CID would let a
+    /// hostile font exhaust memory. They are held disjoint and sorted, so a
+    /// lookup is a binary search however many the font gives.
     Composite {
         dw: f64,
         w: BTreeMap<u32, f64>,
@@ -68,8 +68,8 @@ pub(crate) enum WidthSource {
 impl WidthSource {
     /// Read the width table from a font dictionary, best-effort.
     ///
-    /// A `/Type0` font's widths live on its descendant CIDFont; any other font is
-    /// treated as simple (`/Widths` + `/FirstChar`). Anything missing or
+    /// A `/Type0` font's widths live on its descendant CIDFont; any other font
+    /// is treated as simple (`/Widths` + `/FirstChar`). Anything missing or
     /// unreadable yields [`Unknown`].
     ///
     /// [`Unknown`]: WidthSource::Unknown
@@ -81,8 +81,8 @@ impl WidthSource {
         }
     }
 
-    /// The advance width of `code` in glyph-space thousandths, or `None` when the
-    /// table cannot answer (so the caller falls back to gap-presence).
+    /// The advance width of `code` in glyph-space thousandths, or `None` when
+    /// the table cannot answer (so the caller falls back to gap-presence).
     pub(crate) fn advance(&self, code: u32) -> Option<f64> {
         match self {
             Self::Simple {
@@ -173,8 +173,7 @@ impl WidthSource {
     }
 }
 
-/// The `/FirstChar` and `/Widths` the simple `font` gives, when it gives
-/// both.
+/// The `/FirstChar` and `/Widths` the simple `font` gives, when it gives both.
 fn own_widths<'a>(doc: &'a Document, font: &'a Dictionary) -> Option<(i64, &'a [Object])> {
     let first_char = font.resolved(doc, b"FirstChar")?.as_i64().ok()?;
     let widths = font.resolved_array(doc, b"Widths")?;
@@ -203,12 +202,12 @@ pub(crate) struct CidRange {
 /// descendant CIDFont). The box top is the `/CapHeight` — the top of the drawn
 /// glyphs, which matches a viewer's tight text box better than the full
 /// `/Ascent` (which reserves room above capitals the text does not use); it
-/// falls back to `/Ascent` when a font declares no cap height. The bottom is the
-/// `/Descent`. A standard font without them takes its face's (a cap height
-/// from either ahead of an ascent from either), and anything
-/// still missing falls back to a default em box rather than failing: metrics
-/// feed only the box height, never redaction. A Type3 font's are in its glyph
-/// space, so are scaled by its `/FontMatrix`.
+/// falls back to `/Ascent` when a font declares no cap height. The bottom is
+/// the `/Descent`. A standard font without them takes its face's (a cap height
+/// from either ahead of an ascent from either), and anything still missing
+/// falls back to a default em box rather than failing: metrics feed only the
+/// box height, never redaction. A Type3 font's are in its glyph space, so are
+/// scaled by its `/FontMatrix`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct GlyphMetrics {
     /// Top of the box above the baseline, as an em fraction (typically ~0.66
@@ -230,8 +229,8 @@ impl Default for GlyphMetrics {
 }
 
 impl GlyphMetrics {
-    /// Read the glyph box extent from a font dictionary, best-effort (defaults on
-    /// any missing piece). A `/Type0` font's descriptor is on its descendant
+    /// Read the glyph box extent from a font dictionary, best-effort (defaults
+    /// on any missing piece). A `/Type0` font's descriptor is on its descendant
     /// CIDFont.
     pub(crate) fn from_font(doc: &Document, font: &Dictionary) -> Self {
         let default = Self::default();
@@ -280,9 +279,9 @@ impl GlyphMetrics {
     }
 }
 
-/// The horizontal and vertical scale of the Type3 `font`'s `/FontMatrix`,
-/// from glyph space to text space; `None` when it has none readable, or one
-/// that turns a glyph's advance off the baseline.
+/// The horizontal and vertical scale of the Type3 `font`'s `/FontMatrix`, from
+/// glyph space to text space; `None` when it has none readable, or one that
+/// turns a glyph's advance off the baseline.
 fn type3_scale(doc: &Document, font: &Dictionary) -> Option<(f64, f64)> {
     let [a, b, _, d, _, _] = font.resolved_numbers::<6>(doc, b"FontMatrix")?;
     (b == 0.0 && a.is_finite() && d.is_finite()).then_some((a, d))
@@ -290,13 +289,13 @@ fn type3_scale(doc: &Document, font: &Dictionary) -> Option<(f64, f64)> {
 
 /// Parse a Type0 `/W` array into explicit per-CID widths plus compact ranges.
 ///
-/// The array mixes two forms (9.7.4.3): `c [w1 w2 …]` assigns consecutive
-/// CIDs starting at `c` (expanded into `out`, bounded by the list length the
+/// The array mixes two forms (9.7.4.3): `c [w1 w2 …]` assigns consecutive CIDs
+/// starting at `c` (expanded into `out`, bounded by the list length the
 /// document actually wrote), and `c_first c_last w` assigns one width to every
 /// CID in the inclusive range (kept as a [`CidRange`] rather than expanded —
-/// the span is untrusted and may be enormous). Where ranges overlap, the
-/// first gives the width, as PDFium reads them; they are kept
-/// [`disjoint`]. A malformed tail is ignored; widths are best-effort.
+/// the span is untrusted and may be enormous). Where ranges overlap, the first
+/// gives the width, as PDFium reads them; they are kept [`disjoint`]. A
+/// malformed tail is ignored; widths are best-effort.
 fn parse_w_array(entries: &[Object], out: &mut BTreeMap<u32, f64>, ranges: &mut Vec<CidRange>) {
     let mut i = 0;
     while i < entries.len() {
@@ -340,12 +339,12 @@ fn parse_w_array(entries: &[Object], out: &mut BTreeMap<u32, f64>, ranges: &mut 
     *ranges = disjoint(ranges);
 }
 
-/// `ranges`, in the order a `/W` array gives them, as disjoint ranges sorted
-/// by CID, each CID the width of the first range covering it.
+/// `ranges`, in the order a `/W` array gives them, as disjoint ranges sorted by
+/// CID, each CID the width of the first range covering it.
 ///
 /// A sweep over the ranges' ends keeps the ranges covering each span between
-/// two ends by their order, the first of them giving its width, so ranges
-/// that overlap any number of others are split in `O(n log n)`.
+/// two ends by their order, the first of them giving its width, so ranges that
+/// overlap any number of others are split in `O(n log n)`.
 fn disjoint(ranges: &[CidRange]) -> Vec<CidRange> {
     let mut starts: Vec<(u32, usize)> = ranges
         .iter()
@@ -474,8 +473,9 @@ mod tests {
         Object::Integer(n)
     }
 
-    /// The `c [w …]` form expands per CID; the `c_first c_last w` form is kept as
-    /// a compact range and resolved at lookup — both answer `advance` correctly.
+    /// The `c [w …]` form expands per CID; the `c_first c_last w` form is kept
+    /// as a compact range and resolved at lookup — both answer `advance`
+    /// correctly.
     #[test]
     fn w_array_resolves_individual_and_range_forms() {
         // `[ 10 [ 100 200 ] 500 1000 750 ]`: CIDs 10,11 explicit; 500..=1000 ranged.
@@ -501,8 +501,8 @@ mod tests {
         assert_eq!(src.advance(42), Some(1000.0), "falls back to DW");
     }
 
-    /// A hostile `/W` range spanning the whole CID space is stored compactly, not
-    /// expanded — parsing is instant and uses no per-CID memory.
+    /// A hostile `/W` range spanning the whole CID space is stored compactly,
+    /// not expanded — parsing is instant and uses no per-CID memory.
     #[test]
     fn a_huge_w_range_is_not_expanded() {
         let entries = vec![int(0), int(u32::MAX as i64), int(500)];
@@ -554,8 +554,8 @@ mod tests {
         assert_eq!(widths.advance(41), Some(1000.0));
     }
 
-    /// Many overlapping ranges are split once, not searched for each glyph,
-    /// and widths at the ends of the integer range don't overflow.
+    /// Many overlapping ranges are split once, not searched for each glyph, and
+    /// widths at the ends of the integer range don't overflow.
     #[test]
     fn hostile_widths_are_bounded() {
         let entries: Vec<Object> = (0..100_000_i64)

@@ -2,20 +2,20 @@
 //!
 //! A decoded document is a page-text body `Stream<Text>` (`PdfStream`), (with
 //! the `render` feature) a `Stream<Image>` per page redacted from its render
-//! (`PageStream`), and a [`Blob`] per embedded image and
-//! attachment. A page is redacted one of two ways:
+//! (`PageStream`), and a [`Blob`] per embedded image and attachment. A page is
+//! redacted one of two ways:
 //!
 //! - **Glyph deletion** (the default): the text detected on the page's text
-//!   layer is deleted from the content streams, keeping a selectable text
-//!   layer with the detected spans gone. A removed span's text closes up; a
-//!   covered one keeps its place under a black box. A redaction on the body stream is
+//!   layer is deleted from the content streams, keeping a selectable text layer
+//!   with the detected spans gone. A removed span's text closes up; a covered
+//!   one keeps its place under a black box. A redaction on the body stream is
 //!   recorded on its `PdfState` and applied on encode.
 //! - **From its render** (feature `render`): the page is rendered, the image
-//!   pipeline detects on what it shows (OCR) and redacts the render, and
-//!   encode replaces the page by it. This is every page under
-//!   [`RasterMode::Always`], and under the default mode a scanned page, or one
-//!   that draws text whose glyphs can't be placed (in a font whose widths
-//!   can't be known, or written vertically). Its text layer is never read.
+//!   pipeline detects on what it shows (OCR) and redacts the render, and encode
+//!   replaces the page by it. This is every page under [`RasterMode::Always`],
+//!   and under the default mode a scanned page, or one that draws text whose
+//!   glyphs can't be placed (in a font whose widths can't be known, or written
+//!   vertically). Its text layer is never read.
 //!
 //! [`pdf_format`] decodes for glyph deletion; with the `render` feature
 //! [`pdf_format_with`] takes an explicit [`RasterMode`].
@@ -49,8 +49,8 @@ pub const FORMAT_ID: FormatId = FormatId::new("elide.document.pdf");
 ///
 /// # Errors
 ///
-/// [`MalformedInput`] for page 0: the
-/// document's pages are numbered from 1, so it names none of them.
+/// [`MalformedInput`] for page 0: the document's pages are numbered from 1, so
+/// it names none of them.
 ///
 /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
 fn page_number(number: u32) -> Result<NonZeroU32> {
@@ -69,12 +69,11 @@ const SCAN_DPI: Dpi = Dpi::OCR;
 ///
 /// Its metadata (`/Info`, XMP) and collaboration content (annotations,
 /// comments) are always stripped and recorded, whatever the
-/// [`HiddenContentPolicy`]: the
-/// rebuild models neither as content.
+/// [`HiddenContentPolicy`]: the rebuild models neither as content.
 ///
 /// With the `render` feature, scanned pages are also rendered for OCR, the
-/// raster mode [`Auto`]; build the format
-/// with `pdf_format_with` for another mode.
+/// raster mode [`Auto`]; build the format with `pdf_format_with` for another
+/// mode.
 ///
 /// [`HiddenContentPolicy`]: elide_core::redaction::HiddenContentPolicy
 /// [`Auto`]: crate::primitive::RasterMode::Auto
@@ -84,9 +83,9 @@ pub fn pdf_format() -> Format {
 
 /// The PDF [`Format`] under an explicit [`RasterMode`].
 ///
-/// [`Always`] replaces every page by a redacted image of
-/// it; [`Auto`] deletes glyphs and renders only scanned
-/// pages; [`Never`] deletes glyphs and renders nothing.
+/// [`Always`] replaces every page by a redacted image of it; [`Auto`] deletes
+/// glyphs and renders only scanned pages; [`Never`] deletes glyphs and renders
+/// nothing.
 ///
 /// [`Always`]: RasterMode::Always
 /// [`Auto`]: RasterMode::Auto

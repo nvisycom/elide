@@ -22,13 +22,13 @@ use crate::PartId;
 ///
 /// Each standard policy checks one thing: [`Protect`] keeps labels from being
 /// narrowed, and [`RequireReason`] wants every narrowing edit explained.
-/// Combine them, and policies of the deployment's own, with
-/// [`and`]; a closure taking a `&ProposedEdit` is a policy too,
-/// such as one letting only some actors narrow.
+/// Combine them, and policies of the deployment's own, with [`and`]; a closure
+/// taking a `&ProposedEdit` is a policy too, such as one letting only some
+/// actors narrow.
 ///
-/// The actor a policy reads is the one the deployment named when it applied
-/// the review, from however it authenticated the reviewer, never a name the
-/// review carries.
+/// The actor a policy reads is the one the deployment named when it applied the
+/// review, from however it authenticated the reviewer, never a name the review
+/// carries.
 ///
 /// [`Orchestrator::review`]: crate::Orchestrator::review
 /// [`Refused`]: elide_core::ErrorKind::Refused
@@ -78,14 +78,13 @@ impl<A: ReviewPolicy, B: ReviewPolicy> ReviewPolicy for And<A, B> {
 pub struct ProposedEdit<'a> {
     /// The part the edit changes.
     pub part: &'a PartId,
-    /// What the edit does, with the label it sets: an include's or a
-    /// relabel's.
+    /// What the edit does, with the label it sets: an include's or a relabel's.
     pub decision: Decision<'a>,
-    /// The entities whose redaction the edit narrows: each it touches, and
-    /// each in an overlap cluster with one it touches, as entities that
-    /// overlap, directly or through others, share one redaction under the
-    /// safest operator among them. Any already suppressed is left out. Empty
-    /// for an include or a confirmation, which only add to what is hidden.
+    /// The entities whose redaction the edit narrows: each it touches, and each
+    /// in an overlap cluster with one it touches, as entities that overlap,
+    /// directly or through others, share one redaction under the safest
+    /// operator among them. Any already suppressed is left out. Empty for an
+    /// include or a confirmation, which only add to what is hidden.
     pub narrowed: &'a [Narrowed],
     /// Who made the edit, as the deployment named them when it applied the
     /// review.

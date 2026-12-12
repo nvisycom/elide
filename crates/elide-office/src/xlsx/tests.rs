@@ -4,22 +4,22 @@ use super::*;
 use crate::fixtures::{edit_part, pack_parts, pack_typed, read_text_part};
 use crate::opc::xml::ns::X;
 
-/// A real Excel-authored workbook (Microsoft): one sheet `in`, a header row
-/// and two data rows of PII (names, emails, phones, cards, IBANs, SSNs, IPs)
-/// stored as shared strings, with a full styles/theme package.
+/// A real Excel-authored workbook (Microsoft): one sheet `in`, a header row and
+/// two data rows of PII (names, emails, phones, cards, IBANs, SSNs, IPs) stored
+/// as shared strings, with a full styles/theme package.
 const SAMPLE: &[u8] = include_bytes!("../../testdata/xlsx/shared_string_cells.xlsx");
 
 /// A hand-built workbook whose shared string `alice@example.com` (index 1) is
 /// referenced by both `Customers!A2` and `Notes!A1`, plus an inline SSN at
-/// `Customers!B2`. Its two sheets sharing a pooled value drive the de-share
-/// and orphan-prune tests, which a single-sheet workbook cannot exercise.
+/// `Customers!B2`. Its two sheets sharing a pooled value drive the de-share and
+/// orphan-prune tests, which a single-sheet workbook cannot exercise.
 const SHARED: &[u8] = include_bytes!("../../testdata/xlsx/shared_across_sheets.xlsx");
 
 /// A hand-built workbook carrying text outside its cells: sheets named after
 /// people, a defined name holding a literal, a sheet with a header, a data
 /// validation's prompt and list, and a formula literal, a hyperlink to the
-/// first sheet, and a phonetic reading in the shared-string table, beside
-/// one shared-string cell and one inline cell.
+/// first sheet, and a phonetic reading in the shared-string table, beside one
+/// shared-string cell and one inline cell.
 fn markup_workbook() -> Vec<u8> {
     let workbook = format!(
         r#"<?xml version="1.0"?><workbook xmlns="{X}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Jane Roe" sheetId="1" r:id="rId1"/><sheet name="John Doe" sheetId="2" r:id="rId2"/></sheets><definedNames><definedName name="Owner">"Jane Roe"</definedName></definedNames></workbook>"#
@@ -370,9 +370,9 @@ fn workbook_with_sheet_kinds() -> Vec<u8> {
     ])
 }
 
-/// A chart sheet or a dialog sheet is a tab without cells: the workbook
-/// opens, its cells come from its worksheets, and its other sheets' text is
-/// surfaced as markup.
+/// A chart sheet or a dialog sheet is a tab without cells: the workbook opens,
+/// its cells come from its worksheets, and its other sheets' text is surfaced
+/// as markup.
 #[test]
 fn chart_and_dialog_sheets_open_beside_worksheets() {
     let xlsx = Xlsx::open(&workbook_with_sheet_kinds()).unwrap();
@@ -419,9 +419,9 @@ fn a_sheet_relationship_of_another_kind_than_its_part_is_refused() {
     }
 }
 
-/// A chart sheet holds no cells: cell markup in one is outside its schema,
-/// so a package carrying it fails the output check rather than shipping
-/// text the cell model never read.
+/// A chart sheet holds no cells: cell markup in one is outside its schema, so a
+/// package carrying it fails the output check rather than shipping text the
+/// cell model never read.
 #[test]
 fn cells_in_a_chart_sheet_fail_the_check() {
     let source = workbook_with_sheet_kinds();
@@ -437,8 +437,7 @@ fn cells_in_a_chart_sheet_fail_the_check() {
     assert!(crate::opc::check::check(&out, HiddenContentPolicy::default(), &SheetFormat).is_err());
 }
 
-/// A chart sheet's relationship names its part as OPC does, ASCII case
-/// aside.
+/// A chart sheet's relationship names its part as OPC does, ASCII case aside.
 #[test]
 fn a_chart_sheet_target_matches_its_part_whatever_its_case() {
     let source = workbook_with_sheet_kinds();

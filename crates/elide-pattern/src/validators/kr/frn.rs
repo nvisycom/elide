@@ -1,8 +1,7 @@
 //! Korean Foreigner Registration Number (FRN) validator.
 //!
-//! Same structure as the RRN but the gender/century digit (G)
-//! is in `[5-8]` and the checksum formula is
-//! `(13 - sum mod 11) mod 10`.
+//! Same structure as the RRN but the gender/century digit (G) is in `[5-8]` and
+//! the checksum formula is `(13 - sum mod 11) mod 10`.
 
 use super::rrn::{WEIGHTS, structural_ok};
 

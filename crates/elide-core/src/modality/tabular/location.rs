@@ -33,8 +33,8 @@ pub struct TabularLocation {
     pub row_index: u32,
     /// Zero-based column index of the cell.
     pub column_index: u32,
-    /// The byte range of the cell text the entity spans. Unset means the
-    /// whole cell.
+    /// The byte range of the cell text the entity spans. Unset means the whole
+    /// cell.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
@@ -57,8 +57,8 @@ pub struct TabularLocation {
 }
 
 impl TabularLocation {
-    /// Location addressing a whole cell at `(row_index, column_index)`,
-    /// every optional field unset.
+    /// Location addressing a whole cell at `(row_index, column_index)`, every
+    /// optional field unset.
     pub fn new(row_index: u32, column_index: u32) -> Self {
         Self {
             row_index,

@@ -2,11 +2,11 @@
 //!
 //! This layer owns *all* interaction with the `ocrs` recognizer and the RTen
 //! runtime, so the backend layer ([`super`]) never has to. It locates and loads
-//! the two model files (the [`OCRS_MODELS_DIR_ENV`] directory and the file names
-//! within it, as produced by `scripts/install/ocrs.sh`), runs the detect ->
-//! find-lines -> recognize pipeline over an image, and adapts the recognizer's
-//! `ocrs`/`rten` output (`TextLine`, `Rect<i32>`) into the core layout types
-//! ([`LayoutRegion`]/[`ImageLocation`]).
+//! the two model files (the [`OCRS_MODELS_DIR_ENV`] directory and the file
+//! names within it, as produced by `scripts/install/ocrs.sh`), runs the detect
+//! -> find-lines -> recognize pipeline over an image, and adapts the
+//! recognizer's `ocrs`/`rten` output (`TextLine`, `Rect<i32>`) into the core
+//! layout types ([`LayoutRegion`]/[`ImageLocation`]).
 //!
 //! [`Engine::recognize`] is the whole seam: bytes in, elide [`LayoutRegion`]s
 //! out, no `ocrs` or `rten` type crossing it.
@@ -50,9 +50,8 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Configuration`] if a
-    /// model file cannot be read or is not a valid RTen model, or the engine
-    /// cannot be initialised.
+    /// [`ErrorKind::Configuration`] if a model file cannot be read or is not a
+    /// valid RTen model, or the engine cannot be initialised.
     ///
     /// [`ErrorKind::Configuration`]: elide_core::ErrorKind::Configuration
     pub(super) fn new(detection_model: &Path, recognition_model: &Path) -> Result<Self> {
@@ -83,9 +82,8 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::CapabilityUnavailable`]
-    /// if the variable is unset (the models are not installed), otherwise as
-    /// [`new`].
+    /// [`ErrorKind::CapabilityUnavailable`] if the variable is unset (the
+    /// models are not installed), otherwise as [`new`].
     ///
     /// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
     /// [`new`]: Self::new
@@ -106,10 +104,8 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// the image cannot be decoded, or
-    /// [`ErrorKind::Processing`] if the
-    /// recognition pipeline fails.
+    /// [`ErrorKind::MalformedInput`] if the image cannot be decoded, or
+    /// [`ErrorKind::Processing`] if the recognition pipeline fails.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing

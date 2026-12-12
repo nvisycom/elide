@@ -4,8 +4,8 @@
 //! The loader lexes the source once into [`JsonItem`]s, each a decoded value
 //! (what a recognizer sees) and a [`JsonSpan`] mapping it back onto the source
 //! bytes. The extract stream does the rest, as it does for markup: it streams
-//! each item as its own chunk, reads and redacts by decoded offset, and lifts
-//! a finding to its source bytes. [`Encode::encode`] writes back only what a
+//! each item as its own chunk, reads and redacts by decoded offset, and lifts a
+//! finding to its source bytes. [`Encode::encode`] writes back only what a
 //! redaction changed, so formatting (indentation, key order, whitespace) and
 //! every byte outside a redacted stretch, escapes included, stay as written.
 //!
@@ -264,8 +264,8 @@ mod tests {
         Ok(())
     }
 
-    /// A covered value is written as one mark per character; a covered
-    /// number becomes a string of marks, so the document stays valid JSON.
+    /// A covered value is written as one mark per character; a covered number
+    /// becomes a string of marks, so the document stays valid JSON.
     #[tokio::test]
     async fn a_covered_value_is_marked_per_character() -> Result<()> {
         let mut h = handler(r#"{"name":"Alice","age":42}"#);
@@ -392,8 +392,8 @@ mod tests {
         Ok(())
     }
 
-    /// A source-byte mark resolves to the decoded span of what it covers, so
-    /// it reads like a detected entity.
+    /// A source-byte mark resolves to the decoded span of what it covers, so it
+    /// reads like a detected entity.
     #[tokio::test]
     async fn a_mark_resolves_to_its_decoded_span() -> Result<()> {
         use elide_core::modality::text::SourceRef;
@@ -430,8 +430,8 @@ mod tests {
         Ok(())
     }
 
-    /// A source reference that splits a character, written literally or as
-    /// an escape, addresses no value of its own and is rejected.
+    /// A source reference that splits a character, written literally or as an
+    /// escape, addresses no value of its own and is rejected.
     #[tokio::test]
     async fn a_source_ref_splitting_a_character_is_rejected() -> Result<()> {
         // A literal `é` (2 UTF-8 bytes), and the 6-byte escape `\u00e9`.
@@ -455,8 +455,8 @@ mod tests {
         Ok(())
     }
 
-    /// A source reference over a whole escape redacts the character it
-    /// stands for.
+    /// A source reference over a whole escape redacts the character it stands
+    /// for.
     #[tokio::test]
     async fn a_source_ref_over_a_whole_escape_redacts_its_character() -> Result<()> {
         let src = format!("{{\"a\":\"caf{}\"}}", "\\u00e9");
@@ -559,8 +559,8 @@ mod tests {
         Ok(())
     }
 
-    /// A detection fused with a mark carries only the mark's reference, but
-    /// its span is the whole value: the write covers what the read covers.
+    /// A detection fused with a mark carries only the mark's reference, but its
+    /// span is the whole value: the write covers what the read covers.
     #[tokio::test]
     async fn a_cluster_of_a_span_and_a_mark_redacts_the_whole_span() -> Result<()> {
         let src = r#"{"a":"bcd"}"#;
@@ -577,8 +577,8 @@ mod tests {
         Ok(())
     }
 
-    /// Refs with text between them are refused: one edit over both would
-    /// take that text too.
+    /// Refs with text between them are refused: one edit over both would take
+    /// that text too.
     #[tokio::test]
     async fn source_refs_with_text_between_them_are_rejected() -> Result<()> {
         use elide_core::modality::text::SourceRef;
@@ -928,9 +928,9 @@ mod tests {
         Ok(())
     }
 
-    /// Multiple redactions in a single batch, each targeting a different
-    /// leaf, with length deltas that shift later slot offsets. Regression
-    /// test for the "only the first redaction lands" bug.
+    /// Multiple redactions in a single batch, each targeting a different leaf,
+    /// with length deltas that shift later slot offsets. Regression test for
+    /// the "only the first redaction lands" bug.
     #[tokio::test]
     async fn redact_multiple_leaves_with_shifting_offsets() -> Result<()> {
         let src = r#"{"a":"first","b":"second","c":"third"}"#;

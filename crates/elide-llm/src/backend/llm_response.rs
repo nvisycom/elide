@@ -8,8 +8,8 @@ use crate::modality::LlmModality;
 
 /// What an LLM backend extracted for one call: its candidates, and the model.
 ///
-/// The recognizer localizes each candidate into the source and builds the
-/// final entities, each attributed to the model.
+/// The recognizer localizes each candidate into the source and builds the final
+/// entities, each attributed to the model.
 #[derive(Debug, Clone, Response)]
 pub struct LlmResponse<M: LlmModality> {
     /// The model that produced the candidates.

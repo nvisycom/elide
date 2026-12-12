@@ -1,5 +1,5 @@
-//! [`AudioDocumentLoader`]: decode a clip into a one-stream document, its
-//! tags stripped under the hidden-content policy.
+//! [`AudioDocumentLoader`]: decode a clip into a one-stream document, its tags
+//! stripped under the hidden-content policy.
 
 use elide_codec::content::ContentData;
 use elide_codec::{Decoded, DocumentLoader, FormatId, StrippedContent};

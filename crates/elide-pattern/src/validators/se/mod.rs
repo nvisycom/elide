@@ -1,8 +1,7 @@
 //! Post-match validators for Swedish personnummer and organisationsnummer.
 //!
-//! Registered under the [`ValidatorRegistry::builtin`] set with
-//! dotted names, `"se.personnummer"`,
-//! `"se.organisationsnummer"`.
+//! Registered under the [`ValidatorRegistry::builtin`] set with dotted names,
+//! `"se.personnummer"`, `"se.organisationsnummer"`.
 //!
 //! [`ValidatorRegistry::builtin`]: super::ValidatorRegistry::builtin
 

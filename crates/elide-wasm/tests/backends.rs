@@ -172,8 +172,7 @@ fn routed_to_german(detect: &str) -> Orchestrator {
     )
 }
 
-/// A detector that calls a text with `wohnt` German, and anything else
-/// English.
+/// A detector that calls a text with `wohnt` German, and anything else English.
 const DETECTS: &str =
     "return [{ language: text.includes('wohnt') ? 'de' : 'en', confidence: 0.9 }];";
 
@@ -250,8 +249,8 @@ async fn the_ocr_callback_gets_the_language() {
     common::run(&pipeline, PNG, Some("png")).await;
 }
 
-/// A rate of one call per interval holds the second call until the interval
-/// has passed, on the browser's clock and timer.
+/// A rate of one call per interval holds the second call until the interval has
+/// passed, on the browser's clock and timer.
 #[wasm_bindgen_test]
 async fn a_rate_limit_spaces_calls_out() {
     let backend =

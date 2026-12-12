@@ -1,7 +1,7 @@
-//! TXT scenarios: the canonical raw-text detection-engine bench. Feature-focused
-//! fixtures under `testdata/txt/` exercise the pattern, context, checksum,
-//! precision, reconciliation, and coreference paths so other formats need not
-//! re-test raw text detection.
+//! TXT scenarios: the canonical raw-text detection-engine bench.
+//! Feature-focused fixtures under `testdata/txt/` exercise the pattern,
+//! context, checksum, precision, reconciliation, and coreference paths so other
+//! formats need not re-test raw text detection.
 #![allow(dead_code)]
 
 mod asserted_language_filter;

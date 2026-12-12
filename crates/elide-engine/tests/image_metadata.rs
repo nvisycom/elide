@@ -42,8 +42,8 @@ async fn redact(orchestrator: &Orchestrator, bytes: Bytes) -> Bytes {
     redact_under(orchestrator, bytes, Disposition::ScanAsContent).await
 }
 
-/// Decode `bytes` under the metadata disposition `metadata`, run
-/// `orchestrator` over it, and return the redacted bytes.
+/// Decode `bytes` under the metadata disposition `metadata`, run `orchestrator`
+/// over it, and return the redacted bytes.
 async fn redact_under(orchestrator: &Orchestrator, bytes: Bytes, metadata: Disposition) -> Bytes {
     let registry = FormatRegistry::with_builtin();
     let policy = HiddenContentPolicy::default().with_metadata(metadata);

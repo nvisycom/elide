@@ -8,9 +8,9 @@ use elide_core::modality::text::Text;
 use super::address::{MarkupItem, MarkupSpan};
 
 /// The growing item stream: the extracted items and the running engine-space
-/// offset (the cumulative length of their values). [`push`] keeps
-/// the two in step, every item advances the offset by its own length, so the
-/// offset a chunk carries can never drift from the stream it indexes.
+/// offset (the cumulative length of their values). [`push`] keeps the two in
+/// step, every item advances the offset by its own length, so the offset a
+/// chunk carries can never drift from the stream it indexes.
 ///
 /// [`push`]: Self::push
 pub(crate) struct MarkupSink {

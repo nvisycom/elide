@@ -1,5 +1,5 @@
-//! Surfacing a PDF's embedded images: each image XObject as the file the
-//! image pipeline reads.
+//! Surfacing a PDF's embedded images: each image XObject as the file the image
+//! pipeline reads.
 
 use bytes::Bytes;
 use elide_core::{Error, Result};
@@ -61,8 +61,8 @@ pub(crate) fn is_surfaceable(doc: &Document, stream: &Stream) -> bool {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if
-/// its samples are of an unsupported kind or cannot be decompressed.
+/// [`ErrorKind::MalformedInput`] if its samples are of an unsupported kind or
+/// cannot be decompressed.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn raw_samples(doc: &Document, stream: &Stream) -> Result<Option<Vec<u8>>> {

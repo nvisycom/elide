@@ -1,6 +1,5 @@
 //! [`UnsurfacedProperties`]: the edit that strips from a property part
-//! everything [`fields`] does not read, when metadata is
-//! treated as content.
+//! everything [`fields`] does not read, when metadata is treated as content.
 //!
 //! [`fields`]: super::fields
 
@@ -22,21 +21,21 @@ use crate::opc::xml::edit::{
 use crate::opc::xml::ns::{DCTERMS, XSI, transitional};
 use crate::opc::{attribute_value, malformed_xml, unescape};
 
-/// The edit that strips from a property part everything no
-/// [`fields`] reads, applied when metadata is treated as
-/// content, so what stays is exactly what detection sees.
+/// The edit that strips from a property part everything no [`fields`] reads,
+/// applied when metadata is treated as content, so what stays is exactly what
+/// detection sees.
 ///
-/// It walks the part as [`fields`] does, by local name in its
-/// vocabulary, and keeps the root, each surfaced field with everything inside
-/// it but what is in an unreviewed namespace, and the list containers,
-/// vectors, and variants on the path to a kept list entry.
-/// Every other element goes with its subtree, as do text, CDATA, and entity
-/// references outside a field, an entity reference no field resolves, and
-/// every processing instruction, and an array inside a field, whose bounds
-/// nothing reads; whitespace between elements stays. A vector that loses
-/// entries has its `size` set to the entries it keeps. A heading keeps its
-/// count, written as the titles of parts it groups. A kept element keeps
-/// only the attributes [`cut_attributes`] allows, none of them free text.
+/// It walks the part as [`fields`] does, by local name in its vocabulary, and
+/// keeps the root, each surfaced field with everything inside it but what is in
+/// an unreviewed namespace, and the list containers, vectors, and variants on
+/// the path to a kept list entry. Every other element goes with its subtree, as
+/// do text, CDATA, and entity references outside a field, an entity reference
+/// no field resolves, and every processing instruction, and an array inside a
+/// field, whose bounds nothing reads; whitespace between elements stays. A
+/// vector that loses entries has its `size` set to the entries it keeps. A
+/// heading keeps its count, written as the titles of parts it groups. A kept
+/// element keeps only the attributes [`cut_attributes`] allows, none of them
+/// free text.
 ///
 /// [`fields`]: super::fields
 /// [`cut_attributes`]: Stripping::cut_attributes
@@ -72,11 +71,11 @@ struct Stripping<'a> {
     /// The kept elements that are not fields: the root, and the list
     /// containers, vectors, and variants, kept only when an entry is.
     frames: Vec<Frame>,
-    /// The vectors open inside the field being read, each keeping its
-    /// `size` to the entries it holds.
+    /// The vectors open inside the field being read, each keeping its `size` to
+    /// the entries it holds.
     vectors: Vec<Frame>,
-    /// The depth of the surfaced field being read, everything inside kept
-    /// but an array.
+    /// The depth of the surfaced field being read, everything inside kept but
+    /// an array.
     reading: Option<usize>,
     /// An element being removed, left out of the walk.
     removing: Option<Skipped>,
@@ -125,8 +124,8 @@ impl<'a> Stripping<'a> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// the part is not well-formed XML or declares a document type.
+    /// [`ErrorKind::MalformedInput`] if the part is not well-formed XML or
+    /// declares a document type.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn read(&mut self, reader: &NsReader<&[u8]>, resolved: Resolved<'_>) -> Result<bool> {
@@ -276,8 +275,8 @@ impl<'a> Stripping<'a> {
         }
     }
 
-    /// How the element `tag` starts, opening at `depth` and holding `field`,
-    /// is kept, or `None` when it goes.
+    /// How the element `tag` starts, opening at `depth` and holding `field`, is
+    /// kept, or `None` when it goes.
     fn role(
         &mut self,
         depth: usize,
@@ -343,8 +342,8 @@ impl<'a> Stripping<'a> {
         }
     }
 
-    /// The part as edited, the heading counts written, or `None` when the
-    /// edit changes nothing.
+    /// The part as edited, the heading counts written, or `None` when the edit
+    /// changes nothing.
     fn finish(mut self) -> Option<Edited> {
         self.write_counts();
         let count = self.cuts.iter().filter(|cut| cut.with.counted()).count();
@@ -352,8 +351,8 @@ impl<'a> Stripping<'a> {
     }
 
     /// Write each heading count as the titles of parts its heading groups: of
-    /// the titles kept, in order, as many as it says, the last heading taking the
-    /// rest. A count that is no number groups none, so none carries data.
+    /// the titles kept, in order, as many as it says, the last heading taking
+    /// the rest. A count that is no number groups none, so none carries data.
     fn write_counts(&mut self) {
         let mut rest = self.titles;
         for (at, count) in self.counts.iter().enumerate() {
@@ -386,8 +385,8 @@ impl<'a> Stripping<'a> {
     /// - `xsi:type` on a DC terms element, only as `W3CDTF` in DC terms;
     /// - a custom property's `name` (read as a field), its `pid` (renumbered by
     ///   position), and its `fmtid` (the user-defined format id);
-    /// - a vector's `size` (kept to its entries) and its `baseType` when it is a
-    ///   variant type.
+    /// - a vector's `size` (kept to its entries) and its `baseType` when it is
+    ///   a variant type.
     fn cut_attributes(
         &mut self,
         reader: &NsReader<&[u8]>,
@@ -458,8 +457,8 @@ impl<'a> Stripping<'a> {
 }
 
 /// A heading's count being read: where its content begins, how many elements
-/// are open inside it, itself included, and its character data as XML reads
-/// it (none once an element or a reference that does not decode is met).
+/// are open inside it, itself included, and its character data as XML reads it
+/// (none once an element or a reference that does not decode is met).
 struct Counting {
     start: usize,
     depth: usize,
@@ -480,8 +479,7 @@ impl Counting {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// the part ends inside it.
+    /// [`ErrorKind::MalformedInput`] if the part ends inside it.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn read(&mut self, event: &Event<'_>) -> Result<bool> {

@@ -1,8 +1,7 @@
 //! Nigerian National Identification Number (NIN) validator.
 //!
-//! 11 digits issued by the National Identity Management
-//! Commission (NIMC). The last digit is a Verhoeff checksum
-//! over the preceding 10.
+//! 11 digits issued by the National Identity Management Commission (NIMC). The
+//! last digit is a Verhoeff checksum over the preceding 10.
 
 use super::super::verhoeff::verhoeff;
 

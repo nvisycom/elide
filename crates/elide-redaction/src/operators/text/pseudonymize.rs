@@ -11,41 +11,39 @@ use crate::vault::Vault;
 
 /// Replace an entity with a consistent generated surrogate.
 ///
-/// The pseudonymizing operator: where [`Replace`] writes a fixed marker
-/// and [`Sha2Hash`] a digest, [`Pseudonymize`] substitutes a per-entity
-/// surrogate from a [`Generator`] and, crucially, replays the *same*
-/// surrogate every time that entity recurs. That consistency is what
-/// preserves a document's referential structure: "Alice told Bob, then
-/// Alice left" keeps two distinct, stable stand-ins for Alice and Bob
-/// rather than collapsing or scattering them. The default [`RandomToken`]
-/// generator mints opaque tokens; swap in one that produces believable
-/// names when readability matters.
+/// The pseudonymizing operator: where [`Replace`] writes a fixed marker and
+/// [`Sha2Hash`] a digest, [`Pseudonymize`] substitutes a per-entity surrogate
+/// from a [`Generator`] and, crucially, replays the *same* surrogate every time
+/// that entity recurs. That consistency is what preserves a document's
+/// referential structure: "Alice told Bob, then Alice left" keeps two distinct,
+/// stable stand-ins for Alice and Bob rather than collapsing or scattering
+/// them. The default [`RandomToken`] generator mints opaque tokens; swap in one
+/// that produces believable names when readability matters.
 ///
 /// # How consistency is keyed
 ///
 /// Each entity reduces to a key of `(label, seed)`, where the seed is the
 /// entity's [coreference] id when it has one, else its original value.
-/// Coreference is the stronger signal: it ties `Alice`, `she`, and
-/// `Ms. Smith` to one cluster, so all three draw the same surrogate even
-/// though their surface text differs. Absent coreference, equal values
-/// still collapse to one surrogate.
+/// Coreference is the stronger signal: it ties `Alice`, `she`, and `Ms. Smith`
+/// to one cluster, so all three draw the same surrogate even though their
+/// surface text differs. Absent coreference, equal values still collapse to one
+/// surrogate.
 ///
-/// The key resolves through the vault with [`get_or_try_insert_with`], so
-/// the first mention generates and stores the surrogate and every later
-/// mention reads it back, atomically, even if mentions are pseudonymized
-/// concurrently. Folding the `label` into the key lets one vault back
-/// several `Pseudonymize` operators without their surrogates colliding.
+/// The key resolves through the vault with [`get_or_try_insert_with`], so the
+/// first mention generates and stores the surrogate and every later mention
+/// reads it back, atomically, even if mentions are pseudonymized concurrently.
+/// Folding the `label` into the key lets one vault back several `Pseudonymize`
+/// operators without their surrogates colliding.
 ///
 /// # Recoverability
 ///
-/// [`LeakProfile::Recoverable`]: the vault keeps the mapping that produced
-/// each surrogate, keyed by the original value or, for a coreferent entity,
-/// its cluster id; without it the surrogate is just an opaque token. A
-/// value-keyed entry links its surrogate to the value it replaced directly. A
-/// cluster-keyed entry stores no original text, so linking its surrogate back
-/// also needs the entities (with their coreference clusters) from the
-/// detection call. This is a link, not a decryption: the operator is not
-/// reversible.
+/// [`LeakProfile::Recoverable`]: the vault keeps the mapping that produced each
+/// surrogate, keyed by the original value or, for a coreferent entity, its
+/// cluster id; without it the surrogate is just an opaque token. A value-keyed
+/// entry links its surrogate to the value it replaced directly. A cluster-keyed
+/// entry stores no original text, so linking its surrogate back also needs the
+/// entities (with their coreference clusters) from the detection call. This is
+/// a link, not a decryption: the operator is not reversible.
 ///
 /// [`Vault`]: crate::vault::Vault
 /// [`Generator`]: elide_core::redaction::Generator
@@ -62,8 +60,8 @@ pub struct Pseudonymize<V, G> {
 }
 
 impl<V, G> Pseudonymize<V, G> {
-    /// A pseudonymizer that mints surrogates with `generator` and keeps
-    /// them consistent in `vault`.
+    /// A pseudonymizer that mints surrogates with `generator` and keeps them
+    /// consistent in `vault`.
     pub fn new(vault: V, generator: G) -> Self {
         Self { vault, generator }
     }
@@ -76,8 +74,9 @@ impl<V, G> Pseudonymize<V, G> {
 ///
 /// Folding the label into the key lets one vault back several `Pseudonymize`
 /// operators without their surrogates colliding across labels. It is named in
-/// the operator's [`Vault`] bound, `V: Vault<PseudonymizeKey, TextReplacement>`,
-/// so a caller wiring a custom vault for `Pseudonymize` can spell that bound.
+/// the operator's [`Vault`] bound,
+/// `V: Vault<PseudonymizeKey, TextReplacement>`, so a caller wiring a custom
+/// vault for `Pseudonymize` can spell that bound.
 ///
 /// [`Vault`]: crate::vault::Vault
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -93,8 +92,8 @@ pub struct PseudonymizeKey {
 /// A coreference cluster, or the value itself when the entity has none.
 ///
 /// The two never collide: a cluster named `alice` and a value `alice` are
-/// different seeds, so an unrelated mention of the text cannot take a
-/// cluster's surrogate.
+/// different seeds, so an unrelated mention of the text cannot take a cluster's
+/// surrogate.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PseudonymizeSeed {
     /// The entity's coreference cluster id.

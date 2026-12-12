@@ -1,8 +1,8 @@
 //! Post-match validators for UK identifiers: NINO, licence, NHS number, plates.
 //!
-//! Registered under the [`ValidatorRegistry::builtin`] set with
-//! dotted names, `"uk.nhs"`, `"uk.nino"`,
-//! `"uk.driving_licence"`, `"uk.vehicle_registration"`.
+//! Registered under the [`ValidatorRegistry::builtin`] set with dotted names,
+//! `"uk.nhs"`, `"uk.nino"`, `"uk.driving_licence"`,
+//! `"uk.vehicle_registration"`.
 //!
 //! [`ValidatorRegistry::builtin`]: super::ValidatorRegistry::builtin
 

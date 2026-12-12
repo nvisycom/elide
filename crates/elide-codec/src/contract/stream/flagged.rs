@@ -10,8 +10,8 @@ use elide_core::redaction::HiddenContentKind;
 /// A metadata field, a comment, its author, a tracked deletion.
 ///
 /// The label is the item's detection: the engine makes the item an entity when
-/// the document's [`Disposition`] for its
-/// [`kind`] flags it, without any recognizer reading it.
+/// the document's [`Disposition`] for its [`kind`] flags it, without any
+/// recognizer reading it.
 ///
 /// [`Disposition`]: elide_core::redaction::Disposition
 /// [`kind`]: Self::kind

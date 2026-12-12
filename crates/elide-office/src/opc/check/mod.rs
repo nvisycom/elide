@@ -1,13 +1,13 @@
-//! [`check`]: confirm an encoded OOXML package carries nothing the codec
-//! should not ship.
+//! [`check`]: confirm an encoded OOXML package carries nothing the codec should
+//! not ship.
 //!
-//! The check a document runs on its output before returning it: sanitizing
-//! the output again changes nothing (so every XML part rebuilt from its schema
-//! is a fixed point of the rebuild, and holds only the schema's namespaces),
-//! every relationship and every element naming one resolves, the manifest and
-//! the relationships parts hold only their OPC vocabulary, every property
-//! part, kept but never rebuilt, speaks only reviewed vocabularies, and no
-//! part the format never extracts carries text.
+//! The check a document runs on its output before returning it: sanitizing the
+//! output again changes nothing (so every XML part rebuilt from its schema is a
+//! fixed point of the rebuild, and holds only the schema's namespaces), every
+//! relationship and every element naming one resolves, the manifest and the
+//! relationships parts hold only their OPC vocabulary, every property part,
+//! kept but never rebuilt, speaks only reviewed vocabularies, and no part the
+//! format never extracts carries text.
 
 use std::collections::HashSet;
 
@@ -57,8 +57,7 @@ pub(crate) fn check(
     Ok(())
 }
 
-/// Check that sanitizing `document` again removes nothing and changes
-/// nothing.
+/// Check that sanitizing `document` again removes nothing and changes nothing.
 fn check_sanitized(
     document: &[u8],
     policy: HiddenContentPolicy,
@@ -82,8 +81,8 @@ fn check_sanitized(
     Ok(())
 }
 
-/// Check that every relationship of the package `index` reads targets a part
-/// it holds.
+/// Check that every relationship of the package `index` reads targets a part it
+/// holds.
 fn check_relationships(index: &Index) -> Result<()> {
     let present: HashSet<&PartPath> = index.parts.iter().map(|part| &part.path).collect();
     // In package order, so a failure names the same part every time.
@@ -108,8 +107,8 @@ fn check_relationships(index: &Index) -> Result<()> {
 }
 
 /// Check the XML `part` of the package `index`: every relationship it names
-/// resolves, it carries no text if the format never extracts it, and, if it
-/// is not rebuilt from its schema, it speaks only reviewed vocabularies.
+/// resolves, it carries no text if the format never extracts it, and, if it is
+/// not rebuilt from its schema, it speaks only reviewed vocabularies.
 fn check_xml_part(index: &Index, part: &RawPart, sanitizer: &dyn Sanitizer) -> Result<()> {
     let RawPart { path, bytes } = part;
     let raw = text(path, bytes)?;
@@ -156,8 +155,8 @@ fn check_xml_part(index: &Index, part: &RawPart, sanitizer: &dyn Sanitizer) -> R
     Ok(())
 }
 
-/// The first non-blank text of `raw`, or `None` when the part carries none.
-/// A reference is text too: one that resolves to whitespace is blank, and any
+/// The first non-blank text of `raw`, or `None` when the part carries none. A
+/// reference is text too: one that resolves to whitespace is blank, and any
 /// other (an unknown entity among them) is stray, as written.
 ///
 /// # Errors

@@ -14,9 +14,9 @@ impl<M: Modality> AuditLog<M> {
     }
 
     /// The entity's current operator *pick*, if one was recorded: the
-    /// [`Selected`] payload from the latest selection event on its
-    /// [line]. `None` when no operator was picked (e.g. a
-    /// suppressed entity, or before the anonymizer's pick ran).
+    /// [`Selected`] payload from the latest selection event on its [line].
+    /// `None` when no operator was picked (e.g. a suppressed entity, or before
+    /// the anonymizer's pick ran).
     ///
     /// This is the plan, which a later pick can change after a redaction; what
     /// a redaction applied is [`applied_selection`].
@@ -31,8 +31,8 @@ impl<M: Modality> AuditLog<M> {
         })
     }
 
-    /// The entity's most recent [`Selected`] event, whose
-    /// [`hash`] a [`Redacted`] event applying it names.
+    /// The entity's most recent [`Selected`] event, whose [`hash`] a
+    /// [`Redacted`] event applying it names.
     ///
     /// [`Selected`]: crate::audit::redaction::Selected
     /// [`Redacted`]: crate::audit::redaction::Redacted
@@ -43,8 +43,8 @@ impl<M: Modality> AuditLog<M> {
     }
 
     /// The entity's redaction, if one was recorded: the [`Redacted`] payload
-    /// from the latest redaction event on its [line]. `None` when
-    /// the entity was not redacted (e.g. suppressed, or not yet applied).
+    /// from the latest redaction event on its [line]. `None` when the entity
+    /// was not redacted (e.g. suppressed, or not yet applied).
     ///
     /// [`Redacted`]: crate::audit::redaction::Redacted
     /// [line]: Self::line
@@ -55,13 +55,13 @@ impl<M: Modality> AuditLog<M> {
         })
     }
 
-    /// The [`Selected`] event that the entity's most recent [`Redacted`]
-    /// event applied.
+    /// The [`Selected`] event that the entity's most recent [`Redacted`] event
+    /// applied.
     ///
-    /// It is found on the entity's [line] through the hash the
-    /// redaction names: which operator ran, why, and how much its output
-    /// leaks. `None` when the entity was not redacted, or when the named
-    /// selection is not on the line (which [`verify`] reports).
+    /// It is found on the entity's [line] through the hash the redaction names:
+    /// which operator ran, why, and how much its output leaks. `None` when the
+    /// entity was not redacted, or when the named selection is not on the line
+    /// (which [`verify`] reports).
     ///
     /// [`Selected`]: crate::audit::redaction::Selected
     /// [`Redacted`]: crate::audit::redaction::Redacted
@@ -75,8 +75,8 @@ impl<M: Modality> AuditLog<M> {
         })
     }
 
-    /// Whether an operator hid this entity, i.e. a [`Redacted`] event is on
-    /// its [line].
+    /// Whether an operator hid this entity, i.e. a [`Redacted`] event is on its
+    /// [line].
     ///
     /// [`Redacted`]: crate::audit::redaction::Redacted
     /// [line]: Self::line
@@ -93,20 +93,20 @@ impl<M: Modality> AuditLog<M> {
         self.line().any(|e| matches!(e.kind, AuditKind::Flagged(_)))
     }
 
-    /// Whether redaction leaves this entity alone: its [standing]
-    /// is a detection drop or a reviewer's suppression, not taken back by a
+    /// Whether redaction leaves this entity alone: its [standing] is a
+    /// detection drop or a reviewer's suppression, not taken back by a
     /// confirmation since.
     ///
-    /// The audit trail is the single source of truth: there is no separate
-    /// flag to keep in sync.
+    /// The audit trail is the single source of truth: there is no separate flag
+    /// to keep in sync.
     ///
     /// [standing]: Self::standing
     pub fn is_suppressed(&self) -> bool {
         self.standing().is_some_and(Standing::is_suppressed)
     }
 
-    /// The latest decision on its [line] about whether this entity
-    /// is redacted: a [`Dropped`] event, a [`ManualIntent::Suppress`], or a
+    /// The latest decision on its [line] about whether this entity is redacted:
+    /// a [`Dropped`] event, a [`ManualIntent::Suppress`], or a
     /// [`ManualIntent::Confirm`]. `None` when nothing decided it.
     ///
     /// [line]: Self::line
@@ -123,8 +123,8 @@ impl<M: Modality> AuditLog<M> {
     }
 
     /// Why detection left this entity out, when it did: the [`Dropped`] event
-    /// on its [line]. A reviewer's later confirmation does not
-    /// erase it, see [`is_suppressed`].
+    /// on its [line]. A reviewer's later confirmation does not erase it, see
+    /// [`is_suppressed`].
     ///
     /// [line]: Self::line
     /// [`is_suppressed`]: Self::is_suppressed
@@ -135,10 +135,9 @@ impl<M: Modality> AuditLog<M> {
         })
     }
 
-    /// The latest reviewer verdict on this entity's [line]: a
-    /// [`Suppress`] or a [`Confirm`], or `None` if no reviewer has given
-    /// one. An include, a relabel or a relocation decides nothing about
-    /// redaction and is skipped.
+    /// The latest reviewer verdict on this entity's [line]: a [`Suppress`] or a
+    /// [`Confirm`], or `None` if no reviewer has given one. An include, a
+    /// relabel or a relocation decides nothing about redaction and is skipped.
     ///
     /// [`Suppress`]: crate::audit::review::ManualIntent::Suppress
     /// [`Confirm`]: crate::audit::review::ManualIntent::Confirm

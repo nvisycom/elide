@@ -4,8 +4,8 @@
 //! Streams each privacy-relevant EXIF field as a [`Metadata`] chunk labelled
 //! with what it is, applies each redaction to the field's value (the whole
 //! value, or the part a span narrows to), and writes the edited fields to the
-//! image's shared buffer, a field left blank removed. The document then
-//! encodes the buffer once, carrying both the pixel and the metadata edits.
+//! image's shared buffer, a field left blank removed. The document then encodes
+//! the buffer once, carrying both the pixel and the metadata edits.
 
 use elide_codec::metadata::MetadataFields;
 use elide_codec::{FlaggedItem, FormatId, Stream};
@@ -26,8 +26,8 @@ pub(super) struct ExifStream {
     format_id: FormatId,
     /// Every surfaced field, read once at decode and kept in document order.
     fields: MetadataFields,
-    /// The keys of fields an edit removed with another field's group: gone
-    /// from the image already, so a later redaction of one holds as it is.
+    /// The keys of fields an edit removed with another field's group: gone from
+    /// the image already, so a later redaction of one holds as it is.
     cleared: Vec<HipStr<'static>>,
 }
 

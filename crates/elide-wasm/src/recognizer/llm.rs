@@ -2,13 +2,12 @@
 //! called from JavaScript.
 //!
 //! `elide-llm` renders the prompt and turns the model's response into entities;
-//! the call to the model itself is the page's.
-//! [`Recognizer::llm`] takes a [`Backend`] whose
-//! callback is `(prompt, request) => Promise<LlmResponse>`: it sends the prompt
-//! (and, on an image stage, the image) to whatever model the app uses, asks for
-//! output in the shape `request.schema` describes, and returns it. Rust then
-//! places each candidate in the source and builds the entities, as it does for
-//! the native backends.
+//! the call to the model itself is the page's. [`Recognizer::llm`] takes a
+//! [`Backend`] whose callback is `(prompt, request) => Promise<LlmResponse>`:
+//! it sends the prompt (and, on an image stage, the image) to whatever model
+//! the app uses, asks for output in the shape `request.schema` describes, and
+//! returns it. Rust then places each candidate in the source and builds the
+//! entities, as it does for the native backends.
 //!
 //! [`Recognizer::llm`]: super::Recognizer::llm
 

@@ -14,9 +14,9 @@ use crate::fixtures::{
 };
 use crate::pdf::reader::DictionaryExt;
 
-/// A one-page document: Helvetica as `/F1`, the page drawing `operations`,
-/// with `resources` added to its resource dictionary and `page` entries
-/// set on the page.
+/// A one-page document: Helvetica as `/F1`, the page drawing `operations`, with
+/// `resources` added to its resource dictionary and `page` entries set on the
+/// page.
 fn document(
     operations: Vec<Operation>,
     resources: Dictionary,
@@ -53,8 +53,7 @@ fn saved(doc: &Document) -> (Vec<u8>, StrippedContent) {
     (pdf.bytes().to_vec(), stripped)
 }
 
-/// `pdf` with the glyphs of `detections`, located through `blocks`,
-/// deleted.
+/// `pdf` with the glyphs of `detections`, located through `blocks`, deleted.
 fn deleted(pdf: &Pdf, blocks: &[TextBlock], detections: &[Detection]) -> Pdf {
     let mut edit = pdf.edit();
     edit.redact(TextRedaction {
@@ -94,8 +93,8 @@ fn page_dict(doc: &Document) -> &Dictionary {
     doc.get_dictionary(id).unwrap()
 }
 
-/// What the source held outside its pages is left behind, each item
-/// recorded by what it was.
+/// What the source held outside its pages is left behind, each item recorded by
+/// what it was.
 #[test]
 fn hidden_structures_are_left_behind_and_recorded() {
     let (mut doc, _) = document(
@@ -167,8 +166,8 @@ fn a_rebuild_is_its_own_rebuild() {
     assert!(check(&doc).is_err(), "the source font's extra key passed");
 }
 
-/// An operator whose operands are not what it takes is cut, so a string
-/// among them never ships unread.
+/// An operator whose operands are not what it takes is cut, so a string among
+/// them never ships unread.
 #[test]
 fn an_operator_with_operands_of_another_shape_is_cut() {
     let mut ops = vec![
@@ -184,11 +183,10 @@ fn an_operator_with_operands_of_another_shape_is_cut() {
     check(&out).unwrap();
 }
 
-/// A copied image or mask is an image XObject, so the image pipeline
-/// sees it, whatever its source said; a JPEG's one filter, given as an
-/// array, is written as its name, as the normal form holds, and its
-/// parameters, given as an array referred to, as their dictionary, with
-/// the colour transform that decodes it.
+/// A copied image or mask is an image XObject, so the image pipeline sees it,
+/// whatever its source said; a JPEG's one filter, given as an array, is written
+/// as its name, as the normal form holds, and its parameters, given as an array
+/// referred to, as their dictionary, with the colour transform that decodes it.
 #[test]
 fn copied_images_are_image_xobjects_with_named_filters() {
     let (mut doc, page) = document(
@@ -266,8 +264,8 @@ fn copied_images_are_image_xobjects_with_named_filters() {
     assert!(check(&noted).is_err(), "the JPEG's note passed");
 }
 
-/// An image stored as raw samples is written as exactly the samples it
-/// takes: bytes past them do not ship.
+/// An image stored as raw samples is written as exactly the samples it takes:
+/// bytes past them do not ship.
 #[test]
 fn bytes_past_an_images_samples_are_dropped() {
     let (mut doc, page) = document(
@@ -314,8 +312,7 @@ fn drawn_image(mut doc: Document, page: ObjectId, image: ObjectId) -> Vec<u8> {
     image.decompressed_content().unwrap()
 }
 
-/// The bits past a row's last sample are cleared, so nothing rides in
-/// them.
+/// The bits past a row's last sample are cleared, so nothing rides in them.
 #[test]
 fn bits_past_a_rows_samples_are_cleared() {
     let (mut doc, page) = document(
@@ -333,8 +330,8 @@ fn bits_past_a_rows_samples_are_cleared() {
     assert_eq!(drawn_image(doc, page, mask), [0xE0, 0x40]);
 }
 
-/// A stencil mask whose `/ImageMask` and `/Decode` are references is
-/// still a stencil a codec reads, not removed.
+/// A stencil mask whose `/ImageMask` and `/Decode` are references is still a
+/// stencil a codec reads, not removed.
 #[test]
 fn a_stencils_indirect_flags_are_followed() {
     let (mut doc, page) = document(
@@ -354,8 +351,8 @@ fn a_stencils_indirect_flags_are_followed() {
     assert_eq!(drawn_image(doc, page, image), [0x0F]);
 }
 
-/// An image whose filter, predictor parameters and width are references
-/// decodes as one whose are direct.
+/// An image whose filter, predictor parameters and width are references decodes
+/// as one whose are direct.
 #[test]
 fn an_images_indirect_encoding_is_followed() {
     let (mut doc, page) = document(
@@ -384,9 +381,8 @@ fn an_images_indirect_encoding_is_followed() {
     assert_eq!(drawn_image(doc, page, image), [10, 20].repeat(64));
 }
 
-/// Arrays referring many times to arrays expand past the source when
-/// copied in place, so a copy past the budget is refused; one within it
-/// is not.
+/// Arrays referring many times to arrays expand past the source when copied in
+/// place, so a copy past the budget is refused; one within it is not.
 #[test]
 fn arrays_fanning_out_are_refused() {
     let mut doc = Document::with_version("1.7");
@@ -420,8 +416,8 @@ fn arrays_fanning_out_are_refused() {
     assert_eq!(error.kind(), ErrorKind::ResourceLimit);
 }
 
-/// Content that borrows its scope is rebuilt, and charged, once per
-/// scope: a budget for one rebuild does not cover a second.
+/// Content that borrows its scope is rebuilt, and charged, once per scope: a
+/// budget for one rebuild does not cover a second.
 #[test]
 fn each_rebuild_of_borrowing_content_is_charged() {
     let mut doc = Document::with_version("1.7");
@@ -447,8 +443,8 @@ fn each_rebuild_of_borrowing_content_is_charged() {
     assert_eq!(error.kind(), ErrorKind::ResourceLimit);
 }
 
-/// Each page's rebuilt content is charged, so pages sharing one content
-/// stream cost it once per page.
+/// Each page's rebuilt content is charged, so pages sharing one content stream
+/// cost it once per page.
 #[test]
 fn each_pages_content_is_charged() {
     let mut doc = Document::with_version("1.7");
@@ -491,10 +487,10 @@ fn a_string_referred_to_again_and_again_is_charged_each_time() {
     assert_eq!(error.kind(), ErrorKind::ResourceLimit);
 }
 
-/// A value keeps only the scalars its kind can be: a string where a
-/// number or name goes is dropped, so it can't carry text detection never
-/// reads; a label keeps its string; a file path in a form's `/AF` is
-/// recorded, and the files beside it are kept.
+/// A value keeps only the scalars its kind can be: a string where a number or
+/// name goes is dropped, so it can't carry text detection never reads; a label
+/// keeps its string; a file path in a form's `/AF` is recorded, and the files
+/// beside it are kept.
 #[test]
 fn scalars_are_kept_only_where_their_kind_can_be_one() {
     let doc = Document::with_version("1.7");
@@ -537,8 +533,8 @@ fn scalars_are_kept_only_where_their_kind_can_be_one() {
     assert_eq!(count(&stripped, HiddenContent::FilePath), 1);
 }
 
-/// A resource keeps only the keys its kind defines; one the
-/// specification does not define is recorded as application data.
+/// A resource keeps only the keys its kind defines; one the specification does
+/// not define is recorded as application data.
 #[test]
 fn a_font_keeps_only_its_keys() {
     let (doc, _) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
@@ -573,8 +569,8 @@ fn an_undrawn_form_is_left_behind() {
     assert_eq!(count(&stripped, HiddenContent::Undisplayed), 1);
 }
 
-/// The content of a layer hidden by default is cut, a visible layer's
-/// kept, and marked content's alternate text dropped.
+/// The content of a layer hidden by default is cut, a visible layer's kept, and
+/// marked content's alternate text dropped.
 #[test]
 fn hidden_layers_and_alternate_text_are_cut() {
     let (visible, hidden) = ((1000, 0), (1001, 0));
@@ -656,8 +652,8 @@ fn inherited_page_attributes_are_set_on_the_page() {
     assert_eq!(page.get(b"Rotate").and_then(Object::as_i64).unwrap(), 90);
 }
 
-/// A link to a named destination goes to the copied page; a link that
-/// leaves the document is recorded and left behind.
+/// A link to a named destination goes to the copied page; a link that leaves
+/// the document is recorded and left behind.
 #[test]
 fn an_internal_link_is_resolved_to_its_page() {
     let (mut doc, page) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
@@ -698,9 +694,9 @@ fn an_internal_link_is_resolved_to_its_page() {
     assert_eq!(count(&stripped, HiddenContent::Annotation), 1);
 }
 
-/// A file named under two extensions is a file of each: each name keeps
-/// a copy of its own, so the one whose extension the bytes match is read
-/// as it is, whichever name sorts first.
+/// A file named under two extensions is a file of each: each name keeps a copy
+/// of its own, so the one whose extension the bytes match is read as it is,
+/// whichever name sorts first.
 #[test]
 fn a_file_named_under_two_extensions_is_copied_for_each() {
     let mut doc = blank();
@@ -747,8 +743,8 @@ fn a_file_named_under_two_extensions_is_copied_for_each() {
     check(&out).unwrap();
 }
 
-/// A neutral name another file already took is renamed, so no two files
-/// share a name.
+/// A neutral name another file already took is renamed, so no two files share a
+/// name.
 #[test]
 fn a_neutral_name_already_taken_is_renamed() {
     let source = Document::load_mem(&with_attachments(&[
@@ -767,9 +763,9 @@ fn a_neutral_name_already_taken_is_renamed() {
     assert_eq!(names, ["attachment-1.pdf", "attachment-2.pdf"]);
 }
 
-/// A string names a destination only in the `/Names` tree, so a
-/// catalog `/Dests` entry of the same name is not followed; and a link
-/// in a layer hidden by default is no link.
+/// A string names a destination only in the `/Names` tree, so a catalog
+/// `/Dests` entry of the same name is not followed; and a link in a layer
+/// hidden by default is no link.
 #[test]
 fn links_resolve_in_their_own_namespace_and_hidden_ones_are_dropped() {
     let (mut doc, page) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
@@ -803,8 +799,8 @@ fn links_resolve_in_their_own_namespace_and_hidden_ones_are_dropped() {
     assert!(count(&stripped, HiddenContent::Layer) >= 1);
 }
 
-/// A named destination is found in the `/Names` tree past a kid that
-/// does not resolve.
+/// A named destination is found in the `/Names` tree past a kid that does not
+/// resolve.
 #[test]
 fn a_named_destination_is_found_past_a_dangling_kid() {
     let (mut doc, page) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
@@ -837,8 +833,8 @@ fn a_named_destination_is_found_past_a_dangling_kid() {
     assert_eq!(dest[0], Object::Reference(new_page));
 }
 
-/// Attached files keep their content under neutral names, and a rebuild
-/// of the result renames nothing.
+/// Attached files keep their content under neutral names, and a rebuild of the
+/// result renames nothing.
 #[test]
 fn attached_files_get_neutral_names() {
     let source = Document::load_mem(&with_attachments(&[
@@ -860,8 +856,8 @@ fn attached_files_get_neutral_names() {
     check(&out).unwrap();
 }
 
-/// A name that starts like a neutral one but goes on past its number is
-/// renamed like any other.
+/// A name that starts like a neutral one but goes on past its number is renamed
+/// like any other.
 #[test]
 fn a_name_past_its_neutral_number_is_renamed() {
     let source = Document::load_mem(&with_attachments(&[
@@ -881,8 +877,8 @@ fn a_name_past_its_neutral_number_is_renamed() {
     assert!(names.iter().all(|name| !name.contains("Jane")), "{names:?}");
 }
 
-/// A file specification whose `/EF` is an indirect dictionary still
-/// attaches its file.
+/// A file specification whose `/EF` is an indirect dictionary still attaches
+/// its file.
 #[test]
 fn an_indirect_embedded_file_dictionary_is_followed() {
     let mut source = Document::load_mem(&with_attachments(&[("notes.txt", b"Jane Roe")])).unwrap();
@@ -914,8 +910,7 @@ fn resources_of(doc: &Document) -> &Dictionary {
     doc.resolve_dict(resources).unwrap()
 }
 
-/// The resource `name` under `category` on the first page of `doc`,
-/// resolved.
+/// The resource `name` under `category` on the first page of `doc`, resolved.
 fn resource<'d>(doc: &'d Document, category: &[u8], name: &[u8]) -> &'d Object {
     let entries = resources_of(doc).get(category).unwrap();
     doc.resolve(doc.resolve_dict(entries).unwrap().get(name).unwrap())
@@ -961,8 +956,8 @@ fn a_type0_encoding_cmap_is_kept() {
     assert!(encoding.get(b"Secret").is_err());
 }
 
-/// A `/ToUnicode` CMap that maps a glyph to a radical maps it to the
-/// ideograph, so a viewer copies the text detection read.
+/// A `/ToUnicode` CMap that maps a glyph to a radical maps it to the ideograph,
+/// so a viewer copies the text detection read.
 #[test]
 fn a_to_unicode_cmap_maps_to_readable_text() {
     let mut ops = vec![Operation::new("BT", vec![])];
@@ -989,11 +984,11 @@ fn a_to_unicode_cmap_maps_to_readable_text() {
     );
 }
 
-/// A symbol font's `/ToUnicode` is written with the text the reader reads:
-/// a symbolic font's space as a space, a code the Symbol face draws as its
-/// glyph's text; a font that isn't symbolic keeps the symbol range as it is.
-/// A standard face is read by the flags the rebuild pins, so its rebuilt
-/// text reads as its source text did.
+/// A symbol font's `/ToUnicode` is written with the text the reader reads: a
+/// symbolic font's space as a space, a code the Symbol face draws as its
+/// glyph's text; a font that isn't symbolic keeps the symbol range as it is. A
+/// standard face is read by the flags the rebuild pins, so its rebuilt text
+/// reads as its source text did.
 #[test]
 fn a_symbol_fonts_text_is_written_as_read() {
     let written = |base_font: &str, flags: i64| {
@@ -1059,8 +1054,8 @@ fn set_fonts(doc: &mut Document, fonts: Dictionary) {
         .set("Font", fonts);
 }
 
-/// The font `/F1` of a rebuild of a page drawing `bytes` in `font`, with
-/// the rebuilt document.
+/// The font `/F1` of a rebuild of a page drawing `bytes` in `font`, with the
+/// rebuilt document.
 fn pinned(font: Dictionary, bytes: &[u8]) -> (Document, Dictionary) {
     let (out, _) = rebuilt(&drawing_in(font, bytes));
     let Object::Dictionary(font) = resource(&out, b"Font", b"F1").clone() else {
@@ -1092,8 +1087,8 @@ fn pinned_name(doc: &Document, font: &Dictionary, code: usize) -> String {
     String::from_utf8_lossy(differences[code + 1].as_name().unwrap()).into_owned()
 }
 
-/// A standard font without `/Widths` is rebuilt with every code's glyph
-/// and width written out, and flags under which every reader takes them.
+/// A standard font without `/Widths` is rebuilt with every code's glyph and
+/// width written out, and flags under which every reader takes them.
 #[test]
 fn a_standard_font_is_pinned() {
     let (out, font) = pinned(
@@ -1139,9 +1134,9 @@ fn a_standard_fonts_own_widths_are_kept() {
     );
 }
 
-/// A TrueType font with no descriptor is given one, flagged nonsymbolic,
-/// as a TrueType font without one reads as symbolic and ignores its
-/// `/Encoding` dictionary.
+/// A TrueType font with no descriptor is given one, flagged nonsymbolic, as a
+/// TrueType font without one reads as symbolic and ignores its `/Encoding`
+/// dictionary.
 #[test]
 fn a_truetype_font_without_a_descriptor_is_given_one() {
     let (out, font) = pinned(
@@ -1156,9 +1151,9 @@ fn a_truetype_font_without_a_descriptor_is_given_one() {
     assert_eq!(descriptor.get(b"CapHeight").unwrap(), &Object::Real(718.0));
 }
 
-/// Fonts sharing one source descriptor each get flags of their own: a
-/// pinned font's descriptor is its own, and a font that isn't pinned
-/// keeps the source's flags.
+/// Fonts sharing one source descriptor each get flags of their own: a pinned
+/// font's descriptor is its own, and a font that isn't pinned keeps the
+/// source's flags.
 #[test]
 fn fonts_sharing_a_descriptor_each_get_their_own_flags() {
     let mut pdf = DocBuilder::new();
@@ -1228,8 +1223,8 @@ fn content_read_is_charged_each_time() {
     assert!(used(many) - used(one) >= 39 * 10_000);
 }
 
-/// What pinning writes is charged to the copy budget: a budget that copies
-/// a font that isn't pinned refuses the same font naming a standard face.
+/// What pinning writes is charged to the copy budget: a budget that copies a
+/// font that isn't pinned refuses the same font naming a standard face.
 #[test]
 fn pinning_is_charged() {
     let mut doc = Document::with_version("1.7");
@@ -1253,8 +1248,7 @@ fn pinning_is_charged() {
     assert!(used(&doc, helvetica, MAX_COPIED_BYTES).is_ok());
 }
 
-/// A font that names no standard face and embeds no program is copied
-/// as it is.
+/// A font that names no standard face and embeds no program is copied as it is.
 #[test]
 fn other_fonts_are_not_pinned() {
     let (_, custom) = pinned(
@@ -1264,9 +1258,9 @@ fn other_fonts_are_not_pinned() {
     assert!(custom.get(b"Encoding").is_err() && custom.get(b"Widths").is_err());
 }
 
-/// The rebuild of a page drawing `A` in a TrueType font embedding a
-/// program whose `A` is 600 thousandths of an em wide, with the font
-/// entries `extra`: the rebuilt font and document.
+/// The rebuild of a page drawing `A` in a TrueType font embedding a program
+/// whose `A` is 600 thousandths of an em wide, with the font entries `extra`:
+/// the rebuilt font and document.
 fn embedded_pinned(extra: Dictionary) -> (Document, Dictionary) {
     let mut pdf = DocBuilder::new();
     let program = Sfnt::new(1000, &[(".notdef", 300), ("A", 600)]).cmap(3, 1, 0x41, &[1]);
@@ -1287,8 +1281,8 @@ fn embedded_pinned(extra: Dictionary) -> (Document, Dictionary) {
     (out, font)
 }
 
-/// A font embedding its program without `/Widths` is rebuilt with the
-/// program's widths for every code, its encoding as it was.
+/// A font embedding its program without `/Widths` is rebuilt with the program's
+/// widths for every code, its encoding as it was.
 #[test]
 fn an_embedded_fonts_program_widths_are_pinned() {
     let (out, font) = embedded_pinned(Dictionary::new());
@@ -1301,10 +1295,10 @@ fn an_embedded_fonts_program_widths_are_pinned() {
     assert!(font.get(b"Encoding").is_err());
 }
 
-/// A Type1 font whose encoding leaves codes to its program's built-in one
-/// is rebuilt naming every code's glyph as the program does, so its text
-/// reads without the reader opening the program; a code the program maps
-/// no glyph to draws nothing.
+/// A Type1 font whose encoding leaves codes to its program's built-in one is
+/// rebuilt naming every code's glyph as the program does, so its text reads
+/// without the reader opening the program; a code the program maps no glyph to
+/// draws nothing.
 #[test]
 fn a_programs_built_in_encoding_is_pinned() {
     let mut pdf = DocBuilder::new();
@@ -1334,9 +1328,9 @@ fn a_programs_built_in_encoding_is_pinned() {
     assert_eq!(out.read(Text).unwrap()[0].text, "Ja");
 }
 
-/// A program is charged to the copy budget for each font that reads it:
-/// fonts sharing one program each decode it. Two programs giving the same
-/// widths, one padded, cost each further font exactly the padding more.
+/// A program is charged to the copy budget for each font that reads it: fonts
+/// sharing one program each decode it. Two programs giving the same widths, one
+/// padded, cost each further font exactly the padding more.
 #[test]
 fn a_shared_program_is_charged_for_each_font() {
     let extra = |padding: usize| {
@@ -1378,8 +1372,8 @@ fn an_embedded_fonts_own_widths_are_kept() {
     );
 }
 
-/// An embedded font's own `/Widths` are kept when its `/FirstChar` is held
-/// as an object of its own.
+/// An embedded font's own `/Widths` are kept when its `/FirstChar` is held as
+/// an object of its own.
 #[test]
 fn an_indirect_first_char_keeps_the_fonts_own_widths() {
     let mut pdf = DocBuilder::new();
@@ -1407,8 +1401,8 @@ fn an_indirect_first_char_keeps_the_fonts_own_widths() {
     );
 }
 
-/// An Indexed colour space's palette given as a string is kept, as one given
-/// as a stream is.
+/// An Indexed colour space's palette given as a string is kept, as one given as
+/// a stream is.
 #[test]
 fn an_indexed_palette_string_is_kept() {
     let palette = Object::string_literal(vec![0, 0, 0, 255, 255, 255]);
@@ -1427,8 +1421,8 @@ fn an_indexed_palette_string_is_kept() {
     assert_eq!(copy.as_array().unwrap()[3], palette);
 }
 
-/// Pinning leaves the text a font reads as: the names it writes are the
-/// glyphs the font's encoding already selected.
+/// Pinning leaves the text a font reads as: the names it writes are the glyphs
+/// the font's encoding already selected.
 #[test]
 fn a_pinned_font_reads_as_before() {
     let mut font = type1("Helvetica");
@@ -1443,9 +1437,9 @@ fn a_pinned_font_reads_as_before() {
     assert_eq!(after[0].text.trim(), "it's café");
 }
 
-/// A simple font's text reads through its `/ToUnicode`, as a viewer reads
-/// it, ahead of the glyph names its encoding gives (9.10.2), so it is
-/// detected and deleted.
+/// A simple font's text reads through its `/ToUnicode`, as a viewer reads it,
+/// ahead of the glyph names its encoding gives (9.10.2), so it is detected and
+/// deleted.
 #[test]
 fn a_simple_font_reads_through_its_to_unicode() {
     let ops = vec![
@@ -1476,9 +1470,8 @@ fn a_simple_font_reads_through_its_to_unicode() {
     assert!(!redacted.read(Text).unwrap()[0].text.contains("Jane"));
 }
 
-/// A ligature some of whose characters are detected is deleted whole, so
-/// its code is scrubbed from the `/ToUnicode` as no surviving text draws
-/// it.
+/// A ligature some of whose characters are detected is deleted whole, so its
+/// code is scrubbed from the `/ToUnicode` as no surviving text draws it.
 #[test]
 fn a_partly_detected_ligature_is_scrubbed() {
     let ops = vec![
@@ -1519,9 +1512,8 @@ fn a_partly_detected_ligature_is_scrubbed() {
     assert!(to_unicode.contains("0078"));
 }
 
-/// A glyph in a form two pages draw, deleted for one page's detection, is
-/// gone from both, so its code is scrubbed though the other page's text
-/// read it too.
+/// A glyph in a form two pages draw, deleted for one page's detection, is gone
+/// from both, so its code is scrubbed though the other page's text read it too.
 #[test]
 fn a_glyph_deleted_from_a_shared_form_is_scrubbed() {
     let mut pdf = DocBuilder::new();
@@ -1587,8 +1579,8 @@ fn an_unreadable_to_unicode_is_dropped() {
     assert_eq!(count(&stripped, HiddenContent::Unreadable), 1);
 }
 
-/// A font a graphics state selects becomes a `Tf`, so its text is
-/// located like any other, even after a font that could not be found.
+/// A font a graphics state selects becomes a `Tf`, so its text is located like
+/// any other, even after a font that could not be found.
 #[test]
 fn a_graphics_state_font_becomes_a_tf() {
     let ops = vec![
@@ -1617,9 +1609,9 @@ fn a_graphics_state_font_becomes_a_tf() {
     assert_eq!(blocks[0].text, "Hello");
 }
 
-/// A name the source never gave a resource selects nothing, even where
-/// the rebuild gave that name a resource of its own: text shown in it
-/// is cut, not shown in the font a graphics state set.
+/// A name the source never gave a resource selects nothing, even where the
+/// rebuild gave that name a resource of its own: text shown in it is cut, not
+/// shown in the font a graphics state set.
 #[test]
 fn a_name_the_rebuild_gave_selects_nothing_the_source_drew() {
     let ops = vec![
@@ -1649,10 +1641,10 @@ fn a_name_the_rebuild_gave_selects_nothing_the_source_drew() {
     assert_eq!(blocks[0].text, "Hello");
 }
 
-/// A form shows text before its own font in its caller's: drawn where
-/// that font is lost, its text is cut and reported, while the same form
-/// drawn under a font that is kept keeps its text; text shown before
-/// any font is selected is cut too.
+/// A form shows text before its own font in its caller's: drawn where that font
+/// is lost, its text is cut and reported, while the same form drawn under a
+/// font that is kept keeps its text; text shown before any font is selected is
+/// cut too.
 #[test]
 fn a_forms_text_follows_its_callers_font() {
     let mut ops = vec![
@@ -1702,8 +1694,8 @@ fn a_print_box_dropped_is_recorded() {
     assert_eq!(count(&stripped, HiddenContent::Properties), 1);
 }
 
-/// A page transition the rebuild does not copy is recorded, so the
-/// check refuses a document still carrying one.
+/// A page transition the rebuild does not copy is recorded, so the check
+/// refuses a document still carrying one.
 #[test]
 fn a_page_transition_is_recorded() {
     let (doc, _) = document(
@@ -1721,8 +1713,8 @@ fn a_page_transition_is_recorded() {
     assert_eq!(error.kind(), ErrorKind::Sanitization);
 }
 
-/// A font a page lists but no content uses is dropped and recorded, so
-/// the check refuses a document that still carries one.
+/// A font a page lists but no content uses is dropped and recorded, so the
+/// check refuses a document that still carries one.
 #[test]
 fn an_unused_font_fails_the_check() {
     let (doc, _) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
@@ -1744,8 +1736,8 @@ fn an_unused_font_fails_the_check() {
     assert_eq!(error.kind(), ErrorKind::Sanitization);
 }
 
-/// A default colour space travels with the content that draws in its
-/// device space; a PostScript XObject is cut as script.
+/// A default colour space travels with the content that draws in its device
+/// space; a PostScript XObject is cut as script.
 #[test]
 fn default_spaces_travel_and_postscript_is_cut() {
     let ops = vec![
@@ -1781,8 +1773,8 @@ fn default_spaces_travel_and_postscript_is_cut() {
     assert!(!text_of(&out).contains("Jane Roe"));
 }
 
-/// A DeviceN space keeps its attributes, a soft mask its matte, a CID
-/// font descriptor its per-class descriptors.
+/// A DeviceN space keeps its attributes, a soft mask its matte, a CID font
+/// descriptor its per-class descriptors.
 #[test]
 fn nested_dictionaries_keep_their_keys() {
     let tint = Object::Dictionary(dictionary! {
@@ -1845,8 +1837,8 @@ fn nested_dictionaries_keep_their_keys() {
     assert!(mask.as_stream().unwrap().dict.get(b"Matte").is_ok());
 }
 
-/// An attachment-tree entry that embeds no file, a path to one
-/// elsewhere, is recorded as a file path and not carried.
+/// An attachment-tree entry that embeds no file, a path to one elsewhere, is
+/// recorded as a file path and not carried.
 #[test]
 fn an_attachment_path_is_recorded() {
     let mut pdf = DocBuilder::new();
@@ -1867,8 +1859,8 @@ fn an_attachment_path_is_recorded() {
     assert_eq!(count(&stripped, HiddenContent::FilePath), 1);
 }
 
-/// A stream whose data is in another file is not carried, and is
-/// recorded once, as unreadable, not as a resource nothing draws too.
+/// A stream whose data is in another file is not carried, and is recorded once,
+/// as unreadable, not as a resource nothing draws too.
 #[test]
 fn an_external_stream_is_cut() {
     let ops = vec![Operation::new("Do", vec!["Im0".into()])];
@@ -1899,9 +1891,9 @@ fn an_external_stream_is_cut() {
     assert!(!text_of(&out).contains("jane"));
 }
 
-/// The header takes the catalog's later version; the page keeps its
-/// print boxes clipped to its media box but not a parent's `/Group`; the
-/// catalog keeps its output intents; a link keeps its border style.
+/// The header takes the catalog's later version; the page keeps its print boxes
+/// clipped to its media box but not a parent's `/Group`; the catalog keeps its
+/// output intents; a link keeps its border style.
 #[test]
 fn layout_and_colour_targets_are_kept() {
     let (mut doc, page) = document(
@@ -2006,9 +1998,9 @@ fn a_file_keeps_its_relationship() {
     );
 }
 
-/// Two file specifications of one file each keep their own relationship
-/// and the extension of their own name; the file is copied once for
-/// each extension they give it.
+/// Two file specifications of one file each keep their own relationship and the
+/// extension of their own name; the file is copied once for each extension they
+/// give it.
 #[test]
 fn specifications_of_one_file_stay_apart() {
     let mut source = Document::load_mem(&with_attachments(&[("invoice.xml", b"<a/>")])).unwrap();
@@ -2076,10 +2068,10 @@ fn specifications_of_one_file_stay_apart() {
     assert_eq!(files, 2);
 }
 
-/// A form with no resources of its own drawn many times in one scope is
-/// copied once there, however many names and forms draw it, and is not
-/// recorded as undisplayed: a chain of such forms each drawing the next
-/// many times stays one copy per form.
+/// A form with no resources of its own drawn many times in one scope is copied
+/// once there, however many names and forms draw it, and is not recorded as
+/// undisplayed: a chain of such forms each drawing the next many times stays
+/// one copy per form.
 #[test]
 fn a_form_without_resources_is_copied_once_per_scope() {
     let mut pdf = DocBuilder::new();
@@ -2112,15 +2104,15 @@ fn a_form_without_resources_is_copied_once_per_scope() {
     assert_eq!(count(&stripped, HiddenContent::Undisplayed), 0);
 }
 
-/// A form with no resources of its own is copied for each scope it is
-/// drawn in, its names resolved there.
+/// A form with no resources of its own is copied for each scope it is drawn in,
+/// its names resolved there.
 #[test]
 fn a_form_without_resources_is_copied_per_scope() {
     assert_eq!(form_fonts(None), ["Helvetica", "Courier"]);
 }
 
-/// A form whose `/Resources` is not a dictionary has none it can use, so
-/// it is copied per scope too.
+/// A form whose `/Resources` is not a dictionary has none it can use, so it is
+/// copied per scope too.
 #[test]
 fn a_form_with_unusable_resources_is_copied_per_scope() {
     assert_eq!(form_fonts(Some(Object::Null)), ["Helvetica", "Courier"]);
@@ -2193,9 +2185,9 @@ fn form_fonts(resources: Option<Object>) -> Vec<String> {
         .collect()
 }
 
-/// The Type3 fonts in a rebuild of two pages sharing one Type3 font
-/// whose glyph draws `/Fm`, each page naming a different form `/Fm`. The
-/// font's own resources, if any, are made by `resources` from its id.
+/// The Type3 fonts in a rebuild of two pages sharing one Type3 font whose glyph
+/// draws `/Fm`, each page naming a different form `/Fm`. The font's own
+/// resources, if any, are made by `resources` from its id.
 fn type3_copies(resources: impl FnOnce(&mut Document, ObjectId) -> Option<Dictionary>) -> usize {
     let out = type3_rebuilt(resources);
     out.objects
@@ -2208,8 +2200,8 @@ fn type3_copies(resources: impl FnOnce(&mut Document, ObjectId) -> Option<Dictio
         .count()
 }
 
-/// The rebuild of two pages drawing one Type3 font, as [`type3_copies`]
-/// builds them.
+/// The rebuild of two pages drawing one Type3 font, as [`type3_copies`] builds
+/// them.
 fn type3_rebuilt(
     resources: impl FnOnce(&mut Document, ObjectId) -> Option<Dictionary>,
 ) -> Document {
@@ -2244,22 +2236,22 @@ fn type3_rebuilt(
     rebuilt(&doc).0
 }
 
-/// A Type3 font with no resources of its own resolves its glyphs' names
-/// in the scope it is drawn in, so it is copied for each.
+/// A Type3 font with no resources of its own resolves its glyphs' names in the
+/// scope it is drawn in, so it is copied for each.
 #[test]
 fn a_type3_font_without_resources_is_copied_per_scope() {
     assert_eq!(type3_copies(|_, _| None), 2);
 }
 
-/// A Type3 font with resources of its own resolves its glyphs' names in
-/// them alone, so it is copied once, however many scopes draw it.
+/// A Type3 font with resources of its own resolves its glyphs' names in them
+/// alone, so it is copied once, however many scopes draw it.
 #[test]
 fn a_type3_font_with_resources_is_copied_once() {
     assert_eq!(type3_copies(|_, _| Some(Dictionary::new())), 1);
 }
 
-/// A Type3 font whose glyph draws a form selecting the font again is
-/// copied once, the form's copy referring back to it.
+/// A Type3 font whose glyph draws a form selecting the font again is copied
+/// once, the form's copy referring back to it.
 #[test]
 fn a_type3_font_drawn_by_its_own_glyph_is_copied_once() {
     let out = type3_rebuilt(|doc, font| {
@@ -2310,9 +2302,9 @@ fn a_type3_font_drawn_by_its_own_glyph_is_copied_once() {
     assert_eq!(selected, type3, "the form selects the font itself");
 }
 
-/// Glyph procedures of one Type3 font whose graphics states select
-/// different fonts each get a name of their own in the font's shared
-/// resources, and each selects its own font.
+/// Glyph procedures of one Type3 font whose graphics states select different
+/// fonts each get a name of their own in the font's shared resources, and each
+/// selects its own font.
 #[test]
 fn type3_glyphs_selecting_different_state_fonts_keep_them_apart() {
     let mut pdf = DocBuilder::new();
@@ -2383,9 +2375,9 @@ fn type3_glyphs_selecting_different_state_fonts_keep_them_apart() {
     assert_eq!(selected, ["Helvetica", "Courier"]);
 }
 
-/// A graphics state shared by two pages whose soft mask draws a form
-/// with no resources of its own is copied for each page, the form's
-/// names resolved in that page's resources.
+/// A graphics state shared by two pages whose soft mask draws a form with no
+/// resources of its own is copied for each page, the form's names resolved in
+/// that page's resources.
 #[test]
 fn a_state_holding_a_borrowing_form_is_copied_per_scope() {
     let mut pdf = DocBuilder::new();
@@ -2441,9 +2433,9 @@ fn a_state_holding_a_borrowing_form_is_copied_per_scope() {
     assert_eq!(fonts, ["Helvetica", "Courier"]);
 }
 
-/// A form's answers are drawn into the page: a visible widget's
-/// appearance (a checkbox's by its state) is flattened and its text
-/// found and deleted like the page's; a hidden widget is not drawn.
+/// A form's answers are drawn into the page: a visible widget's appearance (a
+/// checkbox's by its state) is flattened and its text found and deleted like
+/// the page's; a hidden widget is not drawn.
 #[test]
 fn form_fields_are_flattened_into_the_page() {
     let (mut doc, page) = document(shown("Name:"), Dictionary::new(), Dictionary::new());
@@ -2503,18 +2495,18 @@ fn form_fields_are_flattened_into_the_page() {
     assert!(!text_of(redacted).contains("Jane Roe"));
 }
 
-/// An appearance without resources of its own resolves names in the
-/// page's resources first, the form's default resources only after, and
-/// a null page entry is none.
+/// An appearance without resources of its own resolves names in the page's
+/// resources first, the form's default resources only after, and a null page
+/// entry is none.
 #[test]
 fn a_widget_resolves_names_in_the_page_before_the_form_defaults() {
     assert_eq!(widget_font(false), b"Helvetica");
     assert_eq!(widget_font(true), b"Courier");
 }
 
-/// The font a widget appearance without resources draws `/F1` in, the
-/// page's `/F1` Helvetica, or null when `null_on_page`, and the form's
-/// default resources' Courier.
+/// The font a widget appearance without resources draws `/F1` in, the page's
+/// `/F1` Helvetica, or null when `null_on_page`, and the form's default
+/// resources' Courier.
 fn widget_font(null_on_page: bool) -> Vec<u8> {
     let (mut doc, page) = document(Vec::new(), Dictionary::new(), Dictionary::new());
     if null_on_page {
@@ -2612,8 +2604,8 @@ fn a_widget_keeps_its_blend_mode_and_opacity() {
     check(&out).unwrap();
 }
 
-/// A form the page draws and a widget shows is grouped only where the
-/// widget is composited: the page's drawing of it stays ungrouped.
+/// A form the page draws and a widget shows is grouped only where the widget is
+/// composited: the page's drawing of it stays ungrouped.
 #[test]
 fn a_widget_group_leaves_the_page_drawing_alone() {
     let (mut doc, page) = document(
@@ -2653,8 +2645,8 @@ fn a_widget_group_leaves_the_page_drawing_alone() {
     check(&out).unwrap();
 }
 
-/// An appearance with no resources of its own and no form defaults
-/// resolves its font in the page's resources, so its text is kept.
+/// An appearance with no resources of its own and no form defaults resolves its
+/// font in the page's resources, so its text is kept.
 #[test]
 fn an_appearance_falls_back_to_the_page_resources() {
     let (mut doc, page) = document(shown("Name:"), Dictionary::new(), Dictionary::new());
@@ -2691,8 +2683,8 @@ fn an_appearance_falls_back_to_the_page_resources() {
 }
 
 /// Text in a font that resolves nowhere, not in the appearance, the form
-/// defaults nor the page, is cut and reported as unreadable, and the
-/// rebuilt page still reads.
+/// defaults nor the page, is cut and reported as unreadable, and the rebuilt
+/// page still reads.
 #[test]
 fn text_in_a_font_found_nowhere_is_cut_and_reported() {
     let (mut doc, page) = document(shown("Name:"), Dictionary::new(), Dictionary::new());
@@ -2784,8 +2776,8 @@ fn a_widget_in_a_hidden_layer_stays_hidden() {
     assert!(count(&stripped, HiddenContent::Layer) >= 1);
 }
 
-/// A visible widget whose appearance alone is in a layer hidden by
-/// default is not drawn into the page either.
+/// A visible widget whose appearance alone is in a layer hidden by default is
+/// not drawn into the page either.
 #[test]
 fn an_appearance_in_a_hidden_layer_stays_hidden() {
     let (mut doc, page) = document(shown("Name:"), Dictionary::new(), Dictionary::new());
@@ -2851,8 +2843,8 @@ fn a_null_group_does_not_show_hidden_content() {
     assert!(resources_of(&out).get(b"XObject").is_err());
 }
 
-/// A page with no box anywhere is written with US Letter's, which a
-/// page requires.
+/// A page with no box anywhere is written with US Letter's, which a page
+/// requires.
 #[test]
 fn a_page_without_a_box_gets_letter() {
     let (mut doc, page) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
@@ -2890,8 +2882,8 @@ fn unbalanced_content_is_closed_in_order() {
     check(&out).unwrap();
 }
 
-/// A sequence left open at the end is closed only when its opener was
-/// written: a hidden one, and any inside it, wrote none.
+/// A sequence left open at the end is closed only when its opener was written:
+/// a hidden one, and any inside it, wrote none.
 #[test]
 fn only_written_sequences_are_closed_at_the_end() {
     let ops = vec![
@@ -2927,8 +2919,8 @@ fn only_written_sequences_are_closed_at_the_end() {
     check(&out).unwrap();
 }
 
-/// A page whose content is `ops`, with `/L` an optional content group
-/// hidden by default, rebuilt; its content's operators and text.
+/// A page whose content is `ops`, with `/L` an optional content group hidden by
+/// default, rebuilt; its content's operators and text.
 fn hidden_layer_rebuild(ops: Vec<Operation>) -> (Vec<String>, String) {
     let (mut doc, _) = document(ops, Dictionary::new(), Dictionary::new());
     let layer = doc.add_object(dictionary! { "Type" => "OCG" });
@@ -2955,8 +2947,8 @@ fn hidden_layer_rebuild(ops: Vec<Operation>) -> (Vec<String>, String) {
     (operators, text_of(&out))
 }
 
-/// A hidden `"` whose spacing operand is a string is cut whole, so the
-/// string does not ride along as spacing.
+/// A hidden `"` whose spacing operand is a string is cut whole, so the string
+/// does not ride along as spacing.
 #[test]
 fn a_malformed_hidden_quote_is_cut() {
     let (operators, text) = hidden_layer_rebuild(vec![
@@ -2977,9 +2969,9 @@ fn a_malformed_hidden_quote_is_cut() {
     assert!(!text.contains("Jane Roe"));
 }
 
-/// An `ET` closing a text object in which a written sequence and, inside
-/// it, a hidden one were opened closes the written one, with one `EMC`;
-/// the hidden one still hides, until its own `EMC`, what follows.
+/// An `ET` closing a text object in which a written sequence and, inside it, a
+/// hidden one were opened closes the written one, with one `EMC`; the hidden
+/// one still hides, until its own `EMC`, what follows.
 #[test]
 fn a_text_object_closes_only_the_written_sequences_begun_in_it() {
     let fill = || {
@@ -3001,8 +2993,8 @@ fn a_text_object_closes_only_the_written_sequences_begun_in_it() {
     assert_eq!(operators, ["BT", "BMC", "EMC", "ET", "re", "n", "re", "f"]);
 }
 
-/// What a hidden sequence draws is cut, but the state it sets holds
-/// after it: a colour, and a clip, whose painting ends unpainted.
+/// What a hidden sequence draws is cut, but the state it sets holds after it: a
+/// colour, and a clip, whose painting ends unpainted.
 #[test]
 fn state_set_in_a_hidden_sequence_lasts_past_it() {
     let mut ops = vec![
@@ -3073,8 +3065,8 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)
 }
 
-/// An incremental update leaves the superseded content in the file, outside
-/// the object graph; the rebuilt document never carries it.
+/// An incremental update leaves the superseded content in the file, outside the
+/// object graph; the rebuilt document never carries it.
 #[test]
 fn a_superseded_revision_never_ships() {
     let (mut doc, content) = showing("Jane Roe");

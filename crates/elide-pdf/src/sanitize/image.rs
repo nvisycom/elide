@@ -12,11 +12,11 @@ use crate::pdf::reader::{DictionaryExt, DocumentExt};
 use crate::pdf::writer::compressed;
 
 impl<'a> Builder<'a> {
-    /// An image XObject or stencil mask `stream` (the source object `id`
-    /// when it is one): one stored as raw samples written as exactly the
-    /// samples it takes, so no bytes past them are carried; one stored as a
-    /// JPEG or JPEG 2000 file copied as it is. Either is written as an image
-    /// XObject, which the image pipeline surfaces, whatever its source said.
+    /// An image XObject or stencil mask `stream` (the source object `id` when
+    /// it is one): one stored as raw samples written as exactly the samples it
+    /// takes, so no bytes past them are carried; one stored as a JPEG or JPEG
+    /// 2000 file copied as it is. Either is written as an image XObject, which
+    /// the image pipeline surfaces, whatever its source said.
     pub(super) fn image<'s>(
         &mut self,
         kind: Kind,
@@ -45,9 +45,9 @@ impl<'a> Builder<'a> {
     }
 
     /// An image `stream` (the source object `id` when it is one) stored as a
-    /// JPEG or JPEG 2000 file, keeping `fields`, and its data and parameters
-    /// as stored: the file a codec reads. Its one filter is written as a
-    /// name; one stored under any other is recorded as unreadable.
+    /// JPEG or JPEG 2000 file, keeping `fields`, and its data and parameters as
+    /// stored: the file a codec reads. Its one filter is written as a name; one
+    /// stored under any other is recorded as unreadable.
     fn stored<'s>(
         &mut self,
         id: Option<ObjectId>,
@@ -76,10 +76,10 @@ impl<'a> Builder<'a> {
     }
 
     /// The colour transform, 0 or 1, of the image `stream` stored under the
-    /// file filter `filter`, from its one filter's parameters (a dictionary,
-    /// or the one in a one-item array): the only parameter either file filter
-    /// takes (7.4.8), and only a JPEG's. Every other parameter, and a
-    /// transform not kept, is counted as dropped.
+    /// file filter `filter`, from its one filter's parameters (a dictionary, or
+    /// the one in a one-item array): the only parameter either file filter
+    /// takes (7.4.8), and only a JPEG's. Every other parameter, and a transform
+    /// not kept, is counted as dropped.
     fn colour_transform(&mut self, stream: &Stream, filter: &[u8]) -> Option<i64> {
         let source = self.source;
         let parameters = match stream.dict.resolved(source, b"DecodeParms") {

@@ -1,12 +1,10 @@
-//! Thai National Identification Number (เลขประจำตัวประชาชน)
-//! validator.
+//! Thai National Identification Number (เลขประจำตัวประชาชน) validator.
 //!
-//! 13 digits issued by the Department of Provincial
-//! Administration (กรมการปกครอง). The first digit encodes the
-//! citizenship category (1-8); 0 is reserved. The 13th digit is
-//! a weighted checksum with weights `[13, 12, 11, 10, 9, 8, 7,
-//! 6, 5, 4, 3, 2]` over the first 12 digits; check digit equals
-//! `(11 - sum mod 11) mod 10`.
+//! 13 digits issued by the Department of Provincial Administration
+//! (กรมการปกครอง). The first digit encodes the citizenship category (1-8); 0 is
+//! reserved. The 13th digit is a weighted checksum with weights
+//! `[13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2]` over the first 12 digits; check
+//! digit equals `(11 - sum mod 11) mod 10`.
 
 const WEIGHTS: [u32; 12] = [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2];
 

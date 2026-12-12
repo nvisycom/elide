@@ -18,15 +18,15 @@ const TARGET: &str = "elide_lingua";
 
 /// Detects the languages of a text with the `lingua` crate, for later stages.
 ///
-/// Its candidate languages are fixed at construction, and its detector is
-/// built once and shared by its clones. A caller that asserts languages
-/// overrides them for the call:
+/// Its candidate languages are fixed at construction, and its detector is built
+/// once and shared by its clones. A caller that asserts languages overrides
+/// them for the call:
 ///
 /// - one asserted language is authoritative, so detection is skipped;
 /// - two or more mean a mixed document, so detection runs over just the
 ///   asserted languages, attributing each region to the one it is in; when
-///   `lingua` was compiled with none of them, detection is skipped rather
-///   than widened to languages the caller never declared.
+///   `lingua` was compiled with none of them, detection is skipped rather than
+///   widened to languages the caller never declared.
 #[derive(Debug, Clone, Component)]
 pub struct LinguaEnricher {
     detector: Arc<LinguaDetector>,
@@ -42,14 +42,13 @@ impl LinguaEnricher {
     }
 
     /// An enricher over `candidates`: fewer candidates detect faster and more
-    /// precisely. Candidates `lingua` was not compiled with are skipped, with
-    /// a warning.
+    /// precisely. Candidates `lingua` was not compiled with are skipped, with a
+    /// warning.
     ///
     /// # Errors
     ///
-    /// [`Configuration`] when `lingua`
-    /// was compiled with none of `candidates`; its `common` and `all` features
-    /// add languages.
+    /// [`Configuration`] when `lingua` was compiled with none of `candidates`;
+    /// its `common` and `all` features add languages.
     ///
     /// [`Configuration`]: elide_core::ErrorKind::Configuration
     pub fn restricted(candidates: impl IntoIterator<Item = LanguageTag>) -> Result<Self> {

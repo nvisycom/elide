@@ -1,5 +1,5 @@
-//! [`MockBackend`]: stand-in OCR backend for tests, examples, and as a
-//! default before a real backend is configured.
+//! [`MockBackend`]: stand-in OCR backend for tests, examples, and as a default
+//! before a real backend is configured.
 
 use elide_core::Result;
 use elide_core::audit::recognition::ModelId;
@@ -10,10 +10,10 @@ use crate::modality::LayoutRegion;
 
 /// Mock OCR backend: returns a fixed set of regions on every call.
 ///
-/// Empty by default ([`new`] / [`default`]), the
-/// no-op stub examples and offline wiring rely on, recognizing nothing. Give it
-/// canned regions with [`with`] to have every call enrich with the
-/// same [`Layout`], for tests that need a real artifact to read back.
+/// Empty by default ([`new`] / [`default`]), the no-op stub examples and
+/// offline wiring rely on, recognizing nothing. Give it canned regions with
+/// [`with`] to have every call enrich with the same [`Layout`], for tests that
+/// need a real artifact to read back.
 ///
 /// [`Layout`]: crate::modality::Layout
 /// [`new`]: Self::new
@@ -46,8 +46,9 @@ impl MockBackend {
         }
     }
 
-    /// Make `call_batch` return `n` fewer responses than requests, violating the
-    /// one-response-per-request contract, to exercise the enricher's count guard.
+    /// Make `call_batch` return `n` fewer responses than requests, violating
+    /// the one-response-per-request contract, to exercise the enricher's count
+    /// guard.
     #[must_use]
     pub fn with_dropped_responses(mut self, n: usize) -> Self {
         self.dropped = n;

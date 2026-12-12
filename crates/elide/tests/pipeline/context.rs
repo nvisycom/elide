@@ -1,11 +1,11 @@
 //! Pattern recognition with context over image and audio.
 //!
 //! The pattern recognizer reads its text from the OCR `Layout` / STT
-//! `Transcription` artifact, finds a match, and its context boosts
-//! its confidence from a context keyword in that same text, all before the
-//! match is lifted to a native location. Proves enhancement works for image
-//! and audio (whose location is a region / time span, not a byte range) and
-//! that the resulting entity carries the native location, not a stream offset.
+//! `Transcription` artifact, finds a match, and its context boosts its
+//! confidence from a context keyword in that same text, all before the match is
+//! lifted to a native location. Proves enhancement works for image and audio
+//! (whose location is a region / time span, not a byte range) and that the
+//! resulting entity carries the native location, not a stream offset.
 #![cfg(all(feature = "ocr", feature = "stt"))]
 
 use elide::audit::AuditKind;

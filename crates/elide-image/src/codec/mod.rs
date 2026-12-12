@@ -1,17 +1,15 @@
 //! Codec adapters for images: the PNG, JPEG, and TIFF formats.
 //!
-//! Each raster format decodes into a [`Document`]: the
-//! pixel [`Stream`] (the decoded image, redacted in place
-//! and re-encoded) and, when the hidden-content policy treats metadata as
-//! content, the `#exif` stream (the surfaced EXIF fields, as the `Metadata`
-//! modality). Both edit one shared buffer, which the native document encodes
-//! once.
-//! The three formats differ only in their id and lookup keys (the
-//! `impl_image_handler!` macro); the shared decode-redact-recompose body is
-//! `ImageDocumentLoader`, split across `image_loader` (decode into parts),
-//! `image_state` (the shared decoded buffer), `image_stream` (the pixel body
-//! part), `exif_stream` (the metadata part), and `image_document` (encoding
-//! the buffer).
+//! Each raster format decodes into a [`Document`]: the pixel [`Stream`] (the
+//! decoded image, redacted in place and re-encoded) and, when the
+//! hidden-content policy treats metadata as content, the `#exif` stream (the
+//! surfaced EXIF fields, as the `Metadata` modality). Both edit one shared
+//! buffer, which the native document encodes once. The three formats differ
+//! only in their id and lookup keys (the `impl_image_handler!` macro); the
+//! shared decode-redact-recompose body is `ImageDocumentLoader`, split across
+//! `image_loader` (decode into parts), `image_state` (the shared decoded
+//! buffer), `image_stream` (the pixel body part), `exif_stream` (the metadata
+//! part), and `image_document` (encoding the buffer).
 //!
 //! [`Document`]: elide_codec::Document
 //! [`Stream`]: elide_codec::Stream

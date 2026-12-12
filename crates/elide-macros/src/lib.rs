@@ -12,8 +12,8 @@ use syn::{DeriveInput, parse_macro_input};
 /// Derive `Component`: the identity a pipeline part records in the audit trail.
 ///
 /// With no attribute, the id is the deriving crate's name and version. On the
-/// struct, `#[component(name = "...", version = "...")]` sets either part
-/// (an operator names its algorithm and versions it by hand). On a field,
+/// struct, `#[component(name = "...", version = "...")]` sets either part (an
+/// operator names its algorithm and versions it by hand). On a field,
 /// `#[component(name)]` takes the name from that field, and
 /// `#[component(delegate)]` forwards to the component the field holds.
 #[proc_macro_derive(Component, attributes(component))]

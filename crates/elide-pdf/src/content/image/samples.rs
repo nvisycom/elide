@@ -1,8 +1,8 @@
-//! Decode an image XObject stored as raw samples (Flate, LZW, or unfiltered)
-//! to pixels, so it can be surfaced to the image pipeline like a JPEG.
+//! Decode an image XObject stored as raw samples (Flate, LZW, or unfiltered) to
+//! pixels, so it can be surfaced to the image pipeline like a JPEG.
 //!
-//! Every lossless image a PDF generator embeds (a PNG, a screenshot, a logo)
-//! is stored this way, as are the rasters this crate writes when it flattens a
+//! Every lossless image a PDF generator embeds (a PNG, a screenshot, a logo) is
+//! stored this way, as are the rasters this crate writes when it flattens a
 //! page. The supported samples are 1, 2, 4, or 8 bits per component in a gray,
 //! RGB, or CMYK space (device, calibrated, or ICC-based by its component
 //! count), or indexed into a gray or RGB palette, and stencil masks, read as
@@ -24,8 +24,8 @@ use crate::pdf::reader::{DictionaryExt, DocumentExt};
 
 /// The largest image accepted, in bytes, both as packed samples and as the
 /// pixels they decode to: a sample stream may claim any size, and a 1-bit
-/// sample expands to a whole byte per channel, so both are bounded to refuse
-/// a decompression bomb.
+/// sample expands to a whole byte per channel, so both are bounded to refuse a
+/// decompression bomb.
 const MAX_SAMPLE_BYTES: usize = 256 * 1024 * 1024;
 
 /// The most bytes a palette takes: 256 entries of three components.
@@ -102,8 +102,8 @@ impl Layout {
     }
 }
 
-/// Whether the image XObject `dict` is a stencil mask: its samples say where
-/// to paint, not what colour.
+/// Whether the image XObject `dict` is a stencil mask: its samples say where to
+/// paint, not what colour.
 pub(crate) fn is_stencil(doc: &Document, dict: &Dictionary) -> bool {
     dict.resolved(doc, b"ImageMask")
         .and_then(|mask| mask.as_bool().ok())
@@ -157,9 +157,9 @@ fn stencil_samples(doc: &Document, dict: &Dictionary) -> Option<(usize, Space)> 
     Some((1, Space::Gray { inverted }))
 }
 
-/// The bits and space of the colour image `dict`'s samples. An index's
-/// decode array is `[0 2^bits-1]` unless it says otherwise (8.9.5.2), not a
-/// colour's `[0 1]`; one that maps indexes elsewhere is not read.
+/// The bits and space of the colour image `dict`'s samples. An index's decode
+/// array is `[0 2^bits-1]` unless it says otherwise (8.9.5.2), not a colour's
+/// `[0 1]`; one that maps indexes elsewhere is not read.
 fn colour_samples(doc: &Document, dict: &Dictionary) -> Option<(usize, Space)> {
     let bits = integer(doc, dict, b"BitsPerComponent")?;
     if ![1, 2, 4, 8].contains(&bits) {
@@ -218,12 +218,11 @@ pub(crate) fn decode(doc: &Document, stream: &Stream) -> Result<Pixels> {
 }
 
 /// The samples of the raw-sample image XObject `stream` in `doc`, exactly as
-/// many as the image takes: samples short of it padded with zeros, as a
-/// viewer draws them, and bytes past it dropped, so nothing rides along
-/// after the image. An indexed image's index past its last colour is
-/// written as that colour's, as a viewer clamps it (8.9.5.2), so the
-/// samples kept are the colours drawn, unless a colour key masks the image
-/// by its raw samples.
+/// many as the image takes: samples short of it padded with zeros, as a viewer
+/// draws them, and bytes past it dropped, so nothing rides along after the
+/// image. An indexed image's index past its last colour is written as that
+/// colour's, as a viewer clamps it (8.9.5.2), so the samples kept are the
+/// colours drawn, unless a colour key masks the image by its raw samples.
 ///
 /// # Errors
 ///
@@ -249,10 +248,10 @@ pub(crate) fn samples(doc: &Document, stream: &Stream) -> Result<Vec<u8>> {
     Ok(samples)
 }
 
-/// Where the stencil mask `stream` in `doc` paints, as a box `[x0 y0 x1 y1]`
-/// in its unit square (y up, its first row at the top): around the samples
-/// its decode array paints, `None` when it paints none, and the whole square
-/// when its samples cannot be read.
+/// Where the stencil mask `stream` in `doc` paints, as a box `[x0 y0 x1 y1]` in
+/// its unit square (y up, its first row at the top): around the samples its
+/// decode array paints, `None` when it paints none, and the whole square when
+/// its samples cannot be read.
 pub(crate) fn stencil_extent(doc: &Document, stream: &Stream) -> Option<[f64; 4]> {
     let Ok((layout, samples)) = read(doc, stream) else {
         return Some([0.0, 0.0, 1.0, 1.0]);
@@ -336,9 +335,8 @@ pub(crate) fn png(doc: &Document, stream: &Stream) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// Whether the image's `/Decode` array inverts a gray sample, or `None` when
-/// it maps samples some other non-default way, or is not an array of
-/// numbers.
+/// Whether the image's `/Decode` array inverts a gray sample, or `None` when it
+/// maps samples some other non-default way, or is not an array of numbers.
 fn decode_array(doc: &Document, dict: &Dictionary) -> Option<bool> {
     let Ok(decode) = dict.get(b"Decode") else {
         return Some(false);
@@ -416,8 +414,8 @@ fn space(doc: &Document, object: &Object, inverted: Option<bool>) -> Option<Spac
     }
 }
 
-/// Write `values` into `row` as `bits`-per-sample samples, from its start;
-/// the bits past them stay as they are.
+/// Write `values` into `row` as `bits`-per-sample samples, from its start; the
+/// bits past them stay as they are.
 fn pack(values: &[u8], bits: usize, row: &mut [u8]) {
     if bits == 8 {
         row[..values.len()].copy_from_slice(values);
@@ -449,9 +447,8 @@ fn unpack(row: &[u8], bits: usize, count: usize) -> Vec<u8> {
         .collect()
 }
 
-/// Append the pixels of one row of sample `values`, laid out as `layout`
-/// says, to `out`; an index past the palette's last colour is that colour
-/// (8.9.5.2).
+/// Append the pixels of one row of sample `values`, laid out as `layout` says,
+/// to `out`; an index past the palette's last colour is that colour (8.9.5.2).
 fn pixels(layout: &Layout, values: &[u8], out: &mut Vec<u8>) {
     let max = (1u16 << layout.bits) - 1;
     let scale = |v: u8| u8::try_from(u16::from(v) * 255 / max).unwrap_or(u8::MAX);
@@ -575,8 +572,8 @@ mod tests {
         assert!(samples(&doc, &decoded).is_ok());
     }
 
-    /// A stencil paints where its samples paint: around them, nothing when
-    /// none does, and the inverse samples under `[1 0]`.
+    /// A stencil paints where its samples paint: around them, nothing when none
+    /// does, and the inverse samples under `[1 0]`.
     #[test]
     fn a_stencil_paints_where_its_samples_do() {
         let doc = Document::new();
@@ -609,8 +606,8 @@ mod tests {
         assert!(!is_supported(&doc, &gray));
     }
 
-    /// A stencil mask reads as gray, its painted samples (0 under the
-    /// default decode array) black; an inverted decode array swaps them.
+    /// A stencil mask reads as gray, its painted samples (0 under the default
+    /// decode array) black; an inverted decode array swaps them.
     #[test]
     fn a_stencil_mask_reads_as_gray() {
         let doc = Document::new();

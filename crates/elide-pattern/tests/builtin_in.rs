@@ -1,10 +1,9 @@
-//! End-to-end: shipped patterns + dictionaries against the
-//! IN-jurisdiction fixtures (`testdata/inputs/in/<domain>.txt`).
+//! End-to-end: shipped patterns + dictionaries against the IN-jurisdiction
+//! fixtures (`testdata/inputs/in/<domain>.txt`).
 //!
-//! Each test scans one IN fixture through a recognizer wired
-//! with every shipped pattern and dictionary, then asserts the
-//! entities a real Indian document of that domain is expected
-//! to surface (substring + label).
+//! Each test scans one IN fixture through a recognizer wired with every shipped
+//! pattern and dictionary, then asserts the entities a real Indian document of
+//! that domain is expected to surface (substring + label).
 
 mod fixtures;
 

@@ -1,19 +1,18 @@
 //! Remove an OOXML package's hidden content before its text is extracted, and
-//! report what was removed. The check of an encoded package lives in
-//! [`check`].
+//! report what was removed. The check of an encoded package lives in [`check`].
 //!
 //! Every part is classified by its content type ([`PartKind`]) and handled by
 //! kind:
 //!
 //! - **Metadata**: the document properties are stripped unless the policy
 //!   redacts them, and then keep only what their fields read
-//!   ([`UnsurfacedProperties`]); custom XML is not surfaced for detection, so it is stripped
-//!   under [`ScanAsContent`] too.
+//!   ([`UnsurfacedProperties`]); custom XML is not surfaced for detection, so
+//!   it is stripped under [`ScanAsContent`] too.
 //! - **Collaboration** (comments and their authors) is stripped unless the
 //!   policy redacts it, and a format's tracked revisions and comment anchors
 //!   are resolved in its stories by the format's element edits. A workbook's
-//!   revision log is never extracted, so it is stripped under
-//!   [`ScanAsContent`] too.
+//!   revision log is never extracted, so it is stripped under [`ScanAsContent`]
+//!   too.
 //! - **Always removed**: the thumbnail, active content (macros, ActiveX, web
 //!   extensions), links to external data, printer settings, signatures, and
 //!   application-private data; every external relationship but a hyperlink;
@@ -25,8 +24,7 @@
 //!   cannot redact.
 //! - **Without a schema**: a kept XML part whose content type names no root
 //!   element of the schemas this crate holds cannot be rebuilt, so it is
-//!   removed as [`ApplicationData`]. Every
-//!   kind classified today has one.
+//!   removed as [`ApplicationData`]. Every kind classified today has one.
 //!
 //! Removing a part removes every relationship that targets it, and every
 //! element that names a removed relationship, so no reference dangles. The
@@ -35,8 +33,8 @@
 //! fingerprints. Last, each kept XML part but the manifest, the relationships,
 //! and the properties is rebuilt from its schema ([`schema`]): an element or
 //! attribute its parent's type does not allow, an extension (but for one
-//! referencing a kept part), and markup compatibility's choices go, so
-//! nothing the schema does not name ships.
+//! referencing a kept part), and markup compatibility's choices go, so nothing
+//! the schema does not name ships.
 //!
 //! [`check`]: super::check
 //! [`ScanAsContent`]: elide_core::redaction::Disposition::ScanAsContent
@@ -66,9 +64,9 @@ use crate::opc::xml::references::References;
 /// [`Edit::content`].
 pub(crate) type Edits<'a> = Vec<&'a dyn Edit>;
 
-/// A format's part of the sanitizing: the element edits it applies to the
-/// parts that stay. A sanitizer is a [`PartClassifier`] too, so checking an
-/// encoded package knows which parts the format extracts text from.
+/// A format's part of the sanitizing: the element edits it applies to the parts
+/// that stay. A sanitizer is a [`PartClassifier`] too, so checking an encoded
+/// package knows which parts the format extracts text from.
 pub(crate) trait Sanitizer: PartClassifier {
     /// The element edits for a kept XML part of `kind` under `policy`.
     fn edits(&self, kind: PartKind, policy: HiddenContentPolicy) -> Edits<'static>;
@@ -89,8 +87,8 @@ pub(crate) struct Sanitized {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if the package cannot be read, or holds a
-/// part this crate does not recognize or cannot redact.
+/// [`ErrorKind::MalformedInput`] if the package cannot be read, or holds a part
+/// this crate does not recognize or cannot redact.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn sanitize(
@@ -161,8 +159,8 @@ pub(crate) fn sanitize(
 }
 
 /// The package `document` with `parts` removed, along with every relationship
-/// that targets one and every element that names such a relationship, or
-/// `None` when `parts` is empty.
+/// that targets one and every element that names such a relationship, or `None`
+/// when `parts` is empty.
 ///
 /// # Errors
 ///
@@ -224,8 +222,8 @@ impl<'a> Repack<'a> {
     }
 
     /// The repacked package, or `None` when nothing changes. Each external
-    /// relationship dropped, each element edit, and each removal of the
-    /// rebuild is recorded in `stripped`.
+    /// relationship dropped, each element edit, and each removal of the rebuild
+    /// is recorded in `stripped`.
     fn run(mut self, stripped: &mut StrippedContent) -> Result<Option<Vec<u8>>> {
         self.dropped = self.drop_relationships(stripped);
 
@@ -264,9 +262,9 @@ impl<'a> Repack<'a> {
     }
 
     /// The relationships dropped from each relationships part: every one that
-    /// targets a removed part, and every external one but a hyperlink, each
-    /// of those recorded in `stripped`. A removed part's own relationships
-    /// part is removed with it.
+    /// targets a removed part, and every external one but a hyperlink, each of
+    /// those recorded in `stripped`. A removed part's own relationships part is
+    /// removed with it.
     fn drop_relationships(&mut self, stripped: &mut StrippedContent) -> Dropped {
         let mut dropped = Dropped::new();
         for (rels_path, rels) in &self.index.relationships {
@@ -323,8 +321,8 @@ impl<'a> Repack<'a> {
     }
 
     /// The kept `part` with its element edits and the removal of the elements
-    /// naming a dropped relationship applied, then rebuilt from its schema
-    /// when the plan names its root, or `None` when nothing changes.
+    /// naming a dropped relationship applied, then rebuilt from its schema when
+    /// the plan names its root, or `None` when nothing changes.
     fn edit_kept_part(
         &self,
         part: &RawPart,
@@ -403,8 +401,8 @@ impl EditedPart<'_> {
             .map_or_else(|| text(&self.part.path, &self.part.bytes), Ok)
     }
 
-    /// The part with `edits` applied in turn, each recording in `stripped`
-    /// what it removed.
+    /// The part with `edits` applied in turn, each recording in `stripped` what
+    /// it removed.
     fn apply(mut self, edits: Edits<'_>, stripped: &mut StrippedContent) -> Result<Self> {
         for edit in edits {
             if let Some(edited) = edit.apply(self.source()?)? {
@@ -432,9 +430,9 @@ impl EditedPart<'_> {
 }
 
 /// Whether a kept part of `kind` is rebuilt from its schema. The manifest and
-/// relationships parts are written by their own readers, a property part
-/// keeps only the fields detection surfaces, and an embedding (an SVG image
-/// is XML) is surfaced as a blob of its own format.
+/// relationships parts are written by their own readers, a property part keeps
+/// only the fields detection surfaces, and an embedding (an SVG image is XML)
+/// is surfaced as a blob of its own format.
 pub(crate) fn rebuilt(kind: PartKind) -> bool {
     !matches!(
         kind,
@@ -446,8 +444,8 @@ pub(crate) fn rebuilt(kind: PartKind) -> bool {
     )
 }
 
-/// The container-local id of the package part `path`, the place a record
-/// entry names.
+/// The container-local id of the package part `path`, the place a record entry
+/// names.
 fn local_id(path: &PartPath) -> LocalId {
     LocalId::new(path.as_str().to_owned())
 }
@@ -486,8 +484,8 @@ mod tests {
     }
 
     /// Every content type the classifier names, read from its own source so a
-    /// new one cannot be missed: the `of_*` table each sits in, with the
-    /// prefix that table strips.
+    /// new one cannot be missed: the `of_*` table each sits in, with the prefix
+    /// that table strips.
     fn classified_content_types() -> Vec<String> {
         let source = include_str!("package/kind.rs");
         let tables = [

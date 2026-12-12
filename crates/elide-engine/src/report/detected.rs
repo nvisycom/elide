@@ -3,24 +3,23 @@
 //!
 //! Detection (`analyze`) and redaction (`anonymize_with`) are split so a
 //! reviewer can inspect the entities in between and say what to change through
-//! a [`Review`]: suppress a false positive, include a missed
-//! one, relabel or relocate a finding, each recorded on the entity's audit
-//! trail. A document's entities span several coordinate systems (its own
-//! modality, plus every container part's), so the report keeps them
-//! separated: every part's entities are keyed by its [`PartId`] path, each
-//! read through a typed accessor. There is no distinct "body", the document's
-//! own content is simply the [root] part.
+//! a [`Review`]: suppress a false positive, include a missed one, relabel or
+//! relocate a finding, each recorded on the entity's audit trail. A document's
+//! entities span several coordinate systems (its own modality, plus every
+//! container part's), so the report keeps them separated: every part's entities
+//! are keyed by its [`PartId`] path, each read through a typed accessor. There
+//! is no distinct "body", the document's own content is simply the [root] part.
 //!
-//! The report serializes to a part-list view, `{ "source": "<hex>", parts: [
-//! { "id": ["word/media/image1.png"], .. } ] }`,
+//! The report serializes to a part-list view,
+//! `{ "source": "<hex>", parts: [ { "id": ["word/media/image1.png"], .. } ] }`,
 //! so an external consumer (a review UI) can identify which part each entity
 //! belongs to. The path is a segment array (never string-joined); each entity
 //! carries its own id, label, location, and confidence.
 //!
 //! The type-erased storage ([`EntityGroup`]) lives in `group`, and the serde
-//! wire view in [`schema`]. Each entity carries its
-//! own tamper-evident audit trail ([`AuditLog`]) natively, so there is no
-//! separate document-level audit type.
+//! wire view in [`schema`]. Each entity carries its own tamper-evident audit
+//! trail ([`AuditLog`]) natively, so there is no separate document-level audit
+//! type.
 //!
 //! [`AuditLog`]: elide_core::audit::AuditLog
 //! [`anonymize_with`]: crate::Orchestrator::anonymize_with
@@ -51,23 +50,22 @@ use crate::schema::{
 /// The detected entities of one document, reviewed before it is applied.
 ///
 /// Returned by [`analyze`] and consumed by [`anonymize_with`]. It carries its
-/// document's [source], so it is applied to that document
-/// alone; every part, the document's own content (the
-/// [root]) and every container part within it, is keyed by its
-/// [`PartId`] path, and read through [`parts`].
+/// document's [source], so it is applied to that document alone; every part,
+/// the document's own content (the [root]) and every container part within it,
+/// is keyed by its [`PartId`] path, and read through [`parts`].
 ///
 /// A report changes only through a [`Review`] applied by
-/// [`Orchestrator::review`], which checks each edit against the
-/// orchestrator's [`ReviewPolicy`] and records it on the entities' own audit
-/// trails, so the report carries every decision to [`anonymize_with`] and to
-/// whoever audits it after.
+/// [`Orchestrator::review`], which checks each edit against the orchestrator's
+/// [`ReviewPolicy`] and records it on the entities' own audit trails, so the
+/// report carries every decision to [`anonymize_with`] and to whoever audits it
+/// after.
 ///
-/// A report is **pure entity data**: it carries no live document state, so
-/// it can be built from scratch ([`new`] + [`insert_part`]), serialized to a
-/// part-list `{ parts: [..] }` view, stored, and read back against its
-/// [digest] with a [`Schema`]. [`anonymize_with`]
-/// re-decodes each part from the container it is applied to, so a rebuilt
-/// report redacts just as a freshly-analyzed one does.
+/// A report is **pure entity data**: it carries no live document state, so it
+/// can be built from scratch ([`new`] + [`insert_part`]), serialized to a
+/// part-list `{ parts: [..] }` view, stored, and read back against its [digest]
+/// with a [`Schema`]. [`anonymize_with`] re-decodes each part from the
+/// container it is applied to, so a rebuilt report redacts just as a
+/// freshly-analyzed one does.
 ///
 /// [`analyze`]: crate::Orchestrator::analyze
 /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
@@ -83,10 +81,9 @@ use crate::schema::{
 /// [`Schema`]: crate::schema::Schema
 #[must_use = "a report is the record of what was found and, once applied, of what was redacted"]
 pub struct Report {
-    /// The report's identity, minted when it is created and kept across
-    /// reviews and round trips, so two reports with the same findings (or
-    /// none) never share a digest, and a review of one never applies to the
-    /// other.
+    /// The report's identity, minted when it is created and kept across reviews
+    /// and round trips, so two reports with the same findings (or none) never
+    /// share a digest, and a review of one never applies to the other.
     pub(crate) id: Uuid,
     /// Its document's source.
     pub(crate) source: AuditHash,
@@ -94,8 +91,8 @@ pub struct Report {
     /// by its [`PartId`] path. The document's own content is the root;
     /// container parts nest below.
     pub(crate) parts: BTreeMap<PartId, Box<dyn EntityGroup>>,
-    /// What the last walk over the document saw: the hidden content
-    /// stripped, the policy, the format, and the engine.
+    /// What the last walk over the document saw: the hidden content stripped,
+    /// the policy, the format, and the engine.
     pub(crate) walk: WalkRecord,
     /// How far the analysis reached: the labels in scope, what each modality
     /// was analyzed by, and the parts nothing analyzed. Applying the report
@@ -104,9 +101,8 @@ pub struct Report {
 }
 
 impl Report {
-    /// An empty report on the document whose [source] is
-    /// `source`, with no parts and a fresh identity, to fill in by hand or by
-    /// analysis.
+    /// An empty report on the document whose [source] is `source`, with no
+    /// parts and a fresh identity, to fill in by hand or by analysis.
     ///
     /// Fill it with [`insert_part`], or let [`analyze`] produce one.
     ///
@@ -123,8 +119,8 @@ impl Report {
         }
     }
 
-    /// The [source] of the report's document: the digest of
-    /// its bytes and decode policy.
+    /// The [source] of the report's document: the digest of its bytes and
+    /// decode policy.
     ///
     /// [source]: Document::source
     #[must_use]
@@ -150,9 +146,9 @@ impl Report {
         self.walk.policy
     }
 
-    /// The document's format, as its [`FormatId`]
-    /// names it (`elide.document.docx`); empty for a report built by hand and
-    /// not yet applied.
+    /// The document's format, as its [`FormatId`] names it
+    /// (`elide.document.docx`); empty for a report built by hand and not yet
+    /// applied.
     ///
     /// [`FormatId`]: elide_codec::FormatId
     #[must_use]
@@ -167,10 +163,9 @@ impl Report {
         &self.walk.engine
     }
 
-    /// The labels the request put in scope, sorted: its whole vocabulary.
-    /// Being listed does not mean anything could find a label; what searched
-    /// each modality is [`analyzed`]. Empty for a report built
-    /// by hand.
+    /// The labels the request put in scope, sorted: its whole vocabulary. Being
+    /// listed does not mean anything could find a label; what searched each
+    /// modality is [`analyzed`]. Empty for a report built by hand.
     ///
     /// [`analyzed`]: Self::analyzed
     #[must_use]
@@ -178,8 +173,8 @@ impl Report {
         &self.coverage.in_scope
     }
 
-    /// Each modality the analysis ran a pipeline over, with the recognizers
-    /// and enrichers it ran, sorted by modality. A modality listed with no
+    /// Each modality the analysis ran a pipeline over, with the recognizers and
+    /// enrichers it ran, sorted by modality. A modality listed with no
     /// recognizer had nothing search it; the parts no pipeline reached are
     /// [`unanalyzed`].
     ///
@@ -189,32 +184,27 @@ impl Report {
         &self.coverage.analyzed
     }
 
-    /// A digest of the report: the version a [`Review`] is made
-    /// against, and what a [`Schema`] checks it against when it is read
-    /// back.
+    /// A digest of the report: the version a [`Review`] is made against, and
+    /// what a [`Schema`] checks it against when it is read back.
     ///
-    /// Each entity's trail [verifies]
-    /// on its own, and an entity is refused when it says what its trail does
-    /// not, but that cannot catch a report rewritten whole: the trail hashes
-    /// are unkeyed, so whoever rewrites an entity can recompute its trail; a
-    /// trail cut back to an earlier event is intact in its own right; and a
-    /// dropped entity, which would then go unredacted, leaves every remaining
-    /// trail intact. The digest covers the report's id, its source,
-    /// and every part and every [entity], so a report read
-    /// back against it catches any of these, as long as the digest is kept
-    /// where the carrier cannot change it. A [review]
-    /// that changes the report changes it.
+    /// Each entity's trail [verifies] on its own, and an entity is refused when
+    /// it says what its trail does not, but that cannot catch a report
+    /// rewritten whole: the trail hashes are unkeyed, so whoever rewrites an
+    /// entity can recompute its trail; a trail cut back to an earlier event is
+    /// intact in its own right; and a dropped entity, which would then go
+    /// unredacted, leaves every remaining trail intact. The digest covers the
+    /// report's id, its source, and every part and every [entity], so a report
+    /// read back against it catches any of these, as long as the digest is kept
+    /// where the carrier cannot change it. A [review] that changes the report
+    /// changes it.
     ///
     /// Parts are ordered by path and entities by id, so the digest does not
     /// depend on the order the report was built or serialized in. A part with
-    /// no entities is left out: dropping one hides nothing, and a schema
-    /// skips one whose modality it does not know. The
-    /// [stripped] section is covered after the parts, then
-    /// the rest of what the walk saw (the [policy], the
-    /// [format], the [engine]) and how far the
-    /// analysis reached (the labels [in scope], what
-    /// [analyzed] each modality, the parts left
-    /// [unanalyzed]).
+    /// no entities is left out: dropping one hides nothing, and a schema skips
+    /// one whose modality it does not know. The [stripped] section is covered
+    /// after the parts, then the rest of what the walk saw (the [policy], the
+    /// [format], the [engine]) and how far the analysis reached (the labels [in
+    /// scope], what [analyzed] each modality, the parts left [unanalyzed]).
     ///
     /// [`analyze`]: crate::Orchestrator::analyze
     /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
@@ -235,17 +225,17 @@ impl Report {
         digest(self)
     }
 
-    /// The report's identity, a time-ordered UUIDv7 minted when it was
-    /// created: what tells two reports with the same findings apart.
+    /// The report's identity, a time-ordered UUIDv7 minted when it was created:
+    /// what tells two reports with the same findings apart.
     #[must_use]
     pub fn id(&self) -> Uuid {
         self.id
     }
 
-    /// The fields the report's digest covers: its id and its source,
-    /// then each part with entities, by path, with its modality and its
-    /// entities' digests by id, then the stripped section, then what else the
-    /// walk saw and how far the analysis reached.
+    /// The fields the report's digest covers: its id and its source, then each
+    /// part with entities, by path, with its modality and its entities' digests
+    /// by id, then the stripped section, then what else the walk saw and how
+    /// far the analysis reached.
     pub(crate) fn digest_fields(&self) -> Vec<Vec<u8>> {
         let mut fields = vec![self.id.as_bytes().to_vec(), self.source.as_bytes().to_vec()];
         fields.extend(part_fields(
@@ -295,8 +285,8 @@ mod tests {
     use crate::schema::Schema;
 
     /// The digest moves with an entity dropped, and does not move with the
-    /// order the entities were built in, or with a part holding none; an
-    /// entity changed beside its trail does not read back at all.
+    /// order the entities were built in, or with a part holding none; an entity
+    /// changed beside its trail does not read back at all.
     #[test]
     fn the_digest_covers_every_entity() {
         let kept = Entity::fixture("EMAIL_ADDRESS", 0..5);

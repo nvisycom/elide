@@ -1,10 +1,9 @@
 //! Korean driver's license number validator.
 //!
-//! 12 digits formatted as `AA-BB-CCCCCC-DD`. The first two
-//! digits are the regional issuing office code (one of the
-//! published Doro-gyotongan list). The 2-digit check digits at
-//! positions 11-12 use an undisclosed algorithm, so only
-//! structural + region-code validation is performed here.
+//! 12 digits formatted as `AA-BB-CCCCCC-DD`. The first two digits are the
+//! regional issuing office code (one of the published Doro-gyotongan list). The
+//! 2-digit check digits at positions 11-12 use an undisclosed algorithm, so
+//! only structural + region-code validation is performed here.
 
 const REGION_CODES: &[&str] = &[
     "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26",

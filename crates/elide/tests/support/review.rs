@@ -14,8 +14,8 @@ pub fn report_on(document: &Document) -> Report {
 }
 
 /// A report on `document` holding one entity a reviewer included in its own
-/// content at `location` under `label`: one detection missed, redacted like
-/// any detected one.
+/// content at `location` under `label`: one detection missed, redacted like any
+/// detected one.
 pub fn included(document: &Document, label: LabelRef, location: TextLocation) -> Report {
     let mut report = report_on(document);
     let mut review = Review::new(&report);

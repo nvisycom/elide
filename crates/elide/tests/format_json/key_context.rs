@@ -1,10 +1,10 @@
-//! An object key is context for its value, the JSON counterpart of a CSV
-//! header or an XML element name vouching for its content. The postal code (a
-//! 5-digit format check), the ITIN, and the bank account are shape-only values
-//! that sit below the detection threshold on their own; only the key lifts them
-//! over it (the companion `neutral_keys_…` test proves they vanish without it).
-//! The payment card is different: its Luhn checksum is evidence in its own
-//! right, so it is caught with or without a key. The key is tokenized so
+//! An object key is context for its value, the JSON counterpart of a CSV header
+//! or an XML element name vouching for its content. The postal code (a 5-digit
+//! format check), the ITIN, and the bank account are shape-only values that sit
+//! below the detection threshold on their own; only the key lifts them over it
+//! (the companion `neutral_keys_…` test proves they vanish without it). The
+//! payment card is different: its Luhn checksum is evidence in its own right,
+//! so it is caught with or without a key. The key is tokenized so
 //! `paymentCard`, `postal_code`, `TaxId`, and `bank-account` all read as their
 //! words.
 
@@ -24,9 +24,8 @@ const FIXTURE: Fixture = Fixture {
     extension: "json",
 };
 
-/// The same values under neutral keys (`field1`…) carrying no vouching
-/// keyword: the control that proves the boost comes from the *key*, not the
-/// value.
+/// The same values under neutral keys (`field1`…) carrying no vouching keyword:
+/// the control that proves the boost comes from the *key*, not the value.
 const NEUTRAL_FIXTURE: Fixture = Fixture {
     path: concat!(
         env!("CARGO_MANIFEST_DIR"),

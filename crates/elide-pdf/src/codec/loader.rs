@@ -28,9 +28,9 @@ use crate::pdf::render::Renders;
 use crate::primitive::RasterMode;
 use crate::sanitize::{Rebuild, Rebuilt};
 
-/// A [`DocumentLoader`] that decodes a PDF into a document: the page-text
-/// body stream, (feature `render`) an image stream per scanned page, and a
-/// [`Blob`] per embedded image and attachment.
+/// A [`DocumentLoader`] that decodes a PDF into a document: the page-text body
+/// stream, (feature `render`) an image stream per scanned page, and a [`Blob`]
+/// per embedded image and attachment.
 #[derive(Debug, Default)]
 pub(crate) struct PdfDocumentLoader {
     /// Whether and how pages are rendered.
@@ -69,8 +69,8 @@ impl PdfDocumentLoader {
 }
 
 impl DocumentLoader for PdfDocumentLoader {
-    /// Metadata and collaboration content are stripped whatever `_policy`
-    /// asks: the rebuild models neither as content.
+    /// Metadata and collaboration content are stripped whatever `_policy` asks:
+    /// the rebuild models neither as content.
     async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Decoded> {
         // Hidden content goes first, so everything below (the text, the
         // rendering, the surfaced images) reads only what will ship.
@@ -117,14 +117,14 @@ impl PdfDocumentLoader {
     /// The state of the pages of `pdf` redacted by deleting glyphs, and the
     /// render of each page redacted from it, for OCR.
     ///
-    /// Under [`RasterMode::Always`] every page is redacted from its render
-    /// at its resolution: detected on what it shows, and replaced by it; its
-    /// text layer is not read, so one that can't be decoded doesn't stop it.
-    /// Under [`RasterMode::Auto`] a page that draws text whose glyphs can't
-    /// be placed is too, at [`SCAN_DPI`], and a scanned page is rendered for
-    /// OCR and replaced only where something on it is redacted.
-    /// Under [`RasterMode::Never`] nothing is rendered, so a page that would
-    /// need it is refused.
+    /// Under [`RasterMode::Always`] every page is redacted from its render at
+    /// its resolution: detected on what it shows, and replaced by it; its text
+    /// layer is not read, so one that can't be decoded doesn't stop it. Under
+    /// [`RasterMode::Auto`] a page that draws text whose glyphs can't be placed
+    /// is too, at [`SCAN_DPI`], and a scanned page is rendered for OCR and
+    /// replaced only where something on it is redacted. Under
+    /// [`RasterMode::Never`] nothing is rendered, so a page that would need it
+    /// is refused.
     ///
     /// # Errors
     ///
@@ -182,12 +182,11 @@ impl PdfDocumentLoader {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::CapabilityUnavailable`]
-/// for a page that draws text whose glyphs can't be placed (in a font whose
-/// advances can't be known, or written vertically):
-/// where its glyphs land is up to each viewer, so it can be redacted only from
-/// its render, which needs the `render` feature and a raster mode other than
-/// `Never`.
+/// [`ErrorKind::CapabilityUnavailable`] for a page that draws text whose glyphs
+/// can't be placed (in a font whose advances can't be known, or written
+/// vertically): where its glyphs land is up to each viewer, so it can be
+/// redacted only from its render, which needs the `render` feature and a raster
+/// mode other than `Never`.
 ///
 /// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
 fn placed(blocks: Vec<TextBlock>) -> Result<Vec<TextBlock>> {
@@ -202,7 +201,8 @@ fn placed(blocks: Vec<TextBlock>) -> Result<Vec<TextBlock>> {
 }
 
 /// The registry hint for an attachment named `name`: its lowercased file
-/// extension, empty when it has none (no codec then reads it, so it is removed).
+/// extension, empty when it has none (no codec then reads it, so it is
+/// removed).
 fn attachment_hint(name: &str) -> String {
     name.rsplit_once('.')
         .map(|(_, extension)| extension.to_ascii_lowercase())
@@ -263,8 +263,8 @@ mod tests {
         Bytes::from(pdf.bytes())
     }
 
-    /// A loader that decodes any content into the one document it was given,
-    /// so a test can make a document of a page rendered as it chooses.
+    /// A loader that decodes any content into the one document it was given, so
+    /// a test can make a document of a page rendered as it chooses.
     struct Prebuilt(Mutex<Option<Decoded>>);
 
     impl DocumentLoader for Prebuilt {
@@ -277,8 +277,8 @@ mod tests {
         }
     }
 
-    /// The glyph-deletion document of `document`, page 1 scanned with the
-    /// PNG `render`, and `blobs`.
+    /// The glyph-deletion document of `document`, page 1 scanned with the PNG
+    /// `render`, and `blobs`.
     async fn scanned_document(document: &[u8], render: &[u8], blobs: Vec<Blob>) -> Document {
         let page = PageStream::new(1, Bytes::copy_from_slice(render));
         rendered_document(document, page, blobs).await
@@ -355,8 +355,8 @@ mod tests {
         assert!(holds_marker(kept.encode().unwrap().as_bytes()));
     }
 
-    /// A page replaced by its render keeps no print box: each placed the
-    /// page as it was, not its image.
+    /// A page replaced by its render keeps no print box: each placed the page
+    /// as it was, not its image.
     #[tokio::test]
     async fn a_rendered_page_keeps_no_print_box() {
         let mut pdf = DocBuilder::with_version("1.5");
@@ -387,8 +387,8 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::CapabilityUnavailable);
     }
 
-    /// Reading one region of a replaced page's render is not reading the
-    /// page: it is refused as if nothing read it.
+    /// Reading one region of a replaced page's render is not reading the page:
+    /// it is refused as if nothing read it.
     #[tokio::test]
     async fn a_region_read_does_not_count_as_reading_the_page() {
         let render = png(100, 100, [255, 255, 255]);
@@ -402,8 +402,8 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::CapabilityUnavailable);
     }
 
-    /// With rendering off, a page drawing text in a font whose advances
-    /// can't be known is refused rather than redacted by guesswork.
+    /// With rendering off, a page drawing text in a font whose advances can't
+    /// be known is refused rather than redacted by guesswork.
     #[tokio::test]
     async fn never_refuses_a_page_in_a_font_without_widths() {
         let Err(error) = decoded(unplaced_doc(), RasterMode::Never).await else {
@@ -412,9 +412,8 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::CapabilityUnavailable);
     }
 
-    /// A page drawing text in a font that gives no widths but embeds a
-    /// program they are read from is read from its text, even with rendering
-    /// off.
+    /// A page drawing text in a font that gives no widths but embeds a program
+    /// they are read from is read from its text, even with rendering off.
     #[tokio::test]
     async fn a_page_in_an_embedded_font_without_widths_is_read() {
         let mut pdf = DocBuilder::new();
@@ -553,8 +552,7 @@ mod tests {
         assert_eq!(media_box, [0.0, 0.0, 100.0, 100.0]);
     }
 
-    /// A redaction is painted into the render, so the page reads back
-    /// redacted.
+    /// A redaction is painted into the render, so the page reads back redacted.
     #[tokio::test]
     async fn a_redacted_page_reads_back_redacted() {
         let mut doc = scanned_document(&scanned_doc(), &png(30, 30, [200, 200, 200]), vec![]).await;
@@ -574,8 +572,8 @@ mod tests {
         );
     }
 
-    /// A region outside the render refuses the batch: nothing is recorded,
-    /// so the page is left as it is rather than half-redacted.
+    /// A region outside the render refuses the batch: nothing is recorded, so
+    /// the page is left as it is rather than half-redacted.
     #[tokio::test]
     async fn a_region_outside_the_render_is_refused() {
         let mut doc = scanned_document(&scanned_doc(), &png(30, 30, [200, 200, 200]), vec![]).await;
@@ -587,8 +585,8 @@ mod tests {
         assert!(holds_marker(&out));
     }
 
-    /// A region addressed to another page refuses the batch: this page's
-    /// render is left as it is.
+    /// A region addressed to another page refuses the batch: this page's render
+    /// is left as it is.
     #[tokio::test]
     async fn a_region_of_another_page_is_refused() {
         let mut doc = scanned_document(&scanned_doc(), &png(30, 30, [200, 200, 200]), vec![]).await;

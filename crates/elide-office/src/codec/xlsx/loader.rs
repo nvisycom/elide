@@ -19,8 +19,8 @@ use crate::xlsx::{SheetFormat, Xlsx};
 /// [`XlsxDocument`] (the cell stream, a text stream over the workbook's content
 /// outside its cells, and, when metadata is treated as content, a metadata
 /// stream per document-property part) plus a [`Blob`] per embedding. The
-/// workbook is sanitized under the policy first, so every part is read from what
-/// will ship.
+/// workbook is sanitized under the policy first, so every part is read from
+/// what will ship.
 ///
 /// **Fail-closed:** a non-cell text part that cannot be read refuses the
 /// decode, since its text would ship un-redacted.

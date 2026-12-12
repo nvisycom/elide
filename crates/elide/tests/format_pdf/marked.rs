@@ -98,8 +98,8 @@ async fn a_marked_number_leaves_the_rest_of_its_line() -> Result<()> {
     Ok(())
 }
 
-/// A mark of two regions with other text between them is refused: deleting
-/// the glyphs it covers would leave a hole in the middle of the text.
+/// A mark of two regions with other text between them is refused: deleting the
+/// glyphs it covers would leave a hole in the middle of the text.
 #[tokio::test]
 async fn two_regions_with_text_between_fail() -> Result<()> {
     let registry = FormatRegistry::with_builtin();

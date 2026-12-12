@@ -1,7 +1,7 @@
-//! Each document format the browser build decodes, redacted end to end
-//! through the bindings: the email it holds is found, and the redacted
-//! document, decoded again, holds none. An office document's embedded image
-//! reaches the image stage, and its properties are stripped.
+//! Each document format the browser build decodes, redacted end to end through
+//! the bindings: the email it holds is found, and the redacted document,
+//! decoded again, holds none. An office document's embedded image reaches the
+//! image stage, and its properties are stripped.
 
 #![cfg(target_arch = "wasm32")]
 
@@ -52,8 +52,8 @@ fn emails(entities: &[Value]) -> Vec<&Value> {
         .collect()
 }
 
-/// `bytes` has an email found and removed: decoding the redacted document
-/// again finds none.
+/// `bytes` has an email found and removed: decoding the redacted document again
+/// finds none.
 async fn removes_emails(bytes: &[u8], hint: Option<&str>) -> Vec<Value> {
     let (redacted, entities) = run(&pipeline(), bytes, hint).await;
     assert!(
@@ -107,9 +107,9 @@ async fn a_blob_without_a_hint_is_sniffed() {
     removes_emails(DOCX, None).await;
 }
 
-/// An image embedded in a DOCX is decoded as a document of its own and
-/// reaches the image stage: OCR reads it, and what it reads is found there,
-/// in the image's own part beneath the document's.
+/// An image embedded in a DOCX is decoded as a document of its own and reaches
+/// the image stage: OCR reads it, and what it reads is found there, in the
+/// image's own part beneath the document's.
 #[wasm_bindgen_test]
 async fn a_docx_image_reaches_the_image_stage() {
     let ocr = function(
@@ -146,9 +146,9 @@ async fn a_docx_image_reaches_the_image_stage() {
     );
 }
 
-/// A DOCX's document properties are stripped under the browser build's
-/// default policy and reported, and the redacted document carries none: run
-/// again, nothing more is stripped from them.
+/// A DOCX's document properties are stripped under the browser build's default
+/// policy and reported, and the redacted document carries none: run again,
+/// nothing more is stripped from them.
 #[wasm_bindgen_test]
 async fn docx_properties_are_stripped() {
     let is_properties = |item: &&Value| item["kind"] == "metadata" && item["item"] == "properties";

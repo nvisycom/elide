@@ -1,10 +1,8 @@
-//! Indian Goods and Services Tax Identification Number (GSTIN)
-//! validator.
+//! Indian Goods and Services Tax Identification Number (GSTIN) validator.
 //!
-//! 15 chars: state code (01-37) + 10-char PAN + 13th char
-//! (registration sequence) + `Z` literal at position 14 + check
-//! digit at position 15. The check digit uses a base-36 weighted
-//! sum per GST Network spec.
+//! 15 chars: state code (01-37) + 10-char PAN + 13th char (registration
+//! sequence) + `Z` literal at position 14 + check digit at position 15. The
+//! check digit uses a base-36 weighted sum per GST Network spec.
 
 const BASE36: &[u8; 36] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 

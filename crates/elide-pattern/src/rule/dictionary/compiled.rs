@@ -11,18 +11,18 @@ use elide_core::primitive::Confidence;
 use crate::recognizer::RawMatch;
 use crate::rule::RuleScope;
 
-/// One dictionary's emission metadata, for the recognizer's shared
-/// Aho-Corasick automaton. Which of the automaton's terms belong to it, and at
-/// what score, is kept per term ([`TermOwner`]), since one term can belong to
-/// several dictionaries.
+/// One dictionary's emission metadata, for the recognizer's shared Aho-Corasick
+/// automaton. Which of the automaton's terms belong to it, and at what score,
+/// is kept per term ([`TermOwner`]), since one term can belong to several
+/// dictionaries.
 pub(crate) struct CompiledDictionary {
     /// The dictionary's labels and locale scope.
     pub scope: RuleScope,
-    /// Reject matches whose immediate neighbours are word
-    /// characters (alphanumeric or `_`). Mirrors regex `\b`.
+    /// Reject matches whose immediate neighbours are word characters
+    /// (alphanumeric or `_`). Mirrors regex `\b`.
     pub word_boundary: bool,
-    /// The dictionary's context, as an index into the recognizer's
-    /// contexts; `None` when it declares none.
+    /// The dictionary's context, as an index into the recognizer's contexts;
+    /// `None` when it declares none.
     pub context: Option<usize>,
     /// The provenance recorded on every match: the dictionary's name.
     pub rule: PatternRule,

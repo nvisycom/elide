@@ -29,8 +29,8 @@ impl Matrix {
         f: 0.0,
     };
 
-    /// The `/Matrix` of the form or pattern `dict` in `doc` (8.10.1,
-    /// 8.7.3.1): the identity when it is absent or not six numbers.
+    /// The `/Matrix` of the form or pattern `dict` in `doc` (8.10.1, 8.7.3.1):
+    /// the identity when it is absent or not six numbers.
     pub(crate) fn of(doc: &Document, dict: &Dictionary) -> Self {
         dict.resolved_numbers(doc, b"Matrix")
             .map_or(Self::IDENTITY, Self::from)
@@ -48,8 +48,8 @@ impl Matrix {
         }
     }
 
-    /// `self × other` (apply `self` first, then `other`), the composition PDF text
-    /// positioning uses for `Tlm ← translate · Tlm`.
+    /// `self × other` (apply `self` first, then `other`), the composition PDF
+    /// text positioning uses for `Tlm ← translate · Tlm`.
     pub(crate) fn then(self, other: Self) -> Self {
         Self {
             a: self.a * other.a + self.b * other.c,
@@ -80,9 +80,9 @@ impl Matrix {
         Vector::new(self.a * by.x + self.c * by.y, self.b * by.x + self.d * by.y)
     }
 
-    /// The matrix undoing this one, or `None` when it flattens the plane
-    /// and has none. Whether it flattens is judged against its own scale, so
-    /// a uniformly tiny matrix still inverts.
+    /// The matrix undoing this one, or `None` when it flattens the plane and
+    /// has none. Whether it flattens is judged against its own scale, so a
+    /// uniformly tiny matrix still inverts.
     pub(crate) fn inverse(self) -> Option<Self> {
         let det = self.a * self.d - self.b * self.c;
         let scale = (self.a * self.d).abs().max((self.b * self.c).abs());

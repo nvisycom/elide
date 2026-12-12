@@ -1,11 +1,9 @@
-//! What a PDF carries, each read from a [`Pdf`] and redacted
-//! through an [`Edit`] of it: its [`text`], embedded
-//! [`image`]s, [`attachment`]s, and (feature `render`) its pages as images
-//! ([`page`]).
+//! What a PDF carries, each read from a [`Pdf`] and redacted through an
+//! [`Edit`] of it: its [`text`], embedded [`image`]s, [`attachment`]s, and
+//! (feature `render`) its pages as images ([`page`]).
 //!
-//! Each module has the same shape: `mod.rs` holds its [`Read`]
-//! and [`Redact`] types and the types they speak, `read`
-//! reads it, and `redact` redacts it.
+//! Each module has the same shape: `mod.rs` holds its [`Read`] and [`Redact`]
+//! types and the types they speak, `read` reads it, and `redact` redacts it.
 //!
 //! [`Pdf`]: crate::pdf::Pdf
 //! [`Edit`]: crate::pdf::Edit

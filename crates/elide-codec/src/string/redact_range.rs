@@ -21,8 +21,8 @@ pub trait RedactRange {
     fn redact_range(&mut self, value: &str, range: Range<usize>) -> Result<()>;
 
     /// Replace `self[range]` with what `replacement` writes in its place:
-    /// nothing for a removal, one `█` per character for a cover, its text
-    /// for a replacement.
+    /// nothing for a removal, one `█` per character for a cover, its text for a
+    /// replacement.
     ///
     /// # Errors
     ///

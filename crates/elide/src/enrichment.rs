@@ -1,8 +1,8 @@
 //! Enrichment: pre-recognition passes that annotate the input.
 //!
 //! Each [`Enricher`] runs ahead of the recognizers, resolving some property
-//! onto the call that downstream stages read back, the same seam, whether
-//! it detects a language, transcribes audio, or OCRs an image. Each shipped
+//! onto the call that downstream stages read back, the same seam, whether it
+//! detects a language, transcribes audio, or OCRs an image. Each shipped
 //! enricher sits behind a feature: `lingua` (language detection), `stt`
 //! (speech-to-text + the transcript enricher), and `ocr` (OCR + the
 //! recognized-text enricher).

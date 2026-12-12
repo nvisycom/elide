@@ -1,5 +1,4 @@
-//! [`SlideFormat`]: the PPTX format seam over the shared [`opc`]
-//! engine.
+//! [`SlideFormat`]: the PPTX format seam over the shared [`opc`] engine.
 //!
 //! A presentation's user text lives as DrawingML `a:t` runs in its slides,
 //! notes, and slide masters/layouts, and as `<t>` in its comments, all element
@@ -54,7 +53,8 @@ mod tests {
     type Pptx = OoxmlPackage<SlideFormat>;
 
     /// A hand-built presentation: one slide with two `a:t` runs (an email and a
-    /// phone), and a slide relationships part with an external `mailto:` target.
+    /// phone), and a slide relationships part with an external `mailto:`
+    /// target.
     const SAMPLE: &[u8] = include_bytes!("../../testdata/pptx/slide_text.pptx");
 
     #[test]

@@ -7,12 +7,12 @@
 //! glyphs of each detection (`redact-text`) and removes images
 //! (`remove-images`) in a copy of the rebuilt document, saves it (`finish`),
 //! and validates what was written (`check`). Each layer is timed alone, from an
-//! input prepared outside the measurement; the redactions are every word of
-//! six letters or more.
+//! input prepared outside the measurement; the redactions are every word of six
+//! letters or more.
 //!
 //! The documents are the committed placement corpus (real producers, a page or
-//! a few each), a generated many-page document that shows how cost scales,
-//! and, when `ELIDE_BENCH_PDF` names one, a real document from outside the
+//! a few each), a generated many-page document that shows how cost scales, and,
+//! when `ELIDE_BENCH_PDF` names one, a real document from outside the
 //! repository:
 //!
 //! ```sh
@@ -59,8 +59,8 @@ const LINES_PER_PAGE: usize = 50;
 /// The variable naming a further PDF to bench.
 const VARIABLE: &str = "ELIDE_BENCH_PDF";
 
-/// The shortest word redacted, so a page's redactions are
-/// words rather than single letters.
+/// The shortest word redacted, so a page's redactions are words rather than
+/// single letters.
 const SHORTEST_REDACTED: usize = 6;
 
 fn runtime() -> Runtime {
@@ -159,8 +159,8 @@ async fn decode(pdf: &[u8]) -> Document {
         .expect("decode pdf")
 }
 
-/// Read `document`'s text layer, returning a removal of every word of at
-/// least [`SHORTEST_REDACTED`] letters, and the layer's byte length.
+/// Read `document`'s text layer, returning a removal of every word of at least
+/// [`SHORTEST_REDACTED`] letters, and the layer's byte length.
 fn read(document: &mut Document) -> (Redactions<Text>, u64) {
     let stream = document.stream_mut::<Text>("body").expect("pdf is text");
     let chunks = stream.chunks().expect("read the text layer");

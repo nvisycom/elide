@@ -68,9 +68,9 @@ shipped_pattern!(
     /// The pattern for SWIFT/BIC codes, whose country segment a validator
     /// checks.
     ///
-    /// An uppercase word whose 5th and 6th letters spell a country still passes,
-    /// so its score stays below [`ConfidenceThreshold::BASELINE`] unless a nearby
-    /// `swift` or `bic` keyword lifts it.
+    /// An uppercase word whose 5th and 6th letters spell a country still
+    /// passes, so its score stays below [`ConfidenceThreshold::BASELINE`]
+    /// unless a nearby `swift` or `bic` keyword lifts it.
     ///
     /// [`ConfidenceThreshold::BASELINE`]: elide_core::primitive::ConfidenceThreshold::BASELINE
     fn swift_code from "../../../assets/patterns/world/finance/swift_code.toml"

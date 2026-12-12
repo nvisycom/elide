@@ -1,15 +1,14 @@
 //! The orchestrator's part-tree traversal: one recursive walk both analysis and
 //! redaction drive, and the two phase visitors that drive it.
 //!
-//! A document is a tree: its streams are the leaves, and each of its
-//! [`Blob`]s decodes into a child document of its own.
-//! Analyzing and redacting walk that tree the same way — number each part, handle
-//! the stream leaves, recurse into each blob, enforce the depth limit — and differ
-//! only in *what* a stream leaf does and whether a blob child folds back.
-//! A [`Walk`] owns the shared structure; a [`PartVisitor`] supplies the
-//! per-phase leaf behavior. [`Analyze`] and [`Redact`] are the two phase
-//! visitors, and [`Read`] reads data at given locations without changing
-//! anything.
+//! A document is a tree: its streams are the leaves, and each of its [`Blob`]s
+//! decodes into a child document of its own. Analyzing and redacting walk that
+//! tree the same way — number each part, handle the stream leaves, recurse into
+//! each blob, enforce the depth limit — and differ only in *what* a stream leaf
+//! does and whether a blob child folds back. A [`Walk`] owns the shared
+//! structure; a [`PartVisitor`] supplies the per-phase leaf behavior.
+//! [`Analyze`] and [`Redact`] are the two phase visitors, and [`Read`] reads
+//! data at given locations without changing anything.
 //!
 //! [`Blob`]: elide_codec::Blob
 
@@ -30,13 +29,13 @@ use crate::report::Seen;
 
 /// How deep the walk descends into nested containers before erroring.
 ///
-/// A container part that is itself a container is recursed into so its own parts
-/// are handled; a document is at most a handful of levels deep in practice (a
-/// mailbox → a message → an attached DOCX → its embedded spreadsheet → its
-/// media is a path of depth 4). The bound
-/// exists only to stop an adversarial or self-referential archive — a zip that
-/// contains itself — from recursing without end; exceeding it is a hard error,
-/// not a silent stop, so nothing nested is left un-analyzed or un-redacted.
+/// A container part that is itself a container is recursed into so its own
+/// parts are handled; a document is at most a handful of levels deep in
+/// practice (a mailbox → a message → an attached DOCX → its embedded
+/// spreadsheet → its media is a path of depth 4). The bound exists only to stop
+/// an adversarial or self-referential archive — a zip that contains itself —
+/// from recursing without end; exceeding it is a hard error, not a silent stop,
+/// so nothing nested is left un-analyzed or un-redacted.
 pub(crate) const MAX_CONTAINER_DEPTH: usize = 8;
 
 /// The per-phase behavior a [`Walk`] drives at each leaf: what a level's
@@ -48,9 +47,10 @@ pub(crate) const MAX_CONTAINER_DEPTH: usize = 8;
 pub(crate) trait PartVisitor: Send {
     /// Handle a level's streams, each paired with its [`PartId`]. Analysis
     /// batches them into one provider round-trip and scatters the results;
-    /// redaction applies each stream's report entry in place. Returns whether any
-    /// of them changed the document (redaction), so a parent knows to fold a child
-    /// back; analysis returns `false` (it mutates the report, not the document).
+    /// redaction applies each stream's report entry in place. Returns whether
+    /// any of them changed the document (redaction), so a parent knows to fold
+    /// a child back; analysis returns `false` (it mutates the report, not the
+    /// document).
     fn visit_streams<'a>(
         &'a mut self,
         orchestrator: &'a Orchestrator,
@@ -58,9 +58,9 @@ pub(crate) trait PartVisitor: Send {
         policy: HiddenContentPolicy,
     ) -> BoxFuture<'a, Result<bool>>;
 
-    /// How a blob's `child` folds back into its parent: kept as-is,
-    /// replaced by the child's re-encoded bytes, or removed. Analysis always
-    /// keeps; redaction re-encodes a changed child, keeps an unchanged one, and
+    /// How a blob's `child` folds back into its parent: kept as-is, replaced by
+    /// the child's re-encoded bytes, or removed. Analysis always keeps;
+    /// redaction re-encodes a changed child, keeps an unchanged one, and
     /// removes one no codec can read.
     ///
     /// # Errors
@@ -68,9 +68,8 @@ pub(crate) trait PartVisitor: Send {
     /// A re-encode failure of the changed child.
     fn fold_child(&mut self, child: Child<'_>) -> Result<Fold>;
 
-    /// The record the walk adds what each document's decode did to: the
-    /// hidden content it stripped, and the charset it read its text in when
-    /// not UTF-8.
+    /// The record the walk adds what each document's decode did to: the hidden
+    /// content it stripped, and the charset it read its text in when not UTF-8.
     fn seen(&mut self) -> &mut Seen;
 
     /// Whether the walk decodes and descends into the blob `part`. Analysis and
@@ -101,8 +100,8 @@ pub(crate) enum Child<'a> {
 pub(crate) enum Fold {
     /// Leave the parent's blob bytes untouched.
     Keep,
-    /// Replace the parent's blob with this content, its bytes and the
-    /// content type it declares.
+    /// Replace the parent's blob with this content, its bytes and the content
+    /// type it declares.
     Replace(ContentData),
     /// Remove the blob from the parent: content no codec can read cannot be
     /// redacted, so it is dropped rather than shipped as-is.

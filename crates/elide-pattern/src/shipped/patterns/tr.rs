@@ -6,8 +6,7 @@ use super::shipped_pattern;
 use crate::Pattern;
 
 shipped_pattern!(
-    /// TCKN, 11-digit T.C. Kimlik No with two-step weighted
-    /// checksum.
+    /// TCKN, 11-digit T.C. Kimlik No with two-step weighted checksum.
     fn tckn from "../../../assets/patterns/tr/identity/tckn.toml"
 );
 shipped_pattern!(
@@ -17,8 +16,7 @@ shipped_pattern!(
     fn license_plate from "../../../assets/patterns/tr/vehicle/license_plate.toml"
 );
 shipped_pattern!(
-    /// Turkish posta kodu, 5-digit postal code (province
-    /// prefix 01-81).
+    /// Turkish posta kodu, 5-digit postal code (province prefix 01-81).
     fn posta_kodu from "../../../assets/patterns/tr/contact/posta_kodu.toml"
 );
 

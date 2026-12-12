@@ -51,9 +51,9 @@ pub(crate) fn malformed_part(path: impl std::fmt::Display) -> Error {
 /// references and the five predefined entities (`amp`, `lt`, `gt`, `quot`,
 /// `apos`). Any other named entity does not decode.
 ///
-/// quick-xml's own `unescape` also resolves the HTML entities (`&eacute;`)
-/// when its `escape-html` feature is on, which a build unifies in from any
-/// crate that enables it; this decodes the same way whatever the build.
+/// quick-xml's own `unescape` also resolves the HTML entities (`&eacute;`) when
+/// its `escape-html` feature is on, which a build unifies in from any crate
+/// that enables it; this decodes the same way whatever the build.
 ///
 /// # Errors
 ///
@@ -62,16 +62,15 @@ pub(crate) fn unescape(raw: &str) -> std::result::Result<Cow<'_, str>, EscapeErr
     unescape_with(raw, resolve_xml_entity)
 }
 
-/// The attribute value written `raw` (inside its quotes) as XML reads it
-/// (XML 1.0 §3.3.3, for an attribute of no declared type): a literal tab,
-/// line feed, or carriage return (a CR-LF pair as one) read as a space, and
-/// every reference decoded, a character reference to whitespace kept as that
+/// The attribute value written `raw` (inside its quotes) as XML reads it (XML
+/// 1.0 §3.3.3, for an attribute of no declared type): a literal tab, line feed,
+/// or carriage return (a CR-LF pair as one) read as a space, and every
+/// reference decoded, a character reference to whitespace kept as that
 /// character.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if a
-/// reference does not decode.
+/// [`ErrorKind::MalformedInput`] if a reference does not decode.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn attribute_value(raw: &str) -> Result<Cow<'_, str>> {
@@ -85,8 +84,8 @@ pub(crate) fn attribute_value(raw: &str) -> Result<Cow<'_, str>> {
 }
 
 /// An opened OOXML package: every part read once and classified, ready to
-/// [`extract`] the text of every text-bearing part or
-/// [`rewrite_with_parts`] them back to bytes.
+/// [`extract`] the text of every text-bearing part or [`rewrite_with_parts`]
+/// them back to bytes.
 ///
 /// Open a document once and reuse it for both operations; the package is parsed
 /// a single time.
@@ -101,9 +100,9 @@ pub(crate) struct Package {
     content_types: ContentTypes,
     /// The format's names, fitted to their rules when redacted.
     names: &'static Names,
-    /// The original archive bytes, retained so [`rewrite_with_parts`] can
-    /// copy an untouched part's already-compressed data straight through instead
-    /// of inflating and re-deflating it.
+    /// The original archive bytes, retained so [`rewrite_with_parts`] can copy
+    /// an untouched part's already-compressed data straight through instead of
+    /// inflating and re-deflating it.
     ///
     /// Bounded by the same open-time caps as the parts: deflate does not expand
     /// content, so the compressed archive is within the package cap (plus small
@@ -121,8 +120,8 @@ impl Package {
     /// kind.
     ///
     /// This is the neutral open: it validates the zip and reads every part, but
-    /// applies no format-specific structural requirement (e.g. "a main part must
-    /// exist"), a format facade layers that on top.
+    /// applies no format-specific structural requirement (e.g. "a main part
+    /// must exist"), a format facade layers that on top.
     ///
     /// # Errors
     ///
@@ -167,8 +166,8 @@ impl Package {
         self.parts.iter().any(|p| p.kind() == kind)
     }
 
-    /// The part at `path`; part names compare ASCII case-insensitively, as
-    /// OPC requires.
+    /// The part at `path`; part names compare ASCII case-insensitively, as OPC
+    /// requires.
     fn part(&self, path: &str) -> Option<&StoredPart> {
         self.parts.iter().find(|part| part.path().is(path))
     }
@@ -206,9 +205,9 @@ impl Package {
     ///
     /// Each [`Block`] is addressed by its part and an exact byte span into that
     /// part's XML; each [`Embedding`] by its part. Structure and metadata parts
-    /// are carried through untouched. Extraction is partial-success: a text part
-    /// that cannot be parsed is recorded in [`issues`]
-    /// rather than failing the whole document.
+    /// are carried through untouched. Extraction is partial-success: a text
+    /// part that cannot be parsed is recorded in [`issues`] rather than failing
+    /// the whole document.
     ///
     /// [`issues`]: Extraction::issues
     #[must_use]
@@ -257,9 +256,8 @@ impl Package {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`] if the
-    /// package has no such text part or a replacement does not land on one of
-    /// its text spans.
+    /// [`ErrorKind::Processing`] if the package has no such text part or a
+    /// replacement does not land on one of its text spans.
     ///
     /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub(crate) fn splice_part(
@@ -287,8 +285,7 @@ impl Package {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`] if a
-    /// replacement can't be applied.
+    /// [`ErrorKind::Processing`] if a replacement can't be applied.
     ///
     /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub(crate) fn rewrite_with_parts(
@@ -320,8 +317,7 @@ impl Package {
         names::fit_names(self.names, texts.iter().copied(), replacements)
     }
 
-    /// [`rewrite_with_parts`] with the names already
-    /// fitted.
+    /// [`rewrite_with_parts`] with the names already fitted.
     ///
     /// [`rewrite_with_parts`]: Self::rewrite_with_parts
     pub(crate) fn rewrite_fitted(

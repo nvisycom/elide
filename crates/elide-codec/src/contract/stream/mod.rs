@@ -1,10 +1,10 @@
 //! [`Stream<M>`]: a redactable modality stream, one of a document's streams.
 //!
-//! A `Stream` is the read/redact surface for one modality's content:
-//! a text body, an image's pixels, an audio clip. It is a [`DataReader`] +
+//! A `Stream` is the read/redact surface for one modality's content: a text
+//! body, an image's pixels, an audio clip. It is a [`DataReader`] +
 //! [`DataWriter`] (random-access read / batch redact, shared with the rest of
-//! the workspace) plus the codec-specific stream surface — identify, chunk,
-//! and lift. A document's embedded files are not streams; they are the
+//! the workspace) plus the codec-specific stream surface — identify, chunk, and
+//! lift. A document's embedded files are not streams; they are the
 //! [`Document`]'s [`Blob`]s.
 //!
 //! [`erased`] holds [`StreamMut`] / [`TypedStream`], the modality erasure a
@@ -36,13 +36,12 @@ pub use self::flagged::FlaggedItem;
 /// labels ([`flagged`]), and lift a chunk-local finding back to source
 /// coordinates ([`lift`]).
 ///
-/// A stream is a [`Component`] named after its format's
-/// [`FormatId`] (e.g. `elide.text.txt`): its
-/// [`id`] is recorded on everything it flags.
+/// A stream is a [`Component`] named after its format's [`FormatId`] (e.g.
+/// `elide.text.txt`): its [`id`] is recorded on everything it flags.
 ///
 /// A stream does not write bytes: the [`Native`] document that owns it reads it
-/// and writes the document out. It is lent to the engine as a
-/// [`StreamMut`], erased through the `Any` supertrait.
+/// and writes the document out. It is lent to the engine as a [`StreamMut`],
+/// erased through the `Any` supertrait.
 ///
 /// A stream's chunks are materialized when it is decoded, so [`chunks`] is a
 /// plain `&self` read; only redaction ([`write_at`]) mutates.
@@ -89,9 +88,9 @@ pub trait Stream<M: Modality>:
     /// For a chunk that is a byte-for-byte slice of source the mapping is the
     /// identity offset add against `chunk.location`; a stream whose chunks
     /// decode escapes (JSON) walks its per-chunk escape map; a cell stream
-    /// fills the chunk's row/column. The default is the identity: a single-chunk
-    /// source whose one chunk *is* the source, so a local location already
-    /// addresses the source.
+    /// fills the chunk's row/column. The default is the identity: a
+    /// single-chunk source whose one chunk *is* the source, so a local location
+    /// already addresses the source.
     ///
     /// Returns `None` when `local` has no source pre-image (out of bounds,
     /// inside an escape pair).
@@ -103,18 +102,18 @@ pub trait Stream<M: Modality>:
 
     /// Resolve `location` to the form this stream reads and writes.
     ///
-    /// A reviewer's mark can name content by where it physically sits (a
-    /// text [`Marked`] location: raw source bytes, or a rendered-page region)
-    /// with no decoded span. Reads and writes address decoded spans, so the
-    /// engine resolves every entity's location here before redacting: a mark
-    /// becomes the span it covers, keeping the reviewer's anchor, and a
-    /// location that already has a span passes through. The default passes
-    /// every location through, for a modality with no such marks.
+    /// A reviewer's mark can name content by where it physically sits (a text
+    /// [`Marked`] location: raw source bytes, or a rendered-page region) with
+    /// no decoded span. Reads and writes address decoded spans, so the engine
+    /// resolves every entity's location here before redacting: a mark becomes
+    /// the span it covers, keeping the reviewer's anchor, and a location that
+    /// already has a span passes through. The default passes every location
+    /// through, for a modality with no such marks.
     ///
     /// # Errors
     ///
-    /// [`MalformedInput`] if `location` is a mark this stream cannot resolve:
-    /// a mark is never dropped.
+    /// [`MalformedInput`] if `location` is a mark this stream cannot resolve: a
+    /// mark is never dropped.
     ///
     /// [`Marked`]: elide_core::modality::text::Marked
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput

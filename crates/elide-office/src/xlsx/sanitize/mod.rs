@@ -7,10 +7,10 @@
 //!   hash).
 //! - **External references**, always: the workbook's list of linked external
 //!   workbooks, whose parts are removed.
-//! - **Comment notes**, under [`KeepOnlyEssential`]: the legacy VML shape
-//!   that draws each comment's note, left behind by the comments part. Under
-//!   [`FlagEverything`] the
-//!   shape stays, for the comment it draws, without any text of its own.
+//! - **Comment notes**, under [`KeepOnlyEssential`]: the legacy VML shape that
+//!   draws each comment's note, left behind by the comments part. Under
+//!   [`FlagEverything`] the shape stays, for the comment it draws, without any
+//!   text of its own.
 //! - **Threaded-comment dates and mentions**, when comments are redacted: when
 //!   a comment was written, and its mentions, which point into the comment's
 //!   text by offset and would point at the wrong text once it is redacted (the
@@ -68,13 +68,13 @@ const COMMENT_DATES: HiddenAttributes = HiddenAttributes::strip(
 /// A threaded comment's mentions.
 const MENTIONS: Declared = Declared::removing(HiddenContent::Comment, &[(THREADED, "mentions")]);
 
-/// The VML shapes that draw comment notes: a `v:shape` whose `x:ClientData`
-/// has `ObjectType="Note"`. A shape's kind is in a child, so this edit reads
-/// each shape whole before cutting it.
+/// The VML shapes that draw comment notes: a `v:shape` whose `x:ClientData` has
+/// `ObjectType="Note"`. A shape's kind is in a child, so this edit reads each
+/// shape whole before cutting it.
 struct CommentNotes;
 
-/// The text in the text boxes of the [comment notes], which
-/// leaves the shapes in place.
+/// The text in the text boxes of the [comment notes], which leaves the shapes
+/// in place.
 ///
 /// [comment notes]: CommentNotes
 struct CommentNoteText;
@@ -124,8 +124,8 @@ enum Opened {
     Other,
 }
 
-/// `raw` without its comment notes, each cut as `cut` says. The count is of
-/// the notes changed.
+/// `raw` without its comment notes, each cut as `cut` says. The count is of the
+/// notes changed.
 fn cut_notes(raw: &str, cut: NoteCut) -> Result<Option<Edited>> {
     let mut reader = SpannedReader::new_ns(raw);
     let mut shapes: Vec<OpenShape> = Vec::new();
@@ -207,12 +207,11 @@ fn cut_notes(raw: &str, cut: NoteCut) -> Result<Option<Edited>> {
 }
 
 /// The text attributes a workbook surfaces for detection: its sheet, defined,
-/// table, and table column names and the hyperlink locations that refer to
-/// them (all fitted to Excel's rules when redacted, see
-/// [`names`]), a hyperlink's display text, a data validation's
-/// prompt and error message, a scenario's name, comment, and author, a custom
-/// view's name (often its owner's), and a threaded-comment author's name and
-/// account.
+/// table, and table column names and the hyperlink locations that refer to them
+/// (all fitted to Excel's rules when redacted, see [`names`]), a hyperlink's
+/// display text, a data validation's prompt and error message, a scenario's
+/// name, comment, and author, a custom view's name (often its owner's), and a
+/// threaded-comment author's name and account.
 ///
 /// [`names`]: super::names
 pub(super) const TEXT_ATTRIBUTES: &[TextAttribute] = &[

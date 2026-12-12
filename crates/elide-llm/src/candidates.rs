@@ -1,10 +1,10 @@
 //! Structured-output candidate types the model is asked to produce.
 //!
-//! [`Candidates<C>`] is the `T` in rig's `Extractor::<T>`, the backend
-//! asks the model to fill it in, and the [`JsonSchema`] derive constrains
-//! the output. The item type `C` is the per-modality candidate
-//! ([`TextCandidate`] / [`ImageCandidate`]); the recognizer localizes each
-//! candidate into the source and builds the final entity.
+//! [`Candidates<C>`] is the `T` in rig's `Extractor::<T>`, the backend asks the
+//! model to fill it in, and the [`JsonSchema`] derive constrains the output.
+//! The item type `C` is the per-modality candidate ([`TextCandidate`] /
+//! [`ImageCandidate`]); the recognizer localizes each candidate into the source
+//! and builds the final entity.
 
 use elide_core::primitive::UnitBoundingBox;
 use schemars::JsonSchema;
@@ -32,8 +32,8 @@ impl<C> Default for Candidates<C> {
 
 /// Wire shape of one text entity the model detected in the source.
 ///
-/// A surface form (`value`) plus the surrounding `context` that locates it
-/// back into a byte range in the source text.
+/// A surface form (`value`) plus the surrounding `context` that locates it back
+/// into a byte range in the source text.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct TextCandidate {
     /// Matched text value: the literal surface form to flag.
@@ -51,8 +51,8 @@ pub struct TextCandidate {
     /// recognizer's policy.
     #[serde(default)]
     pub context: Option<String>,
-    /// Coreference identifier shared across mentions of one real-world
-    /// entity within a call.
+    /// Coreference identifier shared across mentions of one real-world entity
+    /// within a call.
     #[serde(default)]
     pub coreference: Option<String>,
 }
@@ -74,8 +74,8 @@ pub struct ImageCandidate {
     /// Model-asserted confidence in `[0.0, 1.0]`.
     #[serde(default)]
     pub confidence: Option<f64>,
-    /// Coreference identifier shared across mentions of one real-world
-    /// entity within a call.
+    /// Coreference identifier shared across mentions of one real-world entity
+    /// within a call.
     #[serde(default)]
     pub coreference: Option<String>,
 }
@@ -85,11 +85,11 @@ pub struct ImageCandidate {
 /// Top-left (`x_min`, `y_min`) + bottom-right (`x_max`, `y_max`).
 ///
 /// Two-corner (`xyxy`) rather than corner+size (`xywh`): it matches the native
-/// output of vision models that ground boxes (Gemini emits `[ymin, xmin, ymax,
-/// xmax]`) and the document-OCR convention (Google Document AI, Azure, AWS
-/// Textract all report corner vertices), so the model is asked for the shape it
-/// already produces. A corner-based DTO distinct from [`UnitBoundingBox`]'s
-/// origin-plus-size shape; [`to_unit_bounding_box`]
+/// output of vision models that ground boxes (Gemini emits
+/// `[ymin, xmin, ymax, xmax]`) and the document-OCR convention (Google Document
+/// AI, Azure, AWS Textract all report corner vertices), so the model is asked
+/// for the shape it already produces. A corner-based DTO distinct from
+/// [`UnitBoundingBox`]'s origin-plus-size shape; [`to_unit_bounding_box`]
 /// converts to the box the rest of the pipeline uses.
 ///
 /// [`to_unit_bounding_box`]: Self::to_unit_bounding_box
@@ -122,8 +122,8 @@ impl UnitBox {
     }
 }
 
-/// Two edges of one axis, ordered and clamped into `0.0..=1.0`, or `None`
-/// when either is not finite.
+/// Two edges of one axis, ordered and clamped into `0.0..=1.0`, or `None` when
+/// either is not finite.
 fn edges(a: f64, b: f64) -> Option<(f64, f64)> {
     if !a.is_finite() || !b.is_finite() {
         return None;

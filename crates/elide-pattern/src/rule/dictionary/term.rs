@@ -8,11 +8,10 @@ use serde::Deserialize;
 
 /// One literal term a [`Dictionary`] scans for, optionally tied to a column.
 ///
-/// The `column` field is `Some(i)` for CSV-loaded terms and `None`
-/// for plain-text or programmatic sources. The `score` field
-/// overrides the dictionary's [`Scoring`] for this single term
-/// when set, useful for one-off exceptions in an otherwise
-/// uniform list.
+/// The `column` field is `Some(i)` for CSV-loaded terms and `None` for
+/// plain-text or programmatic sources. The `score` field overrides the
+/// dictionary's [`Scoring`] for this single term when set, useful for one-off
+/// exceptions in an otherwise uniform list.
 ///
 /// [`Dictionary`]: crate::Dictionary
 /// [`Scoring`]: crate::Scoring
@@ -21,13 +20,13 @@ use serde::Deserialize;
 pub struct Term {
     /// The literal scanned for.
     pub term: String,
-    /// CSV source-column index when loaded via [`Term::from_csv`];
-    /// `None` otherwise.
+    /// CSV source-column index when loaded via [`Term::from_csv`]; `None`
+    /// otherwise.
     #[serde(default)]
     pub column: Option<u16>,
-    /// Per-term score override. When `Some`, the recognizer
-    /// stamps this score on every match; when `None`, falls back
-    /// to the dictionary's [`Scoring`] resolved against [`column`].
+    /// Per-term score override. When `Some`, the recognizer stamps this score
+    /// on every match; when `None`, falls back to the dictionary's [`Scoring`]
+    /// resolved against [`column`].
     ///
     /// [`Scoring`]: crate::Scoring
     /// [`column`]: Self::column
@@ -62,8 +61,8 @@ impl Term {
 
     /// Parse a list of terms from plain text, one term per line.
     ///
-    /// Each line is trimmed; empty lines and lines starting with
-    /// `#` are skipped. Plain-text terms carry no column.
+    /// Each line is trimmed; empty lines and lines starting with `#` are
+    /// skipped. Plain-text terms carry no column.
     pub fn from_text(raw: &str) -> Vec<Self> {
         raw.lines()
             .map(str::trim)
@@ -75,12 +74,12 @@ impl Term {
     /// Parse a list of terms from headerless CSV.
     ///
     /// Every non-empty cell becomes a term tagged with its 0-based
-    /// source-column index. The dictionary's [`Scoring::PerColumn`]
-    /// uses that index to resolve a per-column confidence.
+    /// source-column index. The dictionary's [`Scoring::PerColumn`] uses that
+    /// index to resolve a per-column confidence.
     ///
-    /// Treats the first row as data; for a CSV whose first row is a
-    /// column header, use [`from_csv_with_headers`] so those header
-    /// cells are not indexed as terms.
+    /// Treats the first row as data; for a CSV whose first row is a column
+    /// header, use [`from_csv_with_headers`] so those header cells are not
+    /// indexed as terms.
     ///
     /// # Errors
     ///
@@ -94,13 +93,12 @@ impl Term {
 
     /// Parse a list of terms from CSV, optionally skipping a header row.
     ///
-    /// When `has_headers` is `true` the first record is consumed as a
-    /// column header and not emitted as a term, so a user-supplied CSV
-    /// like `code,full_name,alias\n…` does not index the words `code`,
-    /// `full_name`, `alias`. When `false` this is identical to
-    /// [`from_csv`]. Column indices are unchanged either way, so a
-    /// [`Scoring::PerColumn`] vector lines up with the data columns in
-    /// both modes.
+    /// When `has_headers` is `true` the first record is consumed as a column
+    /// header and not emitted as a term, so a user-supplied CSV like
+    /// `code,full_name,alias\n…` does not index the words `code`, `full_name`,
+    /// `alias`. When `false` this is identical to [`from_csv`]. Column indices
+    /// are unchanged either way, so a [`Scoring::PerColumn`] vector lines up
+    /// with the data columns in both modes.
     ///
     /// # Errors
     ///

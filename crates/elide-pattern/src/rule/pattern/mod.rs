@@ -14,10 +14,10 @@ use crate::context::RuleContext;
 
 /// One regex strategy in a [`Pattern`] rule, with its own score and validator.
 ///
-/// A variant pairs a regex source with the confidence stamped on
-/// every match it produces and, optionally, a validator name
-/// resolved against the [`ValidatorRegistry`] at recognizer-build
-/// time so structurally-suspect matches can be dropped.
+/// A variant pairs a regex source with the confidence stamped on every match it
+/// produces and, optionally, a validator name resolved against the
+/// [`ValidatorRegistry`] at recognizer-build time so structurally-suspect
+/// matches can be dropped.
 ///
 /// # Spans
 ///
@@ -31,8 +31,8 @@ use crate::context::RuleContext;
 /// regex = '(?P<entity>[0-9A-Fa-f:]+)(?:$|[^0-9A-Za-z:])'
 /// ```
 ///
-/// Context outside the group is consumed, so the next match starts after it.
-/// A match whose `entity` group did not participate, or matched nothing, is
+/// Context outside the group is consumed, so the next match starts after it. A
+/// match whose `entity` group did not participate, or matched nothing, is
 /// skipped, and a validator sees only the group's text.
 ///
 /// [`ValidatorRegistry`]: crate::validators::ValidatorRegistry
@@ -48,12 +48,12 @@ pub struct Variant {
     /// [`ENTITY_GROUP`]: Self::ENTITY_GROUP
     /// [Spans]: Self#spans
     pub regex: String,
-    /// Confidence stamped on every match, before any
-    /// post-recognition keyword boost.
+    /// Confidence stamped on every match, before any post-recognition keyword
+    /// boost.
     #[serde(default = "default_score")]
     pub score: Confidence,
-    /// Validator name resolved against the [`ValidatorRegistry`].
-    /// Matches that fail validation are dropped.
+    /// Validator name resolved against the [`ValidatorRegistry`]. Matches that
+    /// fail validation are dropped.
     ///
     /// [`ValidatorRegistry`]: crate::validators::ValidatorRegistry
     #[serde(default)]
@@ -67,13 +67,13 @@ impl Variant {
 
     /// Construct a variant from a regex source.
     ///
-    /// `score` defaults to [`Confidence::MAX`] and `validator` to
-    /// `None`; override with [`with_score`] / [`with_validator`].
+    /// `score` defaults to [`Confidence::MAX`] and `validator` to `None`;
+    /// override with [`with_score`] / [`with_validator`].
     ///
     /// # Errors
     ///
-    /// Returns a validation error when `regex` is not a valid
-    /// regular expression.
+    /// Returns a validation error when `regex` is not a valid regular
+    /// expression.
     ///
     /// [`with_score`]: Self::with_score
     /// [`with_validator`]: Self::with_validator
@@ -98,9 +98,9 @@ impl Variant {
 
     /// Set the validator name to run on every match.
     ///
-    /// The name is resolved against the [`ValidatorRegistry`] when
-    /// the parent [`PatternRecognizer`] is built; unknown names
-    /// surface as a build-time error.
+    /// The name is resolved against the [`ValidatorRegistry`] when the parent
+    /// [`PatternRecognizer`] is built; unknown names surface as a build-time
+    /// error.
     ///
     /// [`ValidatorRegistry`]: crate::validators::ValidatorRegistry
     /// [`PatternRecognizer`]: crate::PatternRecognizer
@@ -120,19 +120,17 @@ fn default_score() -> Confidence {
 /// One or more candidate labels, optional keyword boosts, and one or more
 /// [`Variant`]s.
 ///
-/// A rule groups several regex strategies under a shared entity-type
-/// candidate list plus a shared context-keyword list. Every variant emits
-/// the same [label] and shares the rule's
-/// [`context`].
+/// A rule groups several regex strategies under a shared entity-type candidate
+/// list plus a shared context-keyword list. Every variant emits the same
+/// [label] and shares the rule's [`context`].
 ///
 /// # Candidate labels
 ///
-/// [`labels`] is an ordered list, most-specific first. At
-/// recognize time the rule emits the **first** candidate the request's
-/// [catalog] declares, so
-/// one pattern can serve consumers that opted into a fine-grained label and
-/// those that only enabled a coarser one. A rule that emits a single label
-/// carries a one-element list.
+/// [`labels`] is an ordered list, most-specific first. At recognize time the
+/// rule emits the **first** candidate the request's [catalog] declares, so one
+/// pattern can serve consumers that opted into a fine-grained label and those
+/// that only enabled a coarser one. A rule that emits a single label carries a
+/// one-element list.
 ///
 /// # Examples
 ///
@@ -173,33 +171,32 @@ fn default_score() -> Confidence {
 #[builder_struct_attr(doc = "")]
 #[serde(deny_unknown_fields)]
 pub struct Pattern {
-    /// Human-readable identifier surfaced in trail provenance (e.g.
-    /// `"ssn"`, `"credit_card"`).
+    /// Human-readable identifier surfaced in trail provenance (e.g. `"ssn"`,
+    /// `"credit_card"`).
     pub name: String,
     /// Candidate entity labels, most-specific first. The recognizer emits the
-    /// first candidate the request catalog declares. In TOML: `labels =
-    /// ["specific", "general"]` (a single-candidate rule is `labels = ["x"]`).
+    /// first candidate the request catalog declares. In TOML:
+    /// `labels = ["specific", "general"]` (a single-candidate rule is
+    /// `labels = ["x"]`).
     pub labels: Vec<LabelRef>,
     /// Evidence near a match that raises its confidence: keywords, in any
     /// language or per language, and an anchor label.
     #[builder(default)]
     #[serde(default)]
     pub context: RuleContext,
-    /// Pattern variants. At least one is required to produce matches;
-    /// the recognizer skips rules with an empty variant list.
+    /// Pattern variants. At least one is required to produce matches; the
+    /// recognizer skips rules with an empty variant list.
     pub variants: Vec<Variant>,
-    /// BCP-47 language tags the rule applies to. Empty means "any
-    /// language"; otherwise the recognizer skips the rule when the caller
-    /// asserts languages and none is in the list. A detected language never
-    /// skips it.
+    /// BCP-47 language tags the rule applies to. Empty means "any language";
+    /// otherwise the recognizer skips the rule when the caller asserts
+    /// languages and none is in the list. A detected language never skips it.
     #[builder(default)]
     #[serde(default)]
     pub languages: Vec<LanguageTag>,
-    /// ISO 3166-1 alpha-2 country codes the rule applies to.
-    /// Empty means "any country", the rule fires regardless of
-    /// the per-call jurisdiction hint. Use this to scope a
-    /// pattern to specific national formats (e.g. `["US"]` for
-    /// the SSN regex).
+    /// ISO 3166-1 alpha-2 country codes the rule applies to. Empty means "any
+    /// country", the rule fires regardless of the per-call jurisdiction hint.
+    /// Use this to scope a pattern to specific national formats (e.g. `["US"]`
+    /// for the SSN regex).
     #[builder(default)]
     #[serde(default)]
     pub countries: Vec<CountryCode>,
@@ -210,8 +207,8 @@ impl PatternBuilder {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Configuration`] if
-    /// `name`, `labels`, or `variants` is unset.
+    /// [`ErrorKind::Configuration`] if `name`, `labels`, or `variants` is
+    /// unset.
     ///
     /// [`ErrorKind::Configuration`]: elide_core::ErrorKind::Configuration
     pub fn build(self) -> Result<Pattern> {
@@ -232,8 +229,8 @@ impl Pattern {
     ///
     /// # Errors
     ///
-    /// Returns a validation error when the TOML is malformed or
-    /// missing required fields.
+    /// Returns a validation error when the TOML is malformed or missing
+    /// required fields.
     pub fn from_toml(raw: &str) -> Result<Self> {
         toml::from_str(raw).map_err(|e| Error::configuration(format!("pattern rule TOML: {e}")))
     }

@@ -4,9 +4,9 @@
 //! Re-serialisation preserves the document **verbatim**: [`MarkupDocument`]
 //! writes back only the stretch of each item's value a redaction changed,
 //! escaped for where it lands, leaving the declaration, whitespace, attribute
-//! quoting, character references, and everything outside the redacted
-//! stretches byte-identical. Splices apply right-to-left so an earlier edit's
-//! length delta never shifts a later span.
+//! quoting, character references, and everything outside the redacted stretches
+//! byte-identical. Splices apply right-to-left so an earlier edit's length
+//! delta never shifts a later span.
 
 use elide_codec::content::{Charset, ContentData};
 use elide_codec::extract::{self, ExtractStream, ReadFrom};
@@ -64,12 +64,12 @@ pub(crate) struct MarkupLoader {
 }
 
 impl DocumentLoader for MarkupLoader {
-    /// Decode `content` as a markup document: read in its charset,
-    /// rebuilt by the sanitizer of its dialect under `policy`, its surviving
-    /// charset declaration made to name the charset it is read in, then parsed
-    /// into its body items over the rebuilt source, which the output is
-    /// checked against on encode, and written back in the same charset, a
-    /// character it lacks as a character reference.
+    /// Decode `content` as a markup document: read in its charset, rebuilt by
+    /// the sanitizer of its dialect under `policy`, its surviving charset
+    /// declaration made to name the charset it is read in, then parsed into its
+    /// body items over the rebuilt source, which the output is checked against
+    /// on encode, and written back in the same charset, a character it lacks as
+    /// a character reference.
     async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Decoded> {
         let declared = charset::declared(content.as_bytes(), self.config.dialect);
         let (text, charset) = Charset::read(&content, declared.as_deref())?;
@@ -96,11 +96,11 @@ impl DocumentLoader for MarkupLoader {
 }
 
 /// Write each item's current value back into `raw`, returning the rebuilt
-/// string: only the stretch of each item a redaction changed, escaped for
-/// where it lands in `charset`.
+/// string: only the stretch of each item a redaction changed, escaped for where
+/// it lands in `charset`.
 ///
-/// Item spans come from disjoint quick-xml events over this same `raw`, so
-/// they never overlap.
+/// Item spans come from disjoint quick-xml events over this same `raw`, so they
+/// never overlap.
 fn splice(raw: &str, items: &[MarkupItem], charset: &Charset) -> Result<String> {
     let mut splices = Vec::new();
     for item in items {

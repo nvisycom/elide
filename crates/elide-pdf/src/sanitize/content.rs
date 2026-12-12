@@ -6,16 +6,16 @@
 //! - the content of a layer hidden by default: each marked-content sequence it
 //!   tags, and each XObject that belongs to it;
 //! - marked content's property lists, which carry the alternate text assistive
-//!   technology reads in place of the glyphs (`BDC` becomes `BMC`, `DP`
-//!   becomes `MP`);
+//!   technology reads in place of the glyphs (`BDC` becomes `BMC`, `DP` becomes
+//!   `MP`);
 //! - inline images, and image XObjects no codec reads, removed rather than
 //!   shipped unscanned;
 //! - compatibility sections' markers and any operator the specification does
 //!   not define.
 //!
-//! The result is balanced: a `Q` or `ET` with nothing open is cut, and what
-//! is left open (a save, a text object, a marked-content sequence) is closed
-//! at the end, so the content leaves the graphics state as it found it.
+//! The result is balanced: a `Q` or `ET` with nothing open is cut, and what is
+//! left open (a save, a text object, a marked-content sequence) is closed at
+//! the end, so the content leaves the graphics state as it found it.
 
 use std::collections::BTreeMap;
 
@@ -39,8 +39,8 @@ const OPERATORS: &[&str] = &[
     "SC", "SCN", "sc", "scn", "G", "g", "RG", "rg", "K", "k", "sh", "Do",
 ];
 
-/// An open marked-content sequence: one written (as `BMC`), one hidden by
-/// its layer and cut, or one inside a hidden one, cut with it.
+/// An open marked-content sequence: one written (as `BMC`), one hidden by its
+/// layer and cut, or one inside a hidden one, cut with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Marked {
     Written,
@@ -48,8 +48,8 @@ enum Marked {
     Within,
 }
 
-/// An open marked-content sequence, and whether it began inside a text
-/// object, so it closes inside it.
+/// An open marked-content sequence, and whether it began inside a text object,
+/// so it closes inside it.
 #[derive(Debug, Clone, Copy)]
 struct Open {
     marked: Marked,
@@ -62,12 +62,12 @@ const FAMILIES: &[&[u8]] = &[b"DeviceGray", b"DeviceRGB", b"DeviceCMYK", b"Patte
 /// The colour space resources that remap a device space (8.6.5.6).
 const DEFAULT_SPACES: [&[u8]; 3] = [b"DefaultGray", b"DefaultRGB", b"DefaultCMYK"];
 
-/// The prefix of a font resource name the rebuild gives a font a graphics
-/// state selects.
+/// The prefix of a font resource name the rebuild gives a font a graphics state
+/// selects.
 const STATE_FONT_PREFIX: &str = "GSFont";
 
-/// The prefix of an XObject resource name the rebuild gives a second copy
-/// of a form drawn under one name.
+/// The prefix of an XObject resource name the rebuild gives a second copy of a
+/// form drawn under one name.
 const DRAWN_PREFIX: &str = "Fx";
 
 /// The property-list entries that carry text of their own: the replacement
@@ -124,8 +124,8 @@ impl<'a> Builder<'a> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// the content cannot be decoded or encoded, or as [`copy`].
+    /// [`ErrorKind::MalformedInput`] if the content cannot be decoded or
+    /// encoded, or as [`copy`].
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     /// [`copy`]: Self::copy
@@ -179,9 +179,9 @@ enum StateFont {
 }
 
 /// One content stream being rebuilt: the rebuild it copies into, where (the
-/// scope its names resolve in), the resources they are copied into, the operations
-/// kept, and what is open as it goes, so the content written is balanced and
-/// ends in the state it began in.
+/// scope its names resolve in), the resources they are copied into, the
+/// operations kept, and what is open as it goes, so the content written is
+/// balanced and ends in the state it began in.
 struct ContentCopy<'c, 'a, 's> {
     builder: &'c mut Builder<'a>,
     at: At<'c, 's>,
@@ -192,8 +192,8 @@ struct ContentCopy<'c, 'a, 's> {
     /// How many of the open sequences hide, so whether content is hidden is
     /// known at once.
     hiding: usize,
-    /// Whether there is no font to show text in (none is selected yet, or
-    /// the one selected could not be copied), so the text shown is cut and
+    /// Whether there is no font to show text in (none is selected yet, or the
+    /// one selected could not be copied), so the text shown is cut and
     /// reported; saved and restored with `q`/`Q`, as the font is graphics
     /// state.
     font_lost: bool,
@@ -205,8 +205,8 @@ struct ContentCopy<'c, 'a, 's> {
     state_fonts: Fresh,
     /// The names a second copy of a form drawn under one name is given.
     drawn: Fresh,
-    /// The name each XObject name and copy drawn is written under, so a
-    /// name drawn again with the same copy is not named anew.
+    /// The name each XObject name and copy drawn is written under, so a name
+    /// drawn again with the same copy is not named anew.
     drawn_names: BTreeMap<(Vec<u8>, ObjectId), Vec<u8>>,
 }
 
@@ -243,8 +243,8 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
         self.visible(operation)
     }
 
-    /// Rebuild `operation`, outside any hidden sequence or setting state
-    /// within one.
+    /// Rebuild `operation`, outside any hidden sequence or setting state within
+    /// one.
     ///
     /// # Errors
     ///
@@ -322,8 +322,8 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
         Ok(())
     }
 
-    /// A `gs` `operation`, its graphics state copied, and the font it sets,
-    /// if any, selected after it by a `Tf` of its own, or lost.
+    /// A `gs` `operation`, its graphics state copied, and the font it sets, if
+    /// any, selected after it by a `Tf` of its own, or lost.
     ///
     /// # Errors
     ///
@@ -358,10 +358,10 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
         Some(marked)
     }
 
-    /// End the open text object: each sequence written inside it closes
-    /// first, with an `EMC`, so the output stays balanced. A hidden sequence
-    /// begun inside it stays open, and hiding, until the source's own `EMC`:
-    /// a misplaced `ET` does not show what the layer hides.
+    /// End the open text object: each sequence written inside it closes first,
+    /// with an `EMC`, so the output stays balanced. A hidden sequence begun
+    /// inside it stays open, and hiding, until the source's own `EMC`: a
+    /// misplaced `ET` does not show what the layer hides.
     fn close_text(&mut self) {
         let mut kept = Vec::with_capacity(self.open.len());
         let mut closed = 0;
@@ -423,15 +423,15 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
     }
 
     /// Text shown in a font that could not be copied, cut and reported as
-    /// unreadable; a line move or spacing it carries is kept, so the text
-    /// after it stays where it was.
+    /// unreadable; a line move or spacing it carries is kept, so the text after
+    /// it stays where it was.
     fn unreadable_text(&mut self, operation: &Operation) {
         self.builder.record(HiddenContent::Unreadable);
         self.text_state(operation);
     }
 
-    /// The line move and spacing the text-showing `operation` sets, without
-    /// the text it shows.
+    /// The line move and spacing the text-showing `operation` sets, without the
+    /// text it shows.
     fn text_state(&mut self, operation: &Operation) {
         if operation.operator == "\"" {
             let [word, character, _] = operation.operands.as_slice() else {
@@ -447,8 +447,8 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
     }
 
     /// Keep `operation`, which names a `resource`, copying it into the
-    /// resources; drop it when the name resolves to nothing kept. Whether it
-    /// is kept.
+    /// resources; drop it when the name resolves to nothing kept. Whether it is
+    /// kept.
     ///
     /// # Errors
     ///
@@ -478,10 +478,10 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
         Ok(true)
     }
 
-    /// The name the XObject the source names `name` is drawn under as its
-    /// copy `copy` (object `copied`): `name` itself unless the rebuilt
-    /// resources already give it to another copy (one drawn where the
-    /// caller's font is kept, say), else a fresh name, the same each time.
+    /// The name the XObject the source names `name` is drawn under as its copy
+    /// `copy` (object `copied`): `name` itself unless the rebuilt resources
+    /// already give it to another copy (one drawn where the caller's font is
+    /// kept, say), else a fresh name, the same each time.
     fn drawn_name(&mut self, name: &[u8], copy: &Object, copied: ObjectId) -> Vec<u8> {
         let key = (name.to_vec(), copied);
         if let Some(given) = self.drawn_names.get(&key) {
@@ -567,10 +567,10 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
     }
 
     /// The font the graphics state `gs` names sets (`/Font [font size]`):
-    /// selected by a `Tf`, its font copied into the resources under a name
-    /// of its own, or lost when it cannot be read or copied. A graphics
-    /// state's font is the same as a `Tf`, so writing it as one gives the
-    /// text walk a single way fonts are selected.
+    /// selected by a `Tf`, its font copied into the resources under a name of
+    /// its own, or lost when it cannot be read or copied. A graphics state's
+    /// font is the same as a `Tf`, so writing it as one gives the text walk a
+    /// single way fonts are selected.
     ///
     /// # Errors
     ///
@@ -625,8 +625,8 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// the content cannot be encoded, or as [`Builder::copy`].
+    /// [`ErrorKind::MalformedInput`] if the content cannot be encoded, or as
+    /// [`Builder::copy`].
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn finish(mut self) -> Result<Vec<u8>> {
@@ -667,8 +667,8 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
 }
 
 /// Whether `operands` are what `operator` takes (8.2, table 50): operands of
-/// another shape are not drawing, and a string among them is text no
-/// detection reads.
+/// another shape are not drawing, and a string among them is text no detection
+/// reads.
 fn operands_fit(operator: &str, operands: &[Object]) -> bool {
     let number = |o: &Object| matches!(o, Object::Integer(_) | Object::Real(_));
     let numbers = |count: usize| operands.len() == count && operands.iter().all(number);
@@ -707,8 +707,8 @@ fn operands_fit(operator: &str, operands: &[Object]) -> bool {
     }
 }
 
-/// The names `prefix1`, `prefix2`, ..., handed out in turn: each index is
-/// tried once, so naming many resources takes one pass, not one per name.
+/// The names `prefix1`, `prefix2`, ..., handed out in turn: each index is tried
+/// once, so naming many resources takes one pass, not one per name.
 #[derive(Debug)]
 pub(super) struct Fresh {
     prefix: &'static str,
@@ -727,8 +727,8 @@ impl Fresh {
             .into_bytes()
     }
 
-    /// The next name ending in `suffix` not `taken`. A number tried is
-    /// never tried again, so naming many takes one pass.
+    /// The next name ending in `suffix` not `taken`. A number tried is never
+    /// tried again, so naming many takes one pass.
     pub(super) fn name_ending(&mut self, suffix: &str, taken: impl Fn(&str) -> bool) -> String {
         loop {
             let name = format!("{}{}{suffix}", self.prefix, self.next);

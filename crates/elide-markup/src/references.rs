@@ -20,19 +20,19 @@ pub enum CharacterReferences {
     /// XML: its five predefined names (`amp`, `lt`, `gt`, `quot`, `apos`) and
     /// numeric references, each ending in `;`.
     Xml,
-    /// HTML: the HTML5 table of names (XML's five without the `html`
-    /// feature); a numeric reference may omit its `;`, and reads a C1 control
-    /// code as its Windows-1252 character and a null, a surrogate, or a code
-    /// past Unicode as U+FFFD, as a browser reads them. A legacy name written
-    /// without its `;` (`&amp`, `&copy`), which a browser also decodes, stays
-    /// as written: none decodes to a character a script scheme is spelled
-    /// with, so only the text detection reads differs.
+    /// HTML: the HTML5 table of names (XML's five without the `html` feature);
+    /// a numeric reference may omit its `;`, and reads a C1 control code as its
+    /// Windows-1252 character and a null, a surrogate, or a code past Unicode
+    /// as U+FFFD, as a browser reads them. A legacy name written without its
+    /// `;` (`&amp`, `&copy`), which a browser also decodes, stays as written:
+    /// none decodes to a character a script scheme is spelled with, so only the
+    /// text detection reads differs.
     Html,
 }
 
 impl CharacterReferences {
-    /// The text the reference at the start of `rest` (just past its `&`)
-    /// stands for, and how many bytes of `rest` it spans.
+    /// The text the reference at the start of `rest` (just past its `&`) stands
+    /// for, and how many bytes of `rest` it spans.
     fn decode(self, rest: &str) -> Option<(String, usize)> {
         if let Some(number) = rest.strip_prefix('#') {
             let (digits, radix, prefix) = match number.strip_prefix(['x', 'X']) {
@@ -101,9 +101,9 @@ pub(crate) struct Token {
 /// `raw`'s first byte sits at `base` in its source; the map translates decoded
 /// offsets back to the source.
 ///
-/// Character references decode by `rules`. A reference that does not decode
-/// (an unknown name, a code that is no character, a `&` that starts no
-/// reference) stays as written, as text.
+/// Character references decode by `rules`. A reference that does not decode (an
+/// unknown name, a code that is no character, a `&` that starts no reference)
+/// stays as written, as text.
 pub fn decode_references(raw: &str, base: usize, rules: CharacterReferences) -> DecodedText {
     decode_tokens(raw, base, references(raw, rules))
 }
@@ -152,8 +152,8 @@ pub(crate) fn decode_tokens(
     }
 }
 
-/// The escaped text `raw` decoded by `rules`, as [`decode_references`]
-/// decodes it, without the map back to its source.
+/// The escaped text `raw` decoded by `rules`, as [`decode_references`] decodes
+/// it, without the map back to its source.
 #[cfg(feature = "xml")]
 pub(crate) fn decoded(raw: &str, rules: CharacterReferences) -> String {
     let mut decoded = String::with_capacity(raw.len());
@@ -195,8 +195,8 @@ fn references(raw: &str, rules: CharacterReferences) -> impl Iterator<Item = Tok
 const LONGEST_NAME: usize = 31;
 
 /// The character an HTML numeric reference to `code` stands for: a C1 control
-/// code reads as its Windows-1252 character, and a null, a surrogate, or a
-/// code past Unicode as U+FFFD.
+/// code reads as its Windows-1252 character, and a null, a surrogate, or a code
+/// past Unicode as U+FFFD.
 fn html_numeric(code: u32) -> char {
     if let Some(&(_, character)) = WINDOWS_1252.iter().find(|(c1, _)| *c1 == code) {
         return character;

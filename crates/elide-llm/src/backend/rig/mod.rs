@@ -1,7 +1,7 @@
 //! [`RigBackend`]: rig-backed LLM backend.
 //!
-//! Wraps one of the four supported rig providers (OpenAI, Anthropic,
-//! Gemini, Ollama) behind the modality-agnostic LLM backend surface.
+//! Wraps one of the four supported rig providers (OpenAI, Anthropic, Gemini,
+//! Ollama) behind the modality-agnostic LLM backend surface.
 
 mod config;
 mod error;
@@ -50,8 +50,8 @@ impl<M> RigBackend<M> {
     /// A backend calling `provider`, configured by `config`
     /// ([`RigConfig::default`] for the defaults).
     ///
-    /// The config shapes the HTTP retry policy and the extractor's sampling
-    /// and preamble, all fixed at construction.
+    /// The config shapes the HTTP retry policy and the extractor's sampling and
+    /// preamble, all fixed at construction.
     ///
     /// # Errors
     ///
@@ -146,8 +146,7 @@ impl Backend for RigBackend<Image> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Processing`] if the PNG
-/// re-encode fails.
+/// [`ErrorKind::Processing`] if the PNG re-encode fails.
 ///
 /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
 fn image_message(prompt: &str, data: &ImageData) -> Result<Message> {

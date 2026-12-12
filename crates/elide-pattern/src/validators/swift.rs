@@ -1,14 +1,14 @@
 //! SWIFT / BIC code validator (ISO 9362).
 //!
-//! The regex matches any 8- or 11-character uppercase alphanumeric run,
-//! which collides with ordinary 8- and 11-letter uppercase words
-//! (`DECEMBER`, `PLEASURE`, a shouted street name). The one structural
-//! constraint a BIC always satisfies is that characters 5-6 are an ISO
-//! 3166-1 country code, so this validator rejects any match whose country
-//! segment is not a real country. That removes the bulk of the false
-//! positives; a residual word whose 5th-6th letters happen to spell a
-//! valid country code (rare) still relies on a nearby `swift`/`bic`/`bank`
-//! context keyword to clear the confidence threshold.
+//! The regex matches any 8- or 11-character uppercase alphanumeric run, which
+//! collides with ordinary 8- and 11-letter uppercase words (`DECEMBER`,
+//! `PLEASURE`, a shouted street name). The one structural constraint a BIC
+//! always satisfies is that characters 5-6 are an ISO 3166-1 country code, so
+//! this validator rejects any match whose country segment is not a real
+//! country. That removes the bulk of the false positives; a residual word whose
+//! 5th-6th letters happen to spell a valid country code (rare) still relies on
+//! a nearby `swift`/`bic`/`bank` context keyword to clear the confidence
+//! threshold.
 
 use elide_core::primitive::CountryCode;
 

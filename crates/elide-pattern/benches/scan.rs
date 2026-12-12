@@ -13,8 +13,8 @@ use elide_pattern::PatternRecognizer;
 use tokio::runtime::{Builder, Runtime};
 
 /// One PII-dense paragraph, repeated to a realistic document size. Mixes
-/// structured labels (email, phone, card, SSN, IP) with surrounding prose so the
-/// scan does real work, not just match a bare token.
+/// structured labels (email, phone, card, SSN, IP) with surrounding prose so
+/// the scan does real work, not just match a bare token.
 const PARAGRAPH: &str = "Contact alice.johnson@example.com or call +1 (628) 555-0175. \
 Card 4111 1111 1111 1111 expires 09/27, SSN 123-45-6789, from 192.168.1.42. \
 Wire to IBAN GB82 WEST 1234 5698 7654 32 before the invoice for $2,000,000.00 clears. ";

@@ -2,10 +2,9 @@
 //!
 //! It mirrors the Rust [`Analyzer`] builder.
 //!
-//! A caller builds one per modality — [`Analyzer::text`], [`Analyzer::image`], … —
-//! then folds in enrichers, recognizers, and layers with [`enrich`],
-//! [`recognize`], and [`layer`], and hands it to
-//! [`Orchestrator::with`]. The
+//! A caller builds one per modality — [`Analyzer::text`], [`Analyzer::image`],
+//! … — then folds in enrichers, recognizers, and layers with [`enrich`],
+//! [`recognize`], and [`layer`], and hands it to [`Orchestrator::with`]. The
 //! modality is fixed at construction; an enricher that does not apply to it, or
 //! (in TypeScript) a mismatched handle, is rejected.
 //!
@@ -43,10 +42,9 @@ pub(crate) enum StageModality {
 ///
 /// Fixed to one modality.
 ///
-/// Mirrors the Rust [`Analyzer`] builder. Built with
-/// [`Analyzer::text`] / [`Analyzer::tabular`] / [`Analyzer::image`] /
-/// [`Analyzer::audio`] and consumed by
-/// [`Orchestrator::with`].
+/// Mirrors the Rust [`Analyzer`] builder. Built with [`Analyzer::text`] /
+/// [`Analyzer::tabular`] / [`Analyzer::image`] / [`Analyzer::audio`] and
+/// consumed by [`Orchestrator::with`].
 ///
 /// [`Analyzer`]: elide::detection::Analyzer
 /// [`Orchestrator::with`]: crate::orchestrator::Orchestrator::with
@@ -100,8 +98,8 @@ impl Analyzer {
 
     /// Add a layer, in the order it should run; consumes the handle.
     ///
-    /// Each layer runs around the ones added after it. With no layers added,
-    /// or only discard layers, the stage uses the default reconcile-and-filter
+    /// Each layer runs around the ones added after it. With no layers added, or
+    /// only discard layers, the stage uses the default reconcile-and-filter
     /// stack, inside the discard layers.
     #[wasm_bindgen(js_name = layer)]
     pub fn layer(mut self, layer: Layer) -> Analyzer {

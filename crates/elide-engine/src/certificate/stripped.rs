@@ -17,10 +17,9 @@ use crate::report::StrippedItem;
 
 /// How much of one kind of hidden content was stripped.
 ///
-/// It serializes as `{ kind, item, count }`, the item's
-/// [kind] beside it, as the report's
-/// [`StrippedItem`] does, but with no part: the certificate names only parts
-/// its recipient can already see.
+/// It serializes as `{ kind, item, count }`, the item's [kind] beside it, as
+/// the report's [`StrippedItem`] does, but with no part: the certificate names
+/// only parts its recipient can already see.
 ///
 /// [kind]: HiddenContent::kind
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

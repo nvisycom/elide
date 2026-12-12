@@ -1,11 +1,10 @@
 //! Italian Partita IVA (P.IVA) checksum validator.
 //!
-//! 11 digits. Algorithm: split into 5 pairs of (odd, even)
-//! positions (1-indexed); raw-sum the odd digits, then for each
-//! even digit double it and subtract 9 when the result is ≥10,
-//! sum those. Total mod 10 should equal the complement of the
-//! 11th (check) digit. The all-zero string passes the math but
-//! is reserved, reject explicitly.
+//! 11 digits. Algorithm: split into 5 pairs of (odd, even) positions
+//! (1-indexed); raw-sum the odd digits, then for each even digit double it and
+//! subtract 9 when the result is ≥10, sum those. Total mod 10 should equal the
+//! complement of the 11th (check) digit. The all-zero string passes the math
+//! but is reserved, reject explicitly.
 
 /// Return `true` when `value` is a valid 11-digit P.IVA.
 pub fn vat_code(value: &str) -> bool {

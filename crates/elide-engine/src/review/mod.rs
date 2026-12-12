@@ -41,24 +41,22 @@ use crate::schema::{digest, part_fields};
 
 /// A reviewer's edits to a [`Report`], made against one version of it.
 ///
-/// Start one from the report a reviewer is shown with [`new`], add
-/// edits part by part through [`part`], and apply it with
-/// [`Orchestrator::review`]. It serializes, so it can travel from a review
-/// layer to the side that holds the report, and is read back with a
-/// [`Schema`].
+/// Start one from the report a reviewer is shown with [`new`], add edits part
+/// by part through [`part`], and apply it with [`Orchestrator::review`]. It
+/// serializes, so it can travel from a review layer to the side that holds the
+/// report, and is read back with a [`Schema`].
 ///
-/// A review is bound to the [digest] of the report it was made
-/// against, and applies only to that report: one made against another
-/// report, or an earlier version of this one, is refused. A review that
-/// changes the report changes its digest, so it applies once.
+/// A review is bound to the [digest] of the report it was made against, and
+/// applies only to that report: one made against another report, or an earlier
+/// version of this one, is refused. A review that changes the report changes
+/// its digest, so it applies once.
 ///
-/// A review carries what was decided and why, not who decided it: the side
-/// that applies it names the actor, from however it authenticated the
-/// reviewer, so a review cannot claim to be someone else's. What a review
-/// cannot protect itself against is its carrier: an edit dropped on the way
-/// leaves the entity as the analysis found it, and an
-/// [include] dropped leaves content unredacted. Carry it
-/// over a channel the deployment authenticates.
+/// A review carries what was decided and why, not who decided it: the side that
+/// applies it names the actor, from however it authenticated the reviewer, so a
+/// review cannot claim to be someone else's. What a review cannot protect
+/// itself against is its carrier: an edit dropped on the way leaves the entity
+/// as the analysis found it, and an [include] dropped leaves content
+/// unredacted. Carry it over a channel the deployment authenticates.
 ///
 /// [`Schema`]: crate::schema::Schema
 /// [`Orchestrator::review`]: crate::Orchestrator::review
@@ -90,8 +88,8 @@ impl Review {
         self.against
     }
 
-    /// A digest of the review: what a [`Schema`] checks it
-    /// against when it is read back.
+    /// A digest of the review: what a [`Schema`] checks it against when it is
+    /// read back.
     ///
     /// [`Schema`]: crate::schema::Schema
     #[must_use]
@@ -109,9 +107,9 @@ impl Review {
     ///
     /// # Errors
     ///
-    /// [`MalformedInput`] when the
-    /// review already holds edits of part `id` as another modality. A part
-    /// opened as another modality but left without edits is reopened as `M`.
+    /// [`MalformedInput`] when the review already holds edits of part `id` as
+    /// another modality. A part opened as another modality but left without
+    /// edits is reopened as `M`.
     ///
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn part<M: Modality>(&mut self, id: &PartId) -> Result<ReviewPart<'_, M>>
@@ -146,8 +144,8 @@ impl Review {
         })
     }
 
-    /// The edits of part `id`, as modality `M`, or `None` when the review
-    /// holds none of that modality there.
+    /// The edits of part `id`, as modality `M`, or `None` when the review holds
+    /// none of that modality there.
     #[must_use]
     pub fn edits<M: Modality>(&self, id: &PartId) -> Option<&[Edit<M>]> {
         self.parts
@@ -208,8 +206,8 @@ impl Review {
     }
 
     /// The fields the review's digest covers: the report's digest, then each
-    /// part by path with its modality and its edits in order. Parts are
-    /// ordered by path, as they apply independently.
+    /// part by path with its modality and its edits in order. Parts are ordered
+    /// by path, as they apply independently.
     pub(crate) fn digest_fields(&self) -> Vec<Vec<u8>> {
         // An empty group is left out, as a schema drops one whose modality
         // it does not know.
@@ -245,8 +243,8 @@ impl fmt::Debug for Review {
 /// One part of a [`Review`], typed to its modality, to add edits to.
 ///
 /// Returned by [`Review::part`]. Each edit carries the reason set with
-/// [`because`], which the [`ReviewPolicy`] may require, and
-/// which the applied report records on the entities the edit touches.
+/// [`because`], which the [`ReviewPolicy`] may require, and which the applied
+/// report records on the entities the edit touches.
 ///
 /// [`because`]: Self::because
 #[derive(Debug)]
@@ -260,9 +258,9 @@ impl<M: Modality> ReviewPart<'_, M> {
     /// view.
     ///
     /// The reason is disclosed as written: the [`Certificate`] handed out with
-    /// the redacted document carries it beside each decision. Name the rule
-    /// or the justification, never the value it is about, which would undo
-    /// the redaction for whoever receives the certificate.
+    /// the redacted document carries it beside each decision. Name the rule or
+    /// the justification, never the value it is about, which would undo the
+    /// redaction for whoever receives the certificate.
     ///
     /// [`Certificate`]: crate::certificate::Certificate
     #[must_use]
@@ -271,8 +269,8 @@ impl<M: Modality> ReviewPart<'_, M> {
         self
     }
 
-    /// Add an entity of `label` at `location`, one detection missed, and
-    /// return the id it will have, which later edits can address.
+    /// Add an entity of `label` at `location`, one detection missed, and return
+    /// the id it will have, which later edits can address.
     ///
     /// A reviewer's assertion is certain, so the entity carries full
     /// confidence. The location can be a span, or a mark naming text by where
@@ -292,16 +290,16 @@ impl<M: Modality> ReviewPart<'_, M> {
         self.push(Change::Suppress { entity })
     }
 
-    /// Redact the entity `entity`, a finding the reviewer confirms, even
-    /// after an earlier suppression. Confirming an entity no reviewer has
-    /// suppressed records the confirmation and changes no redaction.
+    /// Redact the entity `entity`, a finding the reviewer confirms, even after
+    /// an earlier suppression. Confirming an entity no reviewer has suppressed
+    /// records the confirmation and changes no redaction.
     pub fn confirm(&mut self, entity: Uuid) -> &mut Self {
         self.push(Change::Confirm { entity })
     }
 
-    /// Leave every entity `region` contains unredacted, as the review finds
-    /// the part when it is applied. An entity reaching outside `region` is
-    /// kept, so nothing outside it is spared.
+    /// Leave every entity `region` contains unredacted, as the review finds the
+    /// part when it is applied. An entity reaching outside `region` is kept, so
+    /// nothing outside it is spared.
     pub fn suppress_within(&mut self, region: M::Location) -> &mut Self {
         self.push(Change::SuppressWithin { region })
     }
@@ -363,8 +361,8 @@ mod tests {
             .collect()
     }
 
-    /// Apply `review` to `report` as `reviewer-7`, under a policy that
-    /// accepts every edit.
+    /// Apply `review` to `report` as `reviewer-7`, under a policy that accepts
+    /// every edit.
     fn apply(report: &mut Report, review: &Review) -> Result<()> {
         review.apply(
             report,
@@ -630,8 +628,8 @@ mod tests {
         }
     }
 
-    /// A protected label refuses every edit that narrows it, a relocation
-    /// into a region containing the old one included, and only those.
+    /// A protected label refuses every edit that narrows it, a relocation into
+    /// a region containing the old one included, and only those.
     #[test]
     fn a_protected_label_refuses_what_narrows_it() {
         let ssn = Entity::fixture("SSN", 4..10);
@@ -700,8 +698,8 @@ mod tests {
     }
 
     /// An edit narrows the entities overlapping what it touches, as they share
-    /// one redaction: suppressing a neighbour of a protected entity is
-    /// refused, and one clear of it is not.
+    /// one redaction: suppressing a neighbour of a protected entity is refused,
+    /// and one clear of it is not.
     #[test]
     fn an_edit_narrows_the_entities_it_overlaps() {
         let outcome = |at_: Range<usize>| {
@@ -1084,8 +1082,8 @@ mod tests {
         );
     }
 
-    /// A part opened as another modality but left without edits is reopened
-    /// as the one asked for; one holding edits is not.
+    /// A part opened as another modality but left without edits is reopened as
+    /// the one asked for; one holding edits is not.
     #[test]
     fn an_empty_part_is_reopened_as_another_modality() {
         let report = Report::new(SOURCE);
@@ -1099,8 +1097,8 @@ mod tests {
         assert_eq!(err.kind(), ErrorKind::MalformedInput);
     }
 
-    /// A part with no entities is edited as if absent, whatever modality it
-    /// was held as, as the digest leaves it out.
+    /// A part with no entities is edited as if absent, whatever modality it was
+    /// held as, as the digest leaves it out.
     #[test]
     fn an_empty_part_is_edited_as_absent() {
         let mut report = Report::new(SOURCE).insert_part::<Metadata>(doc(), Vec::new());
@@ -1148,8 +1146,8 @@ mod tests {
         assert_eq!(outcome("lead"), Ok(()));
     }
 
-    /// A review reads back against its digest; one with an edit dropped on
-    /// the way does not.
+    /// A review reads back against its digest; one with an edit dropped on the
+    /// way does not.
     #[test]
     fn a_review_reads_back_only_against_its_digest() {
         let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);

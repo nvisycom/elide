@@ -1,10 +1,8 @@
-//! The redaction rules: which entities an [`Operator`]
-//! acts on.
+//! The redaction rules: which entities an [`Operator`] acts on.
 //!
-//! Built with [`Rule::label`] (act on entities of one label) or [`Rule::fallback`]
-//! (act on anything not matched by an earlier rule) and folded into an
-//! [`Anonymizer`] with
-//! [`Anonymizer::rule`]. The operator a rule
+//! Built with [`Rule::label`] (act on entities of one label) or
+//! [`Rule::fallback`] (act on anything not matched by an earlier rule) and
+//! folded into an [`Anonymizer`] with [`Anonymizer::rule`]. The operator a rule
 //! carries decides which modality it applies to.
 //!
 //! [`Anonymizer`]: crate::anonymizer::Anonymizer

@@ -1,5 +1,5 @@
-//! Changing a PDF: an [`Edit`] of one copy of a document, finished into a
-//! new [`Pdf`].
+//! Changing a PDF: an [`Edit`] of one copy of a document, finished into a new
+//! [`Pdf`].
 
 mod cmap;
 mod content;
@@ -20,8 +20,7 @@ use super::{Pdf, Redact};
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if
-/// it cannot be encoded.
+/// [`ErrorKind::MalformedInput`] if it cannot be encoded.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn encoded(content: &Content) -> Result<Vec<u8>> {
@@ -34,8 +33,7 @@ pub(crate) fn encoded(content: &Content) -> Result<Vec<u8>> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if
-/// `content` cannot be compressed.
+/// [`ErrorKind::MalformedInput`] if `content` cannot be compressed.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn compressed(dict: Dictionary, content: Vec<u8>) -> Result<Stream> {
@@ -80,8 +78,8 @@ impl Edit {
         redaction.redact(self)
     }
 
-    /// Rewrite every content stream `rewrite` changes: each page's (each set
-    /// of shared streams once), and each form XObject's, tiling pattern's and
+    /// Rewrite every content stream `rewrite` changes: each page's (each set of
+    /// shared streams once), and each form XObject's, tiling pattern's and
     /// Type3 glyph procedure's, planned against the document before any is
     /// written. `rewrite` reads the document, a stream's bytes and the scope
     /// its names resolve in, and returns its new bytes and what it reports
@@ -89,9 +87,8 @@ impl Edit {
     ///
     /// # Errors
     ///
-    /// As `rewrite`, and
-    /// [`ErrorKind::MalformedInput`] if
-    /// a stream cannot be read or written back.
+    /// As `rewrite`, and [`ErrorKind::MalformedInput`] if a stream cannot be
+    /// read or written back.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn rewrite_contents<C>(
@@ -103,8 +100,7 @@ impl Edit {
     }
 
     /// Drop every entry naming one of `xobjects` from every resource
-    /// dictionary's `/XObject`, so the next save prunes what only they
-    /// reached.
+    /// dictionary's `/XObject`, so the next save prunes what only they reached.
     pub(crate) fn drop_xobjects(&mut self, xobjects: &HashSet<ObjectId>) {
         content::drop_xobjects(&mut self.doc, xobjects);
     }
@@ -120,16 +116,15 @@ impl Edit {
         name_tree::retain(&mut self.doc, tree, nodes, keep);
     }
 
-    /// The document saved as a new [`Pdf`]: every object it no longer
-    /// reaches is dropped first (a superseded content stream, a replaced
-    /// image's mask), since lopdf saves an unreachable object too.
+    /// The document saved as a new [`Pdf`]: every object it no longer reaches
+    /// is dropped first (a superseded content stream, a replaced image's mask),
+    /// since lopdf saves an unreachable object too.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// the document cannot be saved;
-    /// [`ErrorKind::ResourceLimit`] if
-    /// it saves past [`Pdf::MAX_DOCUMENT_BYTES`].
+    /// [`ErrorKind::MalformedInput`] if the document cannot be saved;
+    /// [`ErrorKind::ResourceLimit`] if it saves past
+    /// [`Pdf::MAX_DOCUMENT_BYTES`].
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit

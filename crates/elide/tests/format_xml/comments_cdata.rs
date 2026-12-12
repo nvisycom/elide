@@ -1,7 +1,7 @@
 //! PII inside CDATA sections is detected and redacted, not skipped as inert
 //! markup. Comments are collaboration content: removed under the default
-//! hidden-content policy, and detected and redacted like element text when the policy
-//! redacts them. Non-sensitive structure survives either way.
+//! hidden-content policy, and detected and redacted like element text when the
+//! policy redacts them. Non-sensitive structure survives either way.
 
 use elide::Result;
 use elide::entity::builtins;

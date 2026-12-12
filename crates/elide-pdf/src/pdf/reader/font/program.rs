@@ -4,18 +4,18 @@
 //! A Type 1 program (`/FontFile`), a TrueType one (`/FontFile2`), and an
 //! OpenType or bare CFF one (`/FontFile3`) are read, with `read-fonts`.
 //!
-//! A code reaches its glyph as 9.6.5 lays out. In a Type1 font it reaches it
-//! by the glyph name its encoding gives it, or through the program's
-//! built-in encoding where the font's encoding names none. In a TrueType font
-//! it reaches it through the program's `cmap` (9.6.5.4): by glyph name and
-//! Unicode for a nonsymbolic font, by code for a symbolic one, each falling
-//! back to the other. A code that reaches no glyph draws `.notdef`, glyph 0,
-//! and is as wide. Advances are rounded to whole thousandths of an em, as
-//! PDFium rounds a program's.
+//! A code reaches its glyph as 9.6.5 lays out. In a Type1 font it reaches it by
+//! the glyph name its encoding gives it, or through the program's built-in
+//! encoding where the font's encoding names none. In a TrueType font it reaches
+//! it through the program's `cmap` (9.6.5.4): by glyph name and Unicode for a
+//! nonsymbolic font, by code for a symbolic one, each falling back to the
+//! other. A code that reaches no glyph draws `.notdef`, glyph 0, and is as
+//! wide. Advances are rounded to whole thousandths of an em, as PDFium rounds a
+//! program's.
 //!
-//! Renderers map codes to glyphs with heuristics of their own where this
-//! fails, so the rebuild writes the widths read here into the font as its
-//! `/Widths`, and every viewer places the glyphs where the reader does.
+//! Renderers map codes to glyphs with heuristics of their own where this fails,
+//! so the rebuild writes the widths read here into the font as its `/Widths`,
+//! and every viewer places the glyphs where the reader does.
 
 use std::array;
 
@@ -31,9 +31,9 @@ use super::encoding::{self, BaseEncoding, Encoding, NONSYMBOLIC, SYMBOLIC};
 use super::{font_file, has_own_widths};
 use crate::pdf::reader::{DictionaryExt, StreamExt};
 
-/// Whether the simple `font` is a Type1 font whose encoding names no base,
-/// so leaves the codes its `/Differences` doesn't name to its program's
-/// built-in encoding (9.6.5.2).
+/// Whether the simple `font` is a Type1 font whose encoding names no base, so
+/// leaves the codes its `/Differences` doesn't name to its program's built-in
+/// encoding (9.6.5.2).
 fn leaves_codes(doc: &Document, font: &Dictionary) -> bool {
     matches!(font.name(doc, b"Subtype"), Some(b"Type1" | b"MMType1"))
         && Encoding::of(doc, font).base().is_none()
@@ -43,10 +43,9 @@ fn leaves_codes(doc: &Document, font: &Dictionary) -> bool {
 type Reach = fn(&Document, &Dictionary, &Program) -> [Option<GlyphId>; 256];
 
 /// The glyph each code of the Type1 `font` reaches in `program`: by the name
-/// its encoding gives the code, which an OpenType program that names the
-/// glyph otherwise reaches through its Unicode `cmap`, as PDFium reads it;
-/// else, where the font names no base encoding, through the program's
-/// built-in one.
+/// its encoding gives the code, which an OpenType program that names the glyph
+/// otherwise reaches through its Unicode `cmap`, as PDFium reads it; else,
+/// where the font names no base encoding, through the program's built-in one.
 fn type1_glyphs(doc: &Document, font: &Dictionary, program: &Program) -> [Option<GlyphId>; 256] {
     let encoding = Encoding::of(doc, font);
     let base = encoding.base();
@@ -127,8 +126,8 @@ fn truetype_glyphs(doc: &Document, font: &Dictionary, program: &Program) -> [Opt
     })
 }
 
-/// A font program a simple font embeds, decoded and parsed: a Type 1,
-/// TrueType, OpenType or bare CFF one.
+/// A font program a simple font embeds, decoded and parsed: a Type 1, TrueType,
+/// OpenType or bare CFF one.
 pub(crate) struct Program {
     font: Font,
     /// The program's bytes, for an OpenType program's CFF table.
@@ -141,8 +140,7 @@ impl Program {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`] if
-    /// it decodes past `limit`.
+    /// [`ErrorKind::ResourceLimit`] if it decodes past `limit`.
     pub(crate) fn embedded(
         doc: &Document,
         font: &Dictionary,
@@ -165,8 +163,8 @@ impl Program {
     }
 
     /// The advance width of each code of the simple `font` that embeds the
-    /// program, in thousandths of an em; `None` when no code reaches a glyph
-    /// in it.
+    /// program, in thousandths of an em; `None` when no code reaches a glyph in
+    /// it.
     pub(crate) fn widths(&self, doc: &Document, font: &Dictionary) -> Option<[f64; 256]> {
         let reach: Reach = match font.name(doc, b"Subtype")? {
             b"TrueType" => truetype_glyphs,
@@ -185,8 +183,8 @@ impl Program {
         }))
     }
 
-    /// Whether the simple `font` needs what its program gives: widths, as
-    /// it gives none of its own, or glyph names, as it is a Type1 font whose
+    /// Whether the simple `font` needs what its program gives: widths, as it
+    /// gives none of its own, or glyph names, as it is a Type1 font whose
     /// encoding names no base and so leaves codes to the program's built-in
     /// one.
     pub(crate) fn needed(doc: &Document, font: &Dictionary) -> bool {
@@ -194,9 +192,9 @@ impl Program {
     }
 
     /// The glyph name each code of the Type1 `font` that embeds the program
-    /// selects, `None` for none: its encoding's, the codes it leaves taking
-    /// the program's built-in encoding's; `None` when it leaves the program
-    /// none, or the program has no built-in encoding.
+    /// selects, `None` for none: its encoding's, the codes it leaves taking the
+    /// program's built-in encoding's; `None` when it leaves the program none,
+    /// or the program has no built-in encoding.
     pub(crate) fn names(
         &self,
         doc: &Document,
@@ -216,8 +214,8 @@ impl Program {
     }
 
     /// The glyph name each code selects through the program's built-in
-    /// encoding, `None` for a code it selects no glyph by; `None` when it
-    /// has no built-in encoding (a TrueType program's codes reach glyphs by
+    /// encoding, `None` for a code it selects no glyph by; `None` when it has
+    /// no built-in encoding (a TrueType program's codes reach glyphs by
     /// `cmap`).
     fn built_in_names(&self) -> Option<Box<[Option<String>; 256]>> {
         self.built_in(0)?;
@@ -235,10 +233,9 @@ impl Program {
             .filter(|glyph| *glyph != GlyphId::NOTDEF)
     }
 
-    /// The glyph `code` reaches through the program's built-in encoding (a
-    /// Type 1 or CFF program's own, or an OpenType program's CFF table's),
-    /// `Some(None)` for none; `None` when the program has no built-in
-    /// encoding.
+    /// The glyph `code` reaches through the program's built-in encoding (a Type
+    /// 1 or CFF program's own, or an OpenType program's CFF table's),
+    /// `Some(None)` for none; `None` when the program has no built-in encoding.
     fn built_in(&self, code: u8) -> Option<Option<GlyphId>> {
         let charmap = self.font.charmap();
         if let Some(native) = charmap
@@ -304,8 +301,8 @@ mod tests {
             .widths(doc, font)
     }
 
-    /// The `.notdef`, `A`, `B` and `g.alt` glyphs of an sfnt of 2000 units
-    /// to the em, 300, 600, 700 and 800 thousandths of an em wide.
+    /// The `.notdef`, `A`, `B` and `g.alt` glyphs of an sfnt of 2000 units to
+    /// the em, 300, 600, 700 and 800 thousandths of an em wide.
     fn sfnt() -> Sfnt {
         Sfnt::new(
             2000,
@@ -337,8 +334,8 @@ mod tests {
     }
 
     /// A nonsymbolic TrueType font reaches its glyphs by name, through the
-    /// Unicode `cmap`, its advances scaled to thousandths of an em; a code
-    /// that reaches none is as wide as `.notdef`.
+    /// Unicode `cmap`, its advances scaled to thousandths of an em; a code that
+    /// reaches none is as wide as `.notdef`.
     #[test]
     fn a_nonsymbolic_truetype_font_reads_by_unicode() {
         let program = sfnt().cmap(3, 1, 0x41, &[1, 2]);
@@ -361,8 +358,8 @@ mod tests {
         assert_eq!(widths[0x48], 722.0);
     }
 
-    /// `/Differences` rename codes, and a name the Unicode `cmap` can't
-    /// reach is found by the program's own glyph names.
+    /// `/Differences` rename codes, and a name the Unicode `cmap` can't reach
+    /// is found by the program's own glyph names.
     #[test]
     fn differences_reach_glyphs_by_name() {
         let program = sfnt().cmap(3, 1, 0x41, &[1, 2]);
@@ -374,9 +371,9 @@ mod tests {
         assert_eq!(widths[0x42], 800.0, "by its post name");
     }
 
-    /// A name with no single character, as a ligature's, reaches its glyph
-    /// by the program's own glyph names; a Unicode subtable that maps none of
-    /// a name's character gives way to the next that does.
+    /// A name with no single character, as a ligature's, reaches its glyph by
+    /// the program's own glyph names; a Unicode subtable that maps none of a
+    /// name's character gives way to the next that does.
     #[test]
     fn names_fall_back_past_what_a_subtable_maps() {
         let program = Sfnt::new(1000, &[(".notdef", 300), ("A", 600), ("f_i", 900)])
@@ -399,9 +396,9 @@ mod tests {
         assert_eq!(widths[0x42], 700.0, "B, by the standard encoding");
     }
 
-    /// A symbolic TrueType font reaches its glyphs by code: through the
-    /// Windows symbol `cmap`, in the `0xF000` range too, or the Mac one, or
-    /// with neither, a Unicode one by the code itself.
+    /// A symbolic TrueType font reaches its glyphs by code: through the Windows
+    /// symbol `cmap`, in the `0xF000` range too, or the Mac one, or with
+    /// neither, a Unicode one by the code itself.
     #[test]
     fn a_symbolic_truetype_font_reads_by_code() {
         let program = sfnt().cmap(3, 0, 0xF041, &[1, 2]);
@@ -418,9 +415,9 @@ mod tests {
         assert_eq!(widths[0x01], 800.0, "by the code, through the Unicode one");
     }
 
-    /// A font that names `WinAnsiEncoding` reads by name even flagged
-    /// symbolic (9.6.5.4), and a font whose by-name lookup fails falls back
-    /// to its codes.
+    /// A font that names `WinAnsiEncoding` reads by name even flagged symbolic
+    /// (9.6.5.4), and a font whose by-name lookup fails falls back to its
+    /// codes.
     #[test]
     fn a_latin_encoding_reads_by_name_whatever_the_flags() {
         // Glyph 2's own name is no name an encoding gives a code, so only
@@ -456,9 +453,8 @@ mod tests {
         assert_eq!(widths[0x43], 250.0, "C: no glyph");
     }
 
-    /// A Type1 font with an OpenType program reaches a glyph its encoding
-    /// names that the program calls otherwise through the program's Unicode
-    /// `cmap`.
+    /// A Type1 font with an OpenType program reaches a glyph its encoding names
+    /// that the program calls otherwise through the program's Unicode `cmap`.
     #[test]
     fn an_opentype_program_reads_an_unnamed_glyph_by_unicode() {
         let program = Sfnt::new(1000, &[(".notdef", 250), ("two.sups", 360), ("A", 600)])
@@ -472,9 +468,9 @@ mod tests {
         assert_eq!(widths[0x41], 600.0, "A, by name");
     }
 
-    /// A Type1 font with a Type 1 program reaches a code its encoding names
-    /// no glyph for through the program's built-in encoding, and a named
-    /// code by the program's glyph names.
+    /// A Type1 font with a Type 1 program reaches a code its encoding names no
+    /// glyph for through the program's built-in encoding, and a named code by
+    /// the program's glyph names.
     #[test]
     fn a_type1_program_reads_by_name_and_built_in_encoding() {
         let program = Type1::new(&[(".notdef", 250), ("A", 500), ("B", 600)])

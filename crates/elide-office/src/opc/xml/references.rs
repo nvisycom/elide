@@ -13,11 +13,11 @@ use crate::opc::{attribute_value, schema};
 
 /// Element rules over the relationship-naming attributes (`r:id`, `r:embed`,
 /// `r:link`, …): drop every element naming a removed relationship by an
-/// attribute the schemas declare, and any other such attribute alone, or
-/// record the first name that resolves to no relationship.
+/// attribute the schemas declare, and any other such attribute alone, or record
+/// the first name that resolves to no relationship.
 pub(crate) struct References<'a> {
-    /// The ids to remove, when [`dropping`], or the ids that
-    /// exist, when [`checking`].
+    /// The ids to remove, when [`dropping`], or the ids that exist, when
+    /// [`checking`].
     ///
     /// [`dropping`]: Self::dropping
     /// [`checking`]: Self::checking
@@ -102,8 +102,8 @@ fn naming(attribute: &Attribute<'_>) -> bool {
     attribute.name.namespace == Some(R) || is_relid(attribute)
 }
 
-/// Whether `attribute` is VML's `o:relid`, by which a VML shape's fill,
-/// stroke or image names its relationship.
+/// Whether `attribute` is VML's `o:relid`, by which a VML shape's fill, stroke
+/// or image names its relationship.
 fn is_relid(attribute: &Attribute<'_>) -> bool {
     attribute.name.namespace == Some(VML_OFFICE) && attribute.name.local == "relid"
 }
@@ -173,9 +173,8 @@ mod tests {
         assert!(edited.text.contains(r#"r:id="rId1""#));
     }
 
-    /// A relationship attribute its element's type does not declare goes
-    /// alone, though another type declares it; a declared one takes its
-    /// element along.
+    /// A relationship attribute its element's type does not declare goes alone,
+    /// though another type declares it; a declared one takes its element along.
     #[test]
     fn a_reference_its_element_does_not_declare_goes_alone() {
         let raw = r#"<w:body xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><w:p r:id="rId2"><w:r><w:t>kept</w:t></w:r></w:p><w:hyperlink r:id="rId2"><w:r><w:t>link</w:t></w:r></w:hyperlink><a:blip r:embed="rId2"/></w:body>"#;

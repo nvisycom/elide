@@ -12,17 +12,17 @@ use crate::entity::{LabelCatalog, LabelRef};
 
 /// Maps a model's raw label strings to the toolkit's canonical entity labels.
 ///
-/// A model may emit labels in its own vocabulary (`"PER"`, `"LOC"`,
-/// `"B-ORG"`) rather than the canonical taxonomy the rest of the toolkit
-/// speaks (`"person_name"`, `"location"`, `"organization"`). A [`LabelMap`]
-/// maps each raw string to its canonical [`LabelRef`].
+/// A model may emit labels in its own vocabulary (`"PER"`, `"LOC"`, `"B-ORG"`)
+/// rather than the canonical taxonomy the rest of the toolkit speaks
+/// (`"person_name"`, `"location"`, `"organization"`). A [`LabelMap`] maps each
+/// raw string to its canonical [`LabelRef`].
 ///
-/// It is a utility for the *boundary* that adapts such a model, a NER
-/// backend that wraps a fixed-label or BIO-tagged model applies it before
-/// returning its spans, so the spans it emits already carry canonical
-/// labels and downstream code never sees the raw vocabulary. Backends that
-/// are given the canonical labels up front (zero-shot models) don't need
-/// it. Lives here in `elide-core` so any modality's boundary can reuse it.
+/// It is a utility for the *boundary* that adapts such a model, a NER backend
+/// that wraps a fixed-label or BIO-tagged model applies it before returning its
+/// spans, so the spans it emits already carry canonical labels and downstream
+/// code never sees the raw vocabulary. Backends that are given the canonical
+/// labels up front (zero-shot models) don't need it. Lives here in `elide-core`
+/// so any modality's boundary can reuse it.
 #[derive(Debug, Clone, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
@@ -42,13 +42,12 @@ impl LabelMap {
         Self::default()
     }
 
-    /// Identity map over every label id in `catalog`: each id maps to
-    /// a [`LabelRef`] of itself.
+    /// Identity map over every label id in `catalog`: each id maps to a
+    /// [`LabelRef`] of itself.
     ///
-    /// Convenience for a boundary whose model already emits canonical label
-    /// ids (or has been calibrated to): [`get`] passes those labels
-    /// through unchanged, and any id absent from `catalog` returns
-    /// `None`.
+    /// Convenience for a boundary whose model already emits canonical label ids
+    /// (or has been calibrated to): [`get`] passes those labels through
+    /// unchanged, and any id absent from `catalog` returns `None`.
     ///
     /// [`get`]: Self::get
     #[must_use]

@@ -11,8 +11,8 @@ use elide::modality::{ChunkReader as _, DataReader as _, DataWriter as _};
 use elide::redaction::{Disposition, HiddenContent, HiddenContentPolicy, Redactions};
 use elide_office::fixtures::part_names;
 
-/// The two-sheet workbook whose shared string is reused across sheets, for
-/// the de-share / cell-addressing mechanics tests.
+/// The two-sheet workbook whose shared string is reused across sheets, for the
+/// de-share / cell-addressing mechanics tests.
 const SAMPLE: &[u8] = include_bytes!("../testdata/xlsx/shared_across_sheets.xlsx");
 
 /// A real Excel-authored workbook with a header row, for the column-context

@@ -1,10 +1,9 @@
 //! Polish NIP (Numer Identyfikacji Podatkowej) validator.
 //!
-//! 10 digits. Check digit per Ustawa z dnia 13 października 1995
-//! r. o zasadach ewidencji i identyfikacji podatników: weights
-//! `[6, 5, 7, 2, 3, 4, 5, 6, 7]` over the first 9 digits;
-//! check = `sum mod 11`. A computed value of 10 means the NIP is
-//! invalid (never assigned).
+//! 10 digits. Check digit per Ustawa z dnia 13 października 1995 r. o zasadach
+//! ewidencji i identyfikacji podatników: weights `[6, 5, 7, 2, 3, 4, 5, 6, 7]`
+//! over the first 9 digits; check = `sum mod 11`. A computed value of 10 means
+//! the NIP is invalid (never assigned).
 
 /// Return `true` when `value` is a valid 10-digit Polish NIP.
 ///

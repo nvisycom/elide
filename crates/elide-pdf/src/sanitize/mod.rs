@@ -14,10 +14,10 @@
 //!   images, and operators the specification does not define are cut.
 //! - **The resources that content names**, each copied as its kind with only
 //!   the keys the specification defines for it ([`keys`], [`copy`]); forms,
-//!   tiling patterns, and Type3 glyphs are rebuilt as content in turn, a
-//!   simple font's glyphs and widths are pinned ([`font`]), and an image is
-//!   written as its samples or the file it is stored as ([`image`]). A
-//!   resource a page lists but never draws is not copied.
+//!   tiling patterns, and Type3 glyphs are rebuilt as content in turn, a simple
+//!   font's glyphs and widths are pinned ([`font`]), and an image is written as
+//!   its samples or the file it is stored as ([`image`]). A resource a page
+//!   lists but never draws is not copied.
 //! - **Links to a place in the document**, with their destination resolved to
 //!   the copied page.
 //! - **The attached files**, under neutral names ([`files`]).
@@ -31,11 +31,11 @@
 //! What the rebuild writes is in a normal form ([`normal`]) that everything
 //! reading it afterwards may count on.
 //!
-//! The codec rebuilds at decode, so detection reads exactly what will ship.
-//! At encode, the document written (the rebuild, or the rebuild with its
-//! redactions applied) is checked, not rebuilt again: it is in the normal
-//! form, and a trial rebuild of it drops nothing ([`check`]). A document
-//! that fails the check is refused.
+//! The codec rebuilds at decode, so detection reads exactly what will ship. At
+//! encode, the document written (the rebuild, or the rebuild with its
+//! redactions applied) is checked, not rebuilt again: it is in the normal form,
+//! and a trial rebuild of it drops nothing ([`check`]). A document that fails
+//! the check is refused.
 
 mod check;
 mod content;
@@ -73,25 +73,23 @@ const MAX_NESTING: usize = 32;
 /// The most a rebuild copies, in bytes: each value costs what it holds (a
 /// string's or name's bytes, a stream's data, the content it reads and the
 /// content and samples it writes anew) and a fixed amount more. A value
-/// referenced many times is copied each time, so arrays referring to arrays,
-/// a large string referred to again and again, or a content stream many
-/// glyphs or scopes draw, could otherwise expand far past the source.
+/// referenced many times is copied each time, so arrays referring to arrays, a
+/// large string referred to again and again, or a content stream many glyphs or
+/// scopes draw, could otherwise expand far past the source.
 const MAX_COPIED_BYTES: usize = 1 << 28;
 
 /// What a copied value costs beyond the bytes it holds.
 const VALUE_COST: usize = 8;
 
-/// The document rebuilt with only what draws its pages, its internal links,
-/// and its attached files, with the record of what the source held that it
-/// did not copy.
+/// The document rebuilt with only what draws its pages, its internal links, and
+/// its attached files, with the record of what the source held that it did not
+/// copy.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if a
-/// content stream cannot be decoded or encoded, or the rebuild cannot be
-/// saved, and
-/// [`ErrorKind::ResourceLimit`] for
-/// content that decodes past its bound or nests too deep.
+/// [`ErrorKind::MalformedInput`] if a content stream cannot be decoded or
+/// encoded, or the rebuild cannot be saved, and [`ErrorKind::ResourceLimit`]
+/// for content that decodes past its bound or nests too deep.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
@@ -117,8 +115,8 @@ pub(crate) struct Rebuilt {
     pub(crate) stripped: StrippedContent,
 }
 
-/// Rebuild `source`: a new document holding only what draws its pages, and
-/// what it did not copy.
+/// Rebuild `source`: a new document holding only what draws its pages, and what
+/// it did not copy.
 fn rebuild(source: &Document) -> Result<(Document, StrippedContent)> {
     let mut builder = Builder::new(source);
     builder.run()?;
@@ -127,28 +125,28 @@ fn rebuild(source: &Document) -> Result<(Document, StrippedContent)> {
     Ok((out, stripped))
 }
 
-/// One copy of a source object: the index in [`Builder::scopes`] of the
-/// scope it was copied for, when it depends on that scope, and its id.
+/// One copy of a source object: the index in [`Builder::scopes`] of the scope
+/// it was copied for, when it depends on that scope, and its id.
 type ScopedCopy = (Option<usize>, ObjectId);
 
-/// What a copy is made for: the source object, the kind it is copied as,
-/// and, for a form, whether its caller's font is lost.
+/// What a copy is made for: the source object, the kind it is copied as, and,
+/// for a form, whether its caller's font is lost.
 type CopyKey = (ObjectId, Kind, bool);
 
 /// The state of one rebuild.
 struct Builder<'a> {
     source: &'a Document,
     out: Document,
-    /// The copies of each source object, by the kind it was copied as (and,
-    /// for a form, whether its caller's font is lost): one per scope for an
-    /// object whose copy depends on the scope it is drawn in, and one for
-    /// anything else.
+    /// The copies of each source object, by the kind it was copied as (and, for
+    /// a form, whether its caller's font is lost): one per scope for an object
+    /// whose copy depends on the scope it is drawn in, and one for anything
+    /// else.
     copies: HashMap<CopyKey, Vec<ScopedCopy>>,
-    /// Each scope a copy depends on, its resource dictionaries kept once:
-    /// equal resources resolve every name alike, so they share copies.
+    /// Each scope a copy depends on, its resource dictionaries kept once: equal
+    /// resources resolve every name alike, so they share copies.
     scopes: Vec<Vec<Dictionary>>,
-    /// Whether the copy being made depends on the scope it is copied in: it,
-    /// or an object it holds, is content that borrows that scope.
+    /// Whether the copy being made depends on the scope it is copied in: it, or
+    /// an object it holds, is content that borrows that scope.
     scoped: bool,
     /// The id each source page's copy takes.
     pages: BTreeMap<ObjectId, ObjectId>,
@@ -206,15 +204,14 @@ impl<'a> Builder<'a> {
         self.record(record::entry(key));
     }
 
-    /// The rebuild: what the source holds outside its pages recorded, its
-    /// pages copied under a fresh page tree and catalog, and the resources
-    /// its pages list but never draw recorded.
+    /// The rebuild: what the source holds outside its pages recorded, its pages
+    /// copied under a fresh page tree and catalog, and the resources its pages
+    /// list but never draw recorded.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`]
-    /// for a source with no catalog; as [`page`] and
-    /// [`copy`].
+    /// [`ErrorKind::MalformedInput`] for a source with no catalog; as [`page`]
+    /// and [`copy`].
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     /// [`page`]: Self::page
@@ -235,8 +232,8 @@ impl<'a> Builder<'a> {
         Ok(())
     }
 
-    /// Record what the rebuild leaves behind outside the pages: the objects
-    /// no `reachable` reference reaches (prior revisions), and the trailer's,
+    /// Record what the rebuild leaves behind outside the pages: the objects no
+    /// `reachable` reference reaches (prior revisions), and the trailer's,
     /// `catalog`'s and its name trees' entries it doesn't carry.
     fn record_unread(&mut self, catalog: &Dictionary, reachable: &HashSet<ObjectId>) {
         let source = self.source;
@@ -269,8 +266,8 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Copy every page of the source under one fresh page-tree node,
-    /// returning its id.
+    /// Copy every page of the source under one fresh page-tree node, returning
+    /// its id.
     ///
     /// # Errors
     ///
@@ -336,9 +333,9 @@ impl<'a> Builder<'a> {
         Ok(())
     }
 
-    /// Record the resources a resource dictionary lists (a font, form,
-    /// image, graphics state, shading, pattern or colour space), `reachable`
-    /// in the source, that no content copied uses.
+    /// Record the resources a resource dictionary lists (a font, form, image,
+    /// graphics state, shading, pattern or colour space), `reachable` in the
+    /// source, that no content copied uses.
     fn record_undisplayed(&mut self, reachable: &HashSet<ObjectId>) {
         let source = self.source;
         let copied: HashSet<ObjectId> = self
@@ -383,8 +380,8 @@ fn parse_version(version: &str) -> Option<(u32, u32)> {
     Some((major.parse().ok()?, minor.parse().ok()?))
 }
 
-/// The resource categories whose entries the rebuild copies only when
-/// content uses them.
+/// The resource categories whose entries the rebuild copies only when content
+/// uses them.
 const USED_CATEGORIES: [&[u8]; 6] = [
     b"Font",
     b"XObject",
@@ -394,9 +391,9 @@ const USED_CATEGORIES: [&[u8]; 6] = [
     b"ColorSpace",
 ];
 
-/// Collect into `out` every object a resource dictionary within `object`
-/// lists under a category of [`USED_CATEGORIES`]: each a dictionary or
-/// stream, which a copy of it is made of.
+/// Collect into `out` every object a resource dictionary within `object` lists
+/// under a category of [`USED_CATEGORIES`]: each a dictionary or stream, which
+/// a copy of it is made of.
 fn listed_resources(doc: &Document, object: &Object, depth: usize, out: &mut HashSet<ObjectId>) {
     if depth > MAX_NESTING {
         return;

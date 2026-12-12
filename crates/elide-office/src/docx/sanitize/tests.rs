@@ -14,9 +14,9 @@ const DOCUMENT: &str =
 const COMMENTS: &str =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml";
 
-/// A Word document whose body carries a picture's description, a
-/// hyperlink's tooltip, a content control's title and tag, a table caption,
-/// and a tracked insertion, with a comments part beside it.
+/// A Word document whose body carries a picture's description, a hyperlink's
+/// tooltip, a content control's title and tag, a table caption, and a tracked
+/// insertion, with a comments part beside it.
 fn document() -> Vec<u8> {
     let body = format!(
         r#"<?xml version="1.0"?><w:document xmlns:w="{W}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body><w:p><w:hyperlink w:anchor="top" w:tooltip="Jane's page"><w:r><w:t>link</w:t></w:r></w:hyperlink><w:r><w:drawing><wp:inline><wp:docPr id="1" name="Picture 1" descr="C:\Users\jane\photo.jpg"/></wp:inline></w:drawing></w:r><w:ins w:id="1" w:author="Jane Roe" w:date="2024-01-02T03:04:05Z"><w:r><w:t>added</w:t></w:r></w:ins></w:p><w:sdt><w:sdtPr><w:alias w:val="Patient"/><w:tag w:val="patient-name"/></w:sdtPr><w:sdtContent><w:p/></w:sdtContent></w:sdt><w:tbl><w:tblPr><w:tblCaption w:val="Salaries of Jane Roe"/></w:tblPr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl></w:body></w:document>"#
@@ -31,8 +31,8 @@ fn document() -> Vec<u8> {
         ])
 }
 
-/// A picture's payload, a VML picture bullet, and an SVG image survive
-/// the schema rebuild.
+/// A picture's payload, a VML picture bullet, and an SVG image survive the
+/// schema rebuild.
 #[test]
 fn pictures_and_svg_images_are_kept() {
     let body = format!(
@@ -153,8 +153,8 @@ fn redacted_collaboration_surfaces_its_authors_and_drops_its_dates() {
 /// The strict wordprocessing namespace.
 const STRICT_W: &str = "http://purl.oclc.org/ooxml/wordprocessingml/main";
 
-/// A strict document's tracked revisions and comment anchors are resolved
-/// as a transitional one's.
+/// A strict document's tracked revisions and comment anchors are resolved as a
+/// transitional one's.
 #[test]
 fn strict_revisions_are_resolved() {
     let body = format!(
@@ -234,8 +234,8 @@ fn a_property_part_off_its_usual_path_goes() {
     check(&out, policy, &WordFormat).unwrap();
 }
 
-/// An accepted insertion's children keep the namespaces it declared, and
-/// its siblings are left as they were.
+/// An accepted insertion's children keep the namespaces it declared, and its
+/// siblings are left as they were.
 #[test]
 fn an_accepted_insertion_hands_its_namespaces_to_its_children() {
     let body = format!(

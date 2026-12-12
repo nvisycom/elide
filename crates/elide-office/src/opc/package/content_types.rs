@@ -3,11 +3,11 @@
 //!
 //! OPC types a part by an `<Override PartName="/word/document.xml" …>` for that
 //! exact part, else by a `<Default Extension="xml" …>` for its extension. Part
-//! names and extensions compare ASCII case-insensitively, as OPC requires.
-//! The manifest is read as [`package_xml`] cuts it down
-//! to its OPC vocabulary, so it types every part the same before and after.
-//! The content types named in more than one place sit here too, lowercased
-//! as a part's content type is compared.
+//! names and extensions compare ASCII case-insensitively, as OPC requires. The
+//! manifest is read as [`package_xml`] cuts it down to its OPC vocabulary, so
+//! it types every part the same before and after. The content types named in
+//! more than one place sit here too, lowercased as a part's content type is
+//! compared.
 //!
 //! [`package_xml`]: super::package_xml
 
@@ -71,8 +71,8 @@ impl ContentType {
 pub(crate) struct ContentTypes {
     /// Lowercased extension → content type.
     defaults: HashMap<String, ContentType>,
-    /// Part path (no leading `/`) → content type; a [`PartPath`] compares
-    /// ASCII case-insensitively.
+    /// Part path (no leading `/`) → content type; a [`PartPath`] compares ASCII
+    /// case-insensitively.
     overrides: HashMap<PartPath, ContentType>,
 }
 

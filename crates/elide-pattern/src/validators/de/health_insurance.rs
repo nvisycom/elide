@@ -1,12 +1,10 @@
 //! German Krankenversicherungsnummer (KVNR) checksum validator.
 //!
-//! 10-character KVNR: leading letter + 8 digits + check digit.
-//! GKV §290 SGB V Anlage 1 expands the letter to its 2-digit
-//! 1-based ordinal (A→01, B→02, …, Z→26), concatenates with the
-//! 8 data digits, weights the resulting 10 digits with the
-//! alternating factors `[1,2,1,2,1,2,1,2,1,2]`, cross-sums any
-//! product ≥ 10, and asserts the total mod 10 equals the check
-//! digit.
+//! 10-character KVNR: leading letter + 8 digits + check digit. GKV §290 SGB V
+//! Anlage 1 expands the letter to its 2-digit 1-based ordinal (A→01, B→02, …,
+//! Z→26), concatenates with the 8 data digits, weights the resulting 10 digits
+//! with the alternating factors `[1,2,1,2,1,2,1,2,1,2]`, cross-sums any product
+//! ≥ 10, and asserts the total mod 10 equals the check digit.
 
 /// Return `true` when `value` is a valid German KVNR, a letter and 9 digits.
 ///

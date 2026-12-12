@@ -1,5 +1,5 @@
-//! What one walk over a document saw: the hidden content stripped, the
-//! charsets its text was read in, the policy, the format, and the engine.
+//! What one walk over a document saw: the hidden content stripped, the charsets
+//! its text was read in, the policy, the format, and the engine.
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -14,8 +14,8 @@ use crate::PartId;
 /// The version of the engine that walked the document.
 pub(crate) const ENGINE: &str = env!("CARGO_PKG_VERSION");
 
-/// What one walk over the document saw, which the report keeps whole until
-/// the next walk replaces it.
+/// What one walk over the document saw, which the report keeps whole until the
+/// next walk replaces it.
 #[derive(Debug, Default)]
 pub(crate) struct WalkRecord {
     /// The hidden content stripped.
@@ -24,8 +24,7 @@ pub(crate) struct WalkRecord {
     pub(crate) charsets: CharsetRecord,
     /// The policy the document's hidden content was handled under.
     pub(crate) policy: HiddenContentPolicy,
-    /// The document's format, as its [`FormatId`]
-    /// names it; empty until a walk.
+    /// The document's format, as its [`FormatId`] names it; empty until a walk.
     ///
     /// [`FormatId`]: elide_codec::FormatId
     pub(crate) format: String,
@@ -33,9 +32,9 @@ pub(crate) struct WalkRecord {
     pub(crate) engine: String,
 }
 
-/// What a walk saw of each document it decoded: the hidden content its
-/// decode stripped, and the charset its text was read in. Each visitor keeps
-/// one, which [`WalkRecord::new`] takes whole.
+/// What a walk saw of each document it decoded: the hidden content its decode
+/// stripped, and the charset its text was read in. Each visitor keeps one,
+/// which [`WalkRecord::new`] takes whole.
 #[derive(Debug, Default)]
 pub(crate) struct Seen {
     /// The hidden content stripped.
@@ -45,8 +44,8 @@ pub(crate) struct Seen {
 }
 
 impl WalkRecord {
-    /// What a walk over `document` saw: what its decodes did (`seen`), and
-    /// the document's policy and format, under this engine.
+    /// What a walk over `document` saw: what its decodes did (`seen`), and the
+    /// document's policy and format, under this engine.
     pub(crate) fn new(document: &elide_codec::Document, seen: Seen) -> Self {
         Self {
             stripped: seen.stripped,
@@ -110,9 +109,8 @@ impl StrippedRecord {
 ///
 /// As a [`Report`] records it. Never the stripped value itself, so the report
 /// can be shared without shipping what was removed. It serializes as
-/// `{ id, kind, item, count }`, its part's path as `id` and the item's
-/// [kind] beside it, so a consumer can group entries
-/// without its own table.
+/// `{ id, kind, item, count }`, its part's path as `id` and the item's [kind]
+/// beside it, so a consumer can group entries without its own table.
 ///
 /// [`Report`]: super::Report
 /// [kind]: HiddenContent::kind
@@ -231,8 +229,8 @@ impl CharsetRecord {
 /// The charset a text part was read in, when it was not UTF-8: where, which,
 /// and how it was found.
 ///
-/// As a [`Report`] records it. It serializes as `{ id, charset,
-/// source }`, its part's path as `id`.
+/// As a [`Report`] records it. It serializes as `{ id, charset, source }`, its
+/// part's path as `id`.
 ///
 /// [`Report`]: super::Report
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -258,9 +256,9 @@ pub struct CharsetItem {
     pub source: CharsetSource,
 }
 
-/// A [`HiddenContent`] item written beside its [kind],
-/// as `{ kind, item }`, so a consumer can group entries without its own
-/// table. Read back, a `kind` that is not the item's is refused.
+/// A [`HiddenContent`] item written beside its [kind], as `{ kind, item }`, so
+/// a consumer can group entries without its own table. Read back, a `kind` that
+/// is not the item's is refused.
 ///
 /// [kind]: HiddenContent::kind
 #[derive(Debug, Clone, Copy)]

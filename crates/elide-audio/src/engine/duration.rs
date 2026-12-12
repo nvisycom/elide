@@ -18,8 +18,8 @@ use symphonia::default::get_probe;
 /// Probe the duration of `bytes` in milliseconds.
 ///
 /// `extension_hint` (e.g. `"wav"`, `"mp3"`) biases format detection. The
-/// duration comes from the first track's timebase and frame count; no
-/// samples are decoded.
+/// duration comes from the first track's timebase and frame count; no samples
+/// are decoded.
 ///
 /// # Errors
 ///

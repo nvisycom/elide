@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 /// A scalar a [`Point`] coordinate can hold: an integer or a float.
 ///
-/// A sealed, closed set (the numeric primitives this crate's geometry uses),
-/// so a `Point` cannot be built over an arbitrary type. Modelled on the way
+/// A sealed, closed set (the numeric primitives this crate's geometry uses), so
+/// a `Point` cannot be built over an arbitrary type. Modelled on the way
 /// `core`'s `NonZero<T>` constrains its parameter to a fixed set of primitives
 /// rather than an open arithmetic bound.
 pub trait Coordinate: sealed::Sealed + Copy + PartialEq + PartialOrd {
@@ -22,7 +22,8 @@ pub trait Coordinate: sealed::Sealed + Copy + PartialEq + PartialOrd {
     /// `origin + size`, the far corner of a box spanning `size` from this
     /// origin. Integer coordinates saturate at their maximum (a far-off origin
     /// plus a large size stays representable, giving a box that clamps to
-    /// nothing rather than overflowing); floating-point coordinates add plainly.
+    /// nothing rather than overflowing); floating-point coordinates add
+    /// plainly.
     #[must_use]
     fn advance(self, size: Self) -> Self;
 }
@@ -69,8 +70,8 @@ impl_coordinate!(float: f32 => "F32", f64 => "F64");
 /// The coordinate basis is left to the consumer: pixel coordinates for a raster
 /// image, normalized `0.0..=1.0` coordinates for a resolution-independent
 /// region, or page units for a document. The scalar type is the [`Coordinate`]
-/// parameter, `Point<f64>` for a fractional geometric claim, `Point<u32>` for an
-/// integer pixel position.
+/// parameter, `Point<f64>` for a fractional geometric claim, `Point<u32>` for
+/// an integer pixel position.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Point<T: Coordinate> {

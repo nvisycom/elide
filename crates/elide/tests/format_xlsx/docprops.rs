@@ -20,7 +20,8 @@ use elide_office::fixtures::read_part;
 
 use super::FIXTURE;
 
-/// Whether the workbook's core properties still carry a create/modify timestamp.
+/// Whether the workbook's core properties still carry a create/modify
+/// timestamp.
 fn has_timestamp(xlsx: &[u8]) -> bool {
     read_part(xlsx, "docProps/core.xml")
         .map(|core| {

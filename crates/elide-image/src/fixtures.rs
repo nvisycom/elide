@@ -2,8 +2,8 @@
 //!
 //! A downstream crate testing metadata redaction needs a real image carrying
 //! real EXIF, and a way to check whether a tag survived a round-trip, without
-//! taking a direct dependency on `image` or `exifkit`. These helpers build
-//! and inspect such fixtures so the test stays in this crate's vocabulary.
+//! taking a direct dependency on `image` or `exifkit`. These helpers build and
+//! inspect such fixtures so the test stays in this crate's vocabulary.
 
 use std::io::Cursor;
 

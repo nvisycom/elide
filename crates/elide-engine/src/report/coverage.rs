@@ -1,5 +1,5 @@
-//! [`Analyzed`]: how far an analysis reached into a document, which the
-//! report records for its issuer.
+//! [`Analyzed`]: how far an analysis reached into a document, which the report
+//! records for its issuer.
 
 use std::collections::BTreeMap;
 
@@ -13,9 +13,9 @@ use crate::PartId;
 
 /// A modality analyzed, with the recognizers and enrichers that ran over it.
 ///
-/// A modality with no recognizer had nothing search its parts for the labels
-/// in scope; what its format labels as hidden content (a metadata field, a
-/// comment under `FlagEverything`) is still found, as the policy says.
+/// A modality with no recognizer had nothing search its parts for the labels in
+/// scope; what its format labels as hidden content (a metadata field, a comment
+/// under `FlagEverything`) is still found, as the policy says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[cfg_attr(
@@ -29,17 +29,16 @@ use crate::PartId;
     )
 )]
 pub struct Analyzed {
-    /// The modality's [name] (`text`,
-    /// `image`).
+    /// The modality's [name] (`text`, `image`).
     ///
     /// [name]: elide_core::modality::Modality::NAME
     pub modality: String,
     /// Each recognizer that searched its parts, in the order added.
     pub recognizers: Vec<ComponentId>,
     /// Each enricher whose output its recognizers searched (an OCR or
-    /// speech-to-text model), in the order run. A
-    /// [re-analysis] restores an earlier
-    /// output rather than running the enricher again, and still lists it.
+    /// speech-to-text model), in the order run. A [re-analysis] restores an
+    /// earlier output rather than running the enricher again, and still lists
+    /// it.
     ///
     /// [re-analysis]: crate::Orchestrator::re_analyze
     pub enrichers: Vec<ComponentId>,

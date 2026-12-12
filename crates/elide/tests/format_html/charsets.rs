@@ -1,5 +1,5 @@
-//! HTML in the charset its `<meta>` declares: read in it, redacted, and
-//! written back in it, so the declaration stays true.
+//! HTML in the charset its `<meta>` declares: read in it, redacted, and written
+//! back in it, so the declaration stays true.
 
 use elide::codec::{CharsetSource, FormatRegistry};
 use elide::modality::text::Text;
@@ -69,8 +69,8 @@ async fn a_declaration_left_once_the_one_read_by_is_taken_out_names_the_charset(
     Ok(())
 }
 
-/// A finding past what the sanitizer took out, in a charset that reads a
-/// byte as two, addresses the bytes as they came.
+/// A finding past what the sanitizer took out, in a charset that reads a byte
+/// as two, addresses the bytes as they came.
 #[tokio::test]
 async fn a_finding_after_a_stripped_element_addresses_the_source_bytes() -> Result<()> {
     let source: &[u8] = b"<html><head><meta charset=\"windows-1252\"></head><body>\

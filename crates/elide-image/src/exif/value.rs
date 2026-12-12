@@ -9,8 +9,8 @@ use exifkit::value::{Value, ValueError};
 use super::tags::Field;
 
 impl Field {
-    /// The field's value in `exif` as text, or `None` when the image carries
-    /// no readable value for it.
+    /// The field's value in `exif` as text, or `None` when the image carries no
+    /// readable value for it.
     pub(super) fn render(self, exif: &Exif) -> Option<String> {
         match self {
             Self::GpsLatitude => coordinate(
@@ -64,9 +64,9 @@ fn trimmed(raw: &str) -> Option<String> {
 
 /// A GPS coordinate as decimal degrees with its hemisphere (`51.500700 N`),
 /// from exifkit's signed `degrees` and the `[positive, negative]` hemisphere
-/// letters. A coordinate that does not decode (a zero denominator, a
-/// hemisphere that is neither letter) renders as nothing, so a reduction
-/// removes it; one without a reference tag renders without a hemisphere.
+/// letters. A coordinate that does not decode (a zero denominator, a hemisphere
+/// that is neither letter) renders as nothing, so a reduction removes it; one
+/// without a reference tag renders without a hemisphere.
 ///
 /// The reference must be the hemisphere letter alone: exifkit reads only its
 /// first letter, so text after it would be kept by a reduction without
@@ -139,8 +139,8 @@ mod tests {
         exif.insert(Entry::new(tag, value)).unwrap();
     }
 
-    /// A coordinate renders in decimal degrees with its hemisphere, which
-    /// the sign picks.
+    /// A coordinate renders in decimal degrees with its hemisphere, which the
+    /// sign picks.
     #[test]
     fn a_coordinate_renders_with_its_hemisphere() {
         let exif = gps(|exif| {

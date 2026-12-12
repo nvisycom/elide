@@ -1,5 +1,5 @@
-//! Forms and tiling patterns drawn from a content stream, walked in place
-//! under the state they inherit, within the walk's depth and total limits.
+//! Forms and tiling patterns drawn from a content stream, walked in place under
+//! the state they inherit, within the walk's depth and total limits.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
@@ -20,8 +20,8 @@ use crate::pdf::reader::{
 };
 
 /// A soft mask group queued to be walked once the page's own text is: the
-/// group, with the nesting depth left where its graphics state was set, and
-/// the CTM there.
+/// group, with the nesting depth left where its graphics state was set, and the
+/// CTM there.
 pub(super) struct Mask<'d> {
     group: Nested<'d>,
     ctm: Matrix,
@@ -29,13 +29,13 @@ pub(super) struct Mask<'d> {
     cell: Option<ObjectId>,
 }
 
-/// The most glyph boxes a page's tiling patterns place on the tiles they
-/// paint, together, so a pattern of tiny tiles over a large region is
-/// refused rather than placed without bound.
+/// The most glyph boxes a page's tiling patterns place on the tiles they paint,
+/// together, so a pattern of tiny tiles over a large region is refused rather
+/// than placed without bound.
 pub(super) const MAX_TILED_GLYPHS: usize = 1 << 20;
 
-/// The most tiles one pattern's regions name, counted before those named
-/// twice are merged, so regions painted over and over cost their work.
+/// The most tiles one pattern's regions name, counted before those named twice
+/// are merged, so regions painted over and over cost their work.
 const MAX_TILE_CANDIDATES: f64 = (1u64 << 22) as f64;
 
 /// The most comparisons of a placed glyph box with the regions covering its
@@ -52,16 +52,15 @@ pub(super) struct Nested<'d> {
 }
 
 /// A tiling pattern's cell, walked: the pattern as selected, and the glyph
-/// boxes its text has as walked in pattern space (through its `/Matrix`
-/// alone), placed on its tiles once every cell is.
+/// boxes its text has as walked in pattern space (through its `/Matrix` alone),
+/// placed on its tiles once every cell is.
 pub(super) struct Cell<'d> {
     pattern: Nested<'d>,
     glyphs: Vec<GlyphRect>,
 }
 
-/// The placements found so far: each pattern's tiles, the patterns being
-/// placed (so one painted in its own cell stops there), and the tiles
-/// counted.
+/// The placements found so far: each pattern's tiles, the patterns being placed
+/// (so one painted in its own cell stops there), and the tiles counted.
 #[derive(Default)]
 struct Placements {
     done: BTreeMap<ObjectId, Vec<Tile>>,
@@ -70,16 +69,16 @@ struct Placements {
 }
 
 /// One tile a pattern paints: the transform taking its cell, as walked, onto
-/// it, and the device-space regions painting it there, each apart, which
-/// bound what of the cell shows.
+/// it, and the device-space regions painting it there, each apart, which bound
+/// what of the cell shows.
 #[derive(Debug, Clone)]
 struct Tile {
     transform: Matrix,
     coverage: Vec<DeviceRect>,
 }
 
-/// How a tiling pattern lays its tiles out: its `/Matrix`, its cell
-/// (`/BBox`), and its steps.
+/// How a tiling pattern lays its tiles out: its `/Matrix`, its cell (`/BBox`),
+/// and its steps.
 struct Layout {
     matrix: Matrix,
     cell: [f64; 4],
@@ -110,10 +109,10 @@ impl Nested<'_> {
 
 impl Layout {
     /// The tiles, laid out in `space`, whose cell overlaps one of `regions`,
-    /// each once, by column and row, with the distinct regions that overlap
-    /// it; `None` past [`MAX_TILED_GLYPHS`] tiles, when the regions name more
-    /// than [`MAX_TILE_CANDIDATES`] together with those counted in
-    /// `candidates` already, or tiles too far out to place.
+    /// each once, by column and row, with the distinct regions that overlap it;
+    /// `None` past [`MAX_TILED_GLYPHS`] tiles, when the regions name more than
+    /// [`MAX_TILE_CANDIDATES`] together with those counted in `candidates`
+    /// already, or tiles too far out to place.
     fn tiles<'r>(
         &self,
         space: Matrix,
@@ -158,8 +157,8 @@ impl Layout {
     }
 
     /// The first and last column, then the first and last row, of the tiles
-    /// whose cell overlaps `area`, in pattern space: as floats until they
-    /// are known to be few and placeable.
+    /// whose cell overlaps `area`, in pattern space: as floats until they are
+    /// known to be few and placeable.
     fn overlapped(&self, area: DeviceRect) -> [f64; 4] {
         let [low_x, low_y, high_x, high_y] = self.cell;
         let span = |low: f64, high: f64, low_cell: f64, high_cell: f64, step: f64| {
@@ -173,9 +172,9 @@ impl Layout {
         [first_column, last_column, first_row, last_row]
     }
 
-    /// The transform taking the cell as walked (in pattern space, through
-    /// its `/Matrix`) onto the tile at `column` and `row` of the pattern laid
-    /// out in `space`.
+    /// The transform taking the cell as walked (in pattern space, through its
+    /// `/Matrix`) onto the tile at `column` and `row` of the pattern laid out
+    /// in `space`.
     fn placement(&self, space: Matrix, (column, row): (i64, i64)) -> Option<Matrix> {
         let to_cell = self.matrix.inverse()?;
         let step = Matrix::translation(column as f64 * self.x_step, row as f64 * self.y_step);
@@ -233,9 +232,9 @@ impl<'d> Walk<'_, 'd> {
     }
 
     /// The tiling pattern named `name` in `scope`, the pattern a `scn`/`SCN`
-    /// selects to paint with: queued to be walked once the page's own text
-    /// is, if it is not already. `None` for a shading pattern, which draws no
-    /// text, or a name that is no pattern.
+    /// selects to paint with: queued to be walked once the page's own text is,
+    /// if it is not already. `None` for a shading pattern, which draws no text,
+    /// or a name that is no pattern.
     pub(super) fn select_pattern(
         &mut self,
         name: &[u8],
@@ -264,12 +263,12 @@ impl<'d> Walk<'_, 'd> {
         Some(id)
     }
 
-    /// Queue the group of the soft mask the graphics state `graphics` sets,
-    /// if it sets one, to be walked once the page's own text is: the group is
+    /// Queue the group of the soft mask the graphics state `graphics` sets, if
+    /// it sets one, to be walked once the page's own text is: the group is
     /// drawn under `ctm`, the CTM where the state is set, in a graphics state
     /// of its own (11.6.5.2), and the text it draws shows wherever the mask
-    /// lets later painting through. Read apart from the text around the
-    /// state, it never falls inside a word the page draws across it.
+    /// lets later painting through. Read apart from the text around the state,
+    /// it never falls inside a word the page draws across it.
     pub(super) fn select_soft_mask(&mut self, graphics: &'d Dictionary, ctm: Matrix, depth: u8) {
         let doc = self.doc;
         let Some(id) = graphics
@@ -291,9 +290,9 @@ impl<'d> Walk<'_, 'd> {
         }
     }
 
-    /// Walk the queued soft mask group `mask`, its text set apart from the
-    /// text around it. A mask set in a tiling pattern's cell draws in that
-    /// cell, so its glyph boxes join the cell's, placed on every tile.
+    /// Walk the queued soft mask group `mask`, its text set apart from the text
+    /// around it. A mask set in a tiling pattern's cell draws in that cell, so
+    /// its glyph boxes join the cell's, placed on every tile.
     ///
     /// # Errors
     ///
@@ -322,9 +321,8 @@ impl<'d> Walk<'_, 'd> {
         })
     }
 
-    /// Run `walk`, the text it reads set apart from the text around it by a
-    /// gap on each side, from a pen of its own; one that reads none leaves no
-    /// gap.
+    /// Run `walk`, the text it reads set apart from the text around it by a gap
+    /// on each side, from a pen of its own; one that reads none leaves no gap.
     fn set_apart<T>(&mut self, walk: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         let before = *self.accum.next_char;
         let accum = &mut self.accum;
@@ -350,13 +348,12 @@ impl<'d> Walk<'_, 'd> {
     /// A pattern's cell is drawn in its own graphics state, so it inherits no
     /// font, pen or painting. It is walked once, in pattern space (through its
     /// `/Matrix` alone), whatever space selects it; each tile it paints maps
-    /// that walk into the space it is painted in (8.7.3.1). Its text is located once,
-    /// however many tiles show it or times it is selected, and deleting it from
-    /// the one stream removes it from every tile; its glyph boxes are held
-    /// back, to be placed on its tiles once every cell is walked
-    /// ([`place_tiles`]). Text it draws is set apart from
-    /// the text around it by a gap on each side; one that draws none leaves no
-    /// gap.
+    /// that walk into the space it is painted in (8.7.3.1). Its text is located
+    /// once, however many tiles show it or times it is selected, and deleting
+    /// it from the one stream removes it from every tile; its glyph boxes are
+    /// held back, to be placed on its tiles once every cell is walked
+    /// ([`place_tiles`]). Text it draws is set apart from the text around it by
+    /// a gap on each side; one that draws none leaves no gap.
     ///
     /// # Errors
     ///
@@ -390,18 +387,17 @@ impl<'d> Walk<'_, 'd> {
             .extend(painted.into_iter().map(|painted| (cell, painted)));
     }
 
-    /// Place each walked cell's glyph boxes on every tile its pattern
-    /// paints: those whose cell overlaps a region painted with it, each
-    /// region on the grid of the space it was painted in, and a region
-    /// painted in another pattern's cell on each of that pattern's tiles. A
-    /// pattern that paints nothing shows its text nowhere.
+    /// Place each walked cell's glyph boxes on every tile its pattern paints:
+    /// those whose cell overlaps a region painted with it, each region on the
+    /// grid of the space it was painted in, and a region painted in another
+    /// pattern's cell on each of that pattern's tiles. A pattern that paints
+    /// nothing shows its text nowhere.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`] if
-    /// the page's patterns would place more than [`MAX_TILED_GLYPHS`] glyph
-    /// boxes, or compare them with more than [`MAX_COVERAGE_CHECKS`] regions,
-    /// or as [`placements`].
+    /// [`ErrorKind::ResourceLimit`] if the page's patterns would place more
+    /// than [`MAX_TILED_GLYPHS`] glyph boxes, or compare them with more than
+    /// [`MAX_COVERAGE_CHECKS`] regions, or as [`placements`].
     ///
     /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     /// [`placements`]: Self::placements
@@ -465,16 +461,15 @@ impl<'d> Walk<'_, 'd> {
         Ok(())
     }
 
-    /// Each tile pattern `id` paints, kept in `placed`, `nesting` patterns
-    /// deep in the cells that paint it. A pattern painted, through other
-    /// cells, in its own cell paints nothing more through that.
+    /// Each tile pattern `id` paints, kept in `placed`, `nesting` patterns deep
+    /// in the cells that paint it. A pattern painted, through other cells, in
+    /// its own cell paints nothing more through that.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`] if
-    /// it tiles more than [`MAX_TILED_GLYPHS`] times, its regions name more
-    /// than [`MAX_TILE_CANDIDATES`] tiles, or cells paint it through more
-    /// than [`MAX_XOBJECT_DEPTH`] others.
+    /// [`ErrorKind::ResourceLimit`] if it tiles more than [`MAX_TILED_GLYPHS`]
+    /// times, its regions name more than [`MAX_TILE_CANDIDATES`] tiles, or
+    /// cells paint it through more than [`MAX_XOBJECT_DEPTH`] others.
     ///
     /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn placements(&self, id: ObjectId, placed: &mut Placements, nesting: usize) -> Result<()> {
@@ -511,8 +506,8 @@ impl<'d> Walk<'_, 'd> {
     }
 
     /// The regions painted with pattern `id`, grouped by the space each was
-    /// painted in: on the page directly, or, painted in another pattern's cell, on
-    /// each of that pattern's tiles as far as the tile shows, `nesting`
+    /// painted in: on the page directly, or, painted in another pattern's cell,
+    /// on each of that pattern's tiles as far as the tile shows, `nesting`
     /// patterns deep.
     ///
     /// # Errors
@@ -563,8 +558,8 @@ impl<'d> Walk<'_, 'd> {
         Ok(by_space.into_values().collect())
     }
 
-    /// The error for a page whose patterns place more glyph boxes, or
-    /// compare them with more regions, than are counted.
+    /// The error for a page whose patterns place more glyph boxes, or compare
+    /// them with more regions, than are counted.
     fn over_placed(&self) -> Error {
         Error::resource_limit(format!(
             "page {} tiles its patterns' text into more glyph boxes than are placed",
@@ -621,13 +616,13 @@ impl<'d> Walk<'_, 'd> {
     }
 
     /// Charge one walk, of content decoding to `decoded` bytes, against the
-    /// page's budgets. Exhausting either means a page fans out further than
-    /// any legitimate document, so the walk fails closed rather than run away.
+    /// page's budgets. Exhausting either means a page fans out further than any
+    /// legitimate document, so the walk fails closed rather than run away.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`]
-    /// past [`MAX_WALKED_BYTES`] decoded or [`MAX_XOBJECT_WALKS`] walks.
+    /// [`ErrorKind::ResourceLimit`] past [`MAX_WALKED_BYTES`] decoded or
+    /// [`MAX_XOBJECT_WALKS`] walks.
     ///
     /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn charge_walk(&mut self, decoded: usize) -> Result<()> {
@@ -651,11 +646,11 @@ impl<'d> Walk<'_, 'd> {
     }
 }
 
-/// `graphics` as the form or tiling pattern `stream` draws its content
-/// under: its `/Matrix` (the identity when absent or malformed) composed onto
-/// the CTM, mapping its content into the space it is drawn in (8.10.1,
-/// 8.7.3.1), and clipped to its `/BBox` in that space, within whatever clips
-/// its caller (8.10.1).
+/// `graphics` as the form or tiling pattern `stream` draws its content under:
+/// its `/Matrix` (the identity when absent or malformed) composed onto the CTM,
+/// mapping its content into the space it is drawn in (8.10.1, 8.7.3.1), and
+/// clipped to its `/BBox` in that space, within whatever clips its caller
+/// (8.10.1).
 fn drawn_in(doc: &Document, stream: &Stream, graphics: &mut Graphics<'_>) {
     let matrix = Matrix::of(doc, &stream.dict);
     graphics.state.ctm = matrix.then(graphics.state.ctm);

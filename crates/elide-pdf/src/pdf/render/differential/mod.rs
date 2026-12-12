@@ -1,18 +1,18 @@
 //! Where the reader places each glyph, against where PDFium places it.
 //!
-//! A document is read as the codec reads every document: rebuilt, every
-//! font's widths and encoding pinned. Against PDFium reading the same
-//! rebuilt document, each glyph the reader places must be drawn from where a
-//! character PDFium reads as it does is drawn from, on the page.
+//! A document is read as the codec reads every document: rebuilt, every font's
+//! widths and encoding pinned. Against PDFium reading the same rebuilt
+//! document, each glyph the reader places must be drawn from where a character
+//! PDFium reads as it does is drawn from, on the page.
 //!
 //! That alone can't catch a width misread from a font program, which the
-//! rebuild would pin as misread, so PDFium reads the source document too,
-//! each glyph moving the pen to the next as far as PDFium's does, where the
-//! source gives widths every renderer reads alike: a program, through
-//! FreeType, or the font's own. A font naming a standard face and giving no
-//! widths is as wide as the renderer's substitute for the face makes it,
-//! which differs by renderer and platform; that is what the rebuild pins,
-//! so only its rebuilt document is compared.
+//! rebuild would pin as misread, so PDFium reads the source document too, each
+//! glyph moving the pen to the next as far as PDFium's does, where the source
+//! gives widths every renderer reads alike: a program, through FreeType, or the
+//! font's own. A font naming a standard face and giving no widths is as wide as
+//! the renderer's substitute for the face makes it, which differs by renderer
+//! and platform; that is what the rebuild pins, so only its rebuilt document is
+//! compared.
 //!
 //! [`cases`] holds documents built for one kind of font or text state each;
 //! [`corpus`], real documents.
@@ -35,8 +35,8 @@ use crate::pdf::reader::font::font_file;
 use crate::pdf::reader::{DictionaryExt, Point, Vector};
 use crate::sanitize::Rebuild;
 
-/// How far apart two positions may be, in points: PDFium sums a line's
-/// advances as `f32`s. A thousandth of an em at 12 points is 0.012.
+/// How far apart two positions may be, in points: PDFium sums a line's advances
+/// as `f32`s. A thousandth of an em at 12 points is 0.012.
 const TOLERANCE: f64 = 3e-3;
 
 /// Whether `a` and `b` are the same point, within [`TOLERANCE`].
@@ -49,19 +49,18 @@ fn negligible(by: Vector) -> bool {
     by.x.abs() <= TOLERANCE && by.y.abs() <= TOLERANCE
 }
 
-/// A glyph the reader places, or a character PDFium reads: what it reads
-/// as, and where on the page it is drawn from.
+/// A glyph the reader places, or a character PDFium reads: what it reads as,
+/// and where on the page it is drawn from.
 #[derive(Debug)]
 struct Placed<T> {
     text: T,
     origin: Point,
 }
 
-/// `source` rebuilt, as the codec reads it, with every width a font gives
-/// cut to a whole number, as PDFium reads it (it keeps a simple or composite
-/// font's widths as integers, where the spec, Acrobat and pdf.js read the
-/// number given). A Type3 font's widths are left whole, as PDFium scales
-/// them.
+/// `source` rebuilt, as the codec reads it, with every width a font gives cut
+/// to a whole number, as PDFium reads it (it keeps a simple or composite font's
+/// widths as integers, where the spec, Acrobat and pdf.js read the number
+/// given). A Type3 font's widths are left whole, as PDFium scales them.
 fn rebuilt(source: &Pdf) -> Result<Pdf, String> {
     let rebuilt = source
         .read(Rebuild)
@@ -155,8 +154,8 @@ fn hidden(block: &TextBlock) -> HashMap<char, usize> {
 }
 
 /// The characters PDFium reads from each page of `pdf`, but those it adds
-/// itself (between words and lines). A hyphen it finds ending a line, which
-/// it reads as `U+0002`, reads as the hyphen it is.
+/// itself (between words and lines). A hyphen it finds ending a line, which it
+/// reads as `U+0002`, reads as the hyphen it is.
 fn theirs(pdf: &Pdf) -> Result<Vec<Vec<Placed<char>>>, String> {
     let read = with_document(pdf, |doc| {
         let failed = |e: PdfiumError| Error::malformed(e.to_string());
@@ -200,8 +199,8 @@ fn theirs(pdf: &Pdf) -> Result<Vec<Vec<Placed<char>>>, String> {
     read.map_err(|e| format!("PDFium can't read it: {e}"))
 }
 
-/// The simple fonts of `doc`, whose widths a renderer may take from a
-/// program or from a face of its own.
+/// The simple fonts of `doc`, whose widths a renderer may take from a program
+/// or from a face of its own.
 fn simple_fonts(doc: &Document) -> impl Iterator<Item = &Dictionary> {
     doc.objects.values().filter_map(|object| {
         let font = object.as_dict().ok()?;
@@ -213,28 +212,27 @@ fn simple_fonts(doc: &Document) -> impl Iterator<Item = &Dictionary> {
     })
 }
 
-/// Whether every renderer reads the widths of `doc`'s simple fonts alike:
-/// each gives its own or embeds a program. A composite font's widths are
-/// its own, and a Type3 font's always.
+/// Whether every renderer reads the widths of `doc`'s simple fonts alike: each
+/// gives its own or embeds a program. A composite font's widths are its own,
+/// and a Type3 font's always.
 fn widths_alike(doc: &Document) -> bool {
     simple_fonts(doc).all(|font| font.has(b"Widths") || font_file(doc, font).is_some())
 }
 
-/// Whether a simple font of `doc` gives no widths but embeds a program, so
-/// the rebuild reads them from the program: what comparing its source
-/// document checks. Where every font gives its own, PDFium reads the source
-/// as the rebuilt document, but its text, which isn't pinned.
+/// Whether a simple font of `doc` gives no widths but embeds a program, so the
+/// rebuild reads them from the program: what comparing its source document
+/// checks. Where every font gives its own, PDFium reads the source as the
+/// rebuilt document, but its text, which isn't pinned.
 fn reads_programs(doc: &Document) -> bool {
     simple_fonts(doc).any(|font| !font.has(b"Widths") && font_file(doc, font).is_some())
 }
 
 /// Whether PDFium's character `at` in `theirs`, which the reader places no
 /// glyph for, is no disagreement: it reads as nothing (whitespace, as PDFium
-/// reads `.notdef`, or a control character, as it reads a code with no
-/// text), or it advances nothing, drawn from where the next character is
-/// (as the rebuild pins a code that selects no glyph 0 wide), or it is text
-/// the reader reads but places nowhere (a clip hides it), of those `hidden`
-/// still counts.
+/// reads `.notdef`, or a control character, as it reads a code with no text),
+/// or it advances nothing, drawn from where the next character is (as the
+/// rebuild pins a code that selects no glyph 0 wide), or it is text the reader
+/// reads but places nowhere (a clip hides it), of those `hidden` still counts.
 fn excused(theirs: &[Placed<char>], at: usize, hidden: &mut HashMap<char, usize>) -> bool {
     let c = &theirs[at];
     if let Some(count) = hidden.get_mut(&c.text).filter(|count| **count > 0) {
@@ -259,16 +257,16 @@ fn reads(theirs: &[Placed<char>], at: usize, text: &str) -> bool {
             .all(|(c, ours)| c.text == ours)
 }
 
-/// The side of a cell of the grid PDFium's characters are found in by
-/// origin, wider than twice [`TOLERANCE`].
+/// The side of a cell of the grid PDFium's characters are found in by origin,
+/// wider than twice [`TOLERANCE`].
 const CELL: f64 = 0.01;
 
-/// How far from the text it copies a copy is drawn, as a producer draws
-/// text twice to embolden or shadow it, in points.
+/// How far from the text it copies a copy is drawn, as a producer draws text
+/// twice to embolden or shadow it, in points.
 const COPY: f64 = 3.0;
 
-/// Points found by whether they are within [`COPY`] of another, by a grid
-/// of cells that wide.
+/// Points found by whether they are within [`COPY`] of another, by a grid of
+/// cells that wide.
 struct Near {
     cells: HashMap<(i64, i64), Vec<(usize, Point)>>,
 }
@@ -311,8 +309,8 @@ struct Comparison<'a> {
     ours: &'a [Placed<String>],
     /// PDFium's characters.
     theirs: &'a [Placed<char>],
-    /// What the reader places nowhere, counted by character, which excuses
-    /// a character of PDFium's no glyph pairs.
+    /// What the reader places nowhere, counted by character, which excuses a
+    /// character of PDFium's no glyph pairs.
     hidden: HashMap<char, usize>,
 }
 
@@ -323,9 +321,9 @@ impl<'a> Comparison<'a> {
     /// (it reverses right-to-left text). A glyph no such character is drawn
     /// from where it is is an error, with where PDFium draws the nearest that
     /// reads alike, but a space or a copy of text drawn over or beside itself,
-    /// which PDFium's text leaves out. A glyph drawn where a character PDFium reads
-    /// otherwise is, is placed alike but read unlike: that goes to `readings`.
-    /// So is a character PDFium reads that no glyph pairs, but one
+    /// which PDFium's text leaves out. A glyph drawn where a character PDFium
+    /// reads otherwise is, is placed alike but read unlike: that goes to
+    /// `readings`. So is a character PDFium reads that no glyph pairs, but one
     /// [`excused`] by what it reads as, where it is, or what `hidden` counts.
     fn rebuilt(mut self, errors: &mut Vec<String>, readings: &mut Vec<String>) {
         let cell = |Point { x, y }: Point| ((x / CELL).floor() as i64, (y / CELL).floor() as i64);
@@ -466,10 +464,10 @@ impl<'a> Comparison<'a> {
     /// Pairs of the reader's glyphs and PDFium's characters in a source
     /// document, each glyph with the first character that reads as it does, up
     /// to [`LOOKAHEAD`] past characters that carry text, and whether PDFium
-    /// read no code between it and the pair before. A glyph PDFium reads no character for is an error, but a
-    /// space, which PDFium's text may leave out, and the glyphs after it are
-    /// paired still; so is a character PDFium reads that the reader places no
-    /// glyph for, but one [`excused`].
+    /// read no code between it and the pair before. A glyph PDFium reads no
+    /// character for is an error, but a space, which PDFium's text may leave
+    /// out, and the glyphs after it are paired still; so is a character PDFium
+    /// reads that the reader places no glyph for, but one [`excused`].
     fn paired(
         &mut self,
         errors: &mut Vec<String>,
@@ -513,7 +511,7 @@ impl<'a> Comparison<'a> {
     }
 }
 
-/// How many of PDFium's next characters that carry text a glyph is looked
-/// for among in a source document, so that one PDFium reads none for passes
-/// over none.
+/// How many of PDFium's next characters that carry text a glyph is looked for
+/// among in a source document, so that one PDFium reads none for passes over
+/// none.
 const LOOKAHEAD: usize = 8;

@@ -7,14 +7,12 @@ use crate::audit::recognition::{Flagged, Model, Pattern};
 use crate::audit::review::Included;
 use crate::modality::Modality;
 
-/// What an [`Entity`] starts from: a recognition or a
-/// reviewer's inclusion.
+/// What an [`Entity`] starts from: a recognition or a reviewer's inclusion.
 ///
 /// It is recorded as the first event of the entity's trail.
 ///
-/// Each payload converts into one, so a caller passes a [`Pattern`],
-/// [`Model`], [`Flagged`], or [`Included`] to
-/// [`Entity::new`] as it is.
+/// Each payload converts into one, so a caller passes a [`Pattern`], [`Model`],
+/// [`Flagged`], or [`Included`] to [`Entity::new`] as it is.
 ///
 /// [`Entity`]: super::Entity
 /// [`Entity::new`]: super::Entity::new

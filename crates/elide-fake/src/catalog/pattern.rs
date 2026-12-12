@@ -1,13 +1,12 @@
-//! Pattern-preserving reshape: emit a string whose length and
-//! character-class layout matches `original` exactly. Digits in
-//! `original` map to fresh random digits in the output; letters
-//! map to fresh random letters of matching case; everything else
-//! is copied verbatim.
+//! Pattern-preserving reshape: emit a string whose length and character-class
+//! layout matches `original` exactly. Digits in `original` map to fresh random
+//! digits in the output; letters map to fresh random letters of matching case;
+//! everything else is copied verbatim.
 //!
-//! Used by structured kinds (IBAN, payment cards, postal codes,
-//! phone numbers, dates) where the shape carries meaning. Free-form
-//! kinds (names, addresses) don't go through this, their output
-//! comes straight from the locale-aware generator.
+//! Used by structured kinds (IBAN, payment cards, postal codes, phone numbers,
+//! dates) where the shape carries meaning. Free-form kinds (names, addresses)
+//! don't go through this, their output comes straight from the locale-aware
+//! generator.
 
 use fake::Fake;
 use fake::rand::RngExt;
@@ -16,8 +15,7 @@ use fake::rand::RngExt;
 /// - digit `→` random ASCII digit `0..=9`
 /// - uppercase ASCII letter `→` random uppercase `A..=Z`
 /// - lowercase ASCII letter `→` random lowercase `a..=z`
-/// - other code-point (separators, multibyte, punctuation) `→`
-///   copied unchanged
+/// - other code-point (separators, multibyte, punctuation) `→` copied unchanged
 pub(crate) fn pattern_preserve<R: RngExt + ?Sized>(original: &str, rng: &mut R) -> String {
     // Redraw until the output differs somewhere the input could change (a digit
     // or letter), so a short value like a 3-digit security code is never returned
@@ -35,7 +33,8 @@ pub(crate) fn pattern_preserve<R: RngExt + ?Sized>(original: &str, rng: &mut R) 
     reshape(original, rng)
 }
 
-/// One pass: digit -> random digit, letter -> random same-case letter, else copy.
+/// One pass: digit -> random digit, letter -> random same-case letter, else
+/// copy.
 fn reshape<R: RngExt + ?Sized>(original: &str, rng: &mut R) -> String {
     const DIGITS: &[u8; 10] = b"0123456789";
     const UPPER: &[u8; 26] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ";

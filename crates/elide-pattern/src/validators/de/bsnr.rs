@@ -1,14 +1,13 @@
 //! German Betriebsstättennummer (BSNR) structural validator.
 //!
-//! BSNR is a 9-digit practice/site-of-care number assigned by the
-//! regional Kassenärztliche Vereinigung (KV). There is no
-//! published Prüfziffer algorithm, so this validator only drops
-//! obvious garbage (wrong length, non-digit, all-zero); the
-//! `\b\d{9}\b` regex is too broad to promote a 2-digit prefix
-//! whitelist into a high-confidence signal, so the upstream
+//! BSNR is a 9-digit practice/site-of-care number assigned by the regional
+//! Kassenärztliche Vereinigung (KV). There is no published Prüfziffer
+//! algorithm, so this validator only drops obvious garbage (wrong length,
+//! non-digit, all-zero); the `\b\d{9}\b` regex is too broad to promote a
+//! 2-digit prefix whitelist into a high-confidence signal, so the upstream
 //! `valid_kv_codes` table is left out, context keywords
-//! ("Betriebsstättennummer", "Praxis", …) drive final confidence
-//! via the enhancer.
+//! ("Betriebsstättennummer", "Praxis", …) drive final confidence via the
+//! enhancer.
 
 /// Return `true` when `value` is a structurally-plausible BSNR.
 ///

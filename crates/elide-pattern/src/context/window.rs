@@ -2,16 +2,15 @@
 //!
 //! Two coordinate systems matter here:
 //!
-//! - **Bytes**: source-text offsets. `word_window` walks Unicode
-//!   word segments to expand an entity's `[start, end)` by a few words
-//!   on either side.
+//! - **Bytes**: source-text offsets. `word_window` walks Unicode word segments
+//!   to expand an entity's `[start, end)` by a few words on either side.
 //! - **Tokens**: pre-tokenized stream from an upstream NLP engine.
-//!   `slice_tokens_around` returns the contiguous token slice that
-//!   covers the entity plus as many neighbouring tokens.
+//!   `slice_tokens_around` returns the contiguous token slice that covers the
+//!   entity plus as many neighbouring tokens.
 //!
-//! Both paths feed the same downstream [`KeywordMatcher`]:
-//! [`token_span`] reduces a non-empty token slice back to its
-//! spanning substring for matchers that operate on raw text.
+//! Both paths feed the same downstream [`KeywordMatcher`]: [`token_span`]
+//! reduces a non-empty token slice back to its spanning substring for matchers
+//! that operate on raw text.
 //!
 //! [`KeywordMatcher`]: super::matching::KeywordMatcher
 
@@ -23,17 +22,17 @@ use unicode_segmentation::UnicodeSegmentation;
 /// Words searched before a match for its keywords and anchors.
 const PREFIX_WORDS: usize = 5;
 
-/// Words searched after a match. Equal to [`PREFIX_WORDS`], so trailing
-/// context ("123-45-6789 (social security)") counts the same as leading.
+/// Words searched after a match. Equal to [`PREFIX_WORDS`], so trailing context
+/// ("123-45-6789 (social security)") counts the same as leading.
 const SUFFIX_WORDS: usize = 5;
 
 /// Walk [`PREFIX_WORDS`] words before `range` and [`SUFFIX_WORDS`] after, via
-/// Unicode word segmentation, and return the spanning substring
-/// (including any non-word whitespace and punctuation between words)
-/// together with its **stream-byte start offset** in `text`. The
-/// returned slice covers `range` itself plus the prefix / suffix
-/// words; the entity's own bytes are always inside. The offset lets a
-/// caller rebase a window-relative match into stream coordinates.
+/// Unicode word segmentation, and return the spanning substring (including any
+/// non-word whitespace and punctuation between words) together with its
+/// **stream-byte start offset** in `text`. The returned slice covers `range`
+/// itself plus the prefix / suffix words; the entity's own bytes are always
+/// inside. The offset lets a caller rebase a window-relative match into stream
+/// coordinates.
 pub(super) fn word_window(text: &str, range: Range<usize>) -> (&str, usize) {
     let Range { start, end } = range;
     let prefix_text = &text[..start.min(text.len())];
@@ -71,9 +70,9 @@ pub(super) fn word_window(text: &str, range: Range<usize>) -> (&str, usize) {
     (&text[lo..hi], lo)
 }
 
-/// Slice tokens by *count*: take [`PREFIX_WORDS`] tokens before the first
-/// token overlapping `range` and [`SUFFIX_WORDS`] after the last. The
-/// returned slice is contiguous.
+/// Slice tokens by *count*: take [`PREFIX_WORDS`] tokens before the first token
+/// overlapping `range` and [`SUFFIX_WORDS`] after the last. The returned slice
+/// is contiguous.
 pub(super) fn slice_tokens_around(tokens: &[Token], range: Range<usize>) -> &[Token] {
     if tokens.is_empty() {
         return &[];
@@ -90,13 +89,13 @@ pub(super) fn slice_tokens_around(tokens: &[Token], range: Range<usize>) -> &[To
     &tokens[lo..hi]
 }
 
-/// Spanning substring covering `tokens` plus the entity itself, with
-/// its **stream-byte start offset** in `text`. Used to give the matcher
-/// a contiguous text window when slicing against the token stream; the
-/// offset rebases a window-relative match into stream coordinates.
+/// Spanning substring covering `tokens` plus the entity itself, with its
+/// **stream-byte start offset** in `text`. Used to give the matcher a
+/// contiguous text window when slicing against the token stream; the offset
+/// rebases a window-relative match into stream coordinates.
 ///
-/// Precondition: `tokens` is non-empty. Callers must take the
-/// [`word_window`] fallback path when their token slice is empty.
+/// Precondition: `tokens` is non-empty. Callers must take the [`word_window`]
+/// fallback path when their token slice is empty.
 pub(super) fn token_span<'a>(
     text: &'a str,
     tokens: &[Token],

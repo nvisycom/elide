@@ -12,12 +12,11 @@ use crate::recognizer::RawMatch;
 use crate::rule::RuleScope;
 use crate::validators::Validator;
 
-/// One compiled regex slot: a single `(pattern, variant)` pair,
-/// keyed in the shared `RegexSet` by its position in
-/// `PatternRecognizer.patterns`. Pattern-level metadata (labels,
-/// languages, provenance) is repeated across the pattern's variants so
-/// the dispatch loop has everything it needs without a second
-/// indirection.
+/// One compiled regex slot: a single `(pattern, variant)` pair, keyed in the
+/// shared `RegexSet` by its position in `PatternRecognizer.patterns`.
+/// Pattern-level metadata (labels, languages, provenance) is repeated across
+/// the pattern's variants so the dispatch loop has everything it needs without
+/// a second indirection.
 pub(crate) struct CompiledPattern {
     /// The parent pattern's labels and locale scope.
     pub scope: RuleScope,

@@ -2,12 +2,12 @@
 //! attribute of a property part the codec ships must be in one of these
 //! namespaces.
 //!
-//! Every other XML part the codec ships is rebuilt from its schema, which
-//! keeps only the namespaces the schema names, so the check of an encoded
-//! package needs this list only for the property parts, the one kind of XML
-//! part kept but not rebuilt. The list is closed on purpose: content in a
-//! namespace this crate has not reviewed may hold text that extraction never
-//! reads, so a part using one is refused rather than shipped.
+//! Every other XML part the codec ships is rebuilt from its schema, which keeps
+//! only the namespaces the schema names, so the check of an encoded package
+//! needs this list only for the property parts, the one kind of XML part kept
+//! but not rebuilt. The list is closed on purpose: content in a namespace this
+//! crate has not reviewed may hold text that extraction never reads, so a part
+//! using one is refused rather than shipped.
 
 use elide_core::redaction::HiddenContent;
 
@@ -33,16 +33,16 @@ const VOCABULARIES: &[&str] = &[
     DOC_PROPS_VTYPES,
 ];
 
-/// Whether `namespace`, a strict one already mapped by
-/// [`edit`], is a reviewed vocabulary.
+/// Whether `namespace`, a strict one already mapped by [`edit`], is a reviewed
+/// vocabulary.
 ///
 /// [`edit`]: crate::opc::xml::edit::edit
 pub(crate) fn is_known(namespace: &str) -> bool {
     VOCABULARIES.contains(&namespace)
 }
 
-/// Element rules that change nothing and record the first element or
-/// attribute in an unreviewed namespace.
+/// Element rules that change nothing and record the first element or attribute
+/// in an unreviewed namespace.
 #[derive(Default)]
 pub(crate) struct UnreviewedNamespaces {
     /// The first unreviewed namespace met.

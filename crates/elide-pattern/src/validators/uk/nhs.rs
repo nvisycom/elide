@@ -4,15 +4,15 @@
 
 /// Return `true` if `value` is a valid 10-digit UK NHS number.
 ///
-/// The NHS algorithm multiplies each of the 10 digits by descending
-/// weights `[10, 9, 8, …, 1]` and accepts the number when the sum
-/// is divisible by 11. Equivalent to checking that the last digit
-/// equals `(11 - (weighted_sum_of_first_9 % 11)) % 11`, rejecting
-/// the special case where the expected check digit would be 10.
+/// The NHS algorithm multiplies each of the 10 digits by descending weights
+/// `[10, 9, 8, …, 1]` and accepts the number when the sum is divisible by 11.
+/// Equivalent to checking that the last digit equals
+/// `(11 - (weighted_sum_of_first_9 % 11)) % 11`, rejecting the special case
+/// where the expected check digit would be 10.
 ///
-/// Whitespace and `-` separators are stripped before validation,
-/// so `"943 476 5919"`, `"943-476-5919"`, and `"9434765919"` are
-/// all equivalent inputs.
+/// Whitespace and `-` separators are stripped before validation, so
+/// `"943 476 5919"`, `"943-476-5919"`, and `"9434765919"` are all equivalent
+/// inputs.
 pub fn nhs(value: &str) -> bool {
     let digits: Vec<u32> = value
         .chars()

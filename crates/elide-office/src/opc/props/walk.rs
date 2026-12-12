@@ -1,9 +1,8 @@
-//! The walk every reading of a property part shares: [`Walk`] follows the
-//! open elements, matching each by its local name in its own vocabulary, and
-//! says what field an element holds ([`Entered`], in its [`Place`]).
-//! [`fields`], [`rewrite`], and
-//! [`UnsurfacedProperties`] all read a
-//! part by it, so what is stripped and what is read never disagree.
+//! The walk every reading of a property part shares: [`Walk`] follows the open
+//! elements, matching each by its local name in its own vocabulary, and says
+//! what field an element holds ([`Entered`], in its [`Place`]). [`fields`],
+//! [`rewrite`], and [`UnsurfacedProperties`] all read a part by it, so what is
+//! stripped and what is read never disagree.
 //!
 //! [`fields`]: super::fields
 //! [`rewrite`]: super::rewrite
@@ -31,15 +30,13 @@ pub(super) enum Place {
     Element,
     /// A text entry of a list, keyed `<list>/<index>` (`TitlesOfParts/2`).
     Entry,
-    /// A custom property, keyed by its position, its value in one typed
-    /// child.
+    /// A custom property, keyed by its position, its value in one typed child.
     Custom,
 }
 
 impl Place {
-    /// What a field in this place, held by the element `local`, is: an
-    /// element field by the schema's meaning for it, any other field free
-    /// content.
+    /// What a field in this place, held by the element `local`, is: an element
+    /// field by the schema's meaning for it, any other field free content.
     fn label(self, local: &str) -> LabelRef {
         let label = match (self, local) {
             (Self::Element, "creator" | "lastModifiedBy" | "Manager") => &builtins::PERSON_NAME,
@@ -51,9 +48,8 @@ impl Place {
     }
 }
 
-/// A field an element holds: its key in the part, where its value sits, what
-/// it is, whether it holds a typed timestamp, and for a custom property, its
-/// name.
+/// A field an element holds: its key in the part, where its value sits, what it
+/// is, whether it holds a typed timestamp, and for a custom property, its name.
 pub(super) struct Entered {
     pub(super) key: String,
     pub(super) place: Place,
@@ -194,9 +190,9 @@ impl Walk {
         Some(Entered::new(key, Place::Entry, local))
     }
 
-    /// The field the element `local` (`elem`), opening as a child of the
-    /// root, holds, if any: an element field or a named custom property. A
-    /// list starts its entries.
+    /// The field the element `local` (`elem`), opening as a child of the root,
+    /// holds, if any: an element field or a named custom property. A list
+    /// starts its entries.
     fn property(&mut self, local: &str, elem: &BytesStart<'_>) -> Option<Entered> {
         if ELEMENT_FIELDS.contains(&local) {
             let count = self.seen.entry(local.to_owned()).or_default();
@@ -257,8 +253,8 @@ impl Walk {
         matches!(self.open.as_slice(), [_, property] if property.is(CUSTOM_PROPERTY))
     }
 
-    /// Whether the innermost open element is a heading's count: an `i4`
-    /// variant of the heading pairs' vector.
+    /// Whether the innermost open element is a heading's count: an `i4` variant
+    /// of the heading pairs' vector.
     pub(super) fn is_count(&self) -> bool {
         matches!(
             self.open.as_slice(),
@@ -270,8 +266,8 @@ impl Walk {
         )
     }
 
-    /// Whether the innermost open element is a list container, its vector,
-    /// or a variant of that vector: the path to a list entry.
+    /// Whether the innermost open element is a list container, its vector, or a
+    /// variant of that vector: the path to a list entry.
     pub(super) fn is_list_path(&self) -> bool {
         match self.open.as_slice() {
             [_, list] => list.is_list(),

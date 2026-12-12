@@ -1,10 +1,8 @@
-//! End-to-end: load user-supplied patterns from the on-disk wire
-//! shape (`testdata/patterns/*.toml`,
-//! `testdata/dictionaries/*.{toml,csv}`) through
+//! End-to-end: load user-supplied patterns from the on-disk wire shape
+//! (`testdata/patterns/*.toml`, `testdata/dictionaries/*.{toml,csv}`) through
 //! [`Pattern::from_toml`], [`Dictionary::metadata_from_toml`], and
-//! [`Term::from_csv`], mix them with shipped patterns, and
-//! confirm a real internal-handoff document yields the custom
-//! entities.
+//! [`Term::from_csv`], mix them with shipped patterns, and confirm a real
+//! internal-handoff document yields the custom entities.
 
 use elide_core::entity::builtins;
 use elide_core::modality::text::{Text, TextData};

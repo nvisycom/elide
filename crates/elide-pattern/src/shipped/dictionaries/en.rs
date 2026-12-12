@@ -1,13 +1,11 @@
 //! English-language dictionaries: English terms that fire on English documents.
 //!
-//! Demonyms, religion names, and language names translate
-//! across locales (`American` → `américain`, `Catholic` →
-//! `catolico`, `English` → `englisch`). The terms here are the
-//! English forms; a non-English document needs its own locale
-//! sub-module (`fr`, `es`, …) once those land. Runtime
-//! filtering by the call's language keeps these
-//! dictionaries from firing when the caller asserts a
-//! non-English document.
+//! Demonyms, religion names, and language names translate across locales
+//! (`American` → `américain`, `Catholic` → `catolico`, `English` → `englisch`).
+//! The terms here are the English forms; a non-English document needs its own
+//! locale sub-module (`fr`, `es`, …) once those land. Runtime filtering by the
+//! call's language keeps these dictionaries from firing when the caller asserts
+//! a non-English document.
 
 use super::shipped_dictionary;
 use crate::Dictionary;
@@ -43,21 +41,21 @@ shipped_dictionary!(
         with csv "../../../assets/dictionaries/en/personal/language_codes.csv"
 );
 shipped_dictionary!(
-    /// English demonyms and nationality terms (American, French,
-    /// Japanese, …).
+    /// English demonyms and nationality terms (American, French, Japanese, …).
     fn nationalities
         from "../../../assets/dictionaries/en/personal/nationalities.toml"
         with text "../../../assets/dictionaries/en/personal/nationalities.txt"
 );
 shipped_dictionary!(
-    /// English names of religious affiliations (Christian, Muslim,
-    /// Buddhist, …).
+    /// English names of religious affiliations (Christian, Muslim, Buddhist,
+    /// …).
     fn religions
         from "../../../assets/dictionaries/en/personal/religions.toml"
         with text "../../../assets/dictionaries/en/personal/religions.txt"
 );
 
-/// Every English dictionary: currencies, languages, nationalities, and religions.
+/// Every English dictionary: currencies, languages, nationalities, and
+/// religions.
 #[must_use]
 pub fn all() -> Vec<Dictionary> {
     vec![

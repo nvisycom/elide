@@ -1,5 +1,5 @@
-//! WAV sample codec: `hound` reads samples, the shared redact pass mutates
-//! the buffer, and `hound` re-writes them at the source clip's spec.
+//! WAV sample codec: `hound` reads samples, the shared redact pass mutates the
+//! buffer, and `hound` re-writes them at the source clip's spec.
 
 use std::io::Cursor;
 use std::result;
@@ -57,8 +57,8 @@ pub(crate) fn redact_all(source: &Bytes, redactions: &Redactions<Audio>) -> Resu
     }
 }
 
-/// Decode every sample of `source` as `S`, apply the batch on the buffer,
-/// then re-encode to fresh bytes at `spec`.
+/// Decode every sample of `source` as `S`, apply the batch on the buffer, then
+/// re-encode to fresh bytes at `spec`.
 fn redact_typed<S>(source: &Bytes, spec: WavSpec, redactions: &Redactions<Audio>) -> Result<Bytes>
 where
     S: hound::Sample + Default + Clone + ToneSample,
@@ -135,9 +135,9 @@ mod tests {
         Bytes::from(buf.into_inner())
     }
 
-    /// A `Tone` on a 24-bit clip must scale to the 24-bit range, not the
-    /// `i32` the samples decode into: an `i32::MAX`-scaled sample overflows
-    /// what `hound` can write as 24-bit and corrupts the clip.
+    /// A `Tone` on a 24-bit clip must scale to the 24-bit range, not the `i32`
+    /// the samples decode into: an `i32::MAX`-scaled sample overflows what
+    /// `hound` can write as 24-bit and corrupts the clip.
     #[test]
     fn tone_stays_within_24_bit_range() {
         let batch: Redactions<Audio> = Redactions::from([(

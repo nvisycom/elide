@@ -1,14 +1,13 @@
-//! Luhn checksum validator for credit-card and similar identifier
-//! numbers.
+//! Luhn checksum validator for credit-card and similar identifier numbers.
 
 /// Return `true` if `num` passes the [Luhn algorithm] checksum.
 ///
 /// Spaces and dashes are stripped before validation, so
-/// `"4539 1488 0343 6467"`, `"4539-1488-0343-6467"`, and
-/// `"4539148803436467"` are equivalent inputs.
+/// `"4539 1488 0343 6467"`, `"4539-1488-0343-6467"`, and `"4539148803436467"`
+/// are equivalent inputs.
 ///
-/// Returns `false` when the input is empty or contains any
-/// character other than digits, spaces, and dashes.
+/// Returns `false` when the input is empty or contains any character other than
+/// digits, spaces, and dashes.
 ///
 /// [Luhn algorithm]: https://en.wikipedia.org/wiki/Luhn_algorithm
 pub fn luhn(num: &str) -> bool {

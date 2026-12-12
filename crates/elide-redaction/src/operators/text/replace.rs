@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 ///
 /// - `{label}`, the entity's label name (e.g. `PHONE_NUMBER`).
 /// - `{value}`, the original matched substring.
-/// - `{coref}`, the entity's coreference identifier, or empty when the
-///   entity is not part of a resolved cluster.
+/// - `{coref}`, the entity's coreference identifier, or empty when the entity
+///   is not part of a resolved cluster.
 ///
 /// The `{coref}` placeholder threads coreference through redaction: every
 /// mention sharing an [`EntityCoRef`] expands to the same token, so a template
@@ -66,8 +66,8 @@ pub struct Replace {
 }
 
 impl Replace {
-    /// A [`Replace`] with the given template (see the type docs for
-    /// placeholder syntax).
+    /// A [`Replace`] with the given template (see the type docs for placeholder
+    /// syntax).
     pub fn new(template: impl Into<String>) -> Self {
         Self {
             template: template.into(),

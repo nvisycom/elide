@@ -1,23 +1,21 @@
-//! UK current-format Vehicle Registration Mark (VRM) age-ID
-//! validator.
+//! UK current-format Vehicle Registration Mark (VRM) age-ID validator.
 //!
-//! Current (2001+) plates encode the issuance half-year as a
-//! 2-digit "age identifier" at positions 3-4:
+//! Current (2001+) plates encode the issuance half-year as a 2-digit "age
+//! identifier" at positions 3-4:
 //!
 //! - March issue: `02..=29` (March 2002 through March 2029)
-//! - September issue: `51..=79` (September 2001 through September
-//!   2029)
+//! - September issue: `51..=79` (September 2001 through September 2029)
 //!
-//! The recognizer regex permits the broader range `01..=79`
-//! (cheap to express); this validator narrows it to the issued
-//! windows that the DVLA actually allocates.
+//! The recognizer regex permits the broader range `01..=79` (cheap to express);
+//! this validator narrows it to the issued windows that the DVLA actually
+//! allocates.
 
 /// Return `true` when a UK plate's age identifier falls in an issued range.
 ///
 /// Checks the 2-digit age identifier of a 7-character current-format plate.
 ///
-/// Strips whitespace and `-`, then reads characters at positions
-/// 2 and 3 of the canonicalized string.
+/// Strips whitespace and `-`, then reads characters at positions 2 and 3 of the
+/// canonicalized string.
 pub fn vehicle_registration(value: &str) -> bool {
     let chars: Vec<char> = value
         .chars()

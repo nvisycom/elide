@@ -1,7 +1,7 @@
 //! CSV: the handler that streams cells and redacts within them.
 //!
-//! Cells hold text, so the handler reuses [`TextData`] as the chunk payload
-//! and [`TextReplacement`] as the replacement; only the location is tabular (a
+//! Cells hold text, so the handler reuses [`TextData`] as the chunk payload and
+//! [`TextReplacement`] as the replacement; only the location is tabular (a
 //! `(row, column)` address with an optional intra-cell byte range). CSV parses
 //! and rewrites rows directly.
 //!

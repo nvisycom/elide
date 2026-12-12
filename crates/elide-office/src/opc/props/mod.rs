@@ -5,14 +5,13 @@
 //! editor, the timestamps, the company and manager, free text (the title,
 //! description, keywords, template path), the names of the document's parts,
 //! and custom properties. This says what each field is, reads the fields out of
-//! a part's bytes, and edits them back, matching each element by its local
-//! name in its own vocabulary (`dc:`, `dcterms:`, `cp:`, the extended or
-//! custom properties, `vt:`) under whatever prefix binds it, and tolerating a
-//! leading byte-order mark. An element in an unreviewed namespace holds
-//! nothing read. When metadata
-//! is treated as content, [`UnsurfacedProperties`]
-//! strips everything else by the same walk, so the part keeps exactly what
-//! [`fields`] reads.
+//! a part's bytes, and edits them back, matching each element by its local name
+//! in its own vocabulary (`dc:`, `dcterms:`, `cp:`, the extended or custom
+//! properties, `vt:`) under whatever prefix binds it, and tolerating a leading
+//! byte-order mark. An element in an unreviewed namespace holds nothing read.
+//! When metadata is treated as content, [`UnsurfacedProperties`] strips
+//! everything else by the same walk, so the part keeps exactly what [`fields`]
+//! reads.
 //!
 //! The field model lives here: [`Field`], [`fields`], and [`rewrite`]. The
 //! [`walk`] that says what field an element holds is shared with the [`strip`]
@@ -40,8 +39,8 @@ use crate::opc::xml::edit::{bom_len, bound};
 use crate::opc::{attribute_value, unescape};
 
 /// The property parts detection reads, at the paths it reads them from. A
-/// property part anywhere else is never surfaced, so it is stripped as
-/// hidden content whatever the policy (see [`PartKind`]).
+/// property part anywhere else is never surfaced, so it is stripped as hidden
+/// content whatever the policy (see [`PartKind`]).
 ///
 /// [`PartKind`]: crate::opc::PartKind
 pub(crate) const SURFACED_PARTS: &[&str] = &[
@@ -50,8 +49,8 @@ pub(crate) const SURFACED_PARTS: &[&str] = &[
     "docProps/custom.xml",
 ];
 
-/// The core and extended property elements surfaced as fields, each holding
-/// its value as text.
+/// The core and extended property elements surfaced as fields, each holding its
+/// value as text.
 const ELEMENT_FIELDS: &[&str] = &[
     "creator",
     "lastModifiedBy",
@@ -79,7 +78,8 @@ const TEXT_TYPES: &[&str] = &["lpwstr", "lpstr", "bstr"];
 
 /// The extended properties that list the document's parts: `TitlesOfParts`
 /// names each part (a sheet, a slide title), and `HeadingPairs` says how those
-/// names group (`Worksheets`, 3). Kept together, since each describes the other.
+/// names group (`Worksheets`, 3). Kept together, since each describes the
+/// other.
 const LISTS: &[&str] = &["TitlesOfParts", "HeadingPairs"];
 
 /// A custom property's element, named by its `name` attribute.
@@ -213,14 +213,14 @@ pub(crate) fn fields(xml: &[u8]) -> Vec<Field> {
 /// Write each field's new value (by key), a blank value removing the field,
 /// returning the edited XML.
 ///
-/// An element field or a list entry keeps its element: its new
-/// value becomes its only text, and a blank one leaves it empty; a field
-/// holding a typed timestamp given any value is removed whole. A custom property takes its new
+/// An element field or a list entry keeps its element: its new value becomes
+/// its only text, and a blank one leaves it empty; a field holding a typed
+/// timestamp given any value is removed whole. A custom property takes its new
 /// value in its typed value when that holds text, and is otherwise dropped
-/// whole, since an empty or mistyped value is not valid, and those after it
-/// are numbered past every pid before it, so none repeats and the numbering
-/// has no gap. A key that names no field is a no-op; the rest of the
-/// document is preserved in structure.
+/// whole, since an empty or mistyped value is not valid, and those after it are
+/// numbered past every pid before it, so none repeats and the numbering has no
+/// gap. A key that names no field is a no-op; the rest of the document is
+/// preserved in structure.
 ///
 /// Fails closed: on non-UTF-8 input or a mid-stream parse error, the original
 /// bytes are returned unchanged rather than a blank or truncated part, since a
@@ -277,11 +277,11 @@ struct Rewriting<'v> {
 enum Mode<'v> {
     /// Write each as it is.
     Copy,
-    /// Clear a field, this many elements open in it, itself included: its
-    /// text is dropped and its elements are written empty.
+    /// Clear a field, this many elements open in it, itself included: its text
+    /// is dropped and its elements are written empty.
     Clearing(usize),
-    /// Drop a custom property or a redacted timestamp, this many elements
-    /// open in it, itself included: nothing of it is written.
+    /// Drop a custom property or a redacted timestamp, this many elements open
+    /// in it, itself included: nothing of it is written.
     Dropping(usize),
     /// Hold back a custom property being given a value until its typed child
     /// says whether the value fits.
@@ -480,8 +480,8 @@ impl<'v> Rewriting<'v> {
         Ok(())
     }
 
-    /// Write the start tag `elem` as it is: a custom property written as it
-    /// is takes its number now; one edited, once it is known to stay.
+    /// Write the start tag `elem` as it is: a custom property written as it is
+    /// takes its number now; one edited, once it is known to stay.
     fn start_as_is(&mut self, elem: BytesStart<'_>) -> io::Result<()> {
         let elem = if self.walk.is_property() {
             self.pids.number(elem.into_owned())
@@ -498,9 +498,9 @@ fn renamed(elem: &BytesStart<'_>, name: &str) -> BytesStart<'static> {
     with_attribute(elem, "name", name)
 }
 
-/// The pids of the custom properties [`rewrite`] writes: each as written
-/// until a property is dropped, then each after it numbered past every pid
-/// before it, so the numbering closes over the gap and no pid repeats.
+/// The pids of the custom properties [`rewrite`] writes: each as written until
+/// a property is dropped, then each after it numbered past every pid before it,
+/// so the numbering closes over the gap and no pid repeats.
 #[derive(Debug, Default)]
 struct Pids {
     /// Whether a property has been dropped.
@@ -563,13 +563,13 @@ fn is_text_type(elem: &BytesStart<'_>) -> bool {
 /// Resolve an entity reference to the text it stands for, so an entity-encoded
 /// field value is read as the character a reader would see.
 ///
-/// A numeric reference (`&#233;`, `&#xE9;`) resolves directly to its code point.
-/// A named reference resolves only to one of the five XML predefined entities
-/// (`amp`, `lt`, `gt`, `quot`, `apos`), whatever quick-xml features the build
-/// unifies (see [`unescape`]). An
-/// unknown named entity (a DTD-defined one, which OOXML property parts do not
-/// declare) has no value here and contributes nothing, which is the safe
-/// reading: it cannot smuggle text past detection.
+/// A numeric reference (`&#233;`, `&#xE9;`) resolves directly to its code
+/// point. A named reference resolves only to one of the five XML predefined
+/// entities (`amp`, `lt`, `gt`, `quot`, `apos`), whatever quick-xml features
+/// the build unifies (see [`unescape`]). An unknown named entity (a DTD-defined
+/// one, which OOXML property parts do not declare) has no value here and
+/// contributes nothing, which is the safe reading: it cannot smuggle text past
+/// detection.
 fn resolve_ref(r: &BytesRef<'_>) -> String {
     if let Ok(Some(ch)) = r.resolve_char_ref() {
         return ch.to_string();

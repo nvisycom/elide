@@ -9,10 +9,10 @@
 //! is.
 //!
 //! - **HTML**: each element is copied only if it renders in the vocabulary it
-//!   is read in (HTML, or the SVG and MathML a page embeds, entered and left
-//!   as a browser does), keeping only the attributes that element renders
-//!   with, each written once (see [`html`]). An element the allowlist does not
-//!   name goes with everything inside it, as do:
+//!   is read in (HTML, or the SVG and MathML a page embeds, entered and left as
+//!   a browser does), keeping only the attributes that element renders with,
+//!   each written once (see [`html`]). An element the allowlist does not name
+//!   goes with everything inside it, as do:
 //!   - **active content**: `<script>`, plugin objects, frames, SVG animation;
 //!   - **content never displayed**: a `<template>`, a closed `<dialog>`, a
 //!     hidden `<input>`, an element marked `hidden` (one only hidden until
@@ -21,24 +21,22 @@
 //!   - **external references**: a `<base>`, a remote `<link>` or style sheet.
 //!
 //!   A `<textarea>` or `<title>` whose body holds markup, which a browser reads
-//!   as text, is refused. An element left out ends where a browser ends it:
-//!   at its end tag, at a start tag that closes it when HTML lets its end tag
-//!   be left out, or where HTML breaks out of SVG and MathML.
+//!   as text, is refused. An element left out ends where a browser ends it: at
+//!   its end tag, at a start tag that closes it when HTML lets its end tag be
+//!   left out, or where HTML breaks out of SVG and MathML.
 //!
 //!   Of a kept element's attributes, `on*` event handlers and URLs that run
 //!   script (`javascript:`, `vbscript:`, `data:text/html`, read the way a
 //!   browser reads them), what the page loads from a server when opened, a
-//!   hyperlink's `ping`, and inline style that loads from a server go even
-//!   when the allowlist names them. A `<meta>` that acts when the page opens
-//!   (a redirect, a cookie) goes always, and one that describes the page under
-//!   [`KeepOnlyEssential`]
-//!   metadata.
+//!   hyperlink's `ping`, and inline style that loads from a server go even when
+//!   the allowlist names them. A `<meta>` that acts when the page opens (a
+//!   redirect, a cookie) goes always, and one that describes the page under
+//!   [`KeepOnlyEssential`] metadata.
 //! - **XML**: the document as parsed, without processing instructions, its
 //!   document type, or XInclude (whose namespace is compared with its
 //!   references decoded); a document whose root is an XInclude is refused.
-//! - **Comments** go under
-//!   [`KeepOnlyEssential`]
-//!   collaboration; a conditional comment, markup an old browser runs, always.
+//! - **Comments** go under [`KeepOnlyEssential`] collaboration; a conditional
+//!   comment, markup an old browser runs, always.
 //!
 //! A document type that declares entities, or in XML names an external one, is
 //! refused outright: the text its references stand for is never extracted, so
@@ -94,10 +92,9 @@ impl MarkupSanitizer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if the
-    /// markup cannot be read, a browser would read it differently from this
-    /// reader, or its document type declares entities or (in XML) names an
-    /// external one.
+    /// [`ErrorKind::MalformedInput`] if the markup cannot be read, a browser
+    /// would read it differently from this reader, or its document type
+    /// declares entities or (in XML) names an external one.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn sanitize(&self, raw: String) -> Result<Rebuilt> {
@@ -115,8 +112,8 @@ impl MarkupSanitizer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Sanitization`] if a
-    /// rebuild would change `raw`, or the errors of [`sanitize`].
+    /// [`ErrorKind::Sanitization`] if a rebuild would change `raw`, or the
+    /// errors of [`sanitize`].
     ///
     /// [`ErrorKind::Sanitization`]: elide_core::ErrorKind::Sanitization
     /// [`sanitize`]: Self::sanitize
@@ -174,8 +171,8 @@ pub(crate) struct Rebuilt {
     pub(crate) offsets: OffsetMap,
 }
 
-/// One rebuild of a document: the source, what has been written, and where
-/// the reader is.
+/// One rebuild of a document: the source, what has been written, and where the
+/// reader is.
 struct Rebuild<'a> {
     sanitizer: &'a MarkupSanitizer,
     raw: &'a str,
@@ -190,8 +187,8 @@ struct Rebuild<'a> {
     /// The SVG and MathML a page has entered, and the HTML read inside them,
     /// innermost last.
     spaces: Vec<Foreign>,
-    /// Where the output ends in a `&` and the letters, digits, or `#` after
-    /// it, copied from text: the `&`'s offset and the output's length then.
+    /// Where the output ends in a `&` and the letters, digits, or `#` after it,
+    /// copied from text: the `&`'s offset and the output's length then.
     dangling: Option<(usize, usize)>,
     /// The HTML `<textarea>` or `<title>` whose body is being read.
     rcdata: Option<&'static str>,
@@ -207,8 +204,8 @@ struct Opening {
     name: String,
     /// The vocabulary the element is read in.
     space: Space,
-    /// The vocabulary its content and attributes are read in: the root of
-    /// SVG or MathML enters its own.
+    /// The vocabulary its content and attributes are read in: the root of SVG
+    /// or MathML enters its own.
     own: Space,
     /// Whether it opens an element, rather than being void or self-closed.
     opens: bool,
@@ -347,9 +344,9 @@ impl<'a> Rebuild<'a> {
             .reduce(|a, b| a.start.min(b.start)..a.end.max(b.end))
     }
 
-    /// Cut the output back to its first `len` bytes. A stretch copied whole
-    /// is cut with it; one written in place of source bytes goes whole. Only
-    /// the runs ending past `len` are touched, from the last back.
+    /// Cut the output back to its first `len` bytes. A stretch copied whole is
+    /// cut with it; one written in place of source bytes goes whole. Only the
+    /// runs ending past `len` are touched, from the last back.
     fn cut(&mut self, len: usize) {
         self.out.truncate(len);
         while let Some(last) = self.copied.last_mut()
@@ -495,16 +492,15 @@ impl<'a> Rebuild<'a> {
         Ok(())
     }
 
-    /// Read `event`, read at `span` and ending the element `end` if an end
-    /// tag, against the HTML text body open, whose text a browser reads up to
-    /// its own end tag, so markup this reader sees in it would be rebuilt as
-    /// what it is not:
+    /// Read `event`, read at `span` and ending the element `end` if an end tag,
+    /// against the HTML text body open, whose text a browser reads up to its
+    /// own end tag, so markup this reader sees in it would be rebuilt as what
+    /// it is not:
     ///
     /// - with script on, a `<noscript>` body runs to its first `</noscript`,
     ///   which markup copied as written must not hold, nor a style sheet read
     ///   as text;
-    /// - a `<style>` body is copied as the text it is (see
-    ///   [`style_text`]);
+    /// - a `<style>` body is copied as the text it is (see [`style_text`]);
     /// - a construct a browser ends before quick-xml does hides live markup
     ///   inside it from this reader;
     /// - a `<textarea>` or `<title>` body holds no markup.
@@ -564,8 +560,8 @@ impl<'a> Rebuild<'a> {
         Ok(())
     }
 
-    /// Copy the XML text at `span`. A `]]>` is not allowed in text, so where
-    /// a removal joins `]` to `]>` its `>` is written as a reference.
+    /// Copy the XML text at `span`. A `]]>` is not allowed in text, so where a
+    /// removal joins `]` to `]>` its `>` is written as a reference.
     fn copy_xml_text(&mut self, span: Range<usize>) {
         let text = &self.raw[span.clone()];
         let before = self
@@ -587,8 +583,8 @@ impl<'a> Rebuild<'a> {
     }
 
     /// Copy the HTML text at `span`. Where a removal leaves a `&` with the
-    /// letters, digits, or `#` after it, which the text would continue into
-    /// a reference, those are written as the text a browser reads them as,
+    /// letters, digits, or `#` after it, which the text would continue into a
+    /// reference, those are written as the text a browser reads them as,
     /// escaped, so no reference spans the removal.
     fn copy_html_text(&mut self, span: Range<usize>) {
         let text = &self.raw[span];
@@ -618,9 +614,9 @@ impl<'a> Rebuild<'a> {
             .then(|| (start + text.len() - run - 1, self.out.len()));
     }
 
-    /// Leave the SVG and MathML the reader is in, back to the HTML around
-    /// them, closing a style sheet read inside them. Returns whether there
-    /// was any to leave.
+    /// Leave the SVG and MathML the reader is in, back to the HTML around them,
+    /// closing a style sheet read inside them. Returns whether there was any to
+    /// leave.
     fn leave_foreign(&mut self) -> bool {
         let mut left = false;
         while self
@@ -637,9 +633,9 @@ impl<'a> Rebuild<'a> {
         left
     }
 
-    /// Copy `event`, read at `span` and ending the element `end` if an end
-    /// tag, inside an HTML `<style>`, whose body a browser reads as text, up
-    /// to its end tag.
+    /// Copy `event`, read at `span` and ending the element `end` if an end tag,
+    /// inside an HTML `<style>`, whose body a browser reads as text, up to its
+    /// end tag.
     fn style_text(
         &mut self,
         event: &Event<'_>,
@@ -761,8 +757,8 @@ impl<'a> Rebuild<'a> {
     }
 
     /// Write the start tag `tag` of the kept element `name`, whose attributes
-    /// are read in `own`, with the attributes it keeps. Returns where it
-    /// starts in the output.
+    /// are read in `own`, with the attributes it keeps. Returns where it starts
+    /// in the output.
     fn write_start_tag(&mut self, tag: &HtmlTag<'_>, name: &str, own: Space) -> usize {
         let start = self.out.len();
         self.emit("<");
@@ -880,16 +876,16 @@ impl<'a> Rebuild<'a> {
         Ok(())
     }
 
-    /// Close what the end tag `name` (lowercased) closes of the SVG and
-    /// MathML open and the HTML read inside them. Returns whether it closed
-    /// an SVG or MathML element.
+    /// Close what the end tag `name` (lowercased) closes of the SVG and MathML
+    /// open and the HTML read inside them. Returns whether it closed an SVG or
+    /// MathML element.
     ///
-    /// Where an HTML element is open, a browser reads it by HTML's rules,
-    /// which stop at the element reading HTML. Where an SVG or MathML element
-    /// is, even one reading HTML, it closes the innermost of them of its name
-    /// with everything inside it, and failing one, falls to HTML's rules from
-    /// the first HTML element; those stop at an element reading HTML passed on
-    /// the way.
+    /// Where an HTML element is open, a browser reads it by HTML's rules, which
+    /// stop at the element reading HTML. Where an SVG or MathML element is,
+    /// even one reading HTML, it closes the innermost of them of its name with
+    /// everything inside it, and failing one, falls to HTML's rules from the
+    /// first HTML element; those stop at an element reading HTML passed on the
+    /// way.
     fn end_foreign(&mut self, name: &str) -> Result<bool> {
         let Some(last) = self.spaces.last_mut() else {
             return Ok(false);
@@ -964,8 +960,8 @@ fn unsure_foreign() -> Error {
     )
 }
 
-/// Close the HTML elements innermost in `open` whose end the start tag
-/// `name` implies, as a second `<p>` ends the first.
+/// Close the HTML elements innermost in `open` whose end the start tag `name`
+/// implies, as a second `<p>` ends the first.
 fn close_implied<T>(open: &mut OpenElements<T>, name: &str) {
     while open
         .last()
@@ -984,11 +980,11 @@ struct Region {
     /// The dialect the document is read in.
     dialect: Dialect,
     open: OpenElements<Space>,
-    /// The text element, open in it or itself, whose body a browser reads
-    /// as text up to its end tag.
+    /// The text element, open in it or itself, whose body a browser reads as
+    /// text up to its end tag.
     text: Option<&'static str>,
-    /// Whether end tags close what they name, as read when `open` had seen
-    /// this many changes.
+    /// Whether end tags close what they name, as read when `open` had seen this
+    /// many changes.
     closes_read: (u64, HashMap<String, bool>),
 }
 
@@ -1015,17 +1011,16 @@ impl Region {
     }
 
     /// Follow `event`, read from `raw` and ending the element `end` if an end
-    /// tag, inside the element, which ends at its own
-    /// end tag past the elements opened inside it, or where a browser ends it
-    /// without one:
+    /// tag, inside the element, which ends at its own end tag past the elements
+    /// opened inside it, or where a browser ends it without one:
     ///
-    /// - in HTML, at a start tag that closes it when nothing inside it is
-    ///   open (`<p hidden>a<p>b` closes the first paragraph);
+    /// - in HTML, at a start tag that closes it when nothing inside it is open
+    ///   (`<p hidden>a<p>b` closes the first paragraph);
     /// - in SVG or MathML, at an element that breaks out to HTML, unless an
     ///   element inside it reads its content as HTML.
     ///
-    /// Its own end tag does not end it past an element open in it that keeps
-    /// a browser from reading the tag as its end.
+    /// Its own end tag does not end it past an element open in it that keeps a
+    /// browser from reading the tag as its end.
     fn skip(&mut self, event: &Event<'_>, end: Option<&str>, raw: &str) -> Result<Skip> {
         // Inside a text element, only its own end tag is markup.
         if let Some(text) = self.text {
@@ -1074,10 +1069,10 @@ impl Region {
         }
     }
 
-    /// Whether the end tag `name` (lowercased) closes the innermost element
-    /// of its name open `inside` it, else the element itself, past what is
-    /// open in it: unless that keeps a browser from reading the tag as its
-    /// end, which it then ignores.
+    /// Whether the end tag `name` (lowercased) closes the innermost element of
+    /// its name open `inside` it, else the element itself, past what is open in
+    /// it: unless that keeps a browser from reading the tag as its end, which
+    /// it then ignores.
     fn closes(&mut self, name: &str, inside: bool) -> bool {
         // Known while nothing has opened or closed since it was read.
         let changes = self.open.changes();
@@ -1118,8 +1113,8 @@ impl Region {
 
     /// The vocabulary the element `name` (lowercased) started in it reads its
     /// content in: HTML where the current element reads its content as HTML,
-    /// but for an `svg` or `math` root; else the current element's, but for
-    /// an `svg` in a MathML `annotation-xml`.
+    /// but for an `svg` or `math` root; else the current element's, but for an
+    /// `svg` in a MathML `annotation-xml`.
     fn child_space(&self, name: &str) -> Space {
         let (current, current_space) = self.current();
         let as_html = current_space == Space::Html
@@ -1135,16 +1130,16 @@ impl Region {
     }
 
     /// Close the elements open in it whose end the HTML start tag `name`
-    /// (lowercased) implies, void or self-closed as it may be. Returns
-    /// whether that leaves nothing open and `name` implies the element's own
-    /// end too (`<p hidden>a<p>b`).
+    /// (lowercased) implies, void or self-closed as it may be. Returns whether
+    /// that leaves nothing open and `name` implies the element's own end too
+    /// (`<p hidden>a<p>b`).
     fn implied_end(&mut self, name: &str) -> bool {
         close_implied(&mut self.open, name);
         self.space == Space::Html && self.open.is_empty() && html::closes(&self.name, name)
     }
 
-    /// Open the element `name`, whose content is read in `space`, in it when
-    /// it `opens`; an HTML text element's body is then read as text.
+    /// Open the element `name`, whose content is read in `space`, in it when it
+    /// `opens`; an HTML text element's body is then read as text.
     fn open_child(&mut self, name: String, space: Space, opens: bool) {
         if !opens {
             return;
@@ -1159,16 +1154,16 @@ impl Region {
 }
 
 /// A `<style>` element being read: where its start tag begins in the output,
-/// its text so far, and whether a browser reads its body `as_text` (in HTML)
-/// or as markup (in SVG).
+/// its text so far, and whether a browser reads its body `as_text` (in HTML) or
+/// as markup (in SVG).
 struct StyleSheet {
     start: usize,
     css: String,
     as_text: bool,
 }
 
-/// SVG or MathML entered by its root element, or HTML read inside an element
-/// of theirs, and the elements open in it.
+/// SVG or MathML entered by its root element, or HTML read inside an element of
+/// theirs, and the elements open in it.
 struct Foreign {
     space: Space,
     root: String,
@@ -1176,8 +1171,8 @@ struct Foreign {
     /// under HTML read inside an element, HTML (and an `mglyph`), so what is
     /// started right in that element is told apart.
     open: OpenElements,
-    /// Under HTML read inside an element: whether `open` is what a browser
-    /// has open, which it is not once a tag may have closed otherwise.
+    /// Under HTML read inside an element: whether `open` is what a browser has
+    /// open, which it is not once a tag may have closed otherwise.
     exact: bool,
 }
 
@@ -1227,9 +1222,9 @@ fn check_text_end(text: &str, name: &str) -> Result<()> {
     Ok(())
 }
 
-/// Whether `text` holds an end tag for the element `name` (lowercased), in
-/// any case: its name followed by HTML whitespace, a `/`, a `>`, or the end
-/// of `text`.
+/// Whether `text` holds an end tag for the element `name` (lowercased), in any
+/// case: its name followed by HTML whitespace, a `/`, a `>`, or the end of
+/// `text`.
 fn ends_text(text: &str, name: &str) -> bool {
     let bytes = text.as_bytes();
     let len = name.len() + 2;
@@ -1253,8 +1248,8 @@ fn is_xinclude(uri: &str) -> Result<bool> {
     Ok(decoded == XINCLUDE)
 }
 
-/// Whether a comment's `text` is a conditional comment (`[if IE]>…`), markup
-/// an old browser parses and runs.
+/// Whether a comment's `text` is a conditional comment (`[if IE]>…`), markup an
+/// old browser parses and runs.
 fn is_conditional(text: &str) -> bool {
     text.trim_start().starts_with("[if")
 }

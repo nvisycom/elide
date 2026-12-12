@@ -1,8 +1,7 @@
 //! Shared Luhn checksum for Swedish 10-digit identifiers.
 
-/// Return `true` when `digits` (exactly 10 decimal digits) pass
-/// the Luhn checksum used by both personnummer and
-/// organisationsnummer.
+/// Return `true` when `digits` (exactly 10 decimal digits) pass the Luhn
+/// checksum used by both personnummer and organisationsnummer.
 pub(super) fn luhn10(digits: &[u32]) -> bool {
     let mut sum = 0u32;
     let check = digits[9];

@@ -1,7 +1,7 @@
 //! The type-erased, downcastable groups the [`Report`], the [`Review`], and the
-//! [`Artifacts`] store, so a document's parts can span several
-//! modalities behind one type: an [`ErasedGroup`] of one modality's items
-//! (an [`EntityGroup`] of entities, a review's edit group of edits), and an
+//! [`Artifacts`] store, so a document's parts can span several modalities
+//! behind one type: an [`ErasedGroup`] of one modality's items (an
+//! [`EntityGroup`] of entities, a review's edit group of edits), and an
 //! [`ArtifactGroup`] (an [`M::Artifact`]). All are crate-internal: the public
 //! construction bounds are expressed via `serde`, which the blanket impls
 //! satisfy, so no trait is named in a public signature, and a downstream
@@ -25,8 +25,8 @@ use uuid::Uuid;
 use crate::PartId;
 use crate::certificate::Certificate;
 
-/// One item of a group: something that belongs to a single modality, such as
-/// an entity or a review edit.
+/// One item of a group: something that belongs to a single modality, such as an
+/// entity or a review edit.
 pub(crate) trait GroupItem: Send + Sync + 'static {
     /// The modality the item belongs to.
     type Modality: Modality;
@@ -36,11 +36,11 @@ impl<M: Modality> GroupItem for Entity<M> {
     type Modality = M;
 }
 
-/// A type-erased, downcastable group of one modality's items, a `Vec<T>`
-/// behind one type.
+/// A type-erased, downcastable group of one modality's items, a `Vec<T>` behind
+/// one type.
 ///
-/// A document's parts span several modalities, so each part's group is
-/// held erased and recovered by downcast. Implemented for every `Vec` of a
+/// A document's parts span several modalities, so each part's group is held
+/// erased and recovered by downcast. Implemented for every `Vec` of a
 /// [`GroupItem`] that serializes, so a group serializes through erasure.
 pub(crate) trait ErasedGroup: Send + Sync + erased_serde::Serialize {
     /// The group as `&dyn Any`, to `downcast_ref` to its `Vec`.
@@ -49,8 +49,8 @@ pub(crate) trait ErasedGroup: Send + Sync + erased_serde::Serialize {
     fn as_any_mut(&mut self) -> &mut dyn Any;
     /// The group's modality, the key its pipeline is registered under.
     fn modality(&self) -> TypeId;
-    /// The stable name of the group's modality ([`Modality::NAME`]), the tag
-    /// a wire form carries so each group routes back to its modality's parser.
+    /// The stable name of the group's modality ([`Modality::NAME`]), the tag a
+    /// wire form carries so each group routes back to its modality's parser.
     fn modality_name(&self) -> &'static str;
     /// Whether the group holds no items.
     fn is_empty(&self) -> bool;
@@ -121,12 +121,12 @@ where
 /// A type-erased, downcastable enrichment artifact ([`M::Artifact`]), the
 /// artifact face of the erased storage.
 ///
-/// The [`Artifacts`] stores one beside each group's entities, so an image's
-/// OCR `Layout` or an audio clip's `Transcription` survives the review gap and a
-/// recognizer can re-run against it without re-enriching. Implemented only for a
-/// [`ModalityArtifact`]. It carries **no** modality name of its own: an artifact
-/// type is not tied to one modality (`Text` and `Tabular` both use `Tokens`), so
-/// it is routed by the entry's modality, never by its own type.
+/// The [`Artifacts`] stores one beside each group's entities, so an image's OCR
+/// `Layout` or an audio clip's `Transcription` survives the review gap and a
+/// recognizer can re-run against it without re-enriching. Implemented only for
+/// a [`ModalityArtifact`]. It carries **no** modality name of its own: an
+/// artifact type is not tied to one modality (`Text` and `Tabular` both use
+/// `Tokens`), so it is routed by the entry's modality, never by its own type.
 ///
 /// [`M::Artifact`]: elide_core::modality::Modality::Artifact
 /// [`Artifacts`]: crate::report::Artifacts

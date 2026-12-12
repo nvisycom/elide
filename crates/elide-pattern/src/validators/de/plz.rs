@@ -1,13 +1,13 @@
 //! German Postleitzahl (PLZ) validator.
 //!
-//! Rejects the two sentinel ranges that Deutsche Post reserves and
-//! never assigns: `01000` (Briefzentrum-Sortierung test) and
-//! `99999` (catch-all routing test).
+//! Rejects the two sentinel ranges that Deutsche Post reserves and never
+//! assigns: `01000` (Briefzentrum-Sortierung test) and `99999` (catch-all
+//! routing test).
 
 const SENTINELS: &[&str] = &["01000", "99999"];
 
-/// Return `true` when `value` is a 5-digit PLZ outside the
-/// reserved sentinel ranges.
+/// Return `true` when `value` is a 5-digit PLZ outside the reserved sentinel
+/// ranges.
 pub fn plz(value: &str) -> bool {
     let trimmed = value.trim();
     if trimmed.len() != 5 || !trimmed.chars().all(|c| c.is_ascii_digit()) {

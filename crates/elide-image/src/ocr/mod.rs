@@ -2,21 +2,20 @@
 //!
 //! Enriches the call with a [`Layout`].
 //!
-//! An OCR backend is a [`Backend`] whose request is
-//! [`OcrRequest`] and whose response is [`OcrResponse`]. It covers every OCR
-//! engine: hosted document-AI APIs (Google Document AI, Azure, AWS Textract),
-//! local engines (Tesseract, PaddleOCR wrappers), and the in-process no-op test
-//! stub. Each turns a request (image bytes + optional hints) into a response of
-//! recognized [`LayoutRegion`]s, so its output
-//! drops straight onto the call's artifacts with no remapping. The
-//! [`OcrEnricher`] drives a backend per call and stamps the recognized
-//! [`Layout`] onto the image so a recognizer can read it.
-//! The pure-Rust `OcrsBackend` is behind the `ocrs` feature; the no-op
+//! An OCR backend is a [`Backend`] whose request is [`OcrRequest`] and whose
+//! response is [`OcrResponse`]. It covers every OCR engine: hosted document-AI
+//! APIs (Google Document AI, Azure, AWS Textract), local engines (Tesseract,
+//! PaddleOCR wrappers), and the in-process no-op test stub. Each turns a
+//! request (image bytes + optional hints) into a response of recognized
+//! [`LayoutRegion`]s, so its output drops straight onto the call's artifacts
+//! with no remapping. The [`OcrEnricher`] drives a backend per call and stamps
+//! the recognized [`Layout`] onto the image so a recognizer can read it. The
+//! pure-Rust `OcrsBackend` is behind the `ocrs` feature; the no-op
 //! `MockBackend` behind `mocks`.
 //!
-//! Confidence values **must** be normalised to `0.0..=1.0` before being placed on
-//! a word; a backend whose upstream API uses a different scale converts before
-//! returning.
+//! Confidence values **must** be normalised to `0.0..=1.0` before being placed
+//! on a word; a backend whose upstream API uses a different scale converts
+//! before returning.
 //!
 //! [`Layout`]: crate::modality::Layout
 //! [`Backend`]: elide_core::backend::Backend

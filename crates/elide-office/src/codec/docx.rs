@@ -1,11 +1,10 @@
-//! DOCX codec: binds the WordprocessingML engine format to the shared
-//! [`ooxml`] codec adapter.
+//! DOCX codec: binds the WordprocessingML engine format to the shared [`ooxml`]
+//! codec adapter.
 //!
-//! Everything but the format identity lives in [`super::ooxml`]: the document is
-//! a body [`ExtractStream`] over the
-//! element-text blocks [`OoxmlPackage::extract`]
-//! recovers plus its embedding / document-property blobs, re-packed via the
-//! shared `OoxmlDocument`.
+//! Everything but the format identity lives in [`super::ooxml`]: the document
+//! is a body [`ExtractStream`] over the element-text blocks
+//! [`OoxmlPackage::extract`] recovers plus its embedding / document-property
+//! blobs, re-packed via the shared `OoxmlDocument`.
 //!
 //! [`ExtractStream`]: elide_codec::extract::ExtractStream
 //! [`OoxmlPackage::extract`]: crate::text_package::OoxmlPackage::extract
@@ -58,7 +57,8 @@ mod tests {
         )
     }
 
-    /// A minimal one-part `.docx` whose body carries `body_text` in a `w:t` run.
+    /// A minimal one-part `.docx` whose body carries `body_text` in a `w:t`
+    /// run.
     fn docx_with_body(body_text: &str) -> ContentData {
         let body = body_xml(body_text);
         let package = fixtures::pack_typed(&[

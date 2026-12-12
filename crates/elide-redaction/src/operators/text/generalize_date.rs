@@ -1,6 +1,6 @@
-//! [`GeneralizeDate`]: reduce a date/timestamp to a coarser granularity
-//! (year, year-month, or hour), preserving analytical utility while
-//! removing identifier-level precision.
+//! [`GeneralizeDate`]: reduce a date/timestamp to a coarser granularity (year,
+//! year-month, or hour), preserving analytical utility while removing
+//! identifier-level precision.
 
 use elide_core::entity::Entity;
 use elide_core::modality::TextRedactable;
@@ -16,8 +16,8 @@ use crate::operators::{Attempt, TryOperator};
 /// The coarseness a [`GeneralizeDate`] reduces a date/timestamp to.
 ///
 /// Every rendering is numeric and keeps the input value's own layout (ISO
-/// dashes or US slashes), so there are no localized month names or week
-/// markers to configure.
+/// dashes or US slashes), so there are no localized month names or week markers
+/// to configure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
@@ -36,19 +36,19 @@ pub enum DateGranularity {
     Year,
     /// Year and month: `1987-03-14` → `1987-03`.
     YearMonth,
-    /// Date down to the hour: `1987-03-14T09:32:15` → `1987-03-14T09`.
-    /// A value with no time-of-day can't reduce to an hour and is declined.
+    /// Date down to the hour: `1987-03-14T09:32:15` → `1987-03-14T09`. A value
+    /// with no time-of-day can't reduce to an hour and is declined.
     Hour,
 }
 
 /// Which written date convention a [`GeneralizeDate`] accepts on *input*.
 ///
-/// This governs only how the entity value is *parsed*; the output mirrors
-/// each value's own convention (see [`GeneralizeDate::render`]). The choice
-/// is explicit, never inferred from the entity's language: `03/04/1987` is
-/// a real date under both conventions (March 4 vs. April 3), so a wrong
-/// guess would silently emit a plausible-but-wrong month. The policy
-/// author, who knows the corpus's convention, sets it.
+/// This governs only how the entity value is *parsed*; the output mirrors each
+/// value's own convention (see [`GeneralizeDate::render`]). The choice is
+/// explicit, never inferred from the entity's language: `03/04/1987` is a real
+/// date under both conventions (March 4 vs. April 3), so a wrong guess would
+/// silently emit a plausible-but-wrong month. The policy author, who knows the
+/// corpus's convention, sets it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
@@ -77,19 +77,18 @@ pub enum DateStyle {
 ///
 /// Parses the entity value as an ISO-8601 date (`1987-03-14`) or datetime
 /// (`1987-03-14T09:32:15`), or, in [`DateStyle::Us`], a `MM/DD/YYYY` slash
-/// date, and re-renders it at the configured [`DateGranularity`]. This is
-/// the shape HIPAA Safe Harbor §164.514(b)(2)(i)(C) requires, dates
-/// directly related to an individual reduced to the year, while preserving
-/// the coarse value analytics still need (age band, cohort). The output
-/// keeps the input value's own convention (dashes for ISO, slashes for US),
-/// so the redacted value still reads naturally in its source document.
+/// date, and re-renders it at the configured [`DateGranularity`]. This is the
+/// shape HIPAA Safe Harbor §164.514(b)(2)(i)(C) requires, dates directly
+/// related to an individual reduced to the year, while preserving the coarse
+/// value analytics still need (age band, cohort). The output keeps the input
+/// value's own convention (dashes for ISO, slashes for US), so the redacted
+/// value still reads naturally in its source document.
 ///
 /// [`GeneralizeDate`] only reasons about dates, so it is a [`TryOperator`]: a
 /// value that doesn't parse as a date, or has too little precision for the
-/// target granularity (a bare date asked to reduce to
-/// [`Hour`]), is *declined*. Used directly as an
-/// [`Operator`] it erases a declined value (the safe default); wrap it in
-/// [`WithFallback`] to choose a different treatment.
+/// target granularity (a bare date asked to reduce to [`Hour`]), is *declined*.
+/// Used directly as an [`Operator`] it erases a declined value (the safe
+/// default); wrap it in [`WithFallback`] to choose a different treatment.
 ///
 /// # Example
 ///
@@ -128,9 +127,9 @@ pub struct GeneralizeDate {
     style: DateStyle,
 }
 
-/// The characters that separate the date from the time in a datetime
-/// value: `T`/`t` (ISO) or a space (both styles). Shared by the date-part
-/// split and the time detection so the two never drift.
+/// The characters that separate the date from the time in a datetime value:
+/// `T`/`t` (ISO) or a space (both styles). Shared by the date-part split and
+/// the time detection so the two never drift.
 const DATETIME_SEPARATORS: [char; 3] = ['T', 't', ' '];
 
 impl GeneralizeDate {
@@ -152,9 +151,8 @@ impl GeneralizeDate {
         self
     }
 
-    /// Accept US month-first slash dates (`MM/DD/YYYY`) on input, in
-    /// addition to ISO. Shorthand for [`with_style`]
-    /// with [`DateStyle::Us`].
+    /// Accept US month-first slash dates (`MM/DD/YYYY`) on input, in addition
+    /// to ISO. Shorthand for [`with_style`] with [`DateStyle::Us`].
     ///
     /// [`with_style`]: Self::with_style
     #[must_use]
@@ -167,13 +165,13 @@ impl GeneralizeDate {
     ///
     /// `None` when it can't be parsed as a date or reduced at this granularity.
     ///
-    /// The output mirrors the *input value's own* convention, decided per
-    /// value rather than by a configured style: a slash date keeps slashes
-    /// and month-first order, an ISO date keeps dashes. So `1987-03-14`
-    /// reduces to `1987-03` while `03/14/1987` reduces to `03/1987`, and
-    /// their `Hour` forms are `1987-03-14T09` and `03/14/1987 09`. `Year`
-    /// is the four digits either way. (`DateStyle` only governs how the
-    /// input is *parsed*, never how it is rendered.)
+    /// The output mirrors the *input value's own* convention, decided per value
+    /// rather than by a configured style: a slash date keeps slashes and
+    /// month-first order, an ISO date keeps dashes. So `1987-03-14` reduces to
+    /// `1987-03` while `03/14/1987` reduces to `03/1987`, and their `Hour`
+    /// forms are `1987-03-14T09` and `03/14/1987 09`. `Year` is the four digits
+    /// either way. (`DateStyle` only governs how the input is *parsed*, never
+    /// how it is rendered.)
     pub fn render(&self, value: &str) -> Option<String> {
         let value = value.trim();
         let date = self.parse_date(value)?;
@@ -201,8 +199,8 @@ impl GeneralizeDate {
         })
     }
 
-    /// Parse the date part of `value` under this operator's [`DateStyle`].
-    /// ISO is always tried; `Us` additionally accepts `MM/DD/YYYY`.
+    /// Parse the date part of `value` under this operator's [`DateStyle`]. ISO
+    /// is always tried; `Us` additionally accepts `MM/DD/YYYY`.
     fn parse_date(&self, value: &str) -> Option<Date> {
         if let Ok(date) = value.parse::<Date>() {
             return Some(date);
@@ -221,14 +219,14 @@ impl GeneralizeDate {
     /// Parse `value` as a datetime, but only when it carried an explicit
     /// time-of-day, `None` for a bare date.
     ///
-    /// jiff parses a bare date as a `DateTime` too (defaulting to midnight),
-    /// so the parse type can't reveal whether a time was present; we detect
-    /// the `<date><sep><time>` shape by splitting on the separator and
-    /// parsing each side. The date part goes through [`parse_date`] (so US
-    /// slashes work), and the time part through jiff's [`Time`], which
-    /// accepts `HH:MM`, `HH:MM:SS`, and fractional seconds alike, so a
-    /// minute-precision US timestamp is not spuriously declined. Separators
-    /// are `T`/`t` (ISO) or a space (both styles).
+    /// jiff parses a bare date as a `DateTime` too (defaulting to midnight), so
+    /// the parse type can't reveal whether a time was present; we detect the
+    /// `<date><sep><time>` shape by splitting on the separator and parsing each
+    /// side. The date part goes through [`parse_date`] (so US slashes work),
+    /// and the time part through jiff's [`Time`], which accepts `HH:MM`,
+    /// `HH:MM:SS`, and fractional seconds alike, so a minute-precision US
+    /// timestamp is not spuriously declined. Separators are `T`/`t` (ISO) or a
+    /// space (both styles).
     ///
     /// [`parse_date`]: Self::parse_date
     fn carried_time(&self, value: &str) -> Option<DateTime> {

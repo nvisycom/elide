@@ -1,10 +1,10 @@
 //! The detected [`Entity`]: its label, location, confidence, and audit trail.
 //!
-//! An [`Entity`] is the unit that flows through the toolkit: a single
-//! piece of sensitive information located somewhere in a medium, the
-//! product of one or more detection layers being merged together. This
-//! module also defines the entity's building blocks: the [`Label`]
-//! taxonomy and the [`EntityCoRef`] coreference identifier.
+//! An [`Entity`] is the unit that flows through the toolkit: a single piece of
+//! sensitive information located somewhere in a medium, the product of one or
+//! more detection layers being merged together. This module also defines the
+//! entity's building blocks: the [`Label`] taxonomy and the [`EntityCoRef`]
+//! coreference identifier.
 
 mod coref;
 mod label;
@@ -39,28 +39,27 @@ use crate::{Error, Result};
 
 /// A detected piece of sensitive information, located in its modality.
 ///
-/// Generic over the [`Modality`] `M`, which is what makes the model
-/// multimodal: a text pipeline yields `Entity<Text>`, an audio pipeline
-/// `Entity<Audio>`, and so on. The entity's location is the modality's
-/// [`Location`] type, `M::Location`.
+/// Generic over the [`Modality`] `M`, which is what makes the model multimodal:
+/// a text pipeline yields `Entity<Text>`, an audio pipeline `Entity<Audio>`,
+/// and so on. The entity's location is the modality's [`Location`] type,
+/// `M::Location`.
 ///
 /// # The entity is its trail
 ///
 /// Everything an entity says is what its [`audit`] trail records, read along
-/// the trail's [line] from its origin to its tip: its label,
-/// location, and confidence, where it matched in the recognized text, its
-/// language and coreference cluster, whether detection dropped it or a reviewer
-/// suppressed it, and the operator picked and applied. The fields hold that
-/// reading, kept current as the trail grows: an entity changes only by
-/// recording an event, and one read back whose fields disagree with its trail
-/// is refused.
+/// the trail's [line] from its origin to its tip: its label, location, and
+/// confidence, where it matched in the recognized text, its language and
+/// coreference cluster, whether detection dropped it or a reviewer suppressed
+/// it, and the operator picked and applied. The fields hold that reading, kept
+/// current as the trail grows: an entity changes only by recording an event,
+/// and one read back whose fields disagree with its trail is refused.
 ///
 /// A recognizer emits an entity started by a single recognition [`AuditEvent`]
 /// (its own finding). When several recognizers find the same thing, a fusion
 /// step (in `elide-detection`) combines their entities into one: the survivor's
-/// [`location`][Entity::location] and [`confidence`] are the *fused* values, and every
-/// contributing recognition event, plus a fusion event, is retained in its
-/// audit trail.
+/// [`location`][Entity::location] and [`confidence`] are the *fused* values,
+/// and every contributing recognition event, plus a fusion event, is retained
+/// in its audit trail.
 ///
 /// [`Location`]: Modality::Location
 /// [`AuditEvent`]: crate::audit::AuditEvent
@@ -153,14 +152,14 @@ impl<M: Modality> TryFrom<EntityWire<M>> for Entity<M> {
 }
 
 impl<M: Modality> Entity<M> {
-    /// The entity `origin` starts, found at `confidence`, recorded as the
-    /// first event of its trail. Its id is a fresh time-ordered UUIDv7.
+    /// The entity `origin` starts, found at `confidence`, recorded as the first
+    /// event of its trail. Its id is a fresh time-ordered UUIDv7.
     pub fn new(confidence: Confidence, origin: impl Into<Origin<M>>) -> Self {
         Self::with_id(Uuid::now_v7(), confidence, origin)
     }
 
-    /// Like [`new`], with an `id` chosen beforehand, such as the
-    /// id a review gave the entity it includes.
+    /// Like [`new`], with an `id` chosen beforehand, such as the id a review
+    /// gave the entity it includes.
     ///
     /// [`new`]: Self::new
     pub fn with_id(id: Uuid, confidence: Confidence, origin: impl Into<Origin<M>>) -> Self {
@@ -173,13 +172,12 @@ impl<M: Modality> Entity<M> {
     }
 
     /// The entity `id` its trail `audit` records: started from the trail's
-    /// first event on its [line], with every later event on it
-    /// applied in turn.
+    /// first event on its [line], with every later event on it applied in turn.
     ///
     /// # Errors
     ///
-    /// [`Integrity`] when the trail is empty, or
-    /// its line does not start with a recognition or an inclusion.
+    /// [`Integrity`] when the trail is empty, or its line does not start with a
+    /// recognition or an inclusion.
     ///
     /// [line]: AuditLog::line
     /// [`Integrity`]: crate::ErrorKind::Integrity
@@ -256,11 +254,10 @@ impl<M: Modality> Entity<M> {
     ///
     /// For moving a finding between coordinate spaces that name the same
     /// content: from a chunk into its document, or a mark to the span of text
-    /// it covers. It changes where the coordinates are measured from, not
-    /// what the entity covers, so it is recorded as an [`Annotated`] event; a
-    /// location it already has records nothing. A change of what
-    /// it covers is a decision, recorded by
-    /// [`record_manual`] or [`fuse`].
+    /// it covers. It changes where the coordinates are measured from, not what
+    /// the entity covers, so it is recorded as an [`Annotated`] event; a
+    /// location it already has records nothing. A change of what it covers is a
+    /// decision, recorded by [`record_manual`] or [`fuse`].
     ///
     /// [`record_manual`]: Self::record_manual
     /// [`fuse`]: Self::fuse
@@ -306,8 +303,7 @@ impl<M: Modality> Entity<M> {
         self.audit.record_fusion(event, heads);
     }
 
-    /// A digest of everything the entity says: its id and its trail's
-    /// [tip].
+    /// A digest of everything the entity says: its id and its trail's [tip].
     ///
     /// Every other field is read from the trail, and the tip's hash covers
     /// every event on it, so the two cover everything. The order events are
@@ -324,9 +320,9 @@ impl<M: Modality> Entity<M> {
 
     /// Record `event` on the audit trail, and apply what it decided.
     ///
-    /// The entity's confidence becomes the event's, and what the event
-    /// records takes effect: a reviewer's [`Manual`] relabel or relocation
-    /// sets the field it names, a [`Fused`] event the fused location, and an
+    /// The entity's confidence becomes the event's, and what the event records
+    /// takes effect: a reviewer's [`Manual`] relabel or relocation sets the
+    /// field it names, a [`Fused`] event the fused location, and an
     /// [`Annotated`] event each field it sets. Every other event records what
     /// happened to the entity without changing what it says; a recognition or
     /// an inclusion after the origin is provenance, and changes nothing.
@@ -364,12 +360,11 @@ impl<M: Modality> Entity<M> {
     /// is this entity's own, so a caller cannot record a stale score; who made
     /// the decision is the decision's own [`by`].
     ///
-    /// A verdict that repeats the entity's [standing]
-    /// records nothing, so re-applying one does not grow the trail: a
-    /// [`Suppress`] of an entity already dropped or suppressed, or a
-    /// [`Confirm`] of one already confirmed. A confirmation followed by a drop
-    /// stands as the drop, so confirming again records. Returns whether an
-    /// event was recorded.
+    /// A verdict that repeats the entity's [standing] records nothing, so
+    /// re-applying one does not grow the trail: a [`Suppress`] of an entity
+    /// already dropped or suppressed, or a [`Confirm`] of one already
+    /// confirmed. A confirmation followed by a drop stands as the drop, so
+    /// confirming again records. Returns whether an event was recorded.
     ///
     /// [`Manual`]: crate::audit::AuditKind::Manual
     /// [`Suppress`]: crate::audit::review::ManualIntent::Suppress
@@ -395,8 +390,8 @@ impl<M: Modality> Entity<M> {
     }
 
     /// Whether redaction leaves this entity alone: detection dropped it or a
-    /// reviewer suppressed it, and no reviewer confirmed it since, as its
-    /// audit trail records.
+    /// reviewer suppressed it, and no reviewer confirmed it since, as its audit
+    /// trail records.
     ///
     /// The audit trail is the single source of truth. Delegates to
     /// [`AuditLog::is_suppressed`].
@@ -408,9 +403,8 @@ impl<M: Modality> Entity<M> {
     }
 
     /// Whether detection left this entity out of its findings, a [`Dropped`]
-    /// event is on its [`audit`] line. A convenience for
-    /// [`audit().dropped()`], which
-    /// says why.
+    /// event is on its [`audit`] line. A convenience for [`audit().dropped()`],
+    /// which says why.
     ///
     /// [`Dropped`]: crate::audit::detection::Dropped
     /// [`audit`]: Self::audit
@@ -421,8 +415,7 @@ impl<M: Modality> Entity<M> {
     }
 
     /// Whether an operator has hidden this entity, a [`Redacted`] event is on
-    /// its [`audit`] trail. A convenience for
-    /// [`audit().is_redacted()`].
+    /// its [`audit`] trail. A convenience for [`audit().is_redacted()`].
     ///
     /// [`Redacted`]: crate::audit::AuditKind::Redacted
     /// [`audit`]: Self::audit
@@ -445,8 +438,8 @@ impl<M: Modality> Entity<M> {
         Self::fixture_at_conf(label, location, Confidence::MAX)
     }
 
-    /// Like [`fixture_at`], but at an explicit `confidence`,
-    /// for confidence-gated tests.
+    /// Like [`fixture_at`], but at an explicit `confidence`, for
+    /// confidence-gated tests.
     ///
     /// [`fixture_at`]: Self::fixture_at
     pub fn fixture_at_conf(
@@ -476,8 +469,8 @@ impl Entity<Text> {
         Self::fixture_conf(label, span, Confidence::MAX)
     }
 
-    /// Like [`fixture`], but at an explicit `confidence`, for
-    /// confidence-gated selection tests.
+    /// Like [`fixture`], but at an explicit `confidence`, for confidence-gated
+    /// selection tests.
     ///
     /// [`fixture`]: Self::fixture
     pub fn fixture_conf(label: &str, span: Range<usize>, confidence: Confidence) -> Self {
@@ -674,8 +667,8 @@ mod tests {
         assert!(entity.is_suppressed());
     }
 
-    /// A detection drop suppresses the entity until a reviewer confirms it;
-    /// the drop stays on the trail as why detection left it out.
+    /// A detection drop suppresses the entity until a reviewer confirms it; the
+    /// drop stays on the trail as why detection left it out.
     #[test]
     fn a_drop_suppresses_until_a_reviewer_confirms() {
         let mut entity = Entity::fixture("NAME", 0..5);
@@ -753,8 +746,8 @@ mod tests {
     }
 
     /// An inclusion after the origin is provenance, like a repeat recognition:
-    /// it changes nothing but the confidence, and the trail replays to the
-    /// same entity.
+    /// it changes nothing but the confidence, and the trail replays to the same
+    /// entity.
     #[test]
     fn a_late_inclusion_changes_nothing() {
         let mut entity = Entity::fixture("NAME", 0..5);
@@ -800,8 +793,8 @@ mod tests {
         assert!(entity.audit.verify().is_ok());
     }
 
-    /// Fusing findings whose trails share an event keeps it once, and the
-    /// fused trail still verifies.
+    /// Fusing findings whose trails share an event keeps it once, and the fused
+    /// trail still verifies.
     #[test]
     fn fusing_shared_trails_keeps_each_event_once() {
         let mut base = Entity::fixture("NAME", 0..5);

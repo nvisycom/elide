@@ -1,5 +1,5 @@
-//! The output check: an encoded document is a rebuild, so it is in the
-//! normal form and rebuilding it again drops nothing.
+//! The output check: an encoded document is a rebuild, so it is in the normal
+//! form and rebuilding it again drops nothing.
 
 use elide_core::{Error, Result};
 use lopdf::Document;
@@ -7,15 +7,14 @@ use lopdf::Document;
 use super::{Builder, normal};
 use crate::pdf::{Pdf, Read};
 
-/// Whether the document is a rebuild: it is in the normal form, and
-/// rebuilding it again drops nothing. What the codec runs on an encoded PDF
-/// before returning it.
+/// Whether the document is a rebuild: it is in the normal form, and rebuilding
+/// it again drops nothing. What the codec runs on an encoded PDF before
+/// returning it.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Sanitization`] naming what
-/// breaks the normal form or a rebuild would drop, or as
-/// [`Rebuild`].
+/// [`ErrorKind::Sanitization`] naming what breaks the normal form or a rebuild
+/// would drop, or as [`Rebuild`].
 ///
 /// [`ErrorKind::Sanitization`]: elide_core::ErrorKind::Sanitization
 /// [`Rebuild`]: super::Rebuild

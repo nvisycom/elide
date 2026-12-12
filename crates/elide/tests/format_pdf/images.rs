@@ -21,8 +21,8 @@ fn image_blobs(doc: &Document) -> Vec<(LocalId, Bytes)> {
         .collect()
 }
 
-/// Raw samples (a lossless image, or a page this crate flattened) surface
-/// as a PNG, and a redaction of one is written back and passes the check.
+/// Raw samples (a lossless image, or a page this crate flattened) surface as a
+/// PNG, and a redaction of one is written back and passes the check.
 #[tokio::test]
 async fn raw_samples_surface_as_png_and_round_trip() {
     let mut doc = decode(fixtures::raw_image(), HiddenContentPolicy::default()).await;
@@ -35,9 +35,9 @@ async fn raw_samples_surface_as_png_and_round_trip() {
     assert_eq!(fixtures::images(encoded.as_bytes()).len(), 1);
 }
 
-/// What cannot be surfaced (fax samples, an inline image) is removed at
-/// decode, and an image no codec could read is removed on encode, its
-/// drawing cut rather than blanked.
+/// What cannot be surfaced (fax samples, an inline image) is removed at decode,
+/// and an image no codec could read is removed on encode, its drawing cut
+/// rather than blanked.
 #[tokio::test]
 async fn unsurfaceable_and_unreadable_images_are_removed() {
     let mut doc = decode(

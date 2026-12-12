@@ -16,9 +16,9 @@ use crate::pdf::reader::{DictionaryExt, DocumentExt};
 /// How deep a visibility expression (`/VE`) may nest before it is refused.
 const MAX_EXPRESSION_DEPTH: usize = 32;
 
-/// How many operands one visibility expression is evaluated through, all
-/// told, so a small expression sharing subexpressions does not expand into
-/// a vast evaluation.
+/// How many operands one visibility expression is evaluated through, all told,
+/// so a small expression sharing subexpressions does not expand into a vast
+/// evaluation.
 const MAX_EXPRESSION_WORK: usize = 4096;
 
 /// The hidden layers of a document, and the reads that decide whether a piece
@@ -26,8 +26,7 @@ const MAX_EXPRESSION_WORK: usize = 4096;
 pub(super) struct Layers<'a> {
     doc: &'a Document,
     /// The groups hidden, or `None` when the configuration applies no
-    /// visibility rule (its `/Intent` is an empty array), so everything
-    /// shows.
+    /// visibility rule (its `/Intent` is an empty array), so everything shows.
     hidden: Option<HashSet<ObjectId>>,
     /// Whether each membership held as an object of its own hides what it
     /// marks: content may name one any number of times, and it is evaluated
@@ -126,9 +125,9 @@ impl<'a> Layers<'a> {
 
     /// Whether the visibility expression `expression` (`[/And …]`, `[/Or …]`,
     /// `[/Not …]` over groups) evaluates visible. An expression too deep or
-    /// malformed to evaluate, anywhere in it, counts as visible as a whole:
-    /// its content then stays in place and is extracted and redacted like
-    /// any other.
+    /// malformed to evaluate, anywhere in it, counts as visible as a whole: its
+    /// content then stays in place and is extracted and redacted like any
+    /// other.
     fn expression_visible(&self, expression: &Object, depth: usize) -> bool {
         let mut work = MAX_EXPRESSION_WORK;
         self.evaluate(expression, depth, &mut work)
@@ -139,9 +138,9 @@ impl<'a> Layers<'a> {
     /// costly (past the `work` left) or malformed to evaluate. A dictionary
     /// operand is a group; any other dictionary is malformed.
     ///
-    /// An expression held as an object of its own is evaluated once; naming
-    /// it again costs what evaluating it did, and is as deep, so the limits
-    /// hold as they would without the cache.
+    /// An expression held as an object of its own is evaluated once; naming it
+    /// again costs what evaluating it did, and is as deep, so the limits hold
+    /// as they would without the cache.
     fn evaluate(&self, expression: &Object, depth: usize, work: &mut usize) -> Option<Evaluated> {
         if depth > MAX_EXPRESSION_DEPTH {
             return None;
@@ -189,8 +188,8 @@ impl<'a> Layers<'a> {
     }
 
     /// The visibility the expression `expression` (an operator and its
-    /// operands) evaluates to, and how many levels its operands nest below
-    /// it, as [`evaluate`].
+    /// operands) evaluates to, and how many levels its operands nest below it,
+    /// as [`evaluate`].
     ///
     /// [`evaluate`]: Self::evaluate
     fn operation(
@@ -218,9 +217,9 @@ impl<'a> Layers<'a> {
     }
 }
 
-/// What a visibility expression evaluated to: whether it is visible, how
-/// many levels its operands nest below it, and how many operands evaluating
-/// it visited, itself included.
+/// What a visibility expression evaluated to: whether it is visible, how many
+/// levels its operands nest below it, and how many operands evaluating it
+/// visited, itself included.
 #[derive(Debug, Clone, Copy)]
 struct Evaluated {
     visible: bool,
@@ -275,9 +274,9 @@ fn hidden_groups(doc: &Document) -> Option<HashSet<ObjectId>> {
     )
 }
 
-/// The intents `dict` (a group or a configuration) names in `/Intent`: a
-/// name or an array of names (empty when it is an empty array), `/View`
-/// when it has none.
+/// The intents `dict` (a group or a configuration) names in `/Intent`: a name
+/// or an array of names (empty when it is an empty array), `/View` when it has
+/// none.
 fn intents(doc: &Document, dict: &Dictionary) -> Vec<Vec<u8>> {
     match dict.resolved(doc, b"Intent") {
         Some(Object::Name(name)) => vec![name.clone()],
@@ -402,8 +401,8 @@ mod tests {
         Object::Dictionary(dictionary! { "Type" => "OCMD", "VE" => expression })
     }
 
-    /// An expression evaluated once and named again deeper is held to the
-    /// depth limit as it would be evaluated there.
+    /// An expression evaluated once and named again deeper is held to the depth
+    /// limit as it would be evaluated there.
     #[test]
     fn a_cached_expression_is_held_to_the_depth_limit() {
         let (mut doc, layer) = document(dictionary! { "Type" => "OCG" }, Dictionary::new());

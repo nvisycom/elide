@@ -1,11 +1,10 @@
-//! PPTX codec: binds the PresentationML engine format to the shared
-//! [`ooxml`] codec adapter.
+//! PPTX codec: binds the PresentationML engine format to the shared [`ooxml`]
+//! codec adapter.
 //!
-//! Everything but the format identity lives in [`super::ooxml`]: the document is
-//! a body [`ExtractStream`] over the
-//! element-text blocks [`OoxmlPackage::extract`]
-//! recovers plus its embedding / document-property blobs, re-packed via the
-//! shared `OoxmlDocument`.
+//! Everything but the format identity lives in [`super::ooxml`]: the document
+//! is a body [`ExtractStream`] over the element-text blocks
+//! [`OoxmlPackage::extract`] recovers plus its embedding / document-property
+//! blobs, re-packed via the shared `OoxmlDocument`.
 //!
 //! [`ExtractStream`]: elide_codec::extract::ExtractStream
 //! [`OoxmlPackage::extract`]: crate::text_package::OoxmlPackage::extract

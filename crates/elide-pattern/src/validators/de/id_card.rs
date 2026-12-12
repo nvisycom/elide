@@ -2,15 +2,13 @@
 //!
 //! Two formats coexist on issued cards in 2026:
 //!
-//! - **nPA** (neuer Personalausweis), issued since November 2010:
-//!   9 alphanumeric characters, ICAO Doc 9303 charset
-//!   (excludes A, B, D, E, I, O, Q, S, U) plus a trailing check
-//!   digit. The check digit uses 7-3-1 weights, same as
-//!   [`super::passport`].
-//! - **Legacy** `T`-prefix card, issued before 2010: letter `T`
-//!   followed by 8 digits. The trailing digit is part of the
-//!   serial, not a checksum. Accepted at pattern confidence
-//!   because there is no structural check to apply.
+//! - **nPA** (neuer Personalausweis), issued since November 2010: 9
+//!   alphanumeric characters, ICAO Doc 9303 charset (excludes A, B, D, E, I, O,
+//!   Q, S, U) plus a trailing check digit. The check digit uses 7-3-1 weights,
+//!   same as [`super::passport`].
+//! - **Legacy** `T`-prefix card, issued before 2010: letter `T` followed by 8
+//!   digits. The trailing digit is part of the serial, not a checksum. Accepted
+//!   at pattern confidence because there is no structural check to apply.
 //!
 //! [`super::passport`]: fn@super::passport
 

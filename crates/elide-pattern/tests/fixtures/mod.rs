@@ -1,15 +1,14 @@
 //! Shared helpers for the `builtin_*` end-to-end test suites.
 //!
-//! Each per-region test file (`tests/builtin.rs`,
-//! `tests/builtin_us.rs`, `tests/builtin_uk.rs`, …) declares this
-//! module via `mod fixtures;` and calls [`scan`] + the `assert_*`
-//! helpers to express expectations against a single shared
-//! [`PatternRecognizer`] built from every shipped pattern and
+//! Each per-region test file (`tests/builtin.rs`, `tests/builtin_us.rs`,
+//! `tests/builtin_uk.rs`, …) declares this module via `mod fixtures;` and calls
+//! [`scan`] + the `assert_*` helpers to express expectations against a single
+//! shared [`PatternRecognizer`] built from every shipped pattern and
 //! dictionary.
 //!
-//! The label assertions (`assert_label_present!` / `assert_label_absent!`)
-//! come from `elide_core` (behind its `fixtures` feature); only the
-//! value-aware [`assert_match`] and the scan drivers are local here.
+//! The label assertions (`assert_label_present!` / `assert_label_absent!`) come
+//! from `elide_core` (behind its `fixtures` feature); only the value-aware
+//! [`assert_match`] and the scan drivers are local here.
 //!
 //! The module is `include`d by each `builtin_*` binary, so a helper used by
 //! only some of them (e.g. [`scan_in_country`]) is dead code in the rest; the
@@ -27,9 +26,9 @@ pub async fn scan(text: &str) -> (String, Vec<Entity<Text>>) {
     scan_scoped(text, Scope::new()).await
 }
 
-/// [`scan`] with the request scope asserting `country`, for tests that
-/// exercise jurisdiction-gated behavior (e.g. a national-format phone
-/// validator that needs a region to accept a number).
+/// [`scan`] with the request scope asserting `country`, for tests that exercise
+/// jurisdiction-gated behavior (e.g. a national-format phone validator that
+/// needs a region to accept a number).
 pub async fn scan_in_country(text: &str, country: &str) -> (String, Vec<Entity<Text>>) {
     let scope =
         Scope::new().with_country(country.parse::<CountryCode>().expect("valid ISO country"));

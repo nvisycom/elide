@@ -20,8 +20,8 @@ use crate::layer::{Layer, Next, Outcome};
 /// joins every member's: one fusion event whose parents are each member's trail
 /// head. A lone entity passes through unchanged.
 ///
-/// Fusion drops nothing: each absorbed member, its whole trail, lives on in
-/// the fused entity. The layer is identified by its [`Scoring`].
+/// Fusion drops nothing: each absorbed member, its whole trail, lives on in the
+/// fused entity. The layer is identified by its [`Scoring`].
 ///
 /// Pooling covers the whole cluster at once, so a scoring that accumulates
 /// evidence ([`NoisyOrConfidence`]) counts every witness, whatever order they

@@ -14,14 +14,15 @@ use tokio::time::{Instant, sleep};
 #[cfg(target_arch = "wasm32")]
 use web_time::Instant;
 
-/// Wait for `duration`, or for `setTimeout`'s longest delay if that is
-/// shorter, on the browser's `setTimeout`.
+/// Wait for `duration`, or for `setTimeout`'s longest delay if that is shorter,
+/// on the browser's `setTimeout`.
 ///
 /// `setTimeout` takes a signed 32-bit delay and fires at once on a larger one,
 /// so a longer wait is cut to that bound; the caller rechecks its tokens on
-/// waking and waits again for what remains. The timer future holds a JS closure, so it is not `Send`; [`SendWrapper`]
-/// lets it be awaited inside the `Send` futures a [`Backend`] returns. That is
-/// sound on wasm32, which runs this on one thread.
+/// waking and waits again for what remains. The timer future holds a JS
+/// closure, so it is not `Send`; [`SendWrapper`] lets it be awaited inside the
+/// `Send` futures a [`Backend`] returns. That is sound on wasm32, which runs
+/// this on one thread.
 #[cfg(target_arch = "wasm32")]
 async fn sleep(duration: Duration) {
     // `setTimeout` takes whole milliseconds; round up so a wait never ends
@@ -50,8 +51,8 @@ struct Bucket {
 }
 
 impl Bucket {
-    /// Refill from elapsed time, then take one token, returning how long to wait
-    /// first if none is available yet.
+    /// Refill from elapsed time, then take one token, returning how long to
+    /// wait first if none is available yet.
     fn take(&mut self, now: Instant) -> Option<Duration> {
         let elapsed = now.duration_since(self.updated).as_secs_f64();
         self.tokens = (self.tokens + elapsed * self.fill_per_sec).min(self.capacity);
@@ -73,8 +74,8 @@ impl Bucket {
 /// The burst is how many calls an idle limiter lets through at once, before
 /// pacing the rest out at the rate. It defaults to the rate's count, so an idle
 /// `Rate::per_minute(600)` admits 600 calls immediately, then one every 100 ms.
-/// [`with_burst`] changes it: `with_burst(1)` paces every
-/// call evenly, for a provider that rejects bursts.
+/// [`with_burst`] changes it: `with_burst(1)` paces every call evenly, for a
+/// provider that rejects bursts.
 ///
 /// [`with_burst`]: Self::with_burst
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,7 +129,8 @@ impl Rate {
     ///
     /// # Panics
     ///
-    /// Panics if `burst` is zero: a limiter that holds no call never admits one.
+    /// Panics if `burst` is zero: a limiter that holds no call never admits
+    /// one.
     #[must_use]
     pub fn with_burst(mut self, burst: u32) -> Self {
         assert!(burst > 0, "rate burst must be non-zero");
@@ -163,12 +165,10 @@ impl Rate {
 /// A token bucket meters the [`Rate`]: the bucket holds up to the burst in
 /// tokens and refills the count of them every interval, so a full bucket lets a
 /// burst through at once and a drained one paces callers out at the steady fill
-/// rate.
-/// Each call takes one token, waiting when the bucket is empty, and waiting
-/// calls are admitted in arrival order;
-/// [`call_batch`] takes one *per request* — a provider
-/// meters a batch against its quota per item, and the default `call_batch` is one
-/// `call` per item anyway.
+/// rate. Each call takes one token, waiting when the bucket is empty, and
+/// waiting calls are admitted in arrival order; [`call_batch`] takes one *per
+/// request* — a provider meters a batch against its quota per item, and the
+/// default `call_batch` is one `call` per item anyway.
 ///
 /// This caps requests *over time* — a provider's requests-per-interval quota —
 /// which is different from bounding *simultaneous* calls. For that, wrap with
@@ -266,8 +266,8 @@ mod tests {
         }
     }
 
-    /// A backend that counts how many calls reached it, so a test can assert how
-    /// many the limiter admitted in a window of time.
+    /// A backend that counts how many calls reached it, so a test can assert
+    /// how many the limiter admitted in a window of time.
     struct Counting {
         calls: AtomicUsize,
     }
@@ -316,9 +316,9 @@ mod tests {
         );
     }
 
-    /// Once the bucket drains, further calls pace out at the fill rate. With the
-    /// clock paused, the sixth call blocks until time is advanced past the refill
-    /// interval.
+    /// Once the bucket drains, further calls pace out at the fill rate. With
+    /// the clock paused, the sixth call blocks until time is advanced past the
+    /// refill interval.
     #[tokio::test(start_paused = true)]
     async fn paces_calls_after_the_burst() {
         let backend = Arc::new(RateLimited::new(

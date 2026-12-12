@@ -1,7 +1,7 @@
 //! A [`Recognizer`] decorator that rescales its findings' confidence.
 //!
-//! [`Calibrated`] brings a recognizer's scores into line with the
-//! others' before overlaps are fused and arbitrated.
+//! [`Calibrated`] brings a recognizer's scores into line with the others'
+//! before overlaps are fused and arbitrated.
 
 mod calibration;
 mod multiplier;
@@ -18,11 +18,11 @@ pub use self::multiplier::Multiplier;
 
 /// Scales each finding of a [`Recognizer`] by its [`Calibration`].
 ///
-/// Calibration describes one recognizer's score shape, so it is attached to
-/// the recognizer itself: no name to match, and a finding is calibrated as
-/// it is found, before any layer fuses or arbitrates it. Each rescaled
-/// finding records a calibration event with the multiplier; one whose
-/// multiplier is `1.0` is returned as found.
+/// Calibration describes one recognizer's score shape, so it is attached to the
+/// recognizer itself: no name to match, and a finding is calibrated as it is
+/// found, before any layer fuses or arbitrates it. Each rescaled finding
+/// records a calibration event with the multiplier; one whose multiplier is
+/// `1.0` is returned as found.
 ///
 /// Because it is itself a `Recognizer` over the same modality, it drops in
 /// anywhere the inner recognizer goes and composes with the other decorators.

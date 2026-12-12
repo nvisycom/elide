@@ -24,18 +24,16 @@ struct DecodedPackage<C: OoxmlCodec> {
     stripped: StrippedContent,
 }
 
-/// Sanitize the package under `policy`, extract its text blocks and
-/// embeddings, and build its native document and blobs.
+/// Sanitize the package under `policy`, extract its text blocks and embeddings,
+/// and build its native document and blobs.
 ///
-/// **Fail-closed:** a non-empty [`issues`] list
-/// means a text-bearing part could not be read into blocks, so its text would
-/// ship un-redacted; that refuses the decode rather than emitting a
-/// partially-extracted document.
+/// **Fail-closed:** a non-empty [`issues`] list means a text-bearing part could
+/// not be read into blocks, so its text would ship un-redacted; that refuses
+/// the decode rather than emitting a partially-extracted document.
 ///
-/// Only embeddings the engine classifies as
-/// [`Binary`] are surfaced as blobs, and the
-/// document-property parts as metadata streams when metadata is treated as
-/// content; a text or structure part is never exposed, so it can't be
+/// Only embeddings the engine classifies as [`Binary`] are surfaced as blobs,
+/// and the document-property parts as metadata streams when metadata is treated
+/// as content; a text or structure part is never exposed, so it can't be
 /// clobbered past the text-splice path.
 ///
 /// [`issues`]: crate::opc::Extraction::issues
@@ -80,14 +78,14 @@ impl<C: OoxmlCodec> OoxmlLoader<C> {
 
 impl<C: OoxmlCodec> DocumentLoader for OoxmlLoader<C> {
     /// Decode `content` into a [`Document`]: an [`OoxmlDocument`] (a body
-    /// [`ExtractStream`] and a metadata stream per document-property part)
-    /// plus a [`Blob`] per surfaced embedding.
+    /// [`ExtractStream`] and a metadata stream per document-property part) plus
+    /// a [`Blob`] per surfaced embedding.
     ///
     /// # Errors
     ///
-    /// - [`MalformedInput`] if the
-    ///   bytes are not a valid package of the format, hold a part this crate
-    ///   cannot redact, or a text-bearing part could not be extracted.
+    /// - [`MalformedInput`] if the bytes are not a valid package of the format,
+    ///   hold a part this crate cannot redact, or a text-bearing part could not
+    ///   be extracted.
     ///
     /// [`Document`]: elide_codec::Document
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput

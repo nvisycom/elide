@@ -10,9 +10,9 @@ use crate::{Error, Result};
 /// An [ISO 3166-1] country, identified by its alpha-2 code, like `DE`.
 ///
 /// Wraps [`celes::Country`], a static table entry carrying the numeric,
-/// alpha-2, and alpha-3 codes together with the country's name. Because
-/// every value comes from that fixed table, a `CountryCode` is always a
-/// real, recognized country; there is no way to hold an invalid one.
+/// alpha-2, and alpha-3 codes together with the country's name. Because every
+/// value comes from that fixed table, a `CountryCode` is always a real,
+/// recognized country; there is no way to hold an invalid one.
 ///
 /// Used to scope region-sensitive recognizers (a phone-number or national-id
 /// pattern, say) to the country whose format they target.
@@ -42,8 +42,7 @@ impl CountryCode {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// `alpha2` names no country.
+    /// [`ErrorKind::MalformedInput`] if `alpha2` names no country.
     ///
     /// [`ErrorKind::MalformedInput`]: crate::ErrorKind::MalformedInput
     pub fn from_alpha2(alpha2: impl AsRef<str>) -> Result<Self> {
@@ -57,8 +56,7 @@ impl CountryCode {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// `alpha3` names no country.
+    /// [`ErrorKind::MalformedInput`] if `alpha3` names no country.
     ///
     /// [`ErrorKind::MalformedInput`]: crate::ErrorKind::MalformedInput
     pub fn from_alpha3(alpha3: impl AsRef<str>) -> Result<Self> {
@@ -68,8 +66,8 @@ impl CountryCode {
             .map_err(|_| Error::malformed(format!("unknown alpha-3 country code: {alpha3}")))
     }
 
-    /// Country's ISO 3166-1 alpha-2 code (e.g. `"US"`): its canonical
-    /// string form, matching [`Display`] and serde.
+    /// Country's ISO 3166-1 alpha-2 code (e.g. `"US"`): its canonical string
+    /// form, matching [`Display`] and serde.
     ///
     /// [`Display`]: fmt::Display
     pub fn as_str(&self) -> &'static str {

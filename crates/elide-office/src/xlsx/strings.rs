@@ -18,9 +18,9 @@ use crate::opc::xml::edit::SpannedReader;
 ///
 /// Each `<si>` is one string: a single `<t>` or a run of `<r><t>` rich-text
 /// pieces whose text concatenates. The inner text of every `<t>` is captured as
-/// a byte span and unescaped as a whole, so an entity (`&amp;`), which quick-xml
-/// reports as its own event, is decoded correctly. Positions are shifted past a
-/// leading BOM so the spans index the original bytes.
+/// a byte span and unescaped as a whole, so an entity (`&amp;`), which
+/// quick-xml reports as its own event, is decoded correctly. Positions are
+/// shifted past a leading BOM so the spans index the original bytes.
 pub(crate) fn parse_shared_strings(raw: &str) -> Result<Vec<String>> {
     Ok(shared_string_items(raw)?
         .into_iter()
@@ -28,9 +28,9 @@ pub(crate) fn parse_shared_strings(raw: &str) -> Result<Vec<String>> {
         .collect())
 }
 
-/// One entry of the shared-string table: its decoded [`text`]
-/// and the byte range of its `<si>` inner content (between `<si>` and `</si>`),
-/// so a rewrite can blank an orphaned entry in place while keeping its index.
+/// One entry of the shared-string table: its decoded [`text`] and the byte
+/// range of its `<si>` inner content (between `<si>` and `</si>`), so a rewrite
+/// can blank an orphaned entry in place while keeping its index.
 ///
 /// [`text`]: SharedItem::text
 pub(crate) struct SharedItem {

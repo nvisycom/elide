@@ -5,18 +5,18 @@
 //! 1. [`FormatRegistry`] decodes the file into a [`Document`] whose one stream
 //!    part is the text body.
 //! 2. [`Analyzer::analyze_stream`] streams the document and runs three
-//!    recognizers concurrently: a real built-in [`PatternRecognizer`]
-//!    (emails, phone numbers, payment cards, URLs, …), an
-//!    [`NerRecognizer`], and an [`LlmRecognizer`]. The NER and LLM
-//!    recognizers use mock backends so the example runs offline with no
-//!    API keys; swap in a real backend to see them contribute. The
-//!    returned entities are already in the document's coordinates,
-//!    chunking and coordinate lifting happen inside `analyze_stream`.
-//! 3. Deduplication layers fuse overlapping detections, resolve
-//!    conflicts, and drop low-confidence ones.
-//! 4. [`Anonymizer::anonymize`] picks a redaction operator per label,
-//!    applies the replacements back into the document, and we re-encode
-//!    and print the redacted text.
+//!    recognizers concurrently: a real built-in [`PatternRecognizer`] (emails,
+//!    phone numbers, payment cards, URLs, …), an [`NerRecognizer`], and an
+//!    [`LlmRecognizer`]. The NER and LLM recognizers use mock backends so the
+//!    example runs offline with no API keys; swap in a real backend to see them
+//!    contribute. The returned entities are already in the document's
+//!    coordinates, chunking and coordinate lifting happen inside
+//!    `analyze_stream`.
+//! 3. Deduplication layers fuse overlapping detections, resolve conflicts, and
+//!    drop low-confidence ones.
+//! 4. [`Anonymizer::anonymize`] picks a redaction operator per label, applies
+//!    the replacements back into the document, and we re-encode and print the
+//!    redacted text.
 //!
 //! Run with: `cargo run -p elide-examples --bin redact_txt`.
 //!

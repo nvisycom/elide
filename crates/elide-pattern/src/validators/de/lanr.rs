@@ -1,10 +1,9 @@
 //! German Lebenslange Arztnummer (LANR) checksum validator.
 //!
-//! 9-digit lifetime physician number. Check digit at position 7
-//! derives from positions 1–6 via the KBV Arztnummern-Richtlinie:
-//! sum of `[4, 9, 4, 9, 4, 9]`-weighted digits, then the complement
-//! to 10. Positions 8–9 carry the physician's Fachgruppe and are
-//! not part of the checksum.
+//! 9-digit lifetime physician number. Check digit at position 7 derives from
+//! positions 1–6 via the KBV Arztnummern-Richtlinie: sum of
+//! `[4, 9, 4, 9, 4, 9]`-weighted digits, then the complement to 10. Positions
+//! 8–9 carry the physician's Fachgruppe and are not part of the checksum.
 
 /// Return `true` when `value` is a 9-digit LANR with a valid KBV check digit.
 ///

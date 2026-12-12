@@ -1,5 +1,5 @@
-//! [`XlsxDocument`]: a decoded workbook, re-packed from its redacted streams and
-//! blobs, then checked.
+//! [`XlsxDocument`]: a decoded workbook, re-packed from its redacted streams
+//! and blobs, then checked.
 
 use std::iter;
 
@@ -23,10 +23,9 @@ use crate::xlsx::{SheetFormat, Xlsx};
 /// drawings, charts, external hyperlink targets), and its document-property
 /// streams over the retained package.
 ///
-/// [`encode`] turns the redacted cells into
-/// [`CellEdit`]s, the redacted non-cell text into text
-/// splices, and the property streams and blobs (embeddings) into part
-/// replacements, for one byte-faithful re-pack.
+/// [`encode`] turns the redacted cells into [`CellEdit`]s, the redacted
+/// non-cell text into text splices, and the property streams and blobs
+/// (embeddings) into part replacements, for one byte-faithful re-pack.
 ///
 /// [`encode`]: Native::encode
 /// [`CellEdit`]: crate::xlsx::CellEdit

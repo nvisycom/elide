@@ -1,12 +1,11 @@
 //! DOCX scenarios and their shared fixture.
 //!
 //! The fixture is a real Word-authored document: its PII spans the body
-//! (`word/document.xml`), a page header (`word/header3.xml`), and an
-//! external hyperlink `mailto:` target in `word/_rels/document.xml.rels`,
-//! so redaction must reach every text-bearing part and the relationship
-//! targets, not just the body, while the styles, theme, and
-//! content-types parts pass through unchanged. More docx samples plug in
-//! alongside this one.
+//! (`word/document.xml`), a page header (`word/header3.xml`), and an external
+//! hyperlink `mailto:` target in `word/_rels/document.xml.rels`, so redaction
+//! must reach every text-bearing part and the relationship targets, not just
+//! the body, while the styles, theme, and content-types parts pass through
+//! unchanged. More docx samples plug in alongside this one.
 
 // Each scenario module uses a different subset of these.
 #![allow(dead_code)]
@@ -34,9 +33,9 @@ pub const BODY_PART: &str = "word/document.xml";
 pub const HEADER_PART: &str = "word/header3.xml";
 pub const RELS_PART: &str = "word/_rels/document.xml.rels";
 
-/// Every PII value `docx/body_header_hyperlink.docx` carries; a redacted document must contain none of
-/// them. All values are synthetic: `@example.com` addresses, a Luhn-valid test
-/// card, an RFC 5737 documentation IP.
+/// Every PII value `docx/body_header_hyperlink.docx` carries; a redacted
+/// document must contain none of them. All values are synthetic: `@example.com`
+/// addresses, a Luhn-valid test card, an RFC 5737 documentation IP.
 pub const FIXTURE_PII: &[&str] = &[
     "alice.johnson@example.com",
     "bob.smith@example.com",

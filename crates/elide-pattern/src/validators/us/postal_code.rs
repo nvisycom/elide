@@ -2,9 +2,9 @@
 
 /// Return `true` if `value` is a plausible US ZIP code.
 ///
-/// Accepts the 5-digit and 5-4 (`12345-1234`) forms; rejects the
-/// reserved all-zeros prefix (`00000`) which is not assigned by the
-/// USPS but is a frequent stand-in for "unknown".
+/// Accepts the 5-digit and 5-4 (`12345-1234`) forms; rejects the reserved
+/// all-zeros prefix (`00000`) which is not assigned by the USPS but is a
+/// frequent stand-in for "unknown".
 pub fn postal_code(value: &str) -> bool {
     let digits: Vec<char> = value.chars().filter(char::is_ascii_digit).collect();
     if digits.len() != 5 && digits.len() != 9 {

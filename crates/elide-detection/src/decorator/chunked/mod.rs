@@ -1,7 +1,7 @@
 //! A [`Recognizer`] decorator that windows text too long for its recognizer.
 //!
-//! [`Chunked`] splits an over-long text so a length-limited
-//! recognizer sees all of it.
+//! [`Chunked`] splits an over-long text so a length-limited recognizer sees all
+//! of it.
 
 mod chunking;
 
@@ -30,15 +30,15 @@ use crate::batch::expect_one_per_input;
 /// coordinates back to the full text with [`Entity::offset`], and returns one
 /// combined list.
 ///
-/// The windows overlap, so a window edge can cut an entity in two but the entity
-/// still appears whole in a neighbour. The flip side is that the overlap region
-/// is scanned twice, so an entity there is found in both windows; this collapses
-/// the exact `(span, label)` duplicates (the same finding seen twice, keeping
-/// the higher confidence) and leaves everything else — partial, nested and
-/// crossing overlaps, and two different labels on one span — to the downstream
-/// reconcile layer, which already fuses and arbitrates it. An entity longer than
-/// a whole window can still be split and missed; size the strategy's windows
-/// toward the backend's limit if that matters.
+/// The windows overlap, so a window edge can cut an entity in two but the
+/// entity still appears whole in a neighbour. The flip side is that the overlap
+/// region is scanned twice, so an entity there is found in both windows; this
+/// collapses the exact `(span, label)` duplicates (the same finding seen twice,
+/// keeping the higher confidence) and leaves everything else — partial, nested
+/// and crossing overlaps, and two different labels on one span — to the
+/// downstream reconcile layer, which already fuses and arbitrates it. An entity
+/// longer than a whole window can still be split and missed; size the
+/// strategy's windows toward the backend's limit if that matters.
 ///
 /// A subject the strategy leaves in a single window (the text fits) is
 /// recognized in one call on the original subject, unchanged — hints and
@@ -47,9 +47,9 @@ use crate::batch::expect_one_per_input;
 /// decorators.
 ///
 /// Wrap the length-limited recognizer itself (a NER model, say). A recognizer
-/// that reads only the text loses nothing to windowing. One that also reads
-/// the subject's hints still sees them, since every window carries them, but
-/// one that reads the enrichment artifact (tokens) gets none inside a window.
+/// that reads only the text loses nothing to windowing. One that also reads the
+/// subject's hints still sees them, since every window carries them, but one
+/// that reads the enrichment artifact (tokens) gets none inside a window.
 #[derive(Component)]
 pub struct Chunked<R, C = WordWindows> {
     #[component(delegate)]
@@ -256,10 +256,10 @@ mod tests {
 
     use super::*;
 
-    /// A recognizer that reports a match at a fixed substring, wherever it occurs
-    /// in the text it is given, under each of its `labels`, at a configured
-    /// confidence. It records the texts it was asked to scan, so a test can
-    /// assert how the input was windowed.
+    /// A recognizer that reports a match at a fixed substring, wherever it
+    /// occurs in the text it is given, under each of its `labels`, at a
+    /// configured confidence. It records the texts it was asked to scan, so a
+    /// test can assert how the input was windowed.
     #[derive(Component)]
     #[component(name = "finds-substring", version = "0")]
     struct FindsSubstring {
@@ -540,8 +540,8 @@ mod tests {
         assert_eq!(labels, ["ORG", "PERSON"]);
     }
 
-    /// Records how many hints each window subject carried, to assert chunk-global
-    /// context survives the split.
+    /// Records how many hints each window subject carried, to assert
+    /// chunk-global context survives the split.
     #[derive(Component)]
     #[component(name = "records-hints", version = "0")]
     struct RecordsHints {

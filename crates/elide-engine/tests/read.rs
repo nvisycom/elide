@@ -68,8 +68,8 @@ fn container(level: &str, parts: Vec<MockPart>) -> bytes::Bytes {
     encode_mock(&format!("{level} body holds {PII} here"), &parts)
 }
 
-/// Every text entity of a nested document reads back as the text it covers,
-/// at every level, and nothing is changed by the read.
+/// Every text entity of a nested document reads back as the text it covers, at
+/// every level, and nothing is changed by the read.
 #[tokio::test]
 async fn entities_read_back_as_what_they_cover_at_every_level() -> Result<()> {
     let leaf = container("leaf", Vec::new());
@@ -118,9 +118,9 @@ async fn entities_read_back_as_what_they_cover_at_every_level() -> Result<()> {
     Ok(())
 }
 
-/// A location in a part the documents do not have is not found, and one
-/// beyond its part's text is malformed, each failing on its own while the
-/// readable location beside them is read.
+/// A location in a part the documents do not have is not found, and one beyond
+/// its part's text is malformed, each failing on its own while the readable
+/// location beside them is read.
 #[tokio::test]
 async fn an_unreadable_location_fails_on_its_own() -> Result<()> {
     let registry = FormatRegistry::new().with_format(mock_format());

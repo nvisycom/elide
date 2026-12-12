@@ -1,6 +1,6 @@
-//! [`MarkupSpan`]: where a markup item's value was read from and how a new value
-//! is written back, and the [`MarkupAddresser`] that maps a decoded range to
-//! and from the raw bytes through it.
+//! [`MarkupSpan`]: where a markup item's value was read from and how a new
+//! value is written back, and the [`MarkupAddresser`] that maps a decoded range
+//! to and from the raw bytes through it.
 
 use std::fmt::Write as _;
 use std::ops::Range;
@@ -16,8 +16,8 @@ use quick_xml::escape::{escape, partial_escape};
 use super::percent::decode_percent;
 use crate::references::{CharacterReferences, decode_references};
 
-/// A markup [`ExtractedItem`] addressed by the source bytes its `value` was read
-/// from.
+/// A markup [`ExtractedItem`] addressed by the source bytes its `value` was
+/// read from.
 ///
 /// [`ExtractedItem`]: elide_codec::extract::ExtractedItem
 pub(crate) type MarkupItem = ExtractedItem<MarkupSpan>;
@@ -34,9 +34,9 @@ pub(crate) type MarkupItem = ExtractedItem<MarkupSpan>;
 /// [`offsets`]: Self::offsets
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MarkupSpan {
-    /// The *inner* raw bytes the value was read from: a text run, an
-    /// attribute value between its quotes, a comment body between `<!--` and
-    /// `-->`, a CDATA payload between `<![CDATA[` and `]]>`.
+    /// The *inner* raw bytes the value was read from: a text run, an attribute
+    /// value between its quotes, a comment body between `<!--` and `-->`, a
+    /// CDATA payload between `<![CDATA[` and `]]>`.
     pub(crate) range: Range<usize>,
     /// The map from the value back onto [`range`].
     ///
@@ -59,8 +59,8 @@ pub(crate) enum SpanKind {
     Attribute,
     /// A comment body, written as it is: no reference is read in it.
     Comment,
-    /// A CDATA payload, written as it is: no reference is read in it either,
-    /// so one is written outside the section.
+    /// A CDATA payload, written as it is: no reference is read in it either, so
+    /// one is written outside the section.
     Cdata,
 }
 
@@ -92,8 +92,8 @@ impl MarkupSpan {
         Self::verbatim(raw, range, SpanKind::Cdata)
     }
 
-    /// The span of the text at `range` of `raw`, read as it is, written
-    /// back as `kind`.
+    /// The span of the text at `range` of `raw`, read as it is, written back as
+    /// `kind`.
     fn verbatim(raw: &str, range: Range<usize>, kind: SpanKind) -> Self {
         let read = raw[range.clone()].to_owned();
         let offsets = OffsetMap::identity(range.start, range.len());
@@ -101,8 +101,8 @@ impl MarkupSpan {
     }
 
     /// The span of a separator reading as `value`, which stands for the markup
-    /// at `range`: it maps to no source text, so nothing is written back
-    /// over it.
+    /// at `range`: it maps to no source text, so nothing is written back over
+    /// it.
     pub(crate) fn separator(range: Range<usize>, value: &str) -> Self {
         Self::new(
             range,
@@ -131,13 +131,12 @@ impl MarkupSpan {
     /// A character `charset` lacks is written as a character reference, in a
     /// CDATA payload outside the section. A comment has no escape: a cover's
     /// mark is drawn as one the charset has, and any other character it lacks
-    /// is refused, as the output could only hold it in another charset than
-    /// the document declares.
+    /// is refused, as the output could only hold it in another charset than the
+    /// document declares.
     ///
     /// # Errors
     ///
-    /// [`Redaction`] for a character
-    /// `charset` lacks written into a comment.
+    /// [`Redaction`] for a character `charset` lacks written into a comment.
     ///
     /// [`Redaction`]: elide_core::ErrorKind::Redaction
     pub(crate) fn write_back(&self, value: &str, charset: &Charset) -> Result<Option<Splice>> {

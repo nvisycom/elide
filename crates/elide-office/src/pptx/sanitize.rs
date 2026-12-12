@@ -5,10 +5,10 @@
 //! parts of their own, removed whole with the references to them. What stays
 //! hidden in the kept parts is an editor fingerprint, the creation id each
 //! slide carries (which a modern comment's anchor repeats, with its shape's),
-//! and, when comments are redacted, when a comment was written
-//! and its start and due dates. A legacy comment's date and a modern one's
-//! start and due dates are optional, so they go; a modern comment's creation
-//! date is required, so it is set to one neutral date.
+//! and, when comments are redacted, when a comment was written and its start
+//! and due dates. A legacy comment's date and a modern one's start and due
+//! dates are optional, so they go; a modern comment's creation date is
+//! required, so it is set to one neutral date.
 
 use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
 
@@ -89,9 +89,9 @@ mod tests {
     use crate::opc::xml::ns::{A, P, P188, R};
     use crate::text_package::OoxmlPackage;
 
-    /// A modern comment and its authors, rebuilt from [MS-PPTX]'s schema:
-    /// kept and read when comments are scanned, its dates dropped or made
-    /// neutral, and removed when they are not.
+    /// A modern comment and its authors, rebuilt from [MS-PPTX]'s schema: kept
+    /// and read when comments are scanned, its dates dropped or made neutral,
+    /// and removed when they are not.
     #[test]
     fn modern_comments_are_read_when_scanned() {
         let presentation = format!(r#"<?xml version="1.0"?><p:presentation xmlns:p="{P}"/>"#);

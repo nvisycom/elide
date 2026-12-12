@@ -60,9 +60,9 @@ impl Default for Draw {
 }
 
 impl Draw {
-    /// Mint a fake value for `entity`, reading `original` (the source text,
-    /// for pattern-preserving structured labels). `None` when the label is
-    /// outside the fake-data catalogue, so the caller falls back.
+    /// Mint a fake value for `entity`, reading `original` (the source text, for
+    /// pattern-preserving structured labels). `None` when the label is outside
+    /// the fake-data catalogue, so the caller falls back.
     pub(crate) fn value<M: Modality>(&self, entity: &Entity<M>, original: &str) -> Option<String> {
         let locale = locale_for(entity.language(), &self.default_language);
         let mut rng = rng_for(self.seed, Identity::from(entity));

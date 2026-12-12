@@ -1,15 +1,13 @@
 //! [`AudioFormat`]: the container formats this crate names.
 
-/// The container format an [`AudioBuffer`] holds, and
-/// re-encodes to.
+/// The container format an [`AudioBuffer`] holds, and re-encodes to.
 ///
 /// A closed set. The variants are always present — naming a format is data,
 /// independent of whether this build can decode it. Whether a codec is compiled
-/// in is a separate, runtime question: [`can_decode`] answers
-/// it, and [`AudioBuffer::open`] returns a capability
-/// error when asked to open a format whose feature is off. This lets a caller
-/// that only needs to *name* a format (a remote STT backend that never decodes
-/// locally) do so in any build.
+/// in is a separate, runtime question: [`can_decode`] answers it, and
+/// [`AudioBuffer::open`] returns a capability error when asked to open a format
+/// whose feature is off. This lets a caller that only needs to *name* a format
+/// (a remote STT backend that never decodes locally) do so in any build.
 ///
 /// [`AudioBuffer`]: crate::AudioBuffer
 /// [`can_decode`]: Self::can_decode
@@ -58,7 +56,8 @@ impl AudioFormat {
 
     /// The canonical IANA media type (MIME) for this format.
     ///
-    /// WAV also appears as `audio/x-wav`; this returns the standard `audio/wav`.
+    /// WAV also appears as `audio/x-wav`; this returns the standard
+    /// `audio/wav`.
     #[must_use]
     pub fn mime_type(self) -> &'static str {
         match self {

@@ -9,11 +9,10 @@ use elide_core::{Error, Result};
 
 /// Raw content bytes, with the filename and content type a caller knows.
 ///
-/// The data the codec moves around: the bytes, plus the caller-supplied
-/// hints a registry can use to resolve a format: an original [`filename`]
-/// and a declared [`content_type`]. The metadata fields are optional; the
-/// caller supplies whatever it knows. Helpers cover byte access and UTF-8
-/// [`decode`].
+/// The data the codec moves around: the bytes, plus the caller-supplied hints a
+/// registry can use to resolve a format: an original [`filename`] and a
+/// declared [`content_type`]. The metadata fields are optional; the caller
+/// supplies whatever it knows. Helpers cover byte access and UTF-8 [`decode`].
 ///
 /// [`filename`]: ContentData::filename
 /// [`content_type`]: ContentData::content_type
@@ -26,8 +25,8 @@ pub struct ContentData {
 }
 
 impl ContentData {
-    /// This content, with the content type and filename `other` declares
-    /// where it declares none of its own.
+    /// This content, with the content type and filename `other` declares where
+    /// it declares none of its own.
     #[must_use]
     pub(crate) fn or_declared_as(mut self, other: &ContentData) -> Self {
         if self.content_type.is_none() {
@@ -55,8 +54,8 @@ impl ContentData {
         Self::new(Bytes::from(text.into().into_bytes()))
     }
 
-    /// Attach an original filename (e.g. `"report.txt"`). The registry
-    /// can derive a format-resolution [`extension`] from it.
+    /// Attach an original filename (e.g. `"report.txt"`). The registry can
+    /// derive a format-resolution [`extension`] from it.
     ///
     /// [`extension`]: Self::extension
     #[must_use]
@@ -65,9 +64,8 @@ impl ContentData {
         self
     }
 
-    /// Attach a declared MIME content type (e.g. `"text/plain"`), as
-    /// supplied by an HTTP `Content-Type` header or an explicit caller
-    /// hint.
+    /// Attach a declared MIME content type (e.g. `"text/plain"`), as supplied
+    /// by an HTTP `Content-Type` header or an explicit caller hint.
     #[must_use]
     pub fn with_content_type(mut self, content_type: impl Into<Cow<'static, str>>) -> Self {
         self.content_type = Some(content_type.into());
@@ -78,8 +76,7 @@ impl ContentData {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`]
-    /// when the bytes are not valid UTF-8.
+    /// [`ErrorKind::MalformedInput`] when the bytes are not valid UTF-8.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn decode(&self) -> Result<String> {
@@ -99,11 +96,11 @@ impl ContentData {
         self.content_type.as_deref()
     }
 
-    /// The lowercased file extension derived from [`filename`] (no
-    /// leading dot), if any.
+    /// The lowercased file extension derived from [`filename`] (no leading
+    /// dot), if any.
     ///
-    /// A registry can pass this to format resolution, e.g.
-    /// `data.extension()` then `registry.by_extension(..)`.
+    /// A registry can pass this to format resolution, e.g. `data.extension()`
+    /// then `registry.by_extension(..)`.
     ///
     /// [`filename`]: Self::filename
     #[must_use]

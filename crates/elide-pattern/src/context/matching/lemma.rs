@@ -8,11 +8,10 @@ use super::{KeywordMatcher, KeywordSet, SubstringMatcher, by_position};
 
 /// A [`KeywordMatcher`] that matches keywords against token lemmas.
 ///
-/// Finds every [`SubstringMatcher`] hit, so an inflected keyword (`ruled`)
-/// or a phrase (`filed with`) still matches the text as written, plus each
-/// token in `tokens` whose lemma equals a keyword, ignoring case.
-/// Without `tokens` (no shared NLP artifact was produced), only the
-/// substring hits apply.
+/// Finds every [`SubstringMatcher`] hit, so an inflected keyword (`ruled`) or a
+/// phrase (`filed with`) still matches the text as written, plus each token in
+/// `tokens` whose lemma equals a keyword, ignoring case. Without `tokens` (no
+/// shared NLP artifact was produced), only the substring hits apply.
 ///
 /// Recognizes morphological variants the substring matcher cannot:
 /// `"running" → "run"`, `"dogs" → "dog"`, `"SSNs" → "ssn"`.

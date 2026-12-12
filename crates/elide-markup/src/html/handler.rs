@@ -1,11 +1,9 @@
 //! HTML codec side: the [`Format`] descriptor for HTML.
 //!
-//! HTML runs on the shared markup engine, the same byte-span tokenize-and-splice
-//! [`ExtractStream`] /
-//! [`MarkupDocument`], configured leniently
-//! (see [`MarkupConfig::html`]). There is
-//! no separate HTML stream or document type; this module supplies only the
-//! [`Format`].
+//! HTML runs on the shared markup engine, the same byte-span
+//! tokenize-and-splice [`ExtractStream`] / [`MarkupDocument`], configured
+//! leniently (see [`MarkupConfig::html`]). There is no separate HTML stream or
+//! document type; this module supplies only the [`Format`].
 //!
 //! [`ExtractStream`]: elide_codec::extract::ExtractStream
 //! [`MarkupDocument`]: crate::engine::document::MarkupDocument

@@ -12,24 +12,23 @@ type Condition = Box<dyn Fn(&Error) -> bool + Send + Sync>;
 /// Calls a primary backend and, when the call fails, retries on a fallback.
 ///
 /// A hosted model has outages, quotas, and timeouts. Without failover, a failed
-/// call either fails the whole analysis or, behind a `Resilient`,
-/// silently costs coverage. With it, the request is served by another model (a
-/// second provider, a local model) and the analysis fails only when every
-/// backend has failed, so it stays fail-safe.
+/// call either fails the whole analysis or, behind a `Resilient`, silently
+/// costs coverage. With it, the request is served by another model (a second
+/// provider, a local model) and the analysis fails only when every backend has
+/// failed, so it stays fail-safe.
 ///
 /// A call fails over only on errors another backend could plausibly avoid:
-/// [`Transport`] (network, timeout),
-/// [`Provider`] (an outage, a quota, an overloaded model),
-/// and [`CapabilityUnavailable`] (a language
-/// or format this backend does not serve). Any other error (malformed input, a
+/// [`Transport`] (network, timeout), [`Provider`] (an outage, a quota, an
+/// overloaded model), and [`CapabilityUnavailable`] (a language or format this
+/// backend does not serve). Any other error (malformed input, a
 /// misconfiguration, a resource limit) is returned as is: another backend would
-/// fail the same way, or failing over would hide a problem to fix.
-/// [`when`] replaces the condition.
+/// fail the same way, or failing over would hide a problem to fix. [`when`]
+/// replaces the condition.
 ///
 /// The primary and fallback may be different backend types, as long as they
 /// take the same request and return the same response. Chain more by nesting:
-/// `FallbackRouted::new(a, FallbackRouted::new(b, c))`. A batch fails over whole, since a
-/// batch fails whole.
+/// `FallbackRouted::new(a, FallbackRouted::new(b, c))`. A batch fails over
+/// whole, since a batch fails whole.
 ///
 /// Each response names the model that produced it, so a failed-over call is
 /// attributed to the fallback's model.

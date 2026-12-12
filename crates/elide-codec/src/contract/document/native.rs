@@ -1,7 +1,7 @@
 //! [`Native`]: a format's decoded document, which owns its streams and writes
 //! itself back into native bytes with an [`EncodeContext`]; [`Encode`] and
-//! [`LeafDocument`], the native document of a format that is one
-//! self-encoding stream.
+//! [`LeafDocument`], the native document of a format that is one self-encoding
+//! stream.
 
 use std::marker::PhantomData;
 
@@ -12,21 +12,20 @@ use super::{Blob, LocalId};
 use crate::content::{Charset, ContentData};
 use crate::{Stream, StreamMut};
 
-/// What a document is written back with: its blobs' current content, the
-/// blobs dropped since decode, and the charset its text is written in.
+/// What a document is written back with: its blobs' current content, the blobs
+/// dropped since decode, and the charset its text is written in.
 #[derive(Debug, Clone, Copy)]
 pub struct EncodeContext<'a> {
-    /// The blobs, each with its current content: redacted as a document of
-    /// its own and handed back.
+    /// The blobs, each with its current content: redacted as a document of its
+    /// own and handed back.
     pub blobs: &'a [Blob],
-    /// The blobs dropped since decode (an embedding no codec could read),
-    /// which the format removes from the output along with everything that
-    /// references it.
+    /// The blobs dropped since decode (an embedding no codec could read), which
+    /// the format removes from the output along with everything that references
+    /// it.
     pub removed: &'a [LocalId],
-    /// The charset the text is written in: the one it was read in, UTF-8 for
-    /// a format read without one. A character it lacks
-    /// ([`Charset::has`]) is escaped by the format where it lands, as only
-    /// the format knows how.
+    /// The charset the text is written in: the one it was read in, UTF-8 for a
+    /// format read without one. A character it lacks ([`Charset::has`]) is
+    /// escaped by the format where it lands, as only the format knows how.
     pub charset: &'a Charset,
 }
 
@@ -45,13 +44,13 @@ impl<'a> EncodeContext<'a> {
 
 /// A format's decoded document: owns its streams and writes itself back out.
 ///
-/// The engine reaches the streams through [`streams`], each lent
-/// type-erased by modality; detection reads them and redaction edits them in
-/// place. [`encode`] then reads the same fields, as the concrete
-/// types the format built, to write the container: a DOCX re-zips its parts
-/// with its body items spliced back, a PDF rebuilds its object graph. Embedded
-/// files are not here: they are the [`Document`]'s blobs,
-/// redacted as documents of their own and handed back to `encode`.
+/// The engine reaches the streams through [`streams`], each lent type-erased by
+/// modality; detection reads them and redaction edits them in place. [`encode`]
+/// then reads the same fields, as the concrete types the format built, to write
+/// the container: a DOCX re-zips its parts with its body items spliced back, a
+/// PDF rebuilds its object graph. Embedded files are not here: they are the
+/// [`Document`]'s blobs, redacted as documents of their own and handed back to
+/// `encode`.
 ///
 /// [`streams`]: Self::streams
 /// [`encode`]: Self::encode
@@ -64,11 +63,10 @@ pub trait Native: Send + Sync {
     /// Write the document, with its streams' current content and its blobs'
     /// current content, into native bytes, as `context` has it.
     ///
-    /// A text document (one [`with_charset`])
-    /// returns its text in UTF-8, each character `context.charset` lacks
-    /// already escaped where its format has an escape for it:
-    /// [`Document::encode`] then writes it in that
-    /// charset. Any other document returns its final bytes.
+    /// A text document (one [`with_charset`]) returns its text in UTF-8, each
+    /// character `context.charset` lacks already escaped where its format has
+    /// an escape for it: [`Document::encode`] then writes it in that charset.
+    /// Any other document returns its final bytes.
     ///
     /// # Errors
     ///
@@ -88,8 +86,8 @@ pub trait Native: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Sanitization`] if the
-    /// output fails a check; the document is refused rather than returned.
+    /// [`ErrorKind::Sanitization`] if the output fails a check; the document is
+    /// refused rather than returned.
     ///
     /// [`ErrorKind::Sanitization`]: elide_core::ErrorKind::Sanitization
     fn validate(&self, output: &ContentData) -> Result<()>;
@@ -102,11 +100,10 @@ pub trait Native: Send + Sync {
 ///
 /// [`Loader`]: crate::Loader
 pub trait Encode {
-    /// The stream's current content as the document's bytes, as `context`
-    /// has it: for text, in UTF-8, each character `context.charset` lacks
-    /// escaped where the format has an escape for it, which
-    /// [`Document::encode`] then writes in that
-    /// charset (see [`Native::encode`]).
+    /// The stream's current content as the document's bytes, as `context` has
+    /// it: for text, in UTF-8, each character `context.charset` lacks escaped
+    /// where the format has an escape for it, which [`Document::encode`] then
+    /// writes in that charset (see [`Native::encode`]).
     ///
     /// # Errors
     ///
@@ -121,8 +118,7 @@ const LEAF_ID: &str = "body";
 
 /// The native document of a leaf format: one stream that encodes itself.
 ///
-/// Its stream is an `S` of modality `M`. Built by
-/// [`Decoded::leaf`].
+/// Its stream is an `S` of modality `M`. Built by [`Decoded::leaf`].
 ///
 /// [`Decoded::leaf`]: super::Decoded::leaf
 pub struct LeafDocument<M, S> {

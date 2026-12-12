@@ -55,8 +55,7 @@ pub(super) fn replace(
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if
-/// the attachment is not a stream.
+/// [`ErrorKind::MalformedInput`] if the attachment is not a stream.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 fn write_back(edit: &mut Edit, replacement: &AttachmentReplacement) -> Result<()> {

@@ -1,5 +1,5 @@
-//! Plain text in a charset other than UTF-8: read in it, redacted, and
-//! written back in it, the report recording how the charset was found.
+//! Plain text in a charset other than UTF-8: read in it, redacted, and written
+//! back in it, the report recording how the charset was found.
 
 use elide::codec::{CharsetSource, FormatRegistry};
 use elide::entity::builtins;
@@ -65,8 +65,8 @@ async fn a_utf16_text_keeps_its_byte_order_mark() -> Result<()> {
     Ok(())
 }
 
-/// A reviewer's mark names the bytes as they came: in UTF-16, two a
-/// character, after the byte-order mark.
+/// A reviewer's mark names the bytes as they came: in UTF-16, two a character,
+/// after the byte-order mark.
 #[tokio::test]
 async fn a_mark_addresses_the_utf16_bytes() -> Result<()> {
     let email = utf16le("zoe.martin@example.com");

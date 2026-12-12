@@ -1,10 +1,9 @@
-//! End-to-end: shipped patterns + dictionaries against the
-//! CA-jurisdiction fixtures (`testdata/inputs/ca/<domain>.txt`).
+//! End-to-end: shipped patterns + dictionaries against the CA-jurisdiction
+//! fixtures (`testdata/inputs/ca/<domain>.txt`).
 //!
-//! Each test scans one CA fixture through a recognizer wired
-//! with every shipped pattern and dictionary, then asserts the
-//! entities a real Canadian document of that domain is expected
-//! to surface (substring + label).
+//! Each test scans one CA fixture through a recognizer wired with every shipped
+//! pattern and dictionary, then asserts the entities a real Canadian document
+//! of that domain is expected to surface (substring + label).
 
 mod fixtures;
 

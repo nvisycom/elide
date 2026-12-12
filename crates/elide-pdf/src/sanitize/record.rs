@@ -41,8 +41,8 @@ pub(super) fn name_tree(key: &[u8]) -> Option<HiddenContent> {
     })
 }
 
-/// What a page or page-tree entry `key` held. What lays the page out and
-/// draws it is rebuilt rather than copied.
+/// What a page or page-tree entry `key` held. What lays the page out and draws
+/// it is rebuilt rather than copied.
 pub(super) fn page(key: &[u8]) -> Option<HiddenContent> {
     Some(match key {
         b"Type" | b"Parent" | b"Kids" | b"Count" | b"Resources" | b"MediaBox" | b"CropBox"
@@ -78,8 +78,8 @@ pub(super) fn trailer(key: &[u8]) -> Option<HiddenContent> {
     }
 }
 
-/// What an entry `key` of any other copied object held. A key the
-/// specification does not define is application data.
+/// What an entry `key` of any other copied object held. A key the specification
+/// does not define is application data.
 pub(super) fn entry(key: &[u8]) -> HiddenContent {
     match key {
         b"Metadata" | b"LastModified" | b"Desc" | b"CreationDate" | b"ModDate" | b"CheckSum"

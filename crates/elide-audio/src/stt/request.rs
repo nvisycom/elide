@@ -1,4 +1,5 @@
-//! [`SttRequest`]: one per-call speech-to-text request handed to an STT backend.
+//! [`SttRequest`]: one per-call speech-to-text request handed to an STT
+//! backend.
 
 use bytes::Bytes;
 use elide_core::backend::Request;
@@ -16,8 +17,8 @@ use crate::modality::AudioFormat;
 #[derive(Debug, Clone, Request)]
 pub struct SttRequest {
     /// Raw audio bytes (WAV, MP3, FLAC, …). The backend honours whatever
-    /// container and codec it accepts; returned segment timings refer back
-    /// into this clip.
+    /// container and codec it accepts; returned segment timings refer back into
+    /// this clip.
     pub audio: Bytes,
     /// The container format. Known losslessly from ingestion (a self-describing
     /// container had to be identified to read it), so a remote backend that

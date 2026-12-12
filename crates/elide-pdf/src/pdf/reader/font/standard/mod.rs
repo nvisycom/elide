@@ -1,27 +1,26 @@
 //! The standard 14 fonts (9.6.2.2): the glyphs, widths and vertical metrics a
-//! reader supplies for a simple font that names one and embeds no font
-//! program.
+//! reader supplies for a simple font that names one and embeds no font program.
 //!
 //! The metrics are those of Adobe's Core14 AFM files, generated into
-//! [`metrics`] by `scripts/pdf/gen-metrics.mjs`. A font's codes
-//! reach its glyphs by name: its encoding names the glyph each code selects
-//! (9.6.5), and the AFM gives each glyph name its width. A font may name a
-//! face by an alternative name (`Arial`, `TimesNewRoman,Bold`, `CourierNew`),
-//! which renderers draw with the face's metrics.
+//! [`metrics`] by `scripts/pdf/gen-metrics.mjs`. A font's codes reach its
+//! glyphs by name: its encoding names the glyph each code selects (9.6.5), and
+//! the AFM gives each glyph name its width. A font may name a face by an
+//! alternative name (`Arial`, `TimesNewRoman,Bold`, `CourierNew`), which
+//! renderers draw with the face's metrics.
 //!
 //! Such a font carries no widths of its own, so its glyphs are as wide as the
 //! renderer showing it makes them, and renderers differ on a few. The rebuild
-//! makes them definite: it writes the glyphs and widths read here into the
-//! font ([`Standard::names`], [`Standard::widths`]), so every viewer selects
-//! and places the same glyphs. Where PDFium and pdf.js select a glyph alike,
-//! that is the glyph read, even where they depart from the letter of Annex D;
-//! where they differ, the spec's reading is. Every glyph is as wide as its AFM
-//! says, and a code that selects no glyph the face has is 0 wide.
+//! makes them definite: it writes the glyphs and widths read here into the font
+//! ([`Standard::names`], [`Standard::widths`]), so every viewer selects and
+//! places the same glyphs. Where PDFium and pdf.js select a glyph alike, that
+//! is the glyph read, even where they depart from the letter of Annex D; where
+//! they differ, the spec's reading is. Every glyph is as wide as its AFM says,
+//! and a code that selects no glyph the face has is 0 wide.
 
-/// A face's [`Metrics`] from what [`metrics`] lists of it: its name, its
-/// header values (a symbolic face declares no cap height, ascender or
-/// descender), and each glyph as `name code width`, in byte order of name,
-/// its code -1 where the built-in encoding gives it none.
+/// A face's [`Metrics`] from what [`metrics`] lists of it: its name, its header
+/// values (a symbolic face declares no cap height, ascender or descender), and
+/// each glyph as `name code width`, in byte order of name, its code -1 where
+/// the built-in encoding gives it none.
 macro_rules! face {
     (
         $name:literal,
@@ -173,8 +172,8 @@ impl Face {
     }
 }
 
-/// What a face's AFM gives: its built-in encoding, each glyph's width, and
-/// its vertical extent, in thousandths of an em.
+/// What a face's AFM gives: its built-in encoding, each glyph's width, and its
+/// vertical extent, in thousandths of an em.
 #[derive(Debug)]
 struct Metrics {
     /// The face's `FontName`, which tests check it is listed under.
@@ -205,15 +204,15 @@ impl Metrics {
     }
 }
 
-/// A simple font that names a standard face and embeds no font program, so
-/// a reader supplies the face's metrics.
+/// A simple font that names a standard face and embeds no font program, so a
+/// reader supplies the face's metrics.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Standard {
     face: Face,
 }
 
-/// Whether `base_font` names the Symbol face, as a font with a program of
-/// its own may (Windows' `SymbolMT`).
+/// Whether `base_font` names the Symbol face, as a font with a program of its
+/// own may (Windows' `SymbolMT`).
 pub(crate) fn names_symbol(base_font: &[u8]) -> bool {
     Face::named(base_font) == Some(Face::Symbol)
 }
@@ -229,8 +228,8 @@ pub(crate) fn symbol_text() -> &'static [Option<String>; 256] {
 }
 
 impl Standard {
-    /// The standard face `font` names, when it is a Type1 or TrueType font
-    /// that embeds no font program.
+    /// The standard face `font` names, when it is a Type1 or TrueType font that
+    /// embeds no font program.
     pub(crate) fn of(doc: &Document, font: &Dictionary) -> Option<Self> {
         if !matches!(font.name(doc, b"Subtype"), Some(b"Type1" | b"TrueType")) {
             return None;
@@ -242,8 +241,8 @@ impl Standard {
         Some(Self { face })
     }
 
-    /// The glyph each code of `font` selects, `None` for a code that
-    /// selects none.
+    /// The glyph each code of `font` selects, `None` for a code that selects
+    /// none.
     pub(crate) fn names<'a>(self, doc: &'a Document, font: &'a Dictionary) -> GlyphNames<'a> {
         glyph_names(doc, font, self.face)
     }
@@ -258,9 +257,9 @@ impl Standard {
         }))
     }
 
-    /// The advance width of each code of `font`, in thousandths of an em:
-    /// its glyph's width in the face, 0 for a code that selects no glyph the
-    /// face has.
+    /// The advance width of each code of `font`, in thousandths of an em: its
+    /// glyph's width in the face, 0 for a code that selects no glyph the face
+    /// has.
     pub(crate) fn widths(self, doc: &Document, font: &Dictionary) -> [f64; 256] {
         let metrics = self.face.metrics();
         let names = glyph_names(doc, font, self.face);
@@ -271,10 +270,10 @@ impl Standard {
         })
     }
 
-    /// The font descriptor `/Flags` that make every reader take `names` as
-    /// they are: Symbolic for Symbol and ZapfDingbats, Nonsymbolic for the
-    /// others, as an explicit `/Encoding` is read only for a nonsymbolic
-    /// TrueType font (9.6.5.4). `flags`'s other bits are kept.
+    /// The font descriptor `/Flags` that make every reader take `names` as they
+    /// are: Symbolic for Symbol and ZapfDingbats, Nonsymbolic for the others,
+    /// as an explicit `/Encoding` is read only for a nonsymbolic TrueType font
+    /// (9.6.5.4). `flags`'s other bits are kept.
     pub(crate) fn flags(self, flags: i64) -> i64 {
         if self.face.is_symbolic() {
             (flags | SYMBOLIC) & !NONSYMBOLIC
@@ -283,11 +282,10 @@ impl Standard {
         }
     }
 
-    /// A font descriptor (9.8.1) for the face, named `name`, with `flags`
-    /// and the face's metrics: what a font that names the face and has none
-    /// is given, so its flags can be set (see [`flags`]). A
-    /// symbolic face, which declares no cap height or descender, takes its
-    /// bounding box's.
+    /// A font descriptor (9.8.1) for the face, named `name`, with `flags` and
+    /// the face's metrics: what a font that names the face and has none is
+    /// given, so its flags can be set (see [`flags`]). A symbolic face, which
+    /// declares no cap height or descender, takes its bounding box's.
     ///
     /// [`flags`]: Self::flags
     pub(crate) fn descriptor(self, name: &[u8], flags: i64) -> Dictionary {
@@ -322,13 +320,12 @@ impl Standard {
     }
 }
 
-/// The glyph name each code of the simple `font` in `face` selects (9.6.5):
-/// its encoding's base encoding, with any `/Differences` applied.
+/// The glyph name each code of the simple `font` in `face` selects (9.6.5): its
+/// encoding's base encoding, with any `/Differences` applied.
 ///
 /// The base is `WinAnsiEncoding`, `MacRomanEncoding` or `MacExpertEncoding`
-/// when the encoding names one, and otherwise the
-/// [`default`]; Symbol and ZapfDingbats always read by their
-/// own, as PDFium and pdf.js read them.
+/// when the encoding names one, and otherwise the [`default`]; Symbol and
+/// ZapfDingbats always read by their own, as PDFium and pdf.js read them.
 ///
 /// [`default`]: default_encoding
 fn glyph_names<'a>(doc: &'a Document, font: &'a Dictionary, face: Face) -> GlyphNames<'a> {
@@ -346,8 +343,8 @@ fn glyph_names<'a>(doc: &'a Document, font: &'a Dictionary, face: Face) -> Glyph
 /// standard encoding (the face's built-in one) for a Type1 font or one flagged
 /// nonsymbolic, `WinAnsiEncoding` for a TrueType font flagged neither way,
 /// which the spec leaves open and renderers read unlike (PDFium through its
-/// substitute font's own `cmap`), and the Mac OS Roman encoding for a
-/// TrueType font flagged symbolic only, as the spec reads it (9.6.5.4).
+/// substitute font's own `cmap`), and the Mac OS Roman encoding for a TrueType
+/// font flagged symbolic only, as the spec reads it (9.6.5.4).
 fn default_encoding(doc: &Document, font: &Dictionary, face: Face) -> GlyphNames<'static> {
     let built_in = face.metrics().built_in;
     if face.is_symbolic() || !font.is_subtype(doc, b"TrueType") {
@@ -398,8 +395,8 @@ mod tests {
 
     /// The generated metrics hold every face in the order of [`Face`], each
     /// with the glyph counts Adobe's files hold and its widths in byte order,
-    /// as a lookup needs, and the vertical extent the Latin faces declare
-    /// (the symbolic ones declare none).
+    /// as a lookup needs, and the vertical extent the Latin faces declare (the
+    /// symbolic ones declare none).
     #[test]
     fn every_face_has_its_metrics() {
         for face in Face::ALL {
@@ -488,8 +485,8 @@ mod tests {
         assert_eq!(encoded("Courier", "WinAnsiEncoding")[0xF7], 600.0);
     }
 
-    /// `/Differences` renames codes over the base encoding, from code 0
-    /// before any code is given; past code 255 selects nothing.
+    /// `/Differences` renames codes over the base encoding, from code 0 before
+    /// any code is given; past code 255 selects nothing.
     #[test]
     fn differences_rename_codes() {
         let courier = encoded(
@@ -646,9 +643,9 @@ mod tests {
         }
     }
 
-    /// A font that embeds its program, or isn't a Type1 or TrueType font,
-    /// isn't given the standard metrics; one whose font file is null (as an
-    /// absent one, 7.3.9) embeds none.
+    /// A font that embeds its program, or isn't a Type1 or TrueType font, isn't
+    /// given the standard metrics; one whose font file is null (as an absent
+    /// one, 7.3.9) embeds none.
     #[test]
     fn embedded_and_other_fonts_are_not_standard() {
         let mut doc = Document::with_version("1.4");

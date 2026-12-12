@@ -1,5 +1,5 @@
-//! Extensions to lopdf's object model: the generic reads and writes the
-//! crate's modules share, as methods on the types they read.
+//! Extensions to lopdf's object model: the generic reads and writes the crate's
+//! modules share, as methods on the types they read.
 
 use elide_core::{Error, Result};
 use lopdf::content::Content;
@@ -20,8 +20,7 @@ const MAX_PARENT_WALK: u32 = 64;
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if
-/// they cannot be decoded.
+/// [`ErrorKind::MalformedInput`] if they cannot be decoded.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn parse_content(bytes: &[u8]) -> Result<Content> {
@@ -42,12 +41,12 @@ pub(crate) trait DocumentExt {
     /// `object` as a number, following a reference; `None` when it is not one.
     fn resolve_number(&self, object: &Object) -> Option<f64>;
 
-    /// `object` as an array of `N` numbers (a rectangle, a matrix),
-    /// following references to it and its items; `None` when it is not one.
+    /// `object` as an array of `N` numbers (a rectangle, a matrix), following
+    /// references to it and its items; `None` when it is not one.
     fn resolve_numbers<const N: usize>(&self, object: &Object) -> Option<[f64; N]>;
 
-    /// The value of the page attribute `key` on `page` or the nearest
-    /// page-tree ancestor holding one `read` accepts.
+    /// The value of the page attribute `key` on `page` or the nearest page-tree
+    /// ancestor holding one `read` accepts.
     fn inherited<'a, T>(
         &'a self,
         page: ObjectId,
@@ -55,15 +54,14 @@ pub(crate) trait DocumentExt {
         read: impl Fn(&'a Object) -> Option<T>,
     ) -> Option<T>;
 
-    /// The decoded content of `page`, its content streams concatenated, at
-    /// most [`MAX_CONTENT_BYTES`].
+    /// The decoded content of `page`, its content streams concatenated, at most
+    /// [`MAX_CONTENT_BYTES`].
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`] if the
-    /// content decodes past the bound, or
-    /// [`ErrorKind::MalformedInput`] if a
-    /// content stream is missing or cannot be decoded.
+    /// [`ErrorKind::ResourceLimit`] if the content decodes past the bound, or
+    /// [`ErrorKind::MalformedInput`] if a content stream is missing or cannot
+    /// be decoded.
     ///
     /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
@@ -74,8 +72,8 @@ pub(crate) trait DocumentExt {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// `id` is not a stream, or `content` cannot be compressed.
+    /// [`ErrorKind::MalformedInput`] if `id` is not a stream, or `content`
+    /// cannot be compressed.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn set_stream_content(&mut self, id: ObjectId, content: Vec<u8>) -> Result<()>;
@@ -165,10 +163,8 @@ pub(crate) trait StreamExt {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`] if the
-    /// content decodes past the bound, or
-    /// [`ErrorKind::MalformedInput`] if
-    /// it cannot be decoded.
+    /// [`ErrorKind::ResourceLimit`] if the content decodes past the bound, or
+    /// [`ErrorKind::MalformedInput`] if it cannot be decoded.
     ///
     /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
@@ -262,35 +258,35 @@ impl ObjectExt for Object {
     }
 }
 
-/// The keys a file specification names its file under, in the order they
-/// are read: the Unicode name, the portable name, then the legacy platform
-/// names (7.11.3).
+/// The keys a file specification names its file under, in the order they are
+/// read: the Unicode name, the portable name, then the legacy platform names
+/// (7.11.3).
 const FILE_KEYS: [&[u8]; 5] = [b"UF", b"F", b"DOS", b"Mac", b"Unix"];
 
 /// Reads and writes of one [`Dictionary`].
 pub(crate) trait DictionaryExt {
-    /// The value the dictionary holds under `key`, following a reference
-    /// into `doc`.
+    /// The value the dictionary holds under `key`, following a reference into
+    /// `doc`.
     fn resolved<'a>(&'a self, doc: &'a Document, key: &[u8]) -> Option<&'a Object>;
 
-    /// The dictionary the dictionary holds under `key`, following a
-    /// reference into `doc`.
+    /// The dictionary the dictionary holds under `key`, following a reference
+    /// into `doc`.
     fn resolved_dict<'a>(&'a self, doc: &'a Document, key: &[u8]) -> Option<&'a Dictionary>;
 
-    /// The array the dictionary holds under `key`, following a reference
-    /// into `doc`.
+    /// The array the dictionary holds under `key`, following a reference into
+    /// `doc`.
     fn resolved_array<'a>(&'a self, doc: &'a Document, key: &[u8]) -> Option<&'a Vec<Object>>;
 
-    /// The number the dictionary holds under `key`, following a reference
-    /// into `doc`.
+    /// The number the dictionary holds under `key`, following a reference into
+    /// `doc`.
     fn resolved_number(&self, doc: &Document, key: &[u8]) -> Option<f64>;
 
     /// The `N` numbers the dictionary holds under `key` (a rectangle, a
     /// matrix), following references into `doc`.
     fn resolved_numbers<const N: usize>(&self, doc: &Document, key: &[u8]) -> Option<[f64; N]>;
 
-    /// The name the dictionary holds under `key`, following a reference
-    /// into `doc`.
+    /// The name the dictionary holds under `key`, following a reference into
+    /// `doc`.
     fn name<'a>(&'a self, doc: &'a Document, key: &[u8]) -> Option<&'a [u8]>;
 
     /// Whether the dictionary's `/Type` is `kind`.
@@ -299,15 +295,14 @@ pub(crate) trait DictionaryExt {
     /// Whether the dictionary's `/Subtype` is `subtype`.
     fn is_subtype(&self, doc: &Document, subtype: &[u8]) -> bool;
 
-    /// This file specification's file name: its Unicode `/UF`, else its
-    /// `/F`, else a legacy platform name (`/DOS`, `/Mac`, `/Unix`).
+    /// This file specification's file name: its Unicode `/UF`, else its `/F`,
+    /// else a legacy platform name (`/DOS`, `/Mac`, `/Unix`).
     fn file_name(&self, doc: &Document) -> Option<String>;
 
     /// The embedded-file stream this file specification names in its `/EF`,
-    /// under the first of the keys its name is read under that holds one,
-    /// and the file's name: for the portable stream its `/UF`, else its
-    /// `/F`; for a legacy platform stream its name under that same key;
-    /// else its name.
+    /// under the first of the keys its name is read under that holds one, and
+    /// the file's name: for the portable stream its `/UF`, else its `/F`; for a
+    /// legacy platform stream its name under that same key; else its name.
     fn embedded_file(&self, doc: &Document) -> Option<(ObjectId, Option<String>)>;
 }
 

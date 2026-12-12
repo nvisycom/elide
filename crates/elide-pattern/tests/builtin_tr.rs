@@ -1,5 +1,5 @@
-//! End-to-end: shipped patterns + dictionaries against the
-//! TR-jurisdiction fixtures (`testdata/inputs/tr/<domain>.txt`).
+//! End-to-end: shipped patterns + dictionaries against the TR-jurisdiction
+//! fixtures (`testdata/inputs/tr/<domain>.txt`).
 
 mod fixtures;
 

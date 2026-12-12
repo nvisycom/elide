@@ -1,5 +1,4 @@
-//! [`WordFormat`]: the DOCX format seam over the shared [`opc`]
-//! engine.
+//! [`WordFormat`]: the DOCX format seam over the shared [`opc`] engine.
 //!
 //! A WordprocessingML document is text-only to the engine, so it is just the
 //! shared `OoxmlPackage` facade specialized to this format: the role each kind

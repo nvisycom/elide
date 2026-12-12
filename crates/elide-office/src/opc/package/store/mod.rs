@@ -1,6 +1,5 @@
-//! [`StoredPart`]: one package part, read once and tagged with its
-//! [`PartKind`] and [`PartRole`], with the XML text extraction and splicing it
-//! supports.
+//! [`StoredPart`]: one package part, read once and tagged with its [`PartKind`]
+//! and [`PartRole`], with the XML text extraction and splicing it supports.
 
 use bytes::Bytes;
 use elide_codec::extract::Passage;
@@ -97,8 +96,7 @@ impl StoredPart {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`] if
-    /// they are not UTF-8.
+    /// [`ErrorKind::MalformedInput`] if they are not UTF-8.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn utf8_or_malformed(&self) -> Result<&str> {
@@ -119,13 +117,13 @@ impl StoredPart {
     /// The redactable text [`Block`]s of this (redactable) part, or the
     /// [`IssueKind`] that prevented extraction.
     ///
-    /// For an [`ElementText`] part, each text/comment/CDATA
-    /// event's inner bytes (delimiters stripped) become a block addressed by
-    /// this part and its byte span; whitespace-only runs are dropped. For a
-    /// [`RelationshipTargets`] part, each external
-    /// hyperlink `Target` attribute value becomes a block. A block's `text` is
-    /// the decoded logical text (entities like `&amp;` resolved) while its span
-    /// stays raw, so splicing lands on the original bytes.
+    /// For an [`ElementText`] part, each text/comment/CDATA event's inner bytes
+    /// (delimiters stripped) become a block addressed by this part and its byte
+    /// span; whitespace-only runs are dropped. For a [`RelationshipTargets`]
+    /// part, each external hyperlink `Target` attribute value becomes a block.
+    /// A block's `text` is the decoded logical text (entities like `&amp;`
+    /// resolved) while its span stays raw, so splicing lands on the original
+    /// bytes.
     ///
     /// [`ElementText`]: PartRole::ElementText
     /// [`RelationshipTargets`]: PartRole::RelationshipTargets
@@ -152,12 +150,11 @@ impl StoredPart {
     }
 
     /// The redactable spans of `raw`, in source order: by this part's role, the
-    /// text/comment/CDATA spans of an [`ElementText`]
-    /// part, the text outside the cells of a [`Cells`] part, or
-    /// the external hyperlink `Target` values of a
-    /// [`RelationshipTargets`] part; and the
-    /// values of its text attributes. An attribute inside a passage follows the
-    /// whole passage, which stays unbroken. Errs on malformed XML.
+    /// text/comment/CDATA spans of an [`ElementText`] part, the text outside
+    /// the cells of a [`Cells`] part, or the external hyperlink `Target` values
+    /// of a [`RelationshipTargets`] part; and the values of its text
+    /// attributes. An attribute inside a passage follows the whole passage,
+    /// which stays unbroken. Errs on malformed XML.
     ///
     /// [`ElementText`]: PartRole::ElementText
     /// [`Cells`]: PartRole::Cells

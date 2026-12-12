@@ -1,6 +1,7 @@
-//! Per-country identifier columns: a spread of national IDs, tax IDs, and postal
-//! codes across locales, each column headed by a keyword that supplies context.
-//! Exercises the breadth of the locale-scoped detectors in a structured table.
+//! Per-country identifier columns: a spread of national IDs, tax IDs, and
+//! postal codes across locales, each column headed by a keyword that supplies
+//! context. Exercises the breadth of the locale-scoped detectors in a
+//! structured table.
 
 use elide::Result;
 use elide::entity::builtins;

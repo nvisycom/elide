@@ -1,9 +1,9 @@
 //! PPTX scenarios and their fixture.
 //!
-//! A presentation's user text lives as DrawingML `a:t` runs in its slides
-//! (and notes, masters, comments). The handler redacts that text as it
-//! would a DOCX body, and the package re-packs byte-faithfully with only
-//! the redacted parts changed.
+//! A presentation's user text lives as DrawingML `a:t` runs in its slides (and
+//! notes, masters, comments). The handler redacts that text as it would a DOCX
+//! body, and the package re-packs byte-faithfully with only the redacted parts
+//! changed.
 
 // Each scenario module uses a different subset of these.
 #![allow(dead_code)]

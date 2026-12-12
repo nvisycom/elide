@@ -1,5 +1,4 @@
-//! [`splice`]: writing redacted items back into the source they were read
-//! from.
+//! [`splice`]: writing redacted items back into the source they were read from.
 
 use std::ops::Range;
 

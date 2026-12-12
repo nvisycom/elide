@@ -6,13 +6,11 @@ use super::shipped_pattern;
 use crate::Pattern;
 
 shipped_pattern!(
-    /// ABN, 11-digit Australian Business Number with mod-89
-    /// weighted checksum.
+    /// ABN, 11-digit Australian Business Number with mod-89 weighted checksum.
     fn abn from "../../../assets/patterns/au/finance/abn.toml"
 );
 shipped_pattern!(
-    /// ACN, 9-digit Australian Company Number with mod-10
-    /// weighted checksum.
+    /// ACN, 9-digit Australian Company Number with mod-10 weighted checksum.
     fn acn from "../../../assets/patterns/au/finance/acn.toml"
 );
 shipped_pattern!(
@@ -22,8 +20,7 @@ shipped_pattern!(
     fn medicare from "../../../assets/patterns/au/health/medicare.toml"
 );
 shipped_pattern!(
-    /// TFN, 9-digit Australian Tax File Number with mod-11
-    /// weighted checksum.
+    /// TFN, 9-digit Australian Tax File Number with mod-11 weighted checksum.
     fn tfn from "../../../assets/patterns/au/identity/tfn.toml"
 );
 

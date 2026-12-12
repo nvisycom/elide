@@ -12,16 +12,14 @@ use elide_core::Result;
 pub(crate) use self::pdfium::each_page;
 use super::{Pdf, Read};
 
-/// The pages `pages` (1-based) rendered at `scale` to PNG images, keyed by
-/// page number.
+/// The pages `pages` (1-based) rendered at `scale` to PNG images, keyed by page
+/// number.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`] if
-/// PDFium cannot load or render the document (or the native library is
-/// unavailable), or
-/// [`ErrorKind::ResourceLimit`] if it has
-/// too many pages or they render too large.
+/// [`ErrorKind::MalformedInput`] if PDFium cannot load or render the document
+/// (or the native library is unavailable), or [`ErrorKind::ResourceLimit`] if
+/// it has too many pages or they render too large.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit

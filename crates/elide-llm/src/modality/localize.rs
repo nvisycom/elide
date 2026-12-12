@@ -1,9 +1,9 @@
 //! Candidate localization: map a [`TextCandidate`] to a byte range in the
 //! source text using its `context` hint.
 //!
-//! Both context and source are normalized (NFC + whitespace
-//! collapse) before searching to absorb LLM whitespace drift. Byte
-//! offsets returned are in the *original*, un-normalized text.
+//! Both context and source are normalized (NFC + whitespace collapse) before
+//! searching to absorb LLM whitespace drift. Byte offsets returned are in the
+//! *original*, un-normalized text.
 
 use std::ops::Range;
 
@@ -38,8 +38,8 @@ pub(super) struct LocalizedCandidate {
     pub range: Range<usize>,
 }
 
-/// Localize every candidate against the source text, dropping (with a
-/// warning) each whose context or value is missing or ambiguous.
+/// Localize every candidate against the source text, dropping (with a warning)
+/// each whose context or value is missing or ambiguous.
 pub(super) fn localize_all(text: &str, candidates: Vec<TextCandidate>) -> Vec<LocalizedCandidate> {
     let source = normalize_with_index_map(text);
     candidates
@@ -162,13 +162,13 @@ fn normalize_with_index_map(text: &str) -> NormalizedText {
     }
 }
 
-/// Feed `emit` each character of `text` normalized, with the byte range of
-/// the source it came from.
+/// Feed `emit` each character of `text` normalized, with the byte range of the
+/// source it came from.
 ///
-/// A run of whitespace becomes one space. Everything else is NFC-normalized
-/// a character at a time together with the combining marks that follow it,
-/// the unit NFC composes (`e` + U+0301 becomes `é`), so a model echoing either
-/// form matches the source.
+/// A run of whitespace becomes one space. Everything else is NFC-normalized a
+/// character at a time together with the combining marks that follow it, the
+/// unit NFC composes (`e` + U+0301 becomes `é`), so a model echoing either form
+/// matches the source.
 fn normalize_each(text: &str, mut emit: impl FnMut(char, Range<usize>)) {
     let mut chars = text.char_indices().peekable();
     let mut last_was_space = false;
