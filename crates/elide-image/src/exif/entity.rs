@@ -10,20 +10,23 @@ use elide_core::entity::{LabelRef, builtins};
 use elide_core::modality::metadata::MetadataData;
 
 use super::Source;
+use super::tags::Field;
 
-/// What the EXIF field `key` is, or `None` when the tag is not one this crate
-/// surfaces.
-fn label_for(key: &str) -> Option<LabelRef> {
-    let label = match key {
-        "GPSLatitude" | "GPSLongitude" => &builtins::GEOLOCATION_METADATA,
-        "DateTimeOriginal" => &builtins::DATE_TIME,
-        "Make" | "Model" | "SerialNumber" | "ImageUniqueID" => &builtins::DEVICE_ID,
-        "Artist" | "OwnerName" | "Copyright" => &builtins::PERSON_NAME,
-        "ImageDescription" | "UserComment" => &builtins::COMMUNICATIONS_CONTENT,
-        "Software" => &builtins::PRODUCT,
-        _ => return None,
-    };
-    Some(LabelRef::from(&**label))
+impl Field {
+    /// What the field is.
+    fn label(self) -> LabelRef {
+        let label = match self {
+            Self::GpsLatitude | Self::GpsLongitude => &builtins::GEOLOCATION_METADATA,
+            Self::DateTimeOriginal => &builtins::DATE_TIME,
+            Self::Make | Self::Model | Self::SerialNumber | Self::ImageUniqueId => {
+                &builtins::DEVICE_ID
+            }
+            Self::Artist | Self::OwnerName | Self::Copyright => &builtins::PERSON_NAME,
+            Self::ImageDescription | Self::UserComment => &builtins::COMMUNICATIONS_CONTENT,
+            Self::Software => &builtins::PRODUCT,
+        };
+        LabelRef::from(&**label)
+    }
 }
 
 impl Source<'_> {
@@ -36,11 +39,9 @@ impl Source<'_> {
     /// the metadata is present but unparseable.
     pub(crate) fn fields(&self) -> Result<Vec<MetadataData>> {
         Ok(self
-            .values()?
+            .rendered()?
             .into_iter()
-            .filter_map(|(key, value)| {
-                label_for(key).map(|label| MetadataData::new(key.to_owned(), value, label))
-            })
+            .map(|(field, value)| MetadataData::new(field.key().to_owned(), value, field.label()))
             .collect())
     }
 }
@@ -51,7 +52,6 @@ mod tests {
     use exifkit::value::Rational;
 
     use super::*;
-    use crate::exif::tags::FIELD_KEYS;
     use crate::exif::testing::{bare_jpeg, jpeg_with};
     use crate::modality::ImageFormat;
 
@@ -99,12 +99,5 @@ mod tests {
             .fields()
             .expect("fields");
         assert!(fields.is_empty());
-    }
-
-    #[test]
-    fn every_surfaced_field_has_a_label() {
-        for key in FIELD_KEYS {
-            assert!(label_for(key).is_some(), "{key} has no label");
-        }
     }
 }

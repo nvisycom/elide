@@ -6,26 +6,28 @@ use exifkit::Exif;
 use exifkit::tag::{self, Tag};
 use exifkit::value::{Value, ValueError};
 
-use super::tags::own_tag;
+use super::tags::Field;
 
-/// The value of the surfaced field `key` in `exif` as text, or `None` when the
-/// image carries no readable value for it.
-pub(super) fn render(key: &str, exif: &Exif) -> Option<String> {
-    match key {
-        "GPSLatitude" => coordinate(
-            exif,
-            exif.gps().latitude(),
-            Tag::GPS_LATITUDE_REF,
-            ['N', 'S'],
-        ),
-        "GPSLongitude" => coordinate(
-            exif,
-            exif.gps().longitude(),
-            Tag::GPS_LONGITUDE_REF,
-            ['E', 'W'],
-        ),
-        "UserComment" => user_comment(exif),
-        _ => text(exif.entry(own_tag(key)?)?.value()),
+impl Field {
+    /// The field's value in `exif` as text, or `None` when the image carries
+    /// no readable value for it.
+    pub(super) fn render(self, exif: &Exif) -> Option<String> {
+        match self {
+            Self::GpsLatitude => coordinate(
+                exif,
+                exif.gps().latitude(),
+                Tag::GPS_LATITUDE_REF,
+                ['N', 'S'],
+            ),
+            Self::GpsLongitude => coordinate(
+                exif,
+                exif.gps().longitude(),
+                Tag::GPS_LONGITUDE_REF,
+                ['E', 'W'],
+            ),
+            Self::UserComment => user_comment(exif),
+            _ => text(exif.entry(self.tag())?.value()),
+        }
     }
 }
 
@@ -106,7 +108,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            render("UserComment", &exif).as_deref(),
+            Field::UserComment.render(&exif).as_deref(),
             Some("Jane Roe\nAnn Lee")
         );
     }
@@ -138,8 +140,14 @@ mod tests {
             insert(exif, Tag::GPS_LATITUDE_REF, Value::ascii("S"));
             insert(exif, Tag::GPS_LONGITUDE, dms(151, 12, 0));
         });
-        assert_eq!(render("GPSLatitude", &exif).as_deref(), Some("33.865000 S"));
-        assert_eq!(render("GPSLongitude", &exif).as_deref(), Some("151.200000"));
+        assert_eq!(
+            Field::GpsLatitude.render(&exif).as_deref(),
+            Some("33.865000 S")
+        );
+        assert_eq!(
+            Field::GpsLongitude.render(&exif).as_deref(),
+            Some("151.200000")
+        );
     }
 
     /// A coordinate that does not decode is not surfaced, so a reduction
@@ -157,12 +165,12 @@ mod tests {
                 ]),
             );
         });
-        assert_eq!(render("GPSLatitude", &zero), None);
+        assert_eq!(Field::GpsLatitude.render(&zero), None);
         let hemisphere = gps(|exif| {
             insert(exif, Tag::GPS_LATITUDE, dms(51, 0, 0));
             insert(exif, Tag::GPS_LATITUDE_REF, Value::ascii("X"));
         });
-        assert_eq!(render("GPSLatitude", &hemisphere), None);
+        assert_eq!(Field::GpsLatitude.render(&hemisphere), None);
     }
 
     /// Text after a NUL is a second string, and is rendered too.

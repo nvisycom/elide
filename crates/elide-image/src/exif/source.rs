@@ -10,8 +10,7 @@ use exifkit::ifd::{IfdKind, Owner};
 use exifkit::tag::{Category, Tag, TagOf};
 use exifkit::{Exif, ExifReader, ExifWriter, MakerNotePolicy};
 
-use super::tags::{FIELD_KEYS, clear, keeps, read_tags, written_tag};
-use super::value::render;
+use super::tags::{Field, keeps};
 use crate::modality::ImageFormat;
 
 /// A container with metadata dropped: the remaining bytes, how many metadata
@@ -75,16 +74,26 @@ impl<'a> Source<'a> {
         }
     }
 
-    /// The value of every surfaced field the image carries, as `(key, value)`
-    /// in [`FIELD_KEYS`] order, each rendered as the text a reader would see.
-    /// Empty when the image carries no EXIF (the common case for PNG).
-    pub(crate) fn values(&self) -> Result<Vec<(&'static str, String)>> {
+    /// Every surfaced field the image carries, with its value rendered as the
+    /// text a reader would see, in [`Field::ALL`] order. Empty when the image
+    /// carries no EXIF (the common case for PNG).
+    pub(super) fn rendered(&self) -> Result<Vec<(Field, String)>> {
         let Some((exif, _)) = self.parse()? else {
             return Ok(Vec::new());
         };
-        Ok(FIELD_KEYS
+        Ok(Field::ALL
             .into_iter()
-            .filter_map(|key| Some((key, render(key, &exif)?)))
+            .filter_map(|field| Some((field, field.render(&exif)?)))
+            .collect())
+    }
+
+    /// [`rendered`](Self::rendered), keyed by each field's key.
+    #[cfg(test)]
+    fn values(&self) -> Result<Vec<(&'static str, String)>> {
+        Ok(self
+            .rendered()?
+            .into_iter()
+            .map(|(field, value)| (field.key(), value))
             .collect())
     }
 
@@ -167,20 +176,17 @@ impl<'a> Source<'a> {
         if let Some(exif) = exif.as_mut() {
             let fields: Vec<_> = fields
                 .iter()
-                .filter(|(key, _)| {
-                    read_tags(key)
-                        .into_iter()
-                        .any(|tag| exif.copies(tag).next().is_some())
-                })
+                .filter_map(|&(key, value)| Some((Field::from_key(key)?, value)))
+                .filter(|(field, _)| field.reads().any(|tag| exif.copies(tag).next().is_some()))
                 .collect();
-            for (key, _) in &fields {
-                clear(exif, key);
+            for (field, _) in &fields {
+                field.clear(exif);
             }
-            for (key, value) in fields {
+            for (field, value) in fields {
                 // A value the tag cannot hold (a fixed-length ID of another
                 // length) is refused, and the field stays removed.
-                if let Some((tag, value)) = written_tag(key, value) {
-                    exif.set(TagOf::<String>::new(tag), value).ok();
+                if let Some(value) = field.written(value) {
+                    exif.set(TagOf::<String>::new(field.tag()), value).ok();
                 }
             }
             removed = exif.retain(|_, entry| entry.tag().category() != Some(Category::Embedded));
@@ -320,10 +326,10 @@ impl<'a> Source<'a> {
 }
 
 /// The fields `exif` surfaces.
-fn surfaced(exif: &Exif) -> Vec<&'static str> {
-    FIELD_KEYS
+fn surfaced(exif: &Exif) -> Vec<Field> {
+    Field::ALL
         .into_iter()
-        .filter(|key| render(key, exif).is_some())
+        .filter(|field| field.render(exif).is_some())
         .collect()
 }
 
