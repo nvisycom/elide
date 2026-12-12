@@ -60,9 +60,9 @@ wasm-pkg: wasm-tools ## Builds @nvisy/elide into packages/wasm/dist via wasm-pac
 	@# Emits packages/wasm/label.{js,d.ts} from `cargo run --example labels`,
 	@# so the JS `Label` set stays in sync with the Rust label catalog.
 	@node scripts/wasm/gen-labels.mjs
-	@$(call log,Copying logo from the master asset...)
+	@$(call log,Copying logos from the master assets...)
 	@mkdir -p packages/demo/public
-	@cp .github/assets/logo.svg packages/demo/public/logo.svg
+	@cp .github/assets/logo.svg .github/assets/logo-text.svg .github/assets/logo-text-dark.svg packages/demo/public/
 	@$(call log,Package built to packages/wasm/dist.)
 
 .PHONY: wasm-demo

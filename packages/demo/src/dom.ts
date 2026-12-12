@@ -12,9 +12,9 @@ export const elements = {
   optDictionaries: $<HTMLInputElement>("opt-dictionaries"),
   runBtn: $<HTMLButtonElement>("run"),
   status: $<HTMLSpanElement>("status"),
-  result: $<HTMLDivElement>("result"),
   output: $<HTMLPreElement>("output"),
   findingsPanel: $<HTMLDivElement>("findings-panel"),
-  findingsBody: $<HTMLTableSectionElement>("findings-body"),
+  findingsTitle: $<HTMLHeadingElement>("findings-title"),
+  findingsBody: $<HTMLOListElement>("findings-body"),
   noFindings: $<HTMLParagraphElement>("no-findings"),
 };
