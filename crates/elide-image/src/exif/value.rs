@@ -4,7 +4,7 @@
 
 use exifkit::Exif;
 use exifkit::tag::{self, Tag};
-use exifkit::value::Value;
+use exifkit::value::{Value, ValueError};
 
 use super::tags::own_tag;
 
@@ -12,8 +12,18 @@ use super::tags::own_tag;
 /// image carries no readable value for it.
 pub(super) fn render(key: &str, exif: &Exif) -> Option<String> {
     match key {
-        "GPSLatitude" => coordinate(exif, Tag::GPS_LATITUDE, Tag::GPS_LATITUDE_REF),
-        "GPSLongitude" => coordinate(exif, Tag::GPS_LONGITUDE, Tag::GPS_LONGITUDE_REF),
+        "GPSLatitude" => coordinate(
+            exif,
+            exif.gps().latitude(),
+            Tag::GPS_LATITUDE_REF,
+            ['N', 'S'],
+        ),
+        "GPSLongitude" => coordinate(
+            exif,
+            exif.gps().longitude(),
+            Tag::GPS_LONGITUDE_REF,
+            ['E', 'W'],
+        ),
         "UserComment" => user_comment(exif),
         _ => text(exif.entry(own_tag(key)?)?.value()),
     }
@@ -44,34 +54,36 @@ fn lines(strings: impl IntoIterator<Item = impl AsRef<str>>) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
-/// `raw` trimmed of padding, or `None` when nothing is left.
+/// `raw` trimmed of whitespace, or `None` when nothing is left.
 fn trimmed(raw: &str) -> Option<String> {
-    let trimmed = raw.trim_matches(|c: char| c == '\0' || c.is_whitespace());
+    let trimmed = raw.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
 /// A GPS coordinate as decimal degrees with its hemisphere (`51.500700 N`),
-/// from its degree, minute, and second rationals and its reference tag.
-fn coordinate(exif: &Exif, tag: Tag, reference: Tag) -> Option<String> {
-    let Value::Rational(parts) = exif.entry(tag)?.value() else {
-        return None;
-    };
-    let degrees: f64 = parts
-        .iter()
-        .zip([1.0, 60.0, 3600.0])
-        .map(|(part, scale)| part.to_f64().unwrap_or(0.0) / scale)
-        .sum();
-    Some(
-        match exif.entry(reference).and_then(|entry| text(entry.value())) {
-            Some(hemisphere) => format!("{degrees:.6} {hemisphere}"),
-            None => format!("{degrees:.6}"),
-        },
-    )
+/// from exifkit's signed `degrees` and the `[positive, negative]` hemisphere
+/// letters. A coordinate that does not decode (a zero denominator, a
+/// hemisphere that is neither letter) renders as nothing, so a reduction
+/// removes it; one without a reference tag renders without a hemisphere.
+fn coordinate(
+    exif: &Exif,
+    degrees: Result<Option<f64>, ValueError>,
+    reference: Tag,
+    [positive, negative]: [char; 2],
+) -> Option<String> {
+    let degrees = degrees.ok()??;
+    if exif.entry(reference).is_none() {
+        return Some(format!("{degrees:.6}"));
+    }
+    let hemisphere = if degrees < 0.0 { negative } else { positive };
+    Some(format!("{:.6} {hemisphere}", degrees.abs()))
 }
 
 #[cfg(test)]
 mod tests {
+    use exifkit::ifd::Entry;
     use exifkit::tag::TagOf;
+    use exifkit::value::Rational;
 
     use super::*;
 
@@ -97,6 +109,60 @@ mod tests {
             render("UserComment", &exif).as_deref(),
             Some("Jane Roe\nAnn Lee")
         );
+    }
+
+    fn gps(build: impl FnOnce(&mut Exif)) -> Exif {
+        let mut exif = Exif::new();
+        build(&mut exif);
+        exif
+    }
+
+    fn dms(d: u32, m: u32, s: u32) -> Value {
+        Value::Rational(vec![
+            Rational::new(d, 1),
+            Rational::new(m, 1),
+            Rational::new(s, 1),
+        ])
+    }
+
+    fn insert(exif: &mut Exif, tag: Tag, value: Value) {
+        exif.insert(Entry::new(tag, value)).unwrap();
+    }
+
+    /// A coordinate renders in decimal degrees with its hemisphere, which
+    /// the sign picks.
+    #[test]
+    fn a_coordinate_renders_with_its_hemisphere() {
+        let exif = gps(|exif| {
+            insert(exif, Tag::GPS_LATITUDE, dms(33, 51, 54));
+            insert(exif, Tag::GPS_LATITUDE_REF, Value::ascii("S"));
+            insert(exif, Tag::GPS_LONGITUDE, dms(151, 12, 0));
+        });
+        assert_eq!(render("GPSLatitude", &exif).as_deref(), Some("33.865000 S"));
+        assert_eq!(render("GPSLongitude", &exif).as_deref(), Some("151.200000"));
+    }
+
+    /// A coordinate that does not decode is not surfaced, so a reduction
+    /// removes it rather than keep a value detection never saw.
+    #[test]
+    fn an_undecodable_coordinate_renders_as_nothing() {
+        let zero = gps(|exif| {
+            insert(
+                exif,
+                Tag::GPS_LATITUDE,
+                Value::Rational(vec![
+                    Rational::new(51, 0),
+                    Rational::new(0, 1),
+                    Rational::new(0, 1),
+                ]),
+            );
+        });
+        assert_eq!(render("GPSLatitude", &zero), None);
+        let hemisphere = gps(|exif| {
+            insert(exif, Tag::GPS_LATITUDE, dms(51, 0, 0));
+            insert(exif, Tag::GPS_LATITUDE_REF, Value::ascii("X"));
+        });
+        assert_eq!(render("GPSLatitude", &hemisphere), None);
     }
 
     /// Text after a NUL is a second string, and is rendered too.

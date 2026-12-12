@@ -3,9 +3,9 @@
 //! when its metadata is reduced.
 
 use elide_core::modality::text::TextReplacement;
-use exifkit::Exif;
 use exifkit::ifd::IfdKind;
 use exifkit::tag::{Category, Tag};
+use exifkit::{Exif, Strip};
 
 /// The keys of the EXIF fields surfaced as metadata, in the order they are
 /// streamed. Each is read through [`read_tags`] and cleared through
@@ -65,19 +65,17 @@ pub(super) fn read_tags(key: &str) -> Vec<Tag> {
 ///
 /// A field is surfaced under one representative key, but the entity it
 /// produces is labelled by what it exposes, so redacting it clears the whole
-/// group: the GPS IFD for a coordinate, every time tag for a capture time, the
-/// camera, lens and software tags for a device field. Removing only the named
+/// group, as [`Exif::strip`] removes it: every GPS IFD for a coordinate, every
+/// time tag for a capture time, the camera, lens and software tags for a
+/// device field. Removing only the named
 /// tag would leave the hemisphere, altitude, GPS time and destination behind,
 /// so a "geolocation" redaction would still ship a location. A key this crate
 /// does not map removes nothing.
 pub(super) fn clear(exif: &mut Exif, key: &str) {
-    let category = match key {
-        "GPSLatitude" | "GPSLongitude" => {
-            exif.remove_ifd(IfdKind::GPS);
-            return;
-        }
-        "DateTimeOriginal" => Category::Time,
-        "Make" | "Model" | "SerialNumber" => Category::Device,
+    let group = match key {
+        "GPSLatitude" | "GPSLongitude" => Strip::LOCATION,
+        "DateTimeOriginal" => Strip::TIME,
+        "Make" | "Model" | "SerialNumber" => Strip::DEVICE,
         _ => {
             if let Some(tag) = own_tag(key) {
                 exif.remove(tag);
@@ -85,7 +83,7 @@ pub(super) fn clear(exif: &mut Exif, key: &str) {
             return;
         }
     };
-    exif.retain(|_, entry| entry.tag().category() != Some(category));
+    exif.strip(group);
 }
 
 /// Whether `tag` stays when an image's metadata is reduced: it lays out,
