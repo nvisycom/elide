@@ -33,7 +33,7 @@
 
       <!-- Before and after: one sheet, split down the middle. -->
       <section class="sheet overflow-hidden rounded-xl border border-line bg-panel">
-        <div class="grid lg:grid-cols-2">
+        <div class="grid grid-cols-1 lg:grid-cols-2">
           <div class="flex flex-col border-b border-line lg:border-r lg:border-b-0">
             <label for="input" class="px-5 pt-4 text-sm font-medium text-muted">Original</label>
             <textarea
@@ -49,7 +49,7 @@ My card is 4111 1111 1111 1111 and the docs are at https://intranet.example.com/
             <span class="px-5 pt-4 text-sm font-medium text-muted">Redacted</span>
             <pre
               id="output"
-              class="m-0 min-h-[220px] flex-1 px-5 pt-2 pb-5 font-mono text-[0.9rem] leading-[1.75] break-words whitespace-pre-wrap"
+              class="m-0 min-h-[220px] flex-1 px-5 pt-2 pb-5 font-mono text-[0.9rem] leading-[1.75] wrap-anywhere whitespace-pre-wrap"
             ><span class="text-muted">Redact the text to see it here.</span></pre>
           </div>
         </div>
