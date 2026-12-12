@@ -23,9 +23,11 @@ pub trait ContextWords {
     /// Each word is a slice of the input — no per-word allocation.
     fn split_context_words(&self) -> impl Iterator<Item = &str>;
 
-    /// The [`split_context_words`](Self::split_context_words) joined into one
+    /// The [`split_context_words`] joined into one
     /// space-separated string, where a context keyword like `card` matches on a
     /// word boundary.
+    ///
+    /// [`split_context_words`]: Self::split_context_words
     #[must_use]
     fn context_words(&self) -> String {
         let mut out = String::new();

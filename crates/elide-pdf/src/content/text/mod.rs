@@ -4,12 +4,14 @@
 //! ([`TextRedaction`]).
 //!
 //! The walker decodes a page's content and the forms and tiling patterns it
-//! draws, through the fonts [`pdf::reader::font`](crate::pdf::reader::font)
+//! draws, through the fonts [`pdf::reader::font`]
 //! reads, into a [`TextBlock`]. An [`Address`] pins where a glyph's bytes live
 //! in a content stream, and an [`OffsetMap`] of [`OffsetRun`]s ties decoded
 //! characters to the [`GlyphBytes`] at those addresses. Deleting a glyph also
 //! scrubs its code from its font's `/ToUnicode`, unless surviving text still
 //! draws it.
+//!
+//! [`pdf::reader::font`]: crate::pdf::reader::font
 
 mod read;
 mod redact;
@@ -28,12 +30,16 @@ use crate::pdf::{Edit, Pdf, Read, Redact};
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) or
-/// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) for a
+/// [`ErrorKind::MalformedInput`] or
+/// [`ErrorKind::ResourceLimit`] for a
 /// page whose content cannot be read, and
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) for text that
+/// [`ErrorKind::Redaction`] for text that
 /// cannot be located: a page that cannot be read is never treated as one
 /// with nothing to redact.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+/// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(crate) struct Text;
 
 impl Read for Text {
@@ -54,10 +60,13 @@ impl Read for Text {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a detected
+/// [`ErrorKind::Redaction`] if a detected
 /// glyph cannot be found, or its stream changed since `source`, or
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
+/// [`ErrorKind::MalformedInput`] if a
 /// content stream cannot be rewritten.
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) struct TextRedaction<'a> {
     pub(crate) source: &'a Pdf,
     pub(crate) blocks: &'a [TextBlock],
@@ -107,7 +116,7 @@ pub(crate) struct TextBlock {
     /// `ET` clips what follows to their outlines.
     pub(crate) clipping: Vec<ClippingText>,
     /// The fonts referenced by the glyphs in `offsets`, indexed by
-    /// [`GlyphBytes::font`](super::GlyphBytes); each carries the font's
+    /// [`GlyphBytes::font`]; each carries the font's
     /// `/ToUnicode` CMap object id (when it has one) so a deleted glyph's code can
     /// be scrubbed from the right CMap even when a font name recurs across
     /// resource scopes.
@@ -157,11 +166,10 @@ pub(crate) struct FontEntry {
 /// A detected span to redact: a character range into a page's text.
 ///
 /// The offsets are Unicode scalar (`char`) offsets into the page text, the
-/// same text and unit that [`Text`](crate::content::text::Text) and the rendered
-/// [`Observation`](crate::pdf::render::Observation) both produce. One
+/// same text and unit that [`Text`] produces. One
 /// `Detection` type serves every redaction path: the text-layer rewrite
 /// resolves the range to glyph bytes through the page's
-/// [`OffsetMap`](crate::content::text::OffsetMap), and the raster path resolves the
+/// [`OffsetMap`], and the raster path resolves the
 /// same range to glyph pixel boxes. A caller never picks a coordinate unit per
 /// path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -214,7 +222,7 @@ pub(crate) enum StreamTarget {
 /// *within* that operand (an element of a `TJ` array, or the whole `Tj` string).
 ///
 /// Ordered so it can key a `BTreeMap` of pending edits; the byte range within
-/// the addressed string is carried separately (see [`OffsetRun`](super::OffsetRun)).
+/// the addressed string is carried separately (see [`OffsetRun`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct Address {
     /// The stream the glyph's operator lives in.
@@ -325,13 +333,16 @@ impl GlyphBytes {
 }
 
 /// The decoded-text-to-glyph-bytes correspondence for one page, as a list of
-/// [`runs`](OffsetRun) contiguous in the decoded-character dimension.
+/// [`runs`] contiguous in the decoded-character dimension.
 ///
-/// [`glyph_bytes`](Self::glyph_bytes) maps a detected character range to the
+/// [`glyph_bytes`] maps a detected character range to the
 /// [`GlyphBytes`] it must delete, from which the redactor groups byte ranges by
 /// [`Address`] and collects the glyph codes to scrub from `/ToUnicode`. A glyph
 /// whose one code drew several characters (a ligature) appears in several runs
 /// sharing the same [`GlyphBytes`], so callers coalesce by address + byte range.
+///
+/// [`runs`]: OffsetRun
+/// [`glyph_bytes`]: Self::glyph_bytes
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct OffsetMap {
     runs: Vec<OffsetRun>,

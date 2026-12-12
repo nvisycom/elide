@@ -9,10 +9,10 @@ use super::{ExtractedItem, ItemEdit, OffsetMap};
 
 /// The address-specific decoded↔raw mapping for an item stream.
 ///
-/// A format supplies one for its [`Address`](ExtractedItem::address) type so a
+/// A format supplies one for its [`Address`] type so a
 /// finding in decoded coordinates can carry its exact raw source range(s)
-/// ([`source_span`](Self::source_span)), and a caller holding only raw
-/// coordinates can locate the item to edit ([`locate_source`](Self::locate_source)).
+/// ([`source_span`]), and a caller holding only raw
+/// coordinates can locate the item to edit ([`locate_source`]).
 /// The default addresses nothing (empty / `None`), for a stream whose address
 /// carries no source pre-image.
 ///
@@ -21,8 +21,13 @@ use super::{ExtractedItem, ItemEdit, OffsetMap};
 /// translates between the two: a range of what a redaction wrote maps onto
 /// all it replaced, and a range of what it replaced onto all it wrote.
 ///
-/// Owned by an [`ExtractStream`](super::ExtractStream); it is stateless (the
+/// Owned by an [`ExtractStream`]; it is stateless (the
 /// item stream is passed in).
+///
+/// [`Address`]: ExtractedItem::address
+/// [`source_span`]: Self::source_span
+/// [`locate_source`]: Self::locate_source
+/// [`ExtractStream`]: super::ExtractStream
 pub trait SourceAddresser<A>: Send + Sync {
     /// The exact raw source byte range(s) that `local` (a byte range within
     /// `item`'s decoded value as read) came from.
@@ -37,7 +42,7 @@ pub trait SourceAddresser<A>: Send + Sync {
         Vec::new()
     }
 
-    /// Reverse of [`source_span`](Self::source_span): locate the items and the
+    /// Reverse of [`source_span`]: locate the items and the
     /// byte ranges of their decoded values as read that the raw `source`
     /// references address.
     ///
@@ -45,13 +50,16 @@ pub trait SourceAddresser<A>: Send + Sync {
     /// source coordinates, e.g. an entity a review layer added by selecting
     /// text in a container part, which it can express as part byte spans but not
     /// as a decoded-stream offset. `source` is the entity's whole
-    /// [`SourceRef`](elide_core::modality::text::TextLocation::source) list; each
+    /// [`SourceRef`] list; each
     /// reference must lie within one item. Returns one [`ItemEdit`] per
     /// reference, the decoded range it covers, or none when a reference
     /// resolves to no item (or the addresser does not address items by source
     /// span, the default). The stream joins them into one span, refusing
     /// references that text separates, and redacts it as it would a decoded
     /// range.
+    ///
+    /// [`source_span`]: Self::source_span
+    /// [`SourceRef`]: elide_core::modality::text::TextLocation::source
     fn locate_source(&self, _items: &[ExtractedItem<A>], _source: &[SourceRef]) -> Vec<ItemEdit> {
         Vec::new()
     }
@@ -67,10 +75,12 @@ pub trait SourceAddresser<A>: Send + Sync {
 
 /// A [`SourceAddresser`] over text read from bytes in another charset: what
 /// `inner` addresses in the text, mapped onto the bytes through `offsets`
-/// ([`Charset::offsets`](crate::content::Charset::offsets)).
+/// ([`Charset::offsets`]).
 ///
 /// A reference into the bytes must cover whole characters: one taking only
 /// part of a character's bytes addresses nothing.
+///
+/// [`Charset::offsets`]: crate::content::Charset::offsets
 pub struct ReadFrom<S> {
     /// What addresses the text.
     inner: S,

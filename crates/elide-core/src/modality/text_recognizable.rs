@@ -16,7 +16,7 @@ use super::text::Token;
 /// modality that recognizes over text but redacts in its own medium qualifies.
 ///
 /// Where the text lives differs by modality, so both methods receive the chunk
-/// `data` *and* the medium's [`Artifact`](Modality::Artifact) and each draws
+/// `data` *and* the medium's [`Artifact`] and each draws
 /// from the one it uses:
 ///
 /// - [`Text`] and `Tabular` read their payload directly (it *is* [`TextData`]),
@@ -29,6 +29,7 @@ use super::text::Token;
 /// [`Replacement`]: Modality::Replacement
 /// [`Text`]: crate::modality::text::Text
 /// [`TextData`]: crate::modality::text::TextData
+/// [`Artifact`]: Modality::Artifact
 pub trait TextRecognizable: Modality {
     /// The recognizable text a recognizer inspects, or [`None`] when the medium
     /// has none at this chunk.
@@ -58,10 +59,12 @@ pub trait TextRecognizable: Modality {
     /// The producer-provided [`Token`]s over the recognizable text, when the
     /// modality carries them.
     ///
-    /// `Text` and `Tabular` tokenize into their [`Artifact`](Modality::Artifact),
+    /// `Text` and `Tabular` tokenize into their [`Artifact`],
     /// so their tokens — each with its lemma — feed lemma-aware context matching.
     /// Modalities that do not tokenize return the default `None`, and context
     /// matches on the surface text alone.
+    ///
+    /// [`Artifact`]: Modality::Artifact
     fn as_tokens(_artifact: Option<&Self::Artifact>) -> Option<&[Token]> {
         None
     }

@@ -203,8 +203,10 @@ impl<'r, M: Modality> Read<'r, M> {
     }
 
     /// The read at each location, in the order they were given: its data, or
-    /// [`NotFound`](elide_core::ErrorKind::NotFound) when its part is not in
+    /// [`NotFound`] when its part is not in
     /// the document walked.
+    ///
+    /// [`NotFound`]: elide_core::ErrorKind::NotFound
     pub(crate) fn finish(self) -> Vec<Result<M::Data>> {
         self.data
             .into_iter()

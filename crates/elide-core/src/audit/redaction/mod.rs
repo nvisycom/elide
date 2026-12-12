@@ -57,7 +57,9 @@ impl Selected {
 
     /// A pick of `operator`, whose output leaks as `leak_profile`, chosen by the
     /// rule `matched_by`, with no policy attribution. Attach one with
-    /// [`with_attribution`](Self::with_attribution).
+    /// [`with_attribution`].
+    ///
+    /// [`with_attribution`]: Self::with_attribution
     pub fn new(operator: ComponentId, leak_profile: LeakProfile, matched_by: RuleMatch) -> Self {
         Self {
             operator,

@@ -5,7 +5,9 @@
 //! [`Structural`] (geometry-aware cross-label handling), [`Exclusive`] (one
 //! finding per span), and [`Permissive`] (keep every overlap). Fusing the same
 //! finding is not a reconciler's job but the
-//! [`FuseLayer`](super::FuseLayer)'s.
+//! [`FuseLayer`]'s.
+//!
+//! [`FuseLayer`]: super::FuseLayer
 
 mod exclusive;
 mod permissive;
@@ -60,11 +62,12 @@ pub enum Disposition {
 /// [`Exclusive`] (always resolve), and [`Permissive`] (always keep both). A
 /// consumer can supply their own.
 ///
-/// A reconciler is a [`Component`]: its [`id`](Component::id) is recorded on
+/// A reconciler is a [`Component`]: its [`id`] is recorded on
 /// the provenance of resolved and contested entities, names the
 /// [`ReconcileLayer`] it runs in, and so every entity that layer drops.
 ///
 /// [`ReconcileLayer`]: super::ReconcileLayer
+/// [`id`]: Component::id
 pub trait Reconciler<M: Modality>: Component + Send + Sync {
     /// Decide the disposition of the grouped pair `a`, `b`.
     fn decide(&self, a: &Entity<M>, b: &Entity<M>) -> Disposition;

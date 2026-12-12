@@ -435,8 +435,10 @@ impl Fixture {
     ///
     /// Asserts the body modality so a fixture whose extension decodes to another
     /// modality (a `.txt` run through `run_audio`) fails here with
-    /// [`CapabilityUnavailable`](ErrorKind::CapabilityUnavailable), rather than
+    /// [`CapabilityUnavailable`], rather than
     /// analyzing to no findings and reporting a hollow round trip.
+    ///
+    /// [`CapabilityUnavailable`]: ErrorKind::CapabilityUnavailable
     async fn decode_document<M: Modality>(
         &self,
         registry: &FormatRegistry,

@@ -201,7 +201,9 @@ impl TextLocation {
 
     /// A detected location over `span`, anchored at raw source bytes (OOXML, JSON
     /// escapes). Empty `refs` means the span is its own source, so it falls back
-    /// to [`inline`](Self::inline).
+    /// to [`inline`].
+    ///
+    /// [`inline`]: Self::inline
     pub fn source(span: Range<usize>, refs: impl IntoIterator<Item = SourceRef>) -> Self {
         match normalize_refs(refs) {
             Some(refs) => TextLocation::Detected(Detected::Source { span, refs }),
@@ -210,7 +212,9 @@ impl TextLocation {
     }
 
     /// A detected location over `span`, anchored at rendered-page regions (PDF).
-    /// Empty `rects` falls back to [`inline`](Self::inline).
+    /// Empty `rects` falls back to [`inline`].
+    ///
+    /// [`inline`]: Self::inline
     pub fn rendered(
         span: Range<usize>,
         page: NonZeroU32,
@@ -228,7 +232,9 @@ impl TextLocation {
     /// reference. Taking one `SourceRef` (not a collection) keeps the anchor
     /// non-empty by construction — an empty mark is unspellable at the call site,
     /// not guarded at runtime. For a mark drawn from several refs (one entity
-    /// aggregating non-adjacent raw runs), use [`marked_sources`](Self::marked_sources).
+    /// aggregating non-adjacent raw runs), use [`marked_sources`].
+    ///
+    /// [`marked_sources`]: Self::marked_sources
     pub fn marked_source(source: SourceRef) -> Self {
         TextLocation::Marked(Marked::Source { refs: vec![source] })
     }
@@ -340,8 +346,10 @@ impl TextLocation {
     /// sub-window rebased onto the window's start in the full text. It moves only
     /// the decoded `span`; the raw-byte `refs` and rendered `rects` are physical
     /// anchors that a decoded-offset shift does not relocate, so the caller uses
-    /// this only where the local finding is [`Inline`](Detected::Inline) (its
+    /// this only where the local finding is [`Inline`] (its
     /// span is its own source), and the rebuilt location stays inline.
+    ///
+    /// [`Inline`]: Detected::Inline
     #[must_use]
     pub fn offset(&self, delta: usize) -> Option<Self> {
         let span = self.range()?;

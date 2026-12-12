@@ -2,7 +2,7 @@
 //!
 //! A decoded document is a page-text body `Stream<Text>` (`PdfStream`), (with
 //! the `render` feature) a `Stream<Image>` per page redacted from its render
-//! (`PageStream`), and a [`Blob`](elide_codec::Blob) per embedded image and
+//! (`PageStream`), and a [`Blob`] per embedded image and
 //! attachment. A page is redacted one of two ways:
 //!
 //! - **Glyph deletion** (the default): the text detected on the page's text
@@ -22,6 +22,7 @@
 //!
 //! [`RasterMode`]: crate::primitive::RasterMode
 //! [`RasterMode::Always`]: crate::primitive::RasterMode::Always
+//! [`Blob`]: elide_codec::Blob
 
 mod blob_id;
 mod document;
@@ -48,8 +49,10 @@ pub const FORMAT_ID: FormatId = FormatId::new("elide.document.pdf");
 ///
 /// # Errors
 ///
-/// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) for page 0: the
+/// [`MalformedInput`] for page 0: the
 /// document's pages are numbered from 1, so it names none of them.
+///
+/// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
 fn page_number(number: u32) -> Result<NonZeroU32> {
     NonZeroU32::new(number).ok_or_else(|| Error::malformed("pages are numbered from 1, not 0"))
 }
@@ -66,21 +69,28 @@ const SCAN_DPI: Dpi = Dpi::OCR;
 ///
 /// Its metadata (`/Info`, XMP) and collaboration content (annotations,
 /// comments) are always stripped and recorded, whatever the
-/// [`HiddenContentPolicy`](elide_core::redaction::HiddenContentPolicy): the
+/// [`HiddenContentPolicy`]: the
 /// rebuild models neither as content.
 ///
 /// With the `render` feature, scanned pages are also rendered for OCR, the
-/// raster mode [`Auto`](crate::primitive::RasterMode::Auto); build the format
+/// raster mode [`Auto`]; build the format
 /// with `pdf_format_with` for another mode.
+///
+/// [`HiddenContentPolicy`]: elide_core::redaction::HiddenContentPolicy
+/// [`Auto`]: crate::primitive::RasterMode::Auto
 pub fn pdf_format() -> Format {
     format(PdfDocumentLoader::default())
 }
 
 /// The PDF [`Format`] under an explicit [`RasterMode`].
 ///
-/// [`Always`](RasterMode::Always) replaces every page by a redacted image of
-/// it; [`Auto`](RasterMode::Auto) deletes glyphs and renders only scanned
-/// pages; [`Never`](RasterMode::Never) deletes glyphs and renders nothing.
+/// [`Always`] replaces every page by a redacted image of
+/// it; [`Auto`] deletes glyphs and renders only scanned
+/// pages; [`Never`] deletes glyphs and renders nothing.
+///
+/// [`Always`]: RasterMode::Always
+/// [`Auto`]: RasterMode::Auto
+/// [`Never`]: RasterMode::Never
 #[cfg(feature = "render")]
 #[cfg_attr(docsrs, doc(cfg(feature = "render")))]
 pub fn pdf_format_with(raster: RasterMode) -> Format {

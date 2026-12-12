@@ -1,5 +1,7 @@
 //! Editing name trees in place: dropping pairs from the nodes a
-//! [`NameTree`](crate::pdf::reader::NameTree) read.
+//! [`NameTree`] read.
+//!
+//! [`NameTree`]: crate::pdf::reader::NameTree
 
 use lopdf::{Document, Object};
 

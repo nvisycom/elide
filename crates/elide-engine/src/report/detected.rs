@@ -3,13 +3,13 @@
 //!
 //! Detection (`analyze`) and redaction (`anonymize_with`) are split so a
 //! reviewer can inspect the entities in between and say what to change through
-//! a [`Review`](crate::review::Review): suppress a false positive, include a missed
+//! a [`Review`]: suppress a false positive, include a missed
 //! one, relabel or relocate a finding, each recorded on the entity's audit
 //! trail. A document's entities span several coordinate systems (its own
 //! modality, plus every container part's), so the report keeps them
 //! separated: every part's entities are keyed by its [`PartId`] path, each
 //! read through a typed accessor. There is no distinct "body", the document's
-//! own content is simply the [root](PartId::root) part.
+//! own content is simply the [root] part.
 //!
 //! The report serializes to a part-list view, `{ "source": "<hex>", parts: [
 //! { "id": ["word/media/image1.png"], .. } ] }`,
@@ -18,12 +18,15 @@
 //! carries its own id, label, location, and confidence.
 //!
 //! The type-erased storage ([`EntityGroup`]) lives in `group`, and the serde
-//! wire view in [`schema`](crate::schema). Each entity carries its
+//! wire view in [`schema`]. Each entity carries its
 //! own tamper-evident audit trail ([`AuditLog`]) natively, so there is no
 //! separate document-level audit type.
 //!
 //! [`AuditLog`]: elide_core::audit::AuditLog
 //! [`anonymize_with`]: crate::Orchestrator::anonymize_with
+//! [`Review`]: crate::review::Review
+//! [root]: PartId::root
+//! [`schema`]: crate::schema
 
 use std::collections::BTreeMap;
 
@@ -48,21 +51,21 @@ use crate::schema::{
 /// The detected entities of one document, reviewed before it is applied.
 ///
 /// Returned by [`analyze`] and consumed by [`anonymize_with`]. It carries its
-/// document's [source](Self::source), so it is applied to that document
+/// document's [source], so it is applied to that document
 /// alone; every part, the document's own content (the
-/// [root](PartId::root)) and every container part within it, is keyed by its
-/// [`PartId`] path, and read through [`parts`](Self::parts).
+/// [root]) and every container part within it, is keyed by its
+/// [`PartId`] path, and read through [`parts`].
 ///
-/// A report changes only through a [`Review`](crate::review::Review) applied by
+/// A report changes only through a [`Review`] applied by
 /// [`Orchestrator::review`], which checks each edit against the
-/// orchestrator's [`ReviewPolicy`](crate::review::ReviewPolicy) and records it on the entities' own audit
+/// orchestrator's [`ReviewPolicy`] and records it on the entities' own audit
 /// trails, so the report carries every decision to [`anonymize_with`] and to
 /// whoever audits it after.
 ///
 /// A report is **pure entity data**: it carries no live document state, so
 /// it can be built from scratch ([`new`] + [`insert_part`]), serialized to a
 /// part-list `{ parts: [..] }` view, stored, and read back against its
-/// [digest](Self::digest) with a [`Schema`](crate::schema::Schema). [`anonymize_with`]
+/// [digest] with a [`Schema`]. [`anonymize_with`]
 /// re-decodes each part from the container it is applied to, so a rebuilt
 /// report redacts just as a freshly-analyzed one does.
 ///
@@ -71,6 +74,13 @@ use crate::schema::{
 /// [`Orchestrator::review`]: crate::Orchestrator::review
 /// [`new`]: Report::new
 /// [`insert_part`]: Report::insert_part
+/// [source]: Self::source
+/// [root]: PartId::root
+/// [`parts`]: Self::parts
+/// [`Review`]: crate::review::Review
+/// [`ReviewPolicy`]: crate::review::ReviewPolicy
+/// [digest]: Self::digest
+/// [`Schema`]: crate::schema::Schema
 #[must_use = "a report is the record of what was found and, once applied, of what was redacted"]
 pub struct Report {
     /// The report's identity, minted when it is created and kept across
@@ -94,7 +104,7 @@ pub struct Report {
 }
 
 impl Report {
-    /// An empty report on the document whose [source](Document::source) is
+    /// An empty report on the document whose [source] is
     /// `source`, with no parts and a fresh identity, to fill in by hand or by
     /// analysis.
     ///
@@ -102,6 +112,7 @@ impl Report {
     ///
     /// [`insert_part`]: Self::insert_part
     /// [`analyze`]: crate::Orchestrator::analyze
+    /// [source]: Document::source
     pub fn new(source: AuditHash) -> Self {
         Self {
             id: Uuid::now_v7(),
@@ -112,8 +123,10 @@ impl Report {
         }
     }
 
-    /// The [source](Document::source) of the report's document: the digest of
+    /// The [source] of the report's document: the digest of
     /// its bytes and decode policy.
+    ///
+    /// [source]: Document::source
     #[must_use]
     pub fn source(&self) -> AuditHash {
         self.source
@@ -137,9 +150,11 @@ impl Report {
         self.walk.policy
     }
 
-    /// The document's format, as its [`FormatId`](elide_codec::FormatId)
+    /// The document's format, as its [`FormatId`]
     /// names it (`elide.document.docx`); empty for a report built by hand and
     /// not yet applied.
+    ///
+    /// [`FormatId`]: elide_codec::FormatId
     #[must_use]
     pub fn format(&self) -> &str {
         &self.walk.format
@@ -154,8 +169,10 @@ impl Report {
 
     /// The labels the request put in scope, sorted: its whole vocabulary.
     /// Being listed does not mean anything could find a label; what searched
-    /// each modality is [`analyzed`](Self::analyzed). Empty for a report built
+    /// each modality is [`analyzed`]. Empty for a report built
     /// by hand.
+    ///
+    /// [`analyzed`]: Self::analyzed
     #[must_use]
     pub fn in_scope(&self) -> &[LabelRef] {
         &self.coverage.in_scope
@@ -164,41 +181,55 @@ impl Report {
     /// Each modality the analysis ran a pipeline over, with the recognizers
     /// and enrichers it ran, sorted by modality. A modality listed with no
     /// recognizer had nothing search it; the parts no pipeline reached are
-    /// [`unanalyzed`](Parts::unanalyzed).
+    /// [`unanalyzed`].
+    ///
+    /// [`unanalyzed`]: Parts::unanalyzed
     #[must_use]
     pub fn analyzed(&self) -> &[Analyzed] {
         &self.coverage.analyzed
     }
 
-    /// A digest of the report: the version a [`Review`](crate::review::Review) is made
-    /// against, and what a [`Schema`](crate::schema::Schema) checks it against when it is read
+    /// A digest of the report: the version a [`Review`] is made
+    /// against, and what a [`Schema`] checks it against when it is read
     /// back.
     ///
-    /// Each entity's trail [verifies](elide_core::audit::AuditLog::verify)
+    /// Each entity's trail [verifies]
     /// on its own, and an entity is refused when it says what its trail does
     /// not, but that cannot catch a report rewritten whole: the trail hashes
     /// are unkeyed, so whoever rewrites an entity can recompute its trail; a
     /// trail cut back to an earlier event is intact in its own right; and a
     /// dropped entity, which would then go unredacted, leaves every remaining
     /// trail intact. The digest covers the report's id, its source,
-    /// and every part and every [entity](Entity::digest), so a report read
+    /// and every part and every [entity], so a report read
     /// back against it catches any of these, as long as the digest is kept
-    /// where the carrier cannot change it. A [review](crate::review::Review)
+    /// where the carrier cannot change it. A [review]
     /// that changes the report changes it.
     ///
     /// Parts are ordered by path and entities by id, so the digest does not
     /// depend on the order the report was built or serialized in. A part with
     /// no entities is left out: dropping one hides nothing, and a schema
     /// skips one whose modality it does not know. The
-    /// [stripped](Parts::stripped) section is covered after the parts, then
-    /// the rest of what the walk saw (the [policy](Self::policy), the
-    /// [format](Self::format), the [engine](Self::engine)) and how far the
-    /// analysis reached (the labels [in scope](Self::in_scope), what
-    /// [analyzed](Self::analyzed) each modality, the parts left
-    /// [unanalyzed](Parts::unanalyzed)).
+    /// [stripped] section is covered after the parts, then
+    /// the rest of what the walk saw (the [policy], the
+    /// [format], the [engine]) and how far the
+    /// analysis reached (the labels [in scope], what
+    /// [analyzed] each modality, the parts left
+    /// [unanalyzed]).
     ///
     /// [`analyze`]: crate::Orchestrator::analyze
     /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
+    /// [`Review`]: crate::review::Review
+    /// [`Schema`]: crate::schema::Schema
+    /// [verifies]: elide_core::audit::AuditLog::verify
+    /// [entity]: Entity::digest
+    /// [review]: crate::review::Review
+    /// [stripped]: Parts::stripped
+    /// [policy]: Self::policy
+    /// [format]: Self::format
+    /// [engine]: Self::engine
+    /// [in scope]: Self::in_scope
+    /// [analyzed]: Self::analyzed
+    /// [unanalyzed]: Parts::unanalyzed
     #[must_use]
     pub fn digest(&self) -> AuditHash {
         digest(self)

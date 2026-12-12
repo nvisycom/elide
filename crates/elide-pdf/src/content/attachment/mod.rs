@@ -71,10 +71,13 @@ pub(crate) struct AttachmentReplacement {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+/// [`ErrorKind::MalformedInput`] if
 /// the tree or a file's stream cannot be read, or
-/// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if a
+/// [`ErrorKind::ResourceLimit`] if a
 /// file decompresses past the bound.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+/// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
 pub(crate) struct Attachments;
 
 impl Read for Attachments {
@@ -91,10 +94,13 @@ impl Read for Attachments {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a
+/// [`ErrorKind::Redaction`] if a
 /// replacement or removal names no attachment of the document, or
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+/// [`ErrorKind::MalformedInput`] if
 /// the tree cannot be read.
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) struct AttachmentRedaction<'a> {
     pub(crate) replaced: &'a [AttachmentReplacement],
     pub(crate) removed: &'a [AttachmentId],

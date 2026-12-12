@@ -3,11 +3,11 @@
 //! For exercising registry, stream, and orchestration behavior without a real
 //! file format.
 //!
-//! The mock document is a [`Document`](crate::Document) of a body [`Stream`]
+//! The mock document is a [`Document`] of a body [`Stream`]
 //! plus any number of [`Blob`]s: [`MockStream`] streams the body as one chunk
 //! and redacts it by byte range, and [`MockDocument`] re-serializes the body
 //! with the (possibly redacted) blob bytes. Each blob carries a decoder
-//! [`hint`](Blob::hint) independent of its id, so a test can key a part by an
+//! [`hint`] independent of its id, so a test can key a part by an
 //! extensionless id yet still name a real hint — the shape a container fold
 //! must honor.
 //!
@@ -18,6 +18,8 @@
 //! - line 1+: `@PART <id> <hint> <hex>`, one embedded part, `<hex>` its bytes.
 //!
 //! [`Text`]: elide_core::modality::text::Text
+//! [`Document`]: crate::Document
+//! [`hint`]: Blob::hint
 
 use bytes::Bytes;
 use elide_core::modality::text::{Text, TextData, TextLocation};

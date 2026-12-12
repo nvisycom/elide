@@ -61,10 +61,13 @@ pub trait Response: Send + Sync {
 /// A model-backed component: request in, model call, response out.
 ///
 /// The one contract behind every hosted model in the toolkit. A concrete backend
-/// names its [`Request`](Self::Request) and [`Response`](Self::Response) via
+/// names its [`Request`] and [`Response`] via
 /// associated types, and each response names the model that produced it
 /// ([`Response::model`]). Because the contract is uniform, the
 /// decorators in `elide-backend` wrap any backend generically.
+///
+/// [`Request`]: Self::Request
+/// [`Response`]: Self::Response
 pub trait Backend: Send + Sync {
     /// The request this backend accepts. It owns its payload, which is cheap:
     /// a modality's data is reference-counted.
@@ -82,7 +85,7 @@ pub trait Backend: Send + Sync {
     /// Call the model with a batch of `requests`, returning one response per
     /// request in the same order.
     ///
-    /// The default fans out sequentially over [`call`](Self::call); a backend
+    /// The default fans out sequentially over [`call`]; a backend
     /// whose provider accepts several inputs in one round-trip (a hosted NER or
     /// embedding endpoint, a vision API taking many images) overrides this to
     /// send them together, trading the per-request latency for one request's.
@@ -97,6 +100,8 @@ pub trait Backend: Send + Sync {
     ///
     /// The first underlying transport / provider / extraction error; a batched
     /// backend surfaces a whole-batch failure the same way.
+    ///
+    /// [`call`]: Self::call
     fn call_batch(
         &self,
         requests: Vec<Self::Request>,

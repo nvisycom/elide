@@ -1,5 +1,7 @@
 //! The default per-modality redaction policies, used when a stage's
-//! [`Anonymizer`](super::Anonymizer) has no rules of its own.
+//! [`Anonymizer`] has no rules of its own.
+//!
+//! [`Anonymizer`]: super::Anonymizer
 
 use elide::prelude::operators::*;
 use elide::prelude::*;

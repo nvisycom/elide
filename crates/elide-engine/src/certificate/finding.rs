@@ -65,8 +65,11 @@ pub struct Disclosed {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Disclosure {
     /// A reviewer marked it a false positive: its latest
-    /// [suppression](super::Action::Suppress) among the certificate's
-    /// [decisions](super::Certificate::decisions) says who, why, and when.
+    /// [suppression] among the certificate's
+    /// [decisions] says who, why, and when.
+    ///
+    /// [suppression]: super::Action::Suppress
+    /// [decisions]: super::Certificate::decisions
     Suppressed,
     /// The policy chose an operator that leaves it as it was, such as `Keep`.
     #[cfg_attr(

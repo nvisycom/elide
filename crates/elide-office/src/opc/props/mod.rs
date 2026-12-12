@@ -10,13 +10,15 @@
 //! custom properties, `vt:`) under whatever prefix binds it, and tolerating a
 //! leading byte-order mark. An element in an unreviewed namespace holds
 //! nothing read. When metadata
-//! is treated as content, [`UnsurfacedProperties`](strip::UnsurfacedProperties)
+//! is treated as content, [`UnsurfacedProperties`]
 //! strips everything else by the same walk, so the part keeps exactly what
 //! [`fields`] reads.
 //!
 //! The field model lives here: [`Field`], [`fields`], and [`rewrite`]. The
 //! [`walk`] that says what field an element holds is shared with the [`strip`]
 //! edit, and [`vocabulary`] names the namespaces a property part may use.
+//!
+//! [`UnsurfacedProperties`]: strip::UnsurfacedProperties
 
 pub(super) mod strip;
 #[cfg(test)]
@@ -39,7 +41,9 @@ use crate::opc::{attribute_value, unescape};
 
 /// The property parts detection reads, at the paths it reads them from. A
 /// property part anywhere else is never surfaced, so it is stripped as
-/// hidden content whatever the policy (see [`PartKind`](crate::opc::PartKind)).
+/// hidden content whatever the policy (see [`PartKind`]).
+///
+/// [`PartKind`]: crate::opc::PartKind
 pub(crate) const SURFACED_PARTS: &[&str] = &[
     "docProps/core.xml",
     "docProps/app.xml",
@@ -562,7 +566,7 @@ fn is_text_type(elem: &BytesStart<'_>) -> bool {
 /// A numeric reference (`&#233;`, `&#xE9;`) resolves directly to its code point.
 /// A named reference resolves only to one of the five XML predefined entities
 /// (`amp`, `lt`, `gt`, `quot`, `apos`), whatever quick-xml features the build
-/// unifies (see [`unescape`](crate::opc::unescape)). An
+/// unifies (see [`unescape`]). An
 /// unknown named entity (a DTD-defined one, which OOXML property parts do not
 /// declare) has no value here and contributes nothing, which is the safe
 /// reading: it cannot smuggle text past detection.

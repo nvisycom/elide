@@ -19,14 +19,18 @@ pub(super) type JsonItem = ExtractedItem<JsonSpan>;
 /// written back there.
 ///
 /// The value is the text a reader sees: a string's escapes (`\"`, `\u00e9`)
-/// are decoded, and [`offsets`](Self::offsets) maps it back onto the raw
+/// are decoded, and [`offsets`] maps it back onto the raw
 /// bytes, each escape atomically.
+///
+/// [`offsets`]: Self::offsets
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct JsonSpan {
     /// The raw bytes the value was read from: a string's between its quotes,
     /// a scalar's whole literal.
     pub(super) range: Range<usize>,
-    /// The map from the value back onto [`range`](Self::range).
+    /// The map from the value back onto [`range`].
+    ///
+    /// [`range`]: Self::range
     pub(super) offsets: OffsetMap,
     /// Whether the value is a quoted string (a key or a string value) rather
     /// than a bare scalar.

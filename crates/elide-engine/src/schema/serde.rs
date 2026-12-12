@@ -8,7 +8,7 @@
 //! by its [`PartId`] path (a segment array, never string-joined, so a nested
 //! part can never collide with a same-named part in another embedded
 //! document). Each entry is
-//! tagged with its [`modality`](elide_core::modality::Modality::NAME) so the
+//! tagged with its [`modality`] so the
 //! orchestrator can route it back on deserialization. Reconstruction is driven
 //! by the [`Schema`]: the wire form
 //! drops the concrete modality type, deserialization is not object-safe, so each
@@ -31,6 +31,7 @@
 //!
 //! [`Report`]: crate::report::Report
 //! [`Artifacts`]: crate::report::Artifacts
+//! [`modality`]: elide_core::modality::Modality::NAME
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
@@ -1215,12 +1216,14 @@ mod tests {
         );
     }
 
-    /// The hand-written [`JsonSchema`](super::json) must accept what
+    /// The hand-written [`JsonSchema`] must accept what
     /// [`Serialize`] produces, the drift guard. A populated report (a document
     /// plus a nested container part), a single empty document, and an empty
     /// report all validate against `schema_for!(Report)`; any divergence between
     /// the two hand-written impls fails here rather than silently shipping a
     /// schema that lies.
+    ///
+    /// [`JsonSchema`]: super::json
     #[cfg(feature = "schema")]
     #[test]
     fn serialized_reports_validate_against_the_schema() {

@@ -141,7 +141,7 @@ impl Program {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
+    /// [`ErrorKind::ResourceLimit`] if
     /// it decodes past `limit`.
     pub(crate) fn embedded(
         doc: &Document,

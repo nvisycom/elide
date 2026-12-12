@@ -80,7 +80,9 @@ impl CharacterReferences {
 pub struct DecodedText {
     /// The text as read.
     pub text: String,
-    /// The map from [`text`](Self::text) back to the source bytes.
+    /// The map from [`text`] back to the source bytes.
+    ///
+    /// [`text`]: Self::text
     pub offsets: OffsetMap,
 }
 

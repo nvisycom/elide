@@ -11,10 +11,10 @@ use crate::modality::Modality;
 /// a voice-converted clip for audio, each producing that modality's
 /// [`Replacement`].
 ///
-/// Mirrors [`Operator::anonymize`](super::Operator::anonymize): it reads the
+/// Mirrors [`Operator::anonymize`]: it reads the
 /// whole `entity` and the `data` under it, so a generator can dispatch on the
-/// entity's [`label`](Entity::label), derive per-cluster consistency from its
-/// [`coref`](Entity::coref), and pattern-preserve the original value it reads
+/// entity's [`label`], derive per-cluster consistency from its
+/// [`coref`], and pattern-preserve the original value it reads
 /// from `data`. Unlike an operator it is **pure and infallible**: no `Result`,
 /// no I/O, just a value.
 ///
@@ -26,6 +26,9 @@ use crate::modality::Modality;
 ///
 /// [`Modality`]: crate::modality::Modality
 /// [`Replacement`]: crate::modality::Modality::Replacement
+/// [`Operator::anonymize`]: super::Operator::anonymize
+/// [`label`]: Entity::label
+/// [`coref`]: Entity::coref
 pub trait Generator<M: Modality>: Send + Sync {
     /// Mint a synthetic replacement for `entity`, reading its underlying `data`
     /// (available to pattern-preserve the original, when the generator wants to).

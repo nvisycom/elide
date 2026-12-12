@@ -72,9 +72,11 @@ pub trait Operator<M: Modality>: Component + Send + Sync {
     /// for it. Pure: produces the instruction, does not apply it.
     ///
     /// An operator that applies one treatment reports its
-    /// [`leak_profile`](Self::leak_profile), with [`Treatment::declared`]. One
+    /// [`leak_profile`], with [`Treatment::declared`]. One
     /// that chooses per value (one with a fallback) reports the treatment it
     /// chose, which can leak less than it declares.
+    ///
+    /// [`leak_profile`]: Self::leak_profile
     fn anonymize(
         &self,
         entity: &Entity<M>,
@@ -86,12 +88,14 @@ pub trait Operator<M: Modality>: Component + Send + Sync {
 #[cfg(feature = "fixtures")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
 pub trait OperatorFixture<M: Modality>: Operator<M> {
-    /// The replacement [`anonymize`](Operator::anonymize) gives `entity` over
+    /// The replacement [`anonymize`] gives `entity` over
     /// `data`, or `None` when it leaves it as it is.
     ///
     /// # Panics
     ///
     /// When the operator fails.
+    ///
+    /// [`anonymize`]: Operator::anonymize
     fn replacement(
         &self,
         entity: &Entity<M>,

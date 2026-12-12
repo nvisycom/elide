@@ -9,7 +9,7 @@ impl<M: Modality> AuditLog<M> {
     ///
     /// Checks, in one pass, that
     ///
-    /// - every event's [`hash`](super::AuditEvent::hash) recomputes from its payload
+    /// - every event's [`hash`] recomputes from its payload
     ///   and parents (no event was altered);
     /// - every parent an event names is the hash of an *earlier* event (no
     ///   dangling link, no forward reference, no reorder that moves a parent
@@ -36,11 +36,13 @@ impl<M: Modality> AuditLog<M> {
     /// A trail deserializes only once it verifies.
     ///
     /// Returns `Ok(())` for an intact DAG (an empty log trivially passes), or an
-    /// [`Error`] of kind [`ErrorKind::Integrity`](crate::ErrorKind::Integrity) naming the first break. This
+    /// [`Error`] of kind [`ErrorKind::Integrity`] naming the first break. This
     /// is the tamper check to run on a loaded trail.
     ///
     /// [`Redacted`]: super::redaction::Redacted
     /// [`Selected`]: super::redaction::Selected
+    /// [`hash`]: super::AuditEvent::hash
+    /// [`ErrorKind::Integrity`]: crate::ErrorKind::Integrity
     pub fn verify(&self) -> Result<()> {
         let mut seen: Vec<AuditHash> = Vec::with_capacity(self.events.len());
         // Which earlier events are named as a parent by some later event; the

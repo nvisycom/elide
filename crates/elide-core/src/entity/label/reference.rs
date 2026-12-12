@@ -33,14 +33,16 @@ impl LabelRef {
     ///
     /// Accepts any id source, a `&'static str`, an owned `String`, a
     /// [`HipStr`]. For a `&'static str` literal known at compile time, prefer
-    /// [`from_static`](Self::from_static), which is `const`.
+    /// [`from_static`], which is `const`.
+    ///
+    /// [`from_static`]: Self::from_static
     pub fn new(name: impl Into<HipStr<'static>>) -> Self {
         Self(name.into())
     }
 
     /// Reference a label by a static id, in a `const` context.
     ///
-    /// The `const` counterpart to [`new`](Self::new) for a `&'static str`
+    /// The `const` counterpart to [`new`] for a `&'static str`
     /// literal, so a `LabelRef` can be a `const`/`static` item with no runtime
     /// construction:
     ///
@@ -49,6 +51,8 @@ impl LabelRef {
     /// const EMAIL: LabelRef = LabelRef::from_static("EMAIL_ADDRESS");
     /// assert_eq!(EMAIL.as_str(), "EMAIL_ADDRESS");
     /// ```
+    ///
+    /// [`new`]: Self::new
     pub const fn from_static(name: &'static str) -> Self {
         Self(HipStr::from_static(name))
     }

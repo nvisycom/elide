@@ -33,8 +33,10 @@ use crate::pdf::writer::{compressed, encoded};
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a replacement could
+/// [`ErrorKind::Redaction`] if a replacement could
 /// not be applied.
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(super) fn replace(edit: &mut Edit, replacements: &[ImageReplacement]) -> Result<()> {
     let doc = edit.doc_mut();
     // The original images' sub-objects that encode pixel content (soft masks,
@@ -80,8 +82,10 @@ pub(super) fn replace(edit: &mut Edit, replacements: &[ImageReplacement]) -> Res
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if the bytes are
+/// [`ErrorKind::Redaction`] if the bytes are
 /// not an image, and as [`compressed`].
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn stencil_from(bytes: &[u8]) -> Result<Stream> {
     let image = load_from_memory(bytes)
         .map_err(|e| Error::redaction(format!("not an image: {e}")))?
@@ -124,8 +128,10 @@ fn is_image(doc: &Document, id: ObjectId) -> bool {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
+/// [`ErrorKind::MalformedInput`] if a
 /// content stream cannot be decoded or encoded.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(super) fn remove(edit: &mut Edit, images: &HashSet<ObjectId>) -> Result<usize> {
     let cuts = edit.rewrite_contents(|doc, bytes, scope| {
         let content = parse_content(bytes)?;

@@ -33,7 +33,7 @@ pub use self::rule::{MatchContext, Rule};
 pub(crate) type SharedOperator<M> = Arc<dyn DynOperator<M>>;
 
 /// Boxed predicate over a [`MatchContext`], the matcher of a
-/// [predicate rule](Rule::predicate).
+/// [predicate rule].
 ///
 /// The context bundles the entity under test, the [`LabelCatalog`] (empty when
 /// none was set), and the run [`Scope`], so a predicate can branch on the
@@ -41,6 +41,7 @@ pub(crate) type SharedOperator<M> = Arc<dyn DynOperator<M>>;
 /// tags, languages, countries), reading whichever fields it needs.
 ///
 /// [`Scope`]: elide_core::recognition::Scope
+/// [predicate rule]: Rule::predicate
 pub(crate) type Predicate<M> = Box<dyn Fn(&MatchContext<'_, M>) -> bool + Send + Sync>;
 
 /// The hide engine: selects an operator per entity and computes its
@@ -48,7 +49,7 @@ pub(crate) type Predicate<M> = Box<dyn Fn(&MatchContext<'_, M>) -> bool + Send +
 ///
 /// Generic over the [`Modality`] `M`. Selection is an *ordered list of*
 /// [`Rule`]s, tried top to bottom with the first match winning. Add each
-/// rule with [`with`](Self::with) (or several with [`with_multiple`]); a rule
+/// rule with [`with`] (or several with [`with_multiple`]); a rule
 /// binds an operator to an exact label, a label tag (which needs a catalog,
 /// see [`with_catalog`]), an arbitrary predicate, or a catch-all fallback,
 /// and optionally carries a policy [`Attribution`]. [`anonymize`] resolves
@@ -89,6 +90,7 @@ pub(crate) type Predicate<M> = Box<dyn Fn(&MatchContext<'_, M>) -> bool + Send +
 /// [`with_catalog`]: Anonymizer::with_catalog
 /// [`anonymize`]: Anonymizer::anonymize
 /// [`Attribution`]: elide_core::redaction::Attribution
+/// [`with`]: Self::with
 pub struct Anonymizer<M: Modality> {
     operators: OperatorRegistry<M>,
 }
@@ -101,10 +103,12 @@ impl<M: Modality> Anonymizer<M> {
         }
     }
 
-    /// Set the [`LabelCatalog`] that [tag rules](Rule::tag) resolve label names
+    /// Set the [`LabelCatalog`] that [tag rules] resolve label names
     /// in.
     ///
     /// Without it, tag rules never match.
+    ///
+    /// [tag rules]: Rule::tag
     #[must_use]
     pub fn with_catalog(mut self, catalog: LabelCatalog) -> Self {
         self.operators.set_catalog(catalog);
@@ -136,7 +140,7 @@ impl<M: Modality> Anonymizer<M> {
     }
 
     /// Append several [`Rule`]s in order, the batch counterpart to
-    /// [`with`](Self::with).
+    /// [`with`].
     ///
     /// Handy when a policy layer holds a `Vec<Rule<M>>`, or for a single
     /// logical rule that fans out across labels under one shared
@@ -161,6 +165,7 @@ impl<M: Modality> Anonymizer<M> {
     /// ```
     ///
     /// [`Attribution`]: elide_core::redaction::Attribution
+    /// [`with`]: Self::with
     #[must_use]
     pub fn with_multiple(mut self, rules: impl IntoIterator<Item = Rule<M>>) -> Self {
         self.operators.extend(rules);
@@ -186,7 +191,7 @@ impl<M: Modality> Anonymizer<M> {
     /// differs in operator, rule, or rationale records anew.
     ///
     /// `scope` is the caller-asserted request [`Scope`], passed to
-    /// [predicate rules](Rule::predicate) via [`MatchContext::scope`] so the pick
+    /// [predicate rules] via [`MatchContext::scope`] so the pick
     /// can branch on request context.
     ///
     /// **Overlapping entities are merged.** Where a set of entities overlap in
@@ -205,6 +210,7 @@ impl<M: Modality> Anonymizer<M> {
     /// [`LeakProfile`]: elide_core::redaction::LeakProfile
     /// [`Scope`]: elide_core::recognition::Scope
     /// [`Selected`]: elide_core::audit::AuditKind::Selected
+    /// [predicate rules]: Rule::predicate
     pub fn pick(&self, entities: &mut [Entity<M>], scope: &Scope) {
         for cluster in self.resolve_clusters(entities, scope) {
             cluster.record_selection(entities);
@@ -213,10 +219,13 @@ impl<M: Modality> Anonymizer<M> {
 
     /// Resolve each overlap cluster to its winning operator, dropping
     /// suppressed entities and clusters no rule covers, the shared
-    /// decision behind [`pick`](Self::pick) and [`anonymize`](Self::anonymize).
+    /// decision behind [`pick`] and [`anonymize`].
     ///
     /// Operators are cloned out of the rule registry (config intact) so the
     /// borrow on `self` ends and the caller can mutate `entities` freely.
+    ///
+    /// [`pick`]: Self::pick
+    /// [`anonymize`]: Self::anonymize
     fn resolve_clusters(&self, entities: &[Entity<M>], scope: &Scope) -> Vec<ResolvedCluster<M>> {
         // A suppressed entity is left alone: it contributes no operator
         // and does not extend the redacted span. (Where it overlaps a live
@@ -572,10 +581,13 @@ mod tests {
         assert!(selection_at < redaction_at, "decided before applied");
     }
 
-    /// A [scope-aware predicate](Rule::predicate) reading [`MatchContext::scope`]
+    /// A [scope-aware predicate] reading [`MatchContext::scope`]
     /// lets the *same* entity be picked differently per request `Scope`. Here an
     /// auditor keeps a wider prefix than a support agent, the pick's
-    /// [`matched_by`](AuditKind::Selected) records which rule fired.
+    /// [`matched_by`] records which rule fired.
+    ///
+    /// [scope-aware predicate]: Rule::predicate
+    /// [`matched_by`]: AuditKind::Selected
     #[tokio::test]
     async fn scope_predicate_picks_per_audience() {
         let anonymizer = Anonymizer::new()

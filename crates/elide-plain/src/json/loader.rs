@@ -16,8 +16,10 @@ pub(crate) struct JsonLoader;
 
 impl JsonLoader {
     /// The handler over `content`, each key and string value without the
-    /// terminal control sequences it decodes to ([`control`](crate::control)),
+    /// terminal control sequences it decodes to ([`control`]),
     /// and each mapped back onto the bytes it was read from.
+    ///
+    /// [`control`]: crate::control
     pub(crate) fn load(&self, content: ContentData) -> Result<Loaded<JsonHandler>> {
         let read = ReadText::of(&content)?;
         let stripped = JsonHandler::parse(read.text, read.offsets)?.strip_controls()?;

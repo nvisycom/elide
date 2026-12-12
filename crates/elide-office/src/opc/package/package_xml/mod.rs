@@ -142,8 +142,10 @@ pub(crate) fn without_entries(
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+/// [`ErrorKind::MalformedInput`] if
 /// `xml` is not well-formed, naming the part as `vocabulary` calls it.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn entries(xml: &str, vocabulary: &Vocabulary) -> Result<Vec<Entry>> {
     let malformed =
         |e: &dyn std::fmt::Display| Error::malformed(format!("{} malformed: {e}", vocabulary.part));

@@ -1,14 +1,17 @@
-//! The detection layers a caller can configure on an [`Analyzer`](crate::analyzer::Analyzer).
+//! The detection layers a caller can configure on an [`Analyzer`].
 //!
 //! An analyzer runs its recognizers, then reshapes the findings through a stack
-//! of [`Layer`](elide::detection::Layer)s — reconcile (merge or arbitrate
+//! of [`Layer`][elide::detection::Layer]s — reconcile (merge or arbitrate
 //! overlaps), then filter (drop low-confidence findings). This module exposes
 //! those layers as opaque [`Layer`]s built by [`Layer::filter`],
 //! [`Layer::reconcile_same_label`], and [`Layer::reconcile_cross_label`].
 //!
-//! A [`Layer`](elide::detection::Layer) is modality-generic — one layer works on
+//! A [`Layer`][elide::detection::Layer] is modality-generic — one layer works on
 //! any stage — so a [`Layer`] handle is unbranded, unlike the enricher and
 //! recognizer handles.
+//!
+//! [`Analyzer`]: crate::analyzer::Analyzer
+//! [elide::detection::Layer]: elide::detection::Layer
 
 use elide::detection::Analyzer;
 use elide::detection::filter::{Discard, ThresholdLayer};
@@ -104,8 +107,10 @@ enum DiscardKind {
 /// Built with [`Layer::filter`], [`Layer::reconcile_same_label`],
 /// [`Layer::reconcile_cross_label`], [`Layer::discard_all`], or
 /// [`Layer::discard_out_of_scope`], and consumed by
-/// [`Analyzer::layer`](crate::analyzer::Analyzer::layer). One class wraps every
+/// [`Analyzer::layer`]. One class wraps every
 /// layer kind; a layer applies to any modality, so the handle is unbranded.
+///
+/// [`Analyzer::layer`]: crate::analyzer::Analyzer::layer
 #[wasm_bindgen]
 pub struct Layer(LayerKind);
 
@@ -192,8 +197,10 @@ impl Layer {
     /// The analyzer stores each layer by concrete type (there is no boxed
     /// `Layer` it accepts), so this matches the kind and adds the built layer
     /// directly. Every concrete layer implements
-    /// [`Layer`](elide::detection::Layer) for all modalities, so one handle
+    /// [`Layer`] for all modalities, so one handle
     /// serves any stage.
+    ///
+    /// [`Layer`]: elide::detection::Layer
     pub(crate) fn apply<M: Modality>(self, analyzer: Analyzer<M>) -> Analyzer<M> {
         match self.0 {
             LayerKind::Filter(threshold) => analyzer.with_layer(ThresholdLayer::new(threshold)),

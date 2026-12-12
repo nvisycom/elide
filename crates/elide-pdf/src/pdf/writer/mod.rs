@@ -20,8 +20,10 @@ use super::{Pdf, Redact};
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+/// [`ErrorKind::MalformedInput`] if
 /// it cannot be encoded.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn encoded(content: &Content) -> Result<Vec<u8>> {
     content
         .encode()
@@ -32,8 +34,10 @@ pub(crate) fn encoded(content: &Content) -> Result<Vec<u8>> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+/// [`ErrorKind::MalformedInput`] if
 /// `content` cannot be compressed.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn compressed(dict: Dictionary, content: Vec<u8>) -> Result<Stream> {
     let mut stream = Stream::new(dict, content);
     stream
@@ -43,7 +47,9 @@ pub(crate) fn compressed(dict: Dictionary, content: Vec<u8>) -> Result<Stream> {
 }
 
 /// One copy of a document being changed: redactions are written into it, and
-/// [`finish`](Edit::finish) saves it once as a new [`Pdf`].
+/// [`finish`] saves it once as a new [`Pdf`].
+///
+/// [`finish`]: Edit::finish
 #[derive(Debug, Clone)]
 pub(crate) struct Edit {
     doc: Document,
@@ -84,8 +90,10 @@ impl Edit {
     /// # Errors
     ///
     /// As `rewrite`, and
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// a stream cannot be read or written back.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn rewrite_contents<C>(
         &mut self,
         rewrite: impl FnMut(&Document, &[u8], &Scope<'_>) -> Result<Option<(Vec<u8>, C)>>,
@@ -118,10 +126,13 @@ impl Edit {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// the document cannot be saved;
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
+    /// [`ErrorKind::ResourceLimit`] if
     /// it saves past [`Pdf::MAX_DOCUMENT_BYTES`].
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     pub(crate) fn finish(self) -> Result<Pdf> {
         let mut doc = self.doc;
         doc.objects.retain(|_, object| !object.is_xref_stream());

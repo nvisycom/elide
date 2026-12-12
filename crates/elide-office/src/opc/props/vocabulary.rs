@@ -34,7 +34,9 @@ const VOCABULARIES: &[&str] = &[
 ];
 
 /// Whether `namespace`, a strict one already mapped by
-/// [`edit`](crate::opc::xml::edit::edit), is a reviewed vocabulary.
+/// [`edit`], is a reviewed vocabulary.
+///
+/// [`edit`]: crate::opc::xml::edit::edit
 pub(crate) fn is_known(namespace: &str) -> bool {
     VOCABULARIES.contains(&namespace)
 }

@@ -87,11 +87,14 @@ const VALUE_COST: usize = 8;
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
+/// [`ErrorKind::MalformedInput`] if a
 /// content stream cannot be decoded or encoded, or the rebuild cannot be
 /// saved, and
-/// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) for
+/// [`ErrorKind::ResourceLimit`] for
 /// content that decodes past its bound or nests too deep.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+/// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
 pub(crate) struct Rebuild;
 
 impl Read for Rebuild {
@@ -209,9 +212,13 @@ impl<'a> Builder<'a> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput)
-    /// for a source with no catalog; as [`page`](Self::page) and
-    /// [`copy`](Self::copy).
+    /// [`ErrorKind::MalformedInput`]
+    /// for a source with no catalog; as [`page`] and
+    /// [`copy`].
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    /// [`page`]: Self::page
+    /// [`copy`]: Self::copy
     fn run(&mut self) -> Result<()> {
         let source = self.source;
         let catalog = source
@@ -267,7 +274,9 @@ impl<'a> Builder<'a> {
     ///
     /// # Errors
     ///
-    /// As [`page`](Self::page).
+    /// As [`page`].
+    ///
+    /// [`page`]: Self::page
     fn page_tree(&mut self) -> Result<ObjectId> {
         let source = self.source;
         let pages_id = self.out.new_object_id();
@@ -296,7 +305,9 @@ impl<'a> Builder<'a> {
     ///
     /// # Errors
     ///
-    /// As [`copy`](Self::copy).
+    /// As [`copy`].
+    ///
+    /// [`copy`]: Self::copy
     fn catalog(
         &mut self,
         catalog: &Dictionary,

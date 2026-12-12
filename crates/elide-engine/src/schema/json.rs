@@ -25,13 +25,14 @@
 //! The [`JsonSchema`] impls describe what [`Schema::builtin`] reads;
 //! [`Schema::json_schema`] describes what any other registry reads.
 //!
-//! A round-trip test (in [`serde`](super::serde)'s test module) validates each
+//! A round-trip test (in [`serde`]'s test module) validates each
 //! serialized wire form against its schema, turning any drift into a failing
 //! test rather than a lying client.
 //!
 //! [`Report`]: crate::report::Report
 //! [`Review`]: crate::review::Review
 //! [`Artifacts`]: crate::report::Artifacts
+//! [`serde`]: super::serde
 
 use std::any::TypeId;
 use std::borrow::Cow;
@@ -81,7 +82,9 @@ trait Carries<M: SerdeModality> {
     /// The field the entry carries.
     const FIELD: &'static str;
 
-    /// The schema of [`FIELD`](Self::FIELD).
+    /// The schema of [`FIELD`].
+    ///
+    /// [`FIELD`]: Self::FIELD
     fn field(generator: &mut SchemaGenerator) -> Json;
 }
 
@@ -126,7 +129,7 @@ impl<M: SerdeModality> Carries<M> for ArtifactPart {
 
 /// The `{ id: [string..], modality: "<name>", <field>: .. }` arm of form `F`
 /// for modality `M`, named `{M}{F}Part`, with `modality` pinned to a `const`.
-/// `id` is the part's full [`PartId`](crate::PartId) path as a segment array.
+/// `id` is the part's full [`PartId`] path as a segment array.
 struct Arm<F, M>(PhantomData<(F, M)>);
 
 impl<F: Carries<M>, M: SerdeModality> JsonSchema for Arm<F, M> {

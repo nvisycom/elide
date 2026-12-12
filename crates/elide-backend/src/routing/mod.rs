@@ -5,8 +5,10 @@
 //! default backend for unhinted or unrouted languages. [`FallbackRouted`] calls
 //! a primary backend and routes a call it failed to a fallback, so an outage of
 //! one provider is served by another. Each is itself a
-//! [`Backend`](elide_core::backend::Backend), so they compose with each other and
+//! [`Backend`], so they compose with each other and
 //! with the other decorators.
+//!
+//! [`Backend`]: elide_core::backend::Backend
 
 mod fallback;
 mod language;

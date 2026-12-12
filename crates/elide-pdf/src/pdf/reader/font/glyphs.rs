@@ -85,8 +85,10 @@ pub(crate) enum SymbolText {
     /// A symbolic font: `U+F020`, its code 0x20, is a space, so reads as
     /// one, or `Jane Roe` reads as one word.
     Symbolic,
-    /// A font naming the Symbol face: as [`Symbolic`](Self::Symbolic), and
+    /// A font naming the Symbol face: as [`Symbolic`], and
     /// `U+F000 + c` reads as the text of the face's glyph at code `c`.
+    ///
+    /// [`Symbolic`]: Self::Symbolic
     Symbol,
 }
 
@@ -257,7 +259,7 @@ impl FontText {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if an
+/// [`ErrorKind::ResourceLimit`] if an
 /// embedded CMap decodes past the content limit.
 fn encoding_cmap(doc: &Document, font: &Dictionary) -> Result<Option<(CMap, Codespace)>> {
     let read = |data: &[u8]| Some((CMap::parse(data, load_embedded)?, Codespace::read(data)?));
@@ -381,7 +383,7 @@ const MAX_CODES: u64 = 1 << 18;
 ///
 /// # Errors
 ///
-/// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if it
+/// [`ErrorKind::ResourceLimit`] if it
 /// decodes past the content limit, or maps more than [`MAX_CODES`] codes,
 /// counted before lopdf expands them.
 pub(crate) fn to_unicode(doc: &Document, stream: &Stream) -> Result<Option<Encoding<'static>>> {
@@ -446,7 +448,7 @@ impl Composite {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) for a code
+    /// [`ErrorKind::Redaction`] for a code
     /// outside the codespace, or one none of those reads.
     fn glyphs(&self, bytes: &[u8]) -> Result<Vec<Glyph>> {
         let number = |code: &[u8]| code.iter().fold(0, |code, &b| code << 8 | u32::from(b));
@@ -518,7 +520,7 @@ impl Simple {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) for a byte
+    /// [`ErrorKind::Redaction`] for a byte
     /// neither reads.
     fn glyphs(&self, bytes: &[u8]) -> Result<Vec<Glyph>> {
         bytes

@@ -18,13 +18,13 @@ type Condition = Box<dyn Fn(&Error) -> bool + Send + Sync>;
 /// backend has failed, so it stays fail-safe.
 ///
 /// A call fails over only on errors another backend could plausibly avoid:
-/// [`Transport`](ErrorKind::Transport) (network, timeout),
-/// [`Provider`](ErrorKind::Provider) (an outage, a quota, an overloaded model),
-/// and [`CapabilityUnavailable`](ErrorKind::CapabilityUnavailable) (a language
+/// [`Transport`] (network, timeout),
+/// [`Provider`] (an outage, a quota, an overloaded model),
+/// and [`CapabilityUnavailable`] (a language
 /// or format this backend does not serve). Any other error (malformed input, a
 /// misconfiguration, a resource limit) is returned as is: another backend would
 /// fail the same way, or failing over would hide a problem to fix.
-/// [`when`](Self::when) replaces the condition.
+/// [`when`] replaces the condition.
 ///
 /// The primary and fallback may be different backend types, as long as they
 /// take the same request and return the same response. Chain more by nesting:
@@ -33,6 +33,11 @@ type Condition = Box<dyn Fn(&Error) -> bool + Send + Sync>;
 ///
 /// Each response names the model that produced it, so a failed-over call is
 /// attributed to the fallback's model.
+///
+/// [`Transport`]: ErrorKind::Transport
+/// [`Provider`]: ErrorKind::Provider
+/// [`CapabilityUnavailable`]: ErrorKind::CapabilityUnavailable
+/// [`when`]: Self::when
 pub struct FallbackRouted<P, F> {
     primary: P,
     fallback: F,

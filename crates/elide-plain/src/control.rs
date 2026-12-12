@@ -6,10 +6,11 @@
 //! window. What a person sees is then not the text detection reads: a
 //! sequence inside a name (`Ja\e[mne`) shows as `Jane` but splits it for
 //! detection, and a cursor move or a concealing style hides what was printed.
-//! [`strip`] removes every such sequence and character, so what ships is the
+//! [`strip_owned`] and [`strip_mapped`] remove every such sequence and
+//! character, so what ships is the
 //! text as both read it.
 //!
-//! A terminal's own parser decides what a sequence takes: [`strip`] reads the
+//! A terminal's own parser decides what a sequence takes: stripping reads the
 //! text with [`anstream`]'s, the VT500 state machine terminals follow, and
 //! keeps what it prints. Removed:
 //!
@@ -75,8 +76,8 @@ pub(crate) fn strip(text: &str) -> Stripped<Cow<'_, str>> {
     }
 }
 
-/// [`strip`] over an owned `text`, handed back unchanged when it holds no
-/// control.
+/// `text` without its terminal control sequences and control characters;
+/// handed back unchanged when it holds none.
 #[cfg(feature = "csv")]
 pub(crate) fn strip_owned(text: String) -> Stripped<String> {
     match kept(&text) {
@@ -91,8 +92,8 @@ pub(crate) fn strip_owned(text: String) -> Stripped<String> {
     }
 }
 
-/// [`strip`] over an owned `text`, with the map from what stayed back onto
-/// it.
+/// `text` without its terminal control sequences and control characters,
+/// with the map from what stayed back onto it.
 #[cfg(feature = "txt")]
 pub(crate) fn strip_mapped(text: String) -> Stripped<Mapped> {
     match kept(&text) {

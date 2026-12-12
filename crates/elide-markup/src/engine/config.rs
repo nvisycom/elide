@@ -22,8 +22,11 @@ pub(crate) enum Dialect {
 ///
 /// The engine is document-format-agnostic: it knows nothing of `<style>` or
 /// "block level". The caller supplies those as plain element-name lists, XML
-/// supplies none ([`xml`](Self::xml)); HTML supplies its own
-/// ([`html`](Self::html)).
+/// supplies none ([`xml`]); HTML supplies its own
+/// ([`html`]).
+///
+/// [`xml`]: Self::xml
+/// [`html`]: Self::html
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MarkupConfig<'a> {
     /// The dialect the document is read in.

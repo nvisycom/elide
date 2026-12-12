@@ -53,8 +53,6 @@ use crate::layer::{self, Layer};
 /// every entity a layer or the request's catalog dropped, suppressed by a
 /// [`Dropped`] event on its trail, but what a [`Discard`] layer leaves out.
 ///
-/// [`Discard`]: crate::filter::Discard
-///
 /// ```ignore
 /// let analysis = Analyzer::new()
 ///     .with_enricher(lingua)
@@ -68,6 +66,7 @@ use crate::layer::{self, Layer};
 /// let found = analysis.entities.iter().filter(|entity| !entity.is_dropped());
 /// ```
 ///
+/// [`Discard`]: crate::filter::Discard
 /// [`with_enricher`]: Analyzer::with_enricher
 /// [`with_recognizer`]: Analyzer::with_recognizer
 /// [`with_layer`]: Analyzer::with_layer
@@ -128,8 +127,10 @@ impl<M: Modality> Analyzer<M> {
     ///
     /// Runs the full analysis pipeline over `data`, with `scope` supplying the
     /// caller's modality-free assertions (languages, jurisdictions, labels,
-    /// catalog). Use [`analyze_stream`](Self::analyze_stream) for an I/O-backed
+    /// catalog). Use [`analyze_stream`] for an I/O-backed
     /// source that yields many chunks.
+    ///
+    /// [`analyze_stream`]: Self::analyze_stream
     pub async fn analyze(&self, data: M::Data, scope: &Scope) -> Result<Analysis<M>> {
         let ctx = Context::new(scope);
         if ctx.catalog().is_empty() {
@@ -140,10 +141,13 @@ impl<M: Modality> Analyzer<M> {
 
     /// Analyze a streamed source end to end, in the source's own coordinates.
     ///
-    /// The [`analyze`](Self::analyze) counterpart for I/O-backed sources (a
+    /// The [`analyze`] counterpart for I/O-backed sources (a
     /// decoded codec document, say): the caller never sees a chunk or a
     /// recognizer-local coordinate. The one-source, first-pass form of
-    /// [`analyze_streams`](Self::analyze_streams).
+    /// [`analyze_streams`].
+    ///
+    /// [`analyze`]: Self::analyze
+    /// [`analyze_streams`]: Self::analyze_streams
     pub async fn analyze_stream<S>(&self, source: &mut S, scope: &Scope) -> Result<Analysis<M>>
     where
         S: ChunkReader<M> + ?Sized,
@@ -170,9 +174,11 @@ impl<M: Modality> Analyzer<M> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) when
+    /// [`ErrorKind::MalformedInput`] when
     /// `sources` and `seeds` differ in length (the caller must supply one seed
     /// per source); otherwise the first enrichment or recognition error.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub async fn analyze_streams<S>(
         &self,
         sources: &mut [&mut S],
@@ -262,7 +268,9 @@ impl<M: Modality> Analyzer<M> {
 
     /// Analyze one in-memory subject: enrich it, then recognize. The degenerate
     /// batch of one with no source coordinates to lift back to (used by the
-    /// in-memory [`analyze`](Self::analyze) entries).
+    /// in-memory [`analyze`] entries).
+    ///
+    /// [`analyze`]: Self::analyze
     async fn analyze_subject(
         &self,
         subject: &mut Subject<M>,
@@ -327,10 +335,12 @@ impl<M: Modality> Analyzer<M> {
     /// Run the layers over `entities`, then the [`CatalogFilter`], innermost:
     /// the survivors, then everything dropped, the outermost layer's first,
     /// each with a [`Dropped`] event naming the layer that dropped it, but
-    /// what a [`Discard`](crate::filter::Discard) layer leaves out.
+    /// what a [`Discard`] layer leaves out.
     ///
     /// The catalog runs last, so a strong out-of-catalog detection can subsume
     /// a weak in-catalog one nested inside it before being culled itself.
+    ///
+    /// [`Discard`]: crate::filter::Discard
     fn reduce(&self, entities: Vec<Entity<M>>, ctx: &Context<'_>) -> Vec<Entity<M>> {
         let before = entities.len();
         let stack: Vec<&dyn Layer<M>> = self

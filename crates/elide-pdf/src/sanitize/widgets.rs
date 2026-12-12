@@ -43,7 +43,9 @@ impl<'a> Builder<'a> {
     ///
     /// # Errors
     ///
-    /// As [`copy`](Self::copy).
+    /// As [`copy`].
+    ///
+    /// [`copy`]: Self::copy
     pub(super) fn flatten(
         &mut self,
         dict: &'a Dictionary,
@@ -154,7 +156,9 @@ impl<'a> Builder<'a> {
     ///
     /// # Errors
     ///
-    /// As [`copy`](Self::copy).
+    /// As [`copy`].
+    ///
+    /// [`copy`]: Self::copy
     fn compositing(&mut self, dict: &'a Dictionary) -> Result<Option<Dictionary>> {
         let source = self.source;
         let opacity = |key: &[u8]| dict.resolved_number(source, key);

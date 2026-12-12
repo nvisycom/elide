@@ -4,7 +4,7 @@
 //! - **Editor fingerprints**, always: the `rsid` editing-session ids, paragraph
 //!   and text ids, document ids, the session table, range permissions (which
 //!   name their editors), and document protection (a password hash).
-//! - **Tracked revisions**, under [`KeepOnlyEssential`](elide_core::redaction::Disposition::KeepOnlyEssential): insertions
+//! - **Tracked revisions**, under [`KeepOnlyEssential`]: insertions
 //!   are accepted (their marks unwrapped, their content kept), deletions applied
 //!   (removed with their content, a deleted table row or cell whole), moves resolved the same way, and every
 //!   property-change record dropped, so the document is its final visible text.
@@ -21,8 +21,11 @@
 //! - **Table alternative text**, always: a table's caption and description.
 //! - **Collaboration dates**, always: when a comment was written or a change
 //!   made. A date cannot be redacted without breaking the document, so it goes
-//!   under [`ScanAsContent`](elide_core::redaction::Disposition::ScanAsContent) too; the authors are surfaced instead (see
+//!   under [`ScanAsContent`] too; the authors are surfaced instead (see
 //!   [`TEXT_ATTRIBUTES`]).
+//!
+//! [`KeepOnlyEssential`]: elide_core::redaction::Disposition::KeepOnlyEssential
+//! [`ScanAsContent`]: elide_core::redaction::Disposition::ScanAsContent
 
 use std::ops::Range;
 

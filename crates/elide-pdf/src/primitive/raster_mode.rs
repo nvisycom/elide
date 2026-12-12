@@ -52,8 +52,10 @@ pub enum RasterMode {
     /// image where something on it is redacted. A page that draws text whose
     /// glyphs can't be placed (in a font whose widths can't be known, or
     /// written vertically) is rendered too, and always replaced; like every
-    /// page of [`Always`](Self::Always), it needs an image pipeline to read it.
+    /// page of [`Always`], it needs an image pipeline to read it.
     /// The default.
+    ///
+    /// [`Always`]: Self::Always
     #[default]
     #[cfg_attr(
         feature = "schema",
@@ -91,8 +93,10 @@ pub enum RasterMode {
 impl RasterMode {
     /// Always render at [`Dpi::OCR`] (300), the usual resolution.
     ///
-    /// Sugar for [`always_at`](Self::always_at) at the default resolution; use
+    /// Sugar for [`always_at`] at the default resolution; use
     /// `always_at` to render at a different [`Dpi`].
+    ///
+    /// [`always_at`]: Self::always_at
     pub const fn always() -> Self {
         Self::always_at(Dpi::OCR)
     }

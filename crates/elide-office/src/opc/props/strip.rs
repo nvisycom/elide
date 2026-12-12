@@ -1,6 +1,8 @@
 //! [`UnsurfacedProperties`]: the edit that strips from a property part
-//! everything [`fields`](super::fields) does not read, when metadata is
+//! everything [`fields`] does not read, when metadata is
 //! treated as content.
+//!
+//! [`fields`]: super::fields
 
 use std::ops::Range;
 
@@ -21,10 +23,10 @@ use crate::opc::xml::ns::{DCTERMS, XSI, transitional};
 use crate::opc::{attribute_value, malformed_xml, unescape};
 
 /// The edit that strips from a property part everything no
-/// [`fields`](super::fields) reads, applied when metadata is treated as
+/// [`fields`] reads, applied when metadata is treated as
 /// content, so what stays is exactly what detection sees.
 ///
-/// It walks the part as [`fields`](super::fields) does, by local name in its
+/// It walks the part as [`fields`] does, by local name in its
 /// vocabulary, and keeps the root, each surfaced field with everything inside
 /// it but what is in an unreviewed namespace, and the list containers,
 /// vectors, and variants on the path to a kept list entry.
@@ -35,6 +37,9 @@ use crate::opc::{attribute_value, malformed_xml, unescape};
 /// entries has its `size` set to the entries it keeps. A heading keeps its
 /// count, written as the titles of parts it groups. A kept element keeps
 /// only the attributes [`cut_attributes`] allows, none of them free text.
+///
+/// [`fields`]: super::fields
+/// [`cut_attributes`]: Stripping::cut_attributes
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct UnsurfacedProperties;
 
@@ -120,8 +125,10 @@ impl<'a> Stripping<'a> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// the part is not well-formed XML or declares a document type.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn read(&mut self, reader: &NsReader<&[u8]>, resolved: Resolved<'_>) -> Result<bool> {
         // Before every branch: a heading count's content is rewritten, not
         // read, so a declaration inside it must not pass unseen.
@@ -473,8 +480,10 @@ impl Counting {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// the part ends inside it.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn read(&mut self, event: &Event<'_>) -> Result<bool> {
         match event {
             Event::Start(_) => {

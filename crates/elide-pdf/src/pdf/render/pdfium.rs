@@ -75,8 +75,10 @@ pub(super) fn with_document<T: Send>(
 ///
 /// # Errors
 ///
-/// [`ErrorKind::CapabilityUnavailable`](elide_core::ErrorKind::CapabilityUnavailable)
+/// [`ErrorKind::CapabilityUnavailable`]
 /// if neither can be loaded: the input is not at fault, the build is.
+///
+/// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
 fn bind() -> Result<Pdfium> {
     let bindings = Pdfium::bind_to_system_library().or_else(|system| {
         Pdfium::bind_to_library("libpdfium").map_err(|local| {
@@ -111,10 +113,13 @@ pub(super) fn render_pages(
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the
+/// [`ErrorKind::MalformedInput`] if the
 /// document cannot be loaded, a page cannot be rendered, or a number names no
-/// page; [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) for
+/// page; [`ErrorKind::ResourceLimit`] for
 /// a page, or pages together, too large to render; or as `visit`.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+/// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
 pub(crate) fn each_page(
     pdf: &Pdf,
     numbers: &BTreeSet<u32>,

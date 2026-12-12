@@ -73,8 +73,10 @@ impl Bucket {
 /// The burst is how many calls an idle limiter lets through at once, before
 /// pacing the rest out at the rate. It defaults to the rate's count, so an idle
 /// `Rate::per_minute(600)` admits 600 calls immediately, then one every 100 ms.
-/// [`with_burst`](Self::with_burst) changes it: `with_burst(1)` paces every
+/// [`with_burst`] changes it: `with_burst(1)` paces every
 /// call evenly, for a provider that rejects bursts.
+///
+/// [`with_burst`]: Self::with_burst
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rate {
     count: u32,
@@ -134,12 +136,16 @@ impl Rate {
         self
     }
 
-    /// Calls admitted per [`interval`](Self::interval).
+    /// Calls admitted per [`interval`].
+    ///
+    /// [`interval`]: Self::interval
     pub fn count(&self) -> u32 {
         self.count
     }
 
-    /// The interval the [`count`](Self::count) is measured over.
+    /// The interval the [`count`] is measured over.
+    ///
+    /// [`count`]: Self::count
     pub fn interval(&self) -> Duration {
         self.interval
     }
@@ -160,7 +166,7 @@ impl Rate {
 /// rate.
 /// Each call takes one token, waiting when the bucket is empty, and waiting
 /// calls are admitted in arrival order;
-/// [`call_batch`](Backend::call_batch) takes one *per request* — a provider
+/// [`call_batch`] takes one *per request* — a provider
 /// meters a batch against its quota per item, and the default `call_batch` is one
 /// `call` per item anyway.
 ///
@@ -171,6 +177,7 @@ impl Rate {
 /// response), it drops in anywhere the inner backend goes.
 ///
 /// [`ConcurrencyLimited`]: crate::limit::ConcurrencyLimited
+/// [`call_batch`]: Backend::call_batch
 pub struct RateLimited<B> {
     inner: B,
     bucket: Mutex<Bucket>,

@@ -134,12 +134,14 @@ impl<'d> Walk<'_, 'd> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if the table
+    /// [`ErrorKind::Redaction`] if the table
     /// would outgrow its `u16` slots, so a deleted glyph's code could be
     /// routed to the wrong `/ToUnicode`; or as [`FontText::of`].
     ///
     /// A font held as an object of its own is read once a page, however many
     /// streams' scopes name it, and keeps one slot.
+    ///
+    /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
     fn fonts(&mut self, scope: &Scope<'d>) -> Result<Fonts> {
         let doc = self.doc;
         let mut by_name = BTreeMap::new();
@@ -192,10 +194,14 @@ impl<'d> Walk<'_, 'd> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if text is
+    /// [`ErrorKind::Redaction`] if text is
     /// drawn before a font is selected or in a font whose codes can't be
-    /// read; as [`fonts`](Self::fonts), [`TextRun::show`] and
-    /// [`walk_xobject`](Self::walk_xobject).
+    /// read; as [`fonts`], [`TextRun::show`] and
+    /// [`walk_xobject`].
+    ///
+    /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
+    /// [`fonts`]: Self::fonts
+    /// [`walk_xobject`]: Self::walk_xobject
     pub(super) fn walk_stream(
         &mut self,
         content: &Content,
@@ -381,8 +387,10 @@ impl<'d> Walk<'_, 'd> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if no font
+    /// [`ErrorKind::Redaction`] if no font
     /// is selected or its codes can't be read; as [`TextRun::show`].
+    ///
+    /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
     fn show_text(
         &mut self,
         operation: &Operation,

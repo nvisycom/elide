@@ -36,8 +36,10 @@ impl Pixelate {
     ///
     /// # Errors
     ///
-    /// [`Configuration`](elide_core::ErrorKind::Configuration) if
+    /// [`Configuration`] if
     /// `block_size` is below `2`: a one-pixel block leaves the region as it is.
+    ///
+    /// [`Configuration`]: elide_core::ErrorKind::Configuration
     pub fn new(block_size: u32) -> Result<Self> {
         if block_size < MIN_BLOCK_SIZE {
             return Err(Error::configuration(format!(

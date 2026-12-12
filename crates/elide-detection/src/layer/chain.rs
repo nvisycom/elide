@@ -14,8 +14,10 @@ use super::{Layer, LayerOutput};
 
 /// The layers after the one running, which it hands what it keeps.
 ///
-/// Consumed by [`run`](Self::run), so a layer runs the rest of the stack
+/// Consumed by [`run`], so a layer runs the rest of the stack
 /// once.
+///
+/// [`run`]: Self::run
 pub struct Next<'a, M: Modality> {
     /// The layers still to run, in order.
     rest: &'a [&'a dyn Layer<M>],
@@ -80,7 +82,9 @@ pub(crate) fn run_stack<M: Modality>(
 ///
 /// Read-only to the layer it returns to, which decided before it ran the
 /// rest: what it keeps went through every layer after it. It can only mark
-/// drops to be left out of the analysis ([`discarding`](Self::discarding)).
+/// drops to be left out of the analysis ([`discarding`]).
+///
+/// [`discarding`]: Self::discarding
 #[derive(Debug)]
 pub struct Outcome<M: Modality> {
     /// What every layer kept: the findings.

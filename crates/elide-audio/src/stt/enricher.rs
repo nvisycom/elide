@@ -48,8 +48,10 @@ where
 {
     /// A transcription enricher over `backend`.
     ///
-    /// Named after the crate until [`with_name`](Self::with_name) sets another;
+    /// Named after the crate until [`with_name`] sets another;
     /// set one when running more than one so their ids stay distinct.
+    ///
+    /// [`with_name`]: Self::with_name
     #[must_use]
     pub fn new(backend: B) -> Self {
         Self {
@@ -80,7 +82,9 @@ impl SttEnricher<MockBackend> {
 
 impl<B> SttEnricher<B> {
     /// This enricher's name — the one set with
-    /// [`with_name`](Self::with_name), or the crate name when unset.
+    /// [`with_name`], or the crate name when unset.
+    ///
+    /// [`with_name`]: Self::with_name
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name

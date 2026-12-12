@@ -63,10 +63,14 @@ impl Pdf {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if the input
-    /// exceeds [`MAX_DOCUMENT_BYTES`](Self::MAX_DOCUMENT_BYTES), or
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the
+    /// [`ErrorKind::ResourceLimit`] if the input
+    /// exceeds [`MAX_DOCUMENT_BYTES`], or
+    /// [`ErrorKind::MalformedInput`] if the
     /// bytes are not a readable PDF.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
+    /// [`MAX_DOCUMENT_BYTES`]: Self::MAX_DOCUMENT_BYTES
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn open(document: &[u8]) -> Result<Self> {
         if document.len() > Self::MAX_DOCUMENT_BYTES {
             return Err(Error::resource_limit(format!(
@@ -139,9 +143,11 @@ impl Pdf {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
+/// [`ErrorKind::ResourceLimit`] if
 /// the values inlined, shared ones counted once per stream that holds them,
 /// come to more than [`MAX_INLINED_BYTES`].
+///
+/// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
 fn inline_encodings(doc: &mut Document) -> Result<()> {
     let mut inlining = Inlining {
         doc,
@@ -202,8 +208,10 @@ impl Inlining<'_> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
+    /// [`ErrorKind::ResourceLimit`] if
     /// the budget runs out.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn inline(&mut self, value: &Object, depth: usize) -> Result<Object> {
         let resolved = self.doc.resolve(value);
         let followed =

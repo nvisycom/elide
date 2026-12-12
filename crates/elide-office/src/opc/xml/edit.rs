@@ -136,7 +136,9 @@ pub(crate) trait Edit {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if `raw` is not well-formed XML.
+    /// [`ErrorKind::MalformedInput`] if `raw` is not well-formed XML.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn apply(&self, raw: &str) -> Result<Option<Edited>>;
 }
 
@@ -162,8 +164,10 @@ impl Edit for XmlComments {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+/// [`ErrorKind::MalformedInput`] if
 /// `raw` is not well-formed XML.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn cut_events(raw: &str, cuts: impl Fn(&Event<'_>) -> bool) -> Result<Option<Edited>> {
     let mut reader = SpannedReader::new(raw);
     let mut spans: Vec<Cut<&str>> = Vec::new();
@@ -336,8 +340,11 @@ pub(crate) struct Edited {
 }
 
 impl Edited {
-    /// `raw` with `cuts` [spliced](splice), each kept span [joined](push_joined),
+    /// `raw` with `cuts` [spliced], each kept span [joined],
     /// `count` items changed, or `None` when there are no cuts.
+    ///
+    /// [spliced]: splice
+    /// [joined]: push_joined
     pub(crate) fn from_cuts<S: AsRef<str>>(
         raw: &str,
         cuts: Vec<Cut<S>>,
@@ -366,9 +373,11 @@ pub(crate) fn expect_edit(raw: &str, edit: &(impl Edit + ?Sized)) -> Edited {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if `raw` is not well-formed XML, nests past
+/// [`ErrorKind::MalformedInput`] if `raw` is not well-formed XML, nests past
 /// [`MAX_DEPTH`], or declares a document type: a DTD's entities expand into
 /// text no extraction reads, and OOXML never uses one.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn edit(raw: &str, rules: &dyn Rules) -> Result<Option<Edited>> {
     let mut reader = SpannedReader::new_ns(raw);
     // Each byte range cut, and what takes its place (nothing, a neutral
@@ -690,8 +699,10 @@ impl Skipped {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// the part ends inside the element.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn skip<S: Default>(
         removing: &mut Option<Self>,
         event: &Event<'_>,
@@ -713,8 +724,10 @@ impl Skipped {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// the part ends inside it.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn read(&mut self, event: &Event<'_>, end: usize) -> Result<Option<Range<usize>>> {
         match event {
             Event::Start(_) => self.depth += 1,
@@ -737,8 +750,10 @@ impl Skipped {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) on
+/// [`ErrorKind::MalformedInput`] on
 /// a document type declaration.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn refuse_doctype(event: &Event<'_>) -> Result<()> {
     if matches!(event, Event::DocType(_)) {
         return Err(malformed_xml("a document type declaration"));
@@ -844,8 +859,10 @@ impl Growth {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput)
+    /// [`ErrorKind::MalformedInput`]
     /// once the part outgrows its limit.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn count<S: AsRef<str>>(&mut self, cuts: &[Cut<S>]) -> Result<()> {
         for cut in &cuts[self.counted.min(cuts.len())..] {
             self.size = (self.size + cut.with.as_ref().len()).saturating_sub(cut.range.len());
@@ -902,8 +919,10 @@ pub(crate) fn splice_checked<S: AsRef<str>>(
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) naming the
+/// [`ErrorKind::Processing`] naming the
 /// first range that does not.
+///
+/// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
 pub(crate) fn check_cuts(
     raw: &str,
     part: impl Display,
@@ -955,8 +974,10 @@ pub(crate) struct AttributeExtent {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+/// [`ErrorKind::MalformedInput`] if
 /// `attr` was not read straight out of `raw`.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn attribute_source(raw: &str, attr: &XmlAttribute<'_>) -> Result<AttributeSource> {
     let outside = || malformed_xml("attribute outside the part");
     let key = raw

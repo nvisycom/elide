@@ -3,10 +3,12 @@
 //!
 //! `elide-ner` ships no model; the backend is caller-provided. On wasm the
 //! natural backend is the browser itself — a remote inference endpoint, a
-//! transformers.js model, a WebGPU pipeline. [`Recognizer::ner`](super::Recognizer::ner) takes a
+//! transformers.js model, a WebGPU pipeline. [`Recognizer::ner`] takes a
 //! [`Backend`] whose callback is `(text, labels) => Promise<NerSpan[]>`, so Rust
 //! runs the NER recognizer (scoring, alignment, label filtering) around whatever
 //! inference the app supplies.
+//!
+//! [`Recognizer::ner`]: super::Recognizer::ner
 
 use elide::audit::recognition::ModelId;
 use elide::backend::Backend as BackendTrait;

@@ -130,11 +130,14 @@ pub(crate) fn coverage_fields(coverage: &Coverage) -> Vec<Vec<u8>> {
 
 /// The digest of `value`, by its kind's name and then its fields.
 ///
-/// Its [`NAME`](Stored::NAME) comes first, so no two kinds of value digest
-/// alike, then its [`digest_fields`](Stored::digest_fields).
+/// Its [`NAME`] comes first, so no two kinds of value digest
+/// alike, then its [`digest_fields`].
 ///
 /// What [`Schema::read`] checks a value against, so it is no method a type
 /// could override.
+///
+/// [`NAME`]: Stored::NAME
+/// [`digest_fields`]: Stored::digest_fields
 #[must_use]
 pub fn digest<T: Stored>(value: &T) -> AuditHash {
     let mut fields = vec![T::NAME.as_bytes().to_vec()];
@@ -149,13 +152,13 @@ pub fn digest<T: Stored>(value: &T) -> AuditHash {
 /// the same [`Schema::read`], under the registry the host reads everything
 /// else with: a value holding a report reads it through the registry it is
 /// handed ([`Schema::read_unchecked`]), and its digest covers the report's
-/// [`digest`](crate::report::Report::digest). [`StoredSchema`] describes its
+/// [`digest`][crate::report::Report::digest]. [`StoredSchema`] describes its
 /// wire form.
 ///
 /// # The digest contract
 ///
-/// A value's [`digest`] is over [`NAME`](Self::NAME), then
-/// [`digest_fields`](Self::digest_fields). Each field must come out of the
+/// A value's [`digest`] is over [`NAME`], then
+/// [`digest_fields`]. Each field must come out of the
 /// same value the same way every time, and out of the value read back as out
 /// of the one written: the digest a value was written with is what it is read
 /// back against, so a field that depends on anything else (a map's iteration
@@ -170,8 +173,8 @@ pub fn digest<T: Stored>(value: &T) -> AuditHash {
 /// # Reading a nested value
 ///
 /// A type that derives its `Deserialize` holds a nested value as a
-/// [`SchemaPending`](super::SchemaPending) and reads it with its
-/// [`read`](super::SchemaPending::read), in a self-describing format; a
+/// [`SchemaPending`] and reads it with its
+/// [`read`], in a self-describing format; a
 /// hand-written visitor reads it in place with [`Schema::seed`], in any
 /// format.
 ///
@@ -217,6 +220,11 @@ pub fn digest<T: Stored>(value: &T) -> AuditHash {
 /// [`AppliedReport`]: crate::report::AppliedReport
 /// [`Review`]: crate::review::Review
 /// [`Artifacts`]: crate::report::Artifacts
+/// [`NAME`]: Self::NAME
+/// [`digest_fields`]: Self::digest_fields
+/// [`SchemaPending`]: super::SchemaPending
+/// [`read`]: super::SchemaPending::read
+/// [crate::report::Report::digest]: crate::report::Report::digest
 pub trait Stored: Sized {
     /// What the value is called in an error, and the first field of its
     /// digest.
@@ -229,8 +237,10 @@ pub trait Stored: Sized {
     ///
     /// # Errors
     ///
-    /// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) for a
+    /// [`MalformedInput`] for a
     /// payload that does not read as the value.
+    ///
+    /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self>;
 }
 

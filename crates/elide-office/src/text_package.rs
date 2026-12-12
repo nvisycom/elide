@@ -1,6 +1,6 @@
 //! The text package: [`OoxmlPackage`], the shared facade a text-only OOXML
 //! format (WordprocessingML, PresentationML), whose text is element text,
-//! opens over the [`opc`](crate::opc) engine.
+//! opens over the [`opc`] engine.
 //!
 //! DOCX and PPTX are the same document to the engine: a bag of parts whose text
 //! lives as element text (with no shared-string indirection), extracted and
@@ -13,6 +13,8 @@
 //! XLSX is deliberately absent: its text lives in a shared-string table indexed
 //! by cell coordinates, real format-specific logic that does not reduce to the
 //! element-text path, so it keeps its own facade.
+//!
+//! [`opc`]: crate::opc
 
 use std::marker::PhantomData;
 
@@ -41,11 +43,14 @@ pub(crate) trait OoxmlFormat: PartClassifier + Sanitizer + Clone + Default {
 }
 
 /// An opened text-only OOXML package: every part read once and classified by the
-/// format `F`, ready to [`extract`](Self::extract) the text of every
-/// text-bearing part or [`rewrite_with_parts`](Self::rewrite_with_parts) them back to bytes.
+/// format `F`, ready to [`extract`] the text of every
+/// text-bearing part or [`rewrite_with_parts`] them back to bytes.
 ///
 /// Open a document once and reuse it for both operations; the package is parsed
 /// a single time.
+///
+/// [`extract`]: Self::extract
+/// [`rewrite_with_parts`]: Self::rewrite_with_parts
 #[derive(Debug, Clone)]
 pub(crate) struct OoxmlPackage<F: OoxmlFormat> {
     package: Package,
@@ -58,8 +63,10 @@ impl<F: OoxmlFormat> OoxmlPackage<F> {
     ///
     /// # Errors
     ///
-    /// - [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes are not a package;
-    /// - [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the format's main part is missing.
+    /// - [`ErrorKind::MalformedInput`] if the bytes are not a package;
+    /// - [`ErrorKind::MalformedInput`] if the format's main part is missing.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn open(document: &[u8]) -> Result<Self> {
         let package = Package::open(document, &F::classifier())?;
         // Without a main part the bytes are a package but not a usable document
@@ -75,12 +82,16 @@ impl<F: OoxmlFormat> OoxmlPackage<F> {
 
     /// Extract the redactable text and embedded media of the package.
     ///
-    /// Each [`Block`](crate::opc::Block) is addressed by its part and an exact
-    /// byte span into that part's XML; each [`Embedding`](crate::opc::Embedding)
+    /// Each [`Block`] is addressed by its part and an exact
+    /// byte span into that part's XML; each [`Embedding`]
     /// by its part. Metadata and structure parts are carried through untouched.
     /// Extraction is partial-success: a text part that cannot be parsed is
-    /// recorded in [`issues`](Extraction::issues) rather than failing the whole
+    /// recorded in [`issues`] rather than failing the whole
     /// document.
+    ///
+    /// [`Block`]: crate::opc::Block
+    /// [`Embedding`]: crate::opc::Embedding
+    /// [`issues`]: Extraction::issues
     pub(crate) fn extract(&self) -> Extraction {
         self.package.extract()
     }
@@ -90,7 +101,9 @@ impl<F: OoxmlFormat> OoxmlPackage<F> {
     ///
     /// For a caller (the codec's docProps handler) that parses a property part's
     /// own XML to decide what to redact, then feeds the edited bytes back through
-    /// [`rewrite_with_parts`](Self::rewrite_with_parts).
+    /// [`rewrite_with_parts`].
+    ///
+    /// [`rewrite_with_parts`]: Self::rewrite_with_parts
     pub(crate) fn part_bytes(&self, path: &str) -> Option<Bytes> {
         self.package.part_bytes(path)
     }
@@ -105,8 +118,10 @@ impl<F: OoxmlFormat> OoxmlPackage<F> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if a
+    /// [`ErrorKind::Processing`] if a
     /// replacement can't be applied.
+    ///
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub(crate) fn rewrite_with_parts(
         &self,
         replacements: &[Replacement],

@@ -29,18 +29,25 @@ use crate::primitive::{BoundingBox, Dimensions, Point};
 
 /// An opened image source, the single entry point into the crate.
 ///
-/// [`open`](Self::open) ingests the bytes once, as the caller-resolved format:
+/// [`open`] ingests the bytes once, as the caller-resolved format:
 /// it decodes the pixels into a [`RasterImage`] and retains the source container
 /// so metadata is available without a second decode. Reuse the buffer to
-/// [`redact`](Self::redact) pixel regions and [`encode`](Self::encode) back
+/// [`redact`] pixel regions and [`encode`] back
 /// out, all paying the decode cost a single time. With the `exif` feature it
 /// also surfaces the source's privacy-relevant EXIF fields as labelled
-/// [`MetadataData`] values, [edits](Self::edit_metadata) them, and
-/// [strips](Self::strip_metadata) them.
+/// [`MetadataData`] values, [edits] them, and
+/// [strips] them.
 ///
 /// The pixel work is the [`RasterImage`]'s; this type adds the source container
-/// and metadata story on top. Cropping a buffer ([`crop`](Self::crop)) hands
+/// and metadata story on top. Cropping a buffer ([`crop`]) hands
 /// back a bare `RasterImage` — a sub-image has no source of its own.
+///
+/// [`open`]: Self::open
+/// [`redact`]: Self::redact
+/// [`encode`]: Self::encode
+/// [edits]: Self::edit_metadata
+/// [strips]: Self::strip_metadata
+/// [`crop`]: Self::crop
 #[derive(Debug, Clone)]
 pub struct ImageBuffer {
     /// The decoded pixels and their format; all pixel operations delegate here.
@@ -48,7 +55,9 @@ pub struct ImageBuffer {
     /// The source container bytes, kept so metadata (which the pixel decode
     /// discards) can be read or carried through on encode. The original bytes,
     /// or the metadata-stripped container once
-    /// [`strip_metadata`](Self::strip_metadata) ran.
+    /// [`strip_metadata`] ran.
+    ///
+    /// [`strip_metadata`]: Self::strip_metadata
     source: Bytes,
     /// Whether a redaction has changed the pixels since `open`. When clean, an
     /// encode can operate on `source` directly (lossless); when dirty, the
@@ -69,17 +78,22 @@ impl ImageBuffer {
     /// The pixels are decoded as stored, with the EXIF `Orientation` tag *not*
     /// applied, so a coordinate is a raw stored-pixel coordinate, not a
     /// display-space one. This is deliberate: recognition reads these same stored
-    /// pixels, so a region it reports and a region [`redact`](Self::redact) paints
+    /// pixels, so a region it reports and a region [`redact`] paints
     /// share one coordinate system and always line up. A caller that holds
     /// display-space coordinates (e.g. from a viewer that honours `Orientation`)
     /// must map them into stored space before calling in, or the wrong pixels are
-    /// edited. [`dimensions`](Self::dimensions) likewise reports stored size.
+    /// edited. [`dimensions`] likewise reports stored size.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::CapabilityUnavailable`](elide_core::ErrorKind::CapabilityUnavailable) if this build has no codec for
-    /// `format`, or [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes do not decode as
+    /// [`ErrorKind::CapabilityUnavailable`] if this build has no codec for
+    /// `format`, or [`ErrorKind::MalformedInput`] if the bytes do not decode as
     /// it.
+    ///
+    /// [`redact`]: Self::redact
+    /// [`dimensions`]: Self::dimensions
+    /// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn open(bytes: &[u8], format: ImageFormat) -> Result<Self> {
         // The format is not detected here — the ingestion registry already
         // resolved it and routed to the matching codec; this decodes the bytes
@@ -103,12 +117,15 @@ impl ImageBuffer {
     ///
     /// A cheap probe for a caller that needs only the size (e.g. to scale a
     /// vision model's normalized boxes): it parses the header, not every pixel,
-    /// and does not retain the source. Use [`open`](Self::open) when the pixels
+    /// and does not retain the source. Use [`open`] when the pixels
     /// are needed too.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes are not a readable image.
+    /// [`ErrorKind::MalformedInput`] if the bytes are not a readable image.
+    ///
+    /// [`open`]: Self::open
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn dimensions_of(bytes: &[u8]) -> Result<Dimensions<u32>> {
         let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
             .with_guessed_format()
@@ -154,7 +171,9 @@ impl ImageBuffer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the metadata is present but unparseable.
+    /// [`ErrorKind::MalformedInput`] if the metadata is present but unparseable.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     #[cfg(feature = "exif")]
     pub fn metadata_fields(&self) -> Result<Vec<MetadataData>> {
         self.exif_source().fields()
@@ -174,11 +193,14 @@ impl ImageBuffer {
     /// coordinate, the lens tags for a device). A field that cannot hold text,
     /// such as a coordinate or a timestamp, is removed instead of overwritten.
     /// Every metadata block outside EXIF is removed too. The pixels are
-    /// untouched; a later [`encode`](Self::encode) carries the edited metadata.
+    /// untouched; a later [`encode`] carries the edited metadata.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a metadata edit fails.
+    /// [`ErrorKind::MalformedInput`] if a metadata edit fails.
+    ///
+    /// [`encode`]: Self::encode
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     #[cfg(feature = "exif")]
     pub fn edit_metadata(&mut self, fields: &[(&str, &str)]) -> Result<()> {
         let edited = self.exif_source().edit(fields)?;
@@ -193,7 +215,9 @@ impl ImageBuffer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the metadata edit fails.
+    /// [`ErrorKind::MalformedInput`] if the metadata edit fails.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     #[cfg(feature = "exif")]
     pub fn strip_metadata(&mut self) -> Result<StrippedMetadata> {
         let stripped = self.exif_source().strip()?;
@@ -208,7 +232,9 @@ impl ImageBuffer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the metadata edit fails.
+    /// [`ErrorKind::MalformedInput`] if the metadata edit fails.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     #[cfg(feature = "exif")]
     pub fn strip_unsurfaced_metadata(&mut self) -> Result<StrippedMetadata> {
         let scrubbed = self.exif_source().reduce_to_surfaced()?;
@@ -233,13 +259,17 @@ impl ImageBuffer {
     /// When no redaction has been applied the source container is returned
     /// untouched (lossless). When pixels have been redacted, the modified image
     /// is re-encoded and the source's metadata, whatever
-    /// [`strip_metadata`](Self::strip_metadata) left of it, is carried onto the
+    /// [`strip_metadata`] left of it, is carried onto the
     /// fresh bytes.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if the encoder rejects the image, or
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the metadata transfer fails.
+    /// [`ErrorKind::Processing`] if the encoder rejects the image, or
+    /// [`ErrorKind::MalformedInput`] if the metadata transfer fails.
+    ///
+    /// [`strip_metadata`]: Self::strip_metadata
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     #[cfg(feature = "exif")]
     pub fn encode(&self) -> Result<Bytes> {
         if !self.dirty {
@@ -300,7 +330,9 @@ impl ImageBuffer {
     ///
     /// # Errors
     ///
-    /// As [`encode`](Self::encode).
+    /// As [`encode`].
+    ///
+    /// [`encode`]: Self::encode
     pub fn data(&self) -> Result<ImageData> {
         Ok(ImageData::new(self.raster.clone(), self.encode()?))
     }
@@ -309,9 +341,11 @@ impl ImageBuffer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput)
+    /// [`ErrorKind::MalformedInput`]
     /// if no pixel of the image falls in the region, and as
     /// [`RasterImage::encode`].
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn read_at(&self, location: &ImageLocation) -> Result<ImageData> {
         let cropped = location
             .bounding_box
@@ -327,8 +361,10 @@ impl ImageBuffer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput)
+    /// [`ErrorKind::MalformedInput`]
     /// if a region falls outside the image; nothing is painted then.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn redact_all(
         &mut self,
         redactions: Redactions<Image>,

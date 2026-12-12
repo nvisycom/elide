@@ -54,8 +54,10 @@ impl UnicodeMap {
     /// # Errors
     ///
     /// As [`to_unicode`], and
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
+    /// [`ErrorKind::ResourceLimit`] if
     /// its destinations hold more than [`MAX_UNITS`] UTF-16 units together.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     pub(crate) fn read(doc: &Document, stream: &Stream) -> Result<Option<Self>> {
         let Some(Encoding::UnicodeMapEncoding(cmap)) = to_unicode(doc, stream)? else {
             return Ok(None);
@@ -81,9 +83,11 @@ impl UnicodeMap {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
+    /// [`ErrorKind::ResourceLimit`] if
     /// the destinations, so written, hold more than [`MAX_UNITS`] UTF-16
     /// units together, so the map written would not be read again.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     pub(crate) fn readable(mut self, symbol: SymbolText) -> Result<Self> {
         let mut units_left = MAX_UNITS;
         for units in self.codes.values_mut() {
@@ -107,7 +111,9 @@ impl UnicodeMap {
             .retain(|&(len, code), _| !removed(len, code, values, kept));
     }
 
-    /// Whether any entry maps a code [`remove`](Self::remove) would remove.
+    /// Whether any entry maps a code [`remove`] would remove.
+    ///
+    /// [`remove`]: Self::remove
     fn maps(&self, values: &BTreeSet<u32>, kept: &BTreeSet<Vec<u8>>) -> bool {
         self.codes
             .keys()
@@ -220,10 +226,12 @@ impl UnicodeMap {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a CMap
+/// [`ErrorKind::Redaction`] if a CMap
 /// holding a deleted code cannot be read, or its rewrite, read back, still
 /// maps one, so the redaction fails closed rather than leaving a
 /// recoverable code->Unicode entry; or as [`UnicodeMap::read`].
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(crate) fn scrub(
     doc: &mut Document,
     deleted: &BTreeMap<ObjectId, BTreeSet<Vec<u8>>>,
@@ -318,8 +326,10 @@ fn with_byte(code: u32, shift: u32, byte: u32) -> u32 {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) past
+/// [`ErrorKind::ResourceLimit`] past
 /// the limit.
+///
+/// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
 fn charge_units(left: &mut usize, units: usize) -> Result<()> {
     *left = left.checked_sub(units).ok_or_else(|| {
         Error::resource_limit(format!(

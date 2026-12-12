@@ -87,11 +87,9 @@ pub enum DateStyle {
 /// [`GeneralizeDate`] only reasons about dates, so it is a [`TryOperator`]: a
 /// value that doesn't parse as a date, or has too little precision for the
 /// target granularity (a bare date asked to reduce to
-/// [`Hour`](DateGranularity::Hour)), is *declined*. Used directly as an
+/// [`Hour`]), is *declined*. Used directly as an
 /// [`Operator`] it erases a declined value (the safe default); wrap it in
 /// [`WithFallback`] to choose a different treatment.
-///
-/// [`WithFallback`]: crate::operators::WithFallback
 ///
 /// # Example
 ///
@@ -101,6 +99,9 @@ pub enum DateStyle {
 /// assert_eq!(g.render("1987-03-14"), Some("1987".to_owned()));
 /// assert_eq!(g.render("not a date"), None); // declined
 /// ```
+///
+/// [`WithFallback`]: crate::operators::WithFallback
+/// [`Hour`]: DateGranularity::Hour
 #[derive(Debug, Clone, Default, Component)]
 #[component(name = "generalize_date", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -152,8 +153,10 @@ impl GeneralizeDate {
     }
 
     /// Accept US month-first slash dates (`MM/DD/YYYY`) on input, in
-    /// addition to ISO. Shorthand for [`with_style`](Self::with_style)
+    /// addition to ISO. Shorthand for [`with_style`]
     /// with [`DateStyle::Us`].
+    ///
+    /// [`with_style`]: Self::with_style
     #[must_use]
     pub fn with_us_format(self) -> Self {
         self.with_style(DateStyle::Us)

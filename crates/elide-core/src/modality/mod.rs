@@ -129,10 +129,12 @@ pub trait ModalityLocation: Clone + fmt::Debug + Send + Sync + 'static {
     /// Whether this location covers all of `other`: every point of `other`
     /// lies within it.
     ///
-    /// By default, when it [contains](Overlap::Contains) `other` or is the
+    /// By default, when it [contains] `other` or is the
     /// same location. A modality whose locations can also name content by
     /// another anchor, such as a text mark by its raw bytes or rendered
     /// boxes, compares those too.
+    ///
+    /// [contains]: Overlap::Contains
     fn covers(&self, other: &Self) -> bool {
         self.overlap(other) == Overlap::Contains || self.hash() == other.hash()
     }

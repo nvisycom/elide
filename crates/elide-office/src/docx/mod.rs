@@ -1,9 +1,11 @@
-//! [`WordFormat`]: the DOCX format seam over the shared [`opc`](crate::opc)
+//! [`WordFormat`]: the DOCX format seam over the shared [`opc`]
 //! engine.
 //!
 //! A WordprocessingML document is text-only to the engine, so it is just the
 //! shared `OoxmlPackage` facade specialized to this format: the role each kind
 //! of part plays, and the element edits that sanitize it.
+//!
+//! [`opc`]: crate::opc
 
 mod sanitize;
 

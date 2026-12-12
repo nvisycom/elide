@@ -1,12 +1,14 @@
 //! [`PartId`]: the tree path that addresses one part across a nested document.
 //!
-//! A [`Document`](elide_codec::Document) knows only its own parts' *local* ids
+//! A [`Document`] knows only its own parts' *local* ids
 //! (a zip entry name, a PDF object ref), unique within that one document. When
 //! one document nests another (a DOCX with an embedded spreadsheet, a mailbox
 //! of messages), two documents can share a local id, so a local id alone can't
 //! key the report. `PartId` is the **path** the orchestrator composes as it
 //! descends, one segment per document level crossed, so every leaf has a
 //! unique address regardless of depth.
+//!
+//! [`Document`]: elide_codec::Document
 
 use std::fmt;
 
@@ -17,16 +19,20 @@ use smallvec::SmallVec;
 /// A path from the document a report covers to one of its parts, a segment
 /// per level.
 ///
-/// The empty path, the [root](Self::root), is the document's own content;
+/// The empty path, the [root], is the document's own content;
 /// each container part appends its [`LocalId`], and nesting appends more.
 ///
-/// Keyed on by [`Report`](crate::report::Report) / [`Artifacts`](crate::report::Artifacts),
+/// Keyed on by [`Report`] / [`Artifacts`],
 /// so it is `Ord`, in path order: segment by segment, a path before the
 /// paths it contains. Each segment is opaque to the orchestrator, joined
 /// only structurally (never string-concatenated, a segment can itself contain
 /// any delimiter). Backed by a `SmallVec` sized for two inline segments: the
 /// document's own content and its direct and once-nested parts allocate
 /// nothing, and only deeper nesting spills to the heap.
+///
+/// [root]: Self::root
+/// [`Report`]: crate::report::Report
+/// [`Artifacts`]: crate::report::Artifacts
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct PartId(SmallVec<[LocalId; 2]>);
 
@@ -45,9 +51,11 @@ impl PartId {
     }
 
     /// A path from its segments, top-level part first, the inverse of
-    /// [`segments`](Self::segments). The wire form (de)serializes a `PartId` as a
+    /// [`segments`]. The wire form (de)serializes a `PartId` as a
     /// segment array, and reconstruction rebuilds it here; a path is never
     /// string-joined, so any delimiter inside a segment survives the round trip.
+    ///
+    /// [`segments`]: Self::segments
     #[must_use]
     pub fn from_segments(segments: impl IntoIterator<Item = String>) -> Self {
         Self(segments.into_iter().map(LocalId::new).collect())

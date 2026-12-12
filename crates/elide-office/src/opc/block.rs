@@ -12,9 +12,13 @@ use hipstr::HipStr;
 use crate::opc::package::part::PartPath;
 
 /// The result of extracting a package: the redactable text
-/// [`blocks`](Extraction::blocks) of every text-bearing part, the binary
-/// [`embeddings`](Extraction::embeddings) surfaced for redaction, and any
-/// [`issues`](Extraction::issues) that left a part un-extracted.
+/// [`blocks`] of every text-bearing part, the binary
+/// [`embeddings`] surfaced for redaction, and any
+/// [`issues`] that left a part un-extracted.
+///
+/// [`blocks`]: Extraction::blocks
+/// [`embeddings`]: Extraction::embeddings
+/// [`issues`]: Extraction::issues
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Extraction {
     /// The redactable text blocks, in part-then-document order. Each carries the
@@ -48,14 +52,19 @@ pub(crate) struct Block {
     pub(crate) part: PartPath,
     /// The block's logical text, with XML entities decoded (e.g. `&amp;` reads
     /// as `&`), so recognizers match the text a reader sees. The byte range
-    /// [`span`](Block::span) still addresses the raw source.
+    /// [`span`] still addresses the raw source.
+    ///
+    /// [`span`]: Block::span
     pub(crate) text: HipStr<'static>,
     /// The byte range within the part's XML.
     pub(crate) span: Range<usize>,
     /// The decoded-to-raw byte correspondence: how a byte offset into
-    /// [`text`](Block::text) maps back to a part-absolute raw byte range,
+    /// [`text`] maps back to a part-absolute raw byte range,
     /// accounting for entity substitutions. Its raw offsets are absolute in the
-    /// part, so they line up with [`span`](Block::span).
+    /// part, so they line up with [`span`].
+    ///
+    /// [`text`]: Block::text
+    /// [`span`]: Block::span
     pub(crate) offsets: OffsetMap,
     /// How the block joins the passage of the block before it.
     pub(crate) passage: Passage,

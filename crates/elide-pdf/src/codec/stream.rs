@@ -19,7 +19,9 @@ const WHOLE_PAGE: UnitBoundingBox = UnitBoundingBox::new(0.0, 0.0, 1.0, 1.0);
 
 /// The body [`Stream<Text>`] of a PDF: yields each page's text as a chunk and
 /// records per-page redactions onto the shared [`PdfState`], which the
-/// [`PdfDocument`](super::document::PdfDocument) applies on encode.
+/// [`PdfDocument`] applies on encode.
+///
+/// [`PdfDocument`]: super::document::PdfDocument
 #[derive(Component)]
 #[component(name = "elide.document.pdf")]
 pub(super) struct PdfStream {

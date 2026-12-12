@@ -7,14 +7,17 @@
 //!   hash).
 //! - **External references**, always: the workbook's list of linked external
 //!   workbooks, whose parts are removed.
-//! - **Comment notes**, under [`KeepOnlyEssential`](elide_core::redaction::Disposition::KeepOnlyEssential): the legacy VML shape
+//! - **Comment notes**, under [`KeepOnlyEssential`]: the legacy VML shape
 //!   that draws each comment's note, left behind by the comments part. Under
-//!   [`FlagEverything`](elide_core::redaction::Disposition::FlagEverything) the
+//!   [`FlagEverything`] the
 //!   shape stays, for the comment it draws, without any text of its own.
 //! - **Threaded-comment dates and mentions**, when comments are redacted: when
 //!   a comment was written, and its mentions, which point into the comment's
 //!   text by offset and would point at the wrong text once it is redacted (the
 //!   mentioned name stays in the text and is redacted with it).
+//!
+//! [`KeepOnlyEssential`]: elide_core::redaction::Disposition::KeepOnlyEssential
+//! [`FlagEverything`]: elide_core::redaction::Disposition::FlagEverything
 
 use std::ops::Range;
 
@@ -70,8 +73,10 @@ const MENTIONS: Declared = Declared::removing(HiddenContent::Comment, &[(THREADE
 /// each shape whole before cutting it.
 struct CommentNotes;
 
-/// The text in the text boxes of the [comment notes](CommentNotes), which
+/// The text in the text boxes of the [comment notes], which
 /// leaves the shapes in place.
+///
+/// [comment notes]: CommentNotes
 struct CommentNoteText;
 
 /// An open VML shape as [`cut_notes`] reads it.
@@ -204,10 +209,12 @@ fn cut_notes(raw: &str, cut: NoteCut) -> Result<Option<Edited>> {
 /// The text attributes a workbook surfaces for detection: its sheet, defined,
 /// table, and table column names and the hyperlink locations that refer to
 /// them (all fitted to Excel's rules when redacted, see
-/// [`names`](super::names)), a hyperlink's display text, a data validation's
+/// [`names`]), a hyperlink's display text, a data validation's
 /// prompt and error message, a scenario's name, comment, and author, a custom
 /// view's name (often its owner's), and a threaded-comment author's name and
 /// account.
+///
+/// [`names`]: super::names
 pub(super) const TEXT_ATTRIBUTES: &[TextAttribute] = &[
     SHEET_NAME,
     DEFINED_NAME,

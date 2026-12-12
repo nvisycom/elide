@@ -28,11 +28,12 @@ macro_rules! impl_image_handler {
 
         /// This container's [`Format`], decoding an image's pixels and metadata.
         ///
-        /// Decodes into a [`Document`](elide_codec::Document) of the pixel stream,
+        /// Decodes into a [`Document`] of the pixel stream,
         /// plus the `#exif` metadata stream when the hidden-content policy treats
         /// metadata as content.
         ///
         /// [`Format`]: elide_codec::Format
+        /// [`Document`]: elide_codec::Document
         pub fn format() -> ::elide_codec::Format {
             ::elide_codec::Format::with_document_loader(
                 FORMAT_ID.clone(),

@@ -1,7 +1,9 @@
 //! The composed pipeline: an [`Orchestrator`] of detect-and-redact stages.
 //!
 //! The fluent [`Orchestrator`] folds per-modality stages and drives them over a
-//! blob with [`redact`](Orchestrator::redact).
+//! blob with [`redact`].
+//!
+//! [`redact`]: Orchestrator::redact
 
 mod entities;
 mod report;
@@ -22,18 +24,23 @@ use crate::error::{ElideError, language_tags};
 
 /// The detect-and-redact pipeline: modality stages, codecs, and labels.
 ///
-/// It mirrors the toolkit's own [`Orchestrator`](elide::Orchestrator): its
+/// It mirrors the toolkit's own [`Orchestrator`]: its
 /// configured modality stages plus the built-in codec registry and label
 /// catalog.
 ///
-/// Add a modality's stage with [`with`](Self::with) — an [`Analyzer`] paired with
+/// Add a modality's stage with [`with`] — an [`Analyzer`] paired with
 /// the modality's redaction policy — then run it over a blob with
-/// [`redact`](Self::redact). Reusable across calls.
+/// [`redact`]. Reusable across calls.
 ///
-/// [`with`](Self::with) and [`withLanguages`](Self::with_languages) consume the
+/// [`with`] and [`withLanguages`] consume the
 /// orchestrator and return the configured one, to be used in its place. One
 /// that throws consumes it too, so after an error the pipeline is built again
 /// from a new orchestrator.
+///
+/// [`Orchestrator`]: elide::Orchestrator
+/// [`with`]: Self::with
+/// [`redact`]: Self::redact
+/// [`withLanguages`]: Self::with_languages
 #[wasm_bindgen]
 pub struct Orchestrator {
     orchestrator: CoreOrchestrator,

@@ -28,9 +28,11 @@ pub(crate) fn parse_shared_strings(raw: &str) -> Result<Vec<String>> {
         .collect())
 }
 
-/// One entry of the shared-string table: its decoded [`text`](SharedItem::text)
+/// One entry of the shared-string table: its decoded [`text`]
 /// and the byte range of its `<si>` inner content (between `<si>` and `</si>`),
 /// so a rewrite can blank an orphaned entry in place while keeping its index.
+///
+/// [`text`]: SharedItem::text
 pub(crate) struct SharedItem {
     /// The decoded string, as a cell referencing this index reads it.
     pub(crate) text: String,

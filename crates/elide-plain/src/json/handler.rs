@@ -8,6 +8,8 @@
 //! a finding to its source bytes. [`Encode::encode`] writes back only what a
 //! redaction changed, so formatting (indentation, key order, whitespace) and
 //! every byte outside a redacted stretch, escapes included, stay as written.
+//!
+//! [`JsonItem`]: super::span::JsonItem
 
 use std::fmt;
 

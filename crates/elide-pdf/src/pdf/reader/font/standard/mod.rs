@@ -285,9 +285,11 @@ impl Standard {
 
     /// A font descriptor (9.8.1) for the face, named `name`, with `flags`
     /// and the face's metrics: what a font that names the face and has none
-    /// is given, so its flags can be set (see [`flags`](Self::flags)). A
+    /// is given, so its flags can be set (see [`flags`]). A
     /// symbolic face, which declares no cap height or descender, takes its
     /// bounding box's.
+    ///
+    /// [`flags`]: Self::flags
     pub(crate) fn descriptor(self, name: &[u8], flags: i64) -> Dictionary {
         let metrics = self.face.metrics();
         let [left, bottom, right, top] = metrics.bbox;
@@ -325,8 +327,10 @@ impl Standard {
 ///
 /// The base is `WinAnsiEncoding`, `MacRomanEncoding` or `MacExpertEncoding`
 /// when the encoding names one, and otherwise the
-/// [`default`](default_encoding); Symbol and ZapfDingbats always read by their
+/// [`default`]; Symbol and ZapfDingbats always read by their
 /// own, as PDFium and pdf.js read them.
+///
+/// [`default`]: default_encoding
 fn glyph_names<'a>(doc: &'a Document, font: &'a Dictionary, face: Face) -> GlyphNames<'a> {
     let encoding = Encoding::of(doc, font);
     let mut names = match encoding.base() {

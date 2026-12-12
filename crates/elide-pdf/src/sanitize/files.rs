@@ -52,8 +52,10 @@ impl Builder<'_> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// the tree cannot be read.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(super) fn attachment_tree(&mut self) -> Result<Option<Dictionary>> {
         let tree = Tree::read(self.source)?;
         // A value embedding no file is a path to one elsewhere, not a file
@@ -145,7 +147,9 @@ impl Builder<'_> {
     ///
     /// # Errors
     ///
-    /// As [`copy`](Self::copy).
+    /// As [`copy`].
+    ///
+    /// [`copy`]: Self::copy
     fn embedded_file(
         &mut self,
         stream: ObjectId,

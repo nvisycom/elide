@@ -5,13 +5,15 @@
 //! [`DataWriter`] (random-access read / batch redact, shared with the rest of
 //! the workspace) plus the codec-specific stream surface — identify, chunk,
 //! and lift. A document's embedded files are not streams; they are the
-//! [`Document`](super::Document)'s [`Blob`](super::Blob)s.
+//! [`Document`]'s [`Blob`]s.
 //!
 //! [`erased`] holds [`StreamMut`] / [`TypedStream`], the modality erasure a
 //! document lends its streams of different modalities behind.
 //!
 //! [`DataReader`]: elide_core::modality::DataReader
 //! [`DataWriter`]: elide_core::modality::DataWriter
+//! [`Document`]: super::Document
+//! [`Blob`]: super::Blob
 
 mod erased;
 mod flagged;
@@ -35,8 +37,8 @@ pub use self::flagged::FlaggedItem;
 /// coordinates ([`lift`]).
 ///
 /// A stream is a [`Component`] named after its format's
-/// [`FormatId`](crate::FormatId) (e.g. `elide.text.txt`): its
-/// [`id`](Component::id) is recorded on everything it flags.
+/// [`FormatId`] (e.g. `elide.text.txt`): its
+/// [`id`] is recorded on everything it flags.
 ///
 /// A stream does not write bytes: the [`Native`] document that owns it reads it
 /// and writes the document out. It is lent to the engine as a
@@ -52,6 +54,8 @@ pub use self::flagged::FlaggedItem;
 /// [`chunks`]: Stream::chunks
 /// [`flagged`]: Stream::flagged
 /// [`lift`]: Stream::lift
+/// [`FormatId`]: crate::FormatId
+/// [`id`]: Component::id
 pub trait Stream<M: Modality>:
     Component + DataReader<M> + DataWriter<M> + Any + Send + Sync
 {

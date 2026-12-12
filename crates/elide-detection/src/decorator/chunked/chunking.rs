@@ -1,4 +1,4 @@
-//! [`Chunking`]: the windowing strategy [`Chunked`](super::Chunked)
+//! [`Chunking`]: the windowing strategy [`Chunked`]
 //! drives, and its word-count ([`WordWindows`]) and character-count
 //! ([`CharWindows`]) implementations.
 //!
@@ -6,6 +6,8 @@
 //! tokenizer-backed one) needs no change to the rebase-and-merge machinery in
 //! the recognizer. Each strategy is pure geometry over a `&str`, so it is
 //! testable on plain strings with no recognizer.
+//!
+//! [`Chunked`]: super::Chunked
 
 use std::ops::Range;
 
@@ -49,10 +51,12 @@ pub trait Chunking: Send + Sync {
 /// Each window starts `size - overlap` words after the previous, so consecutive
 /// windows share `overlap` words.
 ///
-/// This is the GLiNER long-document strategy; [`default`](Self::default) is its
+/// This is the GLiNER long-document strategy; [`default`] is its
 /// 384-word / 64-word-overlap setting. Word count is a proxy for a model's token
 /// limit, so set `size` below the real token cap for scripts where words run
 /// long.
+///
+/// [`default`]: Self::default
 #[derive(Debug, Clone, Copy)]
 pub struct WordWindows {
     size: usize,
@@ -112,8 +116,10 @@ impl Chunking for WordWindows {
 /// It is still a *proxy*, not a guarantee: set `size` conservatively below the
 /// model's token cap (assume near one character per token for the worst input),
 /// and prefer a tokenizer-backed strategy where an exact bound matters. For a
-/// 512-token model, [`for_gliner`](Self::for_gliner) is the conservative setting
+/// 512-token model, [`for_gliner`] is the conservative setting
 /// that holds even for emoji-dense text.
+///
+/// [`for_gliner`]: Self::for_gliner
 #[derive(Debug, Clone, Copy)]
 pub struct CharWindows {
     size: usize,

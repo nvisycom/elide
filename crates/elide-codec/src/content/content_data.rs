@@ -78,8 +78,10 @@ impl ContentData {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput)
+    /// [`ErrorKind::MalformedInput`]
     /// when the bytes are not valid UTF-8.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn decode(&self) -> Result<String> {
         String::from_utf8(self.data.to_vec())
             .map_err(|e| Error::malformed(format!("invalid UTF-8: {e}")))

@@ -18,10 +18,13 @@ use crate::modality::ImageFormat;
 /// as content.
 ///
 /// The policy's metadata disposition is applied here, before any part exists:
-/// [`KeepOnlyEssential`](Disposition::KeepOnlyEssential) strips the source
+/// [`KeepOnlyEssential`] strips the source
 /// container down to its render tags, and
-/// [`ScanAsContent`](Disposition::ScanAsContent) strips everything no
+/// [`ScanAsContent`] strips everything no
 /// surfaced field stands for and streams the surfaced EXIF fields.
+///
+/// [`KeepOnlyEssential`]: Disposition::KeepOnlyEssential
+/// [`ScanAsContent`]: Disposition::ScanAsContent
 pub struct ImageDocumentLoader {
     format_id: FormatId,
     format: ImageFormat,

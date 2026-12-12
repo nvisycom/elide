@@ -45,9 +45,11 @@ impl Blur {
     ///
     /// # Errors
     ///
-    /// [`Configuration`](elide_core::ErrorKind::Configuration) if `sigma` is
+    /// [`Configuration`] if `sigma` is
     /// not finite or is below `1.0`: a sub-pixel kernel leaves the region
     /// readable.
+    ///
+    /// [`Configuration`]: elide_core::ErrorKind::Configuration
     pub fn new(sigma: f32) -> Result<Self> {
         if !sigma.is_finite() || sigma < MIN_SIGMA {
             return Err(Error::configuration(format!(

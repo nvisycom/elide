@@ -195,8 +195,10 @@ fn colour_samples(doc: &Document, dict: &Dictionary) -> Option<(usize, Space)> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the image is not of a supported kind (see
+/// [`ErrorKind::MalformedInput`] if the image is not of a supported kind (see
 /// [`is_supported`]), or its samples cannot be decompressed.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn decode(doc: &Document, stream: &Stream) -> Result<Pixels> {
     let (layout, samples) = read(doc, stream)?;
     let row_bytes = layout.row_bytes();

@@ -10,8 +10,10 @@ use crate::{Error, Result};
 ///
 /// `call_batch` promises `responses[i]` answers `requests[i]`, but a provider
 /// reply is a plain list, so nothing holds a backend to it. Every caller that
-/// pairs responses with requests calls [`call_aligned`](Self::call_aligned)
+/// pairs responses with requests calls [`call_aligned`]
 /// instead, so the check is made in one place. Implemented for every backend.
+///
+/// [`call_aligned`]: Self::call_aligned
 pub trait BackendBatchExt: Backend {
     /// Call the backend with a batch of `requests`, returning one response per
     /// request in the same order.
@@ -114,7 +116,9 @@ impl<R> BatchMerge<R> {
     ///
     /// # Errors
     ///
-    /// The error [`call_aligned`](BackendBatchExt::call_aligned) returns.
+    /// The error [`call_aligned`] returns.
+    ///
+    /// [`call_aligned`]: BackendBatchExt::call_aligned
     pub async fn call<B>(&mut self, backend: &B, part: BatchPart<B::Request>) -> Result<()>
     where
         B: Backend<Response = R>,
@@ -130,7 +134,9 @@ impl<R> BatchMerge<R> {
     ///
     /// # Panics
     ///
-    /// Panics if a part was not [`call`](Self::call)ed.
+    /// Panics if a part was not [`call`]ed.
+    ///
+    /// [`call`]: Self::call
     #[must_use]
     pub fn finish(self) -> Vec<R> {
         self.slots

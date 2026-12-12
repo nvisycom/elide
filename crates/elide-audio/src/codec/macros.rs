@@ -24,10 +24,11 @@ macro_rules! impl_audio_handler {
 
         /// This container's [`Format`], decoding a clip with its tags stripped.
         ///
-        /// Decodes into a one-stream [`Document`](elide_codec::Document) of the
+        /// Decodes into a one-stream [`Document`] of the
         /// clip.
         ///
         /// [`Format`]: elide_codec::Format
+        /// [`Document`]: elide_codec::Document
         pub fn format() -> ::elide_codec::Format {
             ::elide_codec::Format::with_document_loader(
                 FORMAT_ID.clone(),

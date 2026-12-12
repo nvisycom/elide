@@ -6,7 +6,7 @@
 //! keeping a real selectable text layer with the detected spans gone. The
 //! structures that would retain copies of the text (annotations, `/Info`,
 //! `/Metadata`) were already removed at decode by
-//! [`rebuild`](crate::sanitize).
+//! [`rebuild`].
 //!
 //! A detected character span resolves through the page's [`OffsetMap`] to the
 //! exact glyph byte ranges to delete, in whichever content stream drew them.
@@ -15,6 +15,8 @@
 //! are deleted all the same, but a `TJ` number of exactly their advance takes
 //! their place, so the text after them stays where it was, and a black box is
 //! drawn over them wherever they showed.
+//!
+//! [`rebuild`]: crate::sanitize
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -119,7 +121,7 @@ enum RunKind {
 type Numbers = BTreeMap<Located, Option<f64>>;
 
 /// The `ET` of each text object a deletion leaves with no clipping glyph, by
-/// the content stream it is in, as [`emptied_clips`] gives them.
+/// the content stream it is in, as [`Deleting::emptied_clips`] gives them.
 type Emptied = BTreeMap<ObjectId, BTreeSet<usize>>;
 
 /// The `TJ` kerns a deletion zeroed, each by the content stream it is in and
@@ -149,12 +151,15 @@ type Code = (ObjectId, usize, u32);
 ///
 /// # Errors
 ///
-/// - [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the
+/// - [`ErrorKind::MalformedInput`] if the
 ///   document cannot be read or re-saved;
-/// - [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a detected
+/// - [`ErrorKind::Redaction`] if a detected
 ///   glyph cannot be found in its content stream, a stream changed since
 ///   `source`, or a page's content is not one stream: redaction is refused
 ///   rather than silently leaving that text in place.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(super) fn delete(redaction: &TextRedaction<'_>, edit: &mut Edit) -> Result<()> {
     let pristine = redaction.source.doc();
     let to_delete = deletions(pristine, redaction.blocks, redaction.detections)?;
@@ -269,10 +274,13 @@ impl Deleting<'_> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) for a stream
+    /// [`ErrorKind::Redaction`] for a stream
     /// changed since it was read; as [`apply_deletions`]; and
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// one can't be decoded or encoded.
+    ///
+    /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn rewrite(&self, doc: &mut Document, emptied: &Emptied) -> Result<Zeroed> {
         let mut zeroed = Zeroed::new();
         let none = BTreeSet::new();
@@ -308,9 +316,11 @@ impl Deleting<'_> {
     ///
     /// # Errors
     ///
-    /// As [`Streams::of`], [`content_stream`] and [`moved_rects`], and
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
+    /// As [`Streams::of`], [`content_stream`] and [`Deleting::moved_rects`], and
+    /// [`ErrorKind::MalformedInput`] if a
     /// page's content can't be read or the boxes encoded.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn draw_covers(&self, doc: &mut Document, zeroed: &Zeroed) -> Result<()> {
         let covered = located(&self.to_delete, |cut| cut.cover.map(|cover| cover.color));
         if covered.is_empty() {
@@ -435,9 +445,11 @@ impl Deleting<'_> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) as
+/// [`ErrorKind::Redaction`] as
 /// [`Streams::of`] and [`cover_number`], and for a string whose cuts partly
 /// overlap: the pages drawing it decode its glyphs differently.
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn deletions(
     pristine: &Document,
     blocks: &[TextBlock],
@@ -519,9 +531,11 @@ fn deletions(
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) for a cut a
+/// [`ErrorKind::Redaction`] for a cut a
 /// glyph drawn elsewhere overlaps without matching it, and as
 /// [`Streams::of`].
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn check_boundaries(
     pristine: &Document,
     blocks: &[TextBlock],
@@ -602,9 +616,11 @@ fn numbers(pristine: &Document, blocks: &[TextBlock]) -> Result<Numbers> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) for a glyph no
+/// [`ErrorKind::Redaction`] for a glyph no
 /// number spaces as it is drawn: at font size 0, or drawn more than once
 /// with different spacings. It can't be covered in place.
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn cover_number(numbers: &Numbers, glyph: Located) -> Result<f64> {
     numbers.get(&glyph).copied().flatten().ok_or_else(|| {
         let address = glyph.site.address;
@@ -642,8 +658,10 @@ fn cover_space() -> Object {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the
+/// [`ErrorKind::MalformedInput`] if the
 /// page, its resources, or their colour spaces can't be read.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 fn name_cover_space(doc: &mut Document, page: ObjectId) -> Result<Vec<u8>> {
     let malformed = |e: lopdf::Error| Error::malformed(format!("page {page:?}'s resources: {e}"));
     let dictionary = |doc: &Document, object: Option<&Object>| -> Result<Dictionary> {
@@ -817,9 +835,11 @@ impl<'a> Streams<'a> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) for a page
+/// [`ErrorKind::Redaction`] for a page
 /// whose content is not one stream: the rebuild writes each page's as one,
 /// so a page of several is not the document its text was read from.
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn content_stream(doc: &Document, page: ObjectId) -> Result<ObjectId> {
     match doc.get_page_contents(page).as_slice() {
         [id] => Ok(*id),
@@ -842,8 +862,10 @@ fn stream_content(doc: &Document, id: ObjectId) -> Result<Vec<u8>> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if the glyph
+/// [`ErrorKind::Redaction`] if the glyph
 /// names no font of the page, or spells no code.
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn glyph_code(block: &TextBlock, glyph: &GlyphBytes) -> Result<Option<Code>> {
     let font = block
         .fonts
@@ -952,8 +974,10 @@ fn apply_deletions(
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) for an address
+/// [`ErrorKind::Redaction`] for an address
 /// that no longer names a string.
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn put_covers(
     content: &mut Content,
     mut strings: Vec<StringCovers>,

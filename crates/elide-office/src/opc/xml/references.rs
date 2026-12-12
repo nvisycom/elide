@@ -16,8 +16,11 @@ use crate::opc::{attribute_value, schema};
 /// attribute the schemas declare, and any other such attribute alone, or
 /// record the first name that resolves to no relationship.
 pub(crate) struct References<'a> {
-    /// The ids to remove, when [`dropping`](Self::dropping), or the ids that
-    /// exist, when [`checking`](Self::checking).
+    /// The ids to remove, when [`dropping`], or the ids that
+    /// exist, when [`checking`].
+    ///
+    /// [`dropping`]: Self::dropping
+    /// [`checking`]: Self::checking
     ids: Ids<'a>,
     /// The first name met that resolves to no relationship.
     dangling: FirstSeen,

@@ -27,9 +27,12 @@ use crate::pdf::{Edit, Pdf, Read, Redact};
 ///
 /// # Errors
 ///
-/// As [`Renders`](crate::pdf::render::Renders), and
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a fresh
+/// As [`Renders`], and
+/// [`ErrorKind::Redaction`] if a fresh
 /// render is not the size of the one its regions were found on.
+///
+/// [`Renders`]: crate::pdf::render::Renders
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(crate) struct Repaint<'a> {
     pub(crate) scanned: &'a [ScannedPage],
     pub(crate) scale: f32,
@@ -52,8 +55,10 @@ impl Read for Repaint<'_> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a replacement
+/// [`ErrorKind::Redaction`] if a replacement
 /// could not be applied.
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(crate) struct PageRedaction<'a> {
     pub(crate) pages: &'a [PageReplacement],
 }
@@ -92,9 +97,11 @@ impl ScannedPage {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if `render`
+    /// [`ErrorKind::Redaction`] if `render`
     /// is not the size of the render the regions were found on, and as
     /// [`PageReplacement::pixels`].
+    ///
+    /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
     pub(crate) fn repainted(&self, mut render: RasterImage) -> Result<PageReplacement> {
         if render.dimensions() != ImageBuffer::dimensions_of(&self.painted)? {
             return Err(Error::redaction(format!(
@@ -124,8 +131,10 @@ impl PageReplacement {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// the pixels cannot be compressed.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn pixels(number: u32, pixels: RasterImage) -> Result<Self> {
         let size = pixels.dimensions();
         let image = compressed(

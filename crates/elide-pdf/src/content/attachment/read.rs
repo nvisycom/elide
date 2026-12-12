@@ -16,6 +16,8 @@ use crate::pdf::reader::{DictionaryExt, NameTree, Node, ObjectExt};
 const MAX_ATTACHMENT_BYTES: usize = 512 * 1024 * 1024;
 
 /// Every embedded file of `doc`, as [`Attachments`] reads them.
+///
+/// [`Attachments`]: super::Attachments
 pub(super) fn attachments(doc: &Document) -> Result<Vec<Attachment>> {
     let tree = Tree::read(doc)?;
     let mut seen: BTreeSet<ObjectId> = BTreeSet::new();
@@ -81,8 +83,10 @@ impl<'a> Tree<'a> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// a node of the tree cannot be read, so a file under it would go unseen.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn read(doc: &'a Document) -> Result<Self> {
         let tree = NameTree::read(doc, EMBEDDED_FILES);
         if !tree.complete {

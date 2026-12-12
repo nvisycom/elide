@@ -182,12 +182,14 @@ impl PdfDocumentLoader {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::CapabilityUnavailable`](elide_core::ErrorKind::CapabilityUnavailable)
+/// [`ErrorKind::CapabilityUnavailable`]
 /// for a page that draws text whose glyphs can't be placed (in a font whose
 /// advances can't be known, or written vertically):
 /// where its glyphs land is up to each viewer, so it can be redacted only from
 /// its render, which needs the `render` feature and a raster mode other than
 /// `Never`.
+///
+/// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
 fn placed(blocks: Vec<TextBlock>) -> Result<Vec<TextBlock>> {
     if let Some(block) = blocks.iter().find(|block| block.unplaced) {
         return Err(Error::capability_unavailable(format!(

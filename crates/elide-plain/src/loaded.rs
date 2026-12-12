@@ -52,8 +52,11 @@ impl ReadText {
 
 /// The handler a loader read, the charset it read it in, and what it
 /// stripped: the runs of terminal control sequences
-/// ([`control`](crate::control)), recorded as
-/// [`Undisplayed`](HiddenContent::Undisplayed) content.
+/// ([`control`]), recorded as
+/// [`Undisplayed`] content.
+///
+/// [`control`]: crate::control
+/// [`Undisplayed`]: HiddenContent::Undisplayed
 #[derive(Debug)]
 pub(crate) struct Loaded<H> {
     /// The handler over what stayed.

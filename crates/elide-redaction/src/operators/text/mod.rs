@@ -2,10 +2,11 @@
 //!
 //! Each operates on the text under an entity, through one implementation over
 //! every [`TextRedactable`] modality: plain text, table cells, and metadata
-//! fields. The shipped operators are re-exported from [`operators`](super),
+//! fields. The shipped operators are re-exported from [`operators`],
 //! the public surface; this module is an internal grouping.
 //!
 //! [`TextRedactable`]: elide_core::modality::TextRedactable
+//! [`operators`]: super
 
 mod clamp;
 #[cfg(feature = "aes")]

@@ -25,8 +25,10 @@ use crate::buffer::Untagged;
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a tag block's declared size overruns the
+/// [`ErrorKind::MalformedInput`] if a tag block's declared size overruns the
 /// file.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 #[cfg(feature = "mp3")]
 pub(crate) fn strip_mp3(bytes: &[u8]) -> Result<Untagged> {
     let mut tags = 0;
@@ -270,8 +272,10 @@ const WAV_PADDING_CHUNKS: [&[u8; 4]; 3] = [b"JUNK", b"PAD ", b"FLLR"];
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes are not a RIFF `WAVE` file or a
+/// [`ErrorKind::MalformedInput`] if the bytes are not a RIFF `WAVE` file or a
 /// chunk overruns it.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 #[cfg(feature = "wav")]
 pub(crate) fn strip_wav(bytes: &[u8]) -> Result<Untagged> {
     if bytes.len() < 12 || !bytes.starts_with(b"RIFF") || &bytes[8..12] != b"WAVE" {

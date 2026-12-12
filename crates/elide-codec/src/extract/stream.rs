@@ -18,12 +18,14 @@ use crate::{FlaggedItem, FormatId, Stream};
 /// document stores across several items is read whole; reads and redacts by
 /// decoded offset, across items; and lifts a chunk-local finding to source
 /// coordinates via the [`SourceAddresser`]. It owns the decoded items; the
-/// format's [`Native`](crate::Native) document reads the redacted ones through
-/// [`items`](Self::items) to write the document out.
+/// format's [`Native`] document reads the redacted ones through
+/// [`items`] to write the document out.
 ///
 /// It is named after the format it was decoded from.
 ///
 /// [`Chunk`]: elide_core::modality::Chunk
+/// [`Native`]: crate::Native
+/// [`items`]: Self::items
 #[derive(Component)]
 pub struct ExtractStream<A> {
     #[component(name)]
@@ -97,7 +99,7 @@ impl<A: Send + Sync + 'static> ExtractStream<A> {
     /// The decoded span `location` addresses, checked against the text.
     ///
     /// A resolved location is addressed by its decoded
-    /// [`range`](TextLocation::range) alone, the span a read covers; its
+    /// [`range`] alone, the span a read covers; its
     /// source references describe it but never narrow it. A reviewer mark has
     /// no span yet: each of its references is reverse-resolved via
     /// [`SourceAddresser::locate_source`], and together they must cover one
@@ -111,6 +113,7 @@ impl<A: Send + Sync + 'static> ExtractStream<A> {
     /// text between them would leave bytes unredacted under a green audit.
     ///
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    /// [`range`]: TextLocation::range
     fn span_for(&self, location: &TextLocation) -> Result<Range<usize>> {
         let state = &self.state;
         let TextLocation::Marked(mark) = location else {

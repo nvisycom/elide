@@ -66,10 +66,12 @@ impl PageStream {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::CapabilityUnavailable`](elide_core::ErrorKind::CapabilityUnavailable)
+    /// [`ErrorKind::CapabilityUnavailable`]
     /// for a page replaced by its render that nothing read: its text layer is
     /// gone, and with no image pipeline to detect on the render, whatever the
     /// page shows would ship unredacted.
+    ///
+    /// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
     pub(super) fn scanned(&self) -> Result<Option<ScannedPage>> {
         if self.replaced && !self.read.load(Ordering::Relaxed) {
             return Err(Error::capability_unavailable(format!(
@@ -96,8 +98,10 @@ impl PageStream {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput)
+    /// [`ErrorKind::MalformedInput`]
     /// if it names another page.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn on_this_page(&self, location: &ImageLocation) -> Result<()> {
         match location.page {
             Some(page) if page.get() != self.number => Err(Error::malformed(format!(

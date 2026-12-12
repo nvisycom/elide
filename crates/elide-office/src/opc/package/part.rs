@@ -18,8 +18,8 @@ use crate::opc::xml::attributes::TextAttribute;
 /// `word/media/image1.png`).
 ///
 /// A newtype so a part is never addressed by a bare `String`: extraction hands
-/// these back on every [`Block`](crate::opc::Block), and a
-/// [`Replacement`](crate::opc::Replacement) targets one. Held as a [`HipStr`]
+/// these back on every [`Block`], and a
+/// [`Replacement`] targets one. Held as a [`HipStr`]
 /// so a path clones cheaply (short paths inline; longer ones share).
 ///
 /// OPC part names are ASCII case-insensitive, so two paths are equal, hash
@@ -27,6 +27,9 @@ use crate::opc::xml::attributes::TextAttribute;
 /// `word/media/Logo.png` is the part a relationship to `media/logo.png`
 /// targets. The path keeps the spelling it was made with, so a part read from
 /// the archive is written back under its own name.
+///
+/// [`Block`]: crate::opc::Block
+/// [`Replacement`]: crate::opc::Replacement
 #[derive(Debug, Clone)]
 pub(crate) struct PartPath(HipStr<'static>);
 
@@ -50,11 +53,13 @@ impl PartPath {
 
     /// The path's file extension: the text after the last `.` of the final path
     /// segment, as written, or `None` if the final segment has no `.`. Use
-    /// [`has_extension`](Self::has_extension) for a case-insensitive check.
+    /// [`has_extension`] for a case-insensitive check.
     ///
     /// The OPC content-types manifest keys on this extension, and it treats a
     /// leading-dot name as extension-only: `_rels/.rels` has extension `rels`
     /// (matching `<Default Extension="rels">`), so this does too.
+    ///
+    /// [`has_extension`]: Self::has_extension
     #[must_use]
     pub(crate) fn extension(&self) -> Option<&str> {
         self.as_str()
@@ -173,7 +178,9 @@ impl From<String> for PartPath {
 /// hold element text.
 ///
 /// Whatever its role, an XML part's [text
-/// attributes](PartClassifier::text_attributes) are redacted as well.
+/// attributes] are redacted as well.
+///
+/// [text attributes]: PartClassifier::text_attributes
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PartRole {
     /// Redact the element text (text/comment/CDATA events) of this XML part.
@@ -242,7 +249,9 @@ pub(crate) trait PartClassifier {
 
     /// The names the format holds to rules of their own, and the attributes
     /// that refer to them; each is among the
-    /// [`text_attributes`](Self::text_attributes).
+    /// [`text_attributes`].
+    ///
+    /// [`text_attributes`]: Self::text_attributes
     fn names(&self) -> &'static Names {
         &Names::NONE
     }

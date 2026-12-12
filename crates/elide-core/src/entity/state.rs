@@ -1,5 +1,7 @@
-//! [`State`]: what an [`Entity`](super::Entity) says, as its trail records
+//! [`State`]: what an [`Entity`] says, as its trail records
 //! it.
+//!
+//! [`Entity`]: super::Entity
 
 use std::ops::Range;
 
@@ -29,7 +31,9 @@ use crate::primitive::{Confidence, LanguageTag};
 )]
 pub(crate) struct State<M: Modality> {
     /// What kind of sensitive information this is (resolved via a
-    /// [`LabelCatalog`](super::LabelCatalog)).
+    /// [`LabelCatalog`]).
+    ///
+    /// [`LabelCatalog`]: super::LabelCatalog
     #[cfg_attr(
         feature = "schema",
         schemars(description = "What kind of sensitive information this is, by label id.")

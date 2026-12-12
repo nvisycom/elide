@@ -136,7 +136,9 @@ impl<M: Modality> Manual<M> {
     pub(crate) const TAG: u8 = 8;
 
     /// The reviewer `by`'s decision recording `intent` at `location`, with no
-    /// rationale. Attach one with [`with_attribution`](Self::with_attribution).
+    /// rationale. Attach one with [`with_attribution`].
+    ///
+    /// [`with_attribution`]: Self::with_attribution
     pub fn new(
         by: impl Into<HipStr<'static>>,
         intent: ManualIntent,
@@ -167,11 +169,16 @@ impl<M: Modality> Manual<M> {
 
 /// Which reviewer decision a [`Manual`] event records, with what it set.
 ///
-/// A verdict, [`Suppress`](ManualIntent::Suppress) a false positive or
-/// [`Confirm`](ManualIntent::Confirm) a finding, or an amendment,
-/// [`Relabel`](ManualIntent::Relabel) it or
-/// [`Relocate`](ManualIntent::Relocate) it to the event's location. A miss a
+/// A verdict, [`Suppress`] a false positive or
+/// [`Confirm`] a finding, or an amendment,
+/// [`Relabel`] it or
+/// [`Relocate`] it to the event's location. A miss a
 /// reviewer adds is an [`Included`] event, which starts its entity.
+///
+/// [`Suppress`]: ManualIntent::Suppress
+/// [`Confirm`]: ManualIntent::Confirm
+/// [`Relabel`]: ManualIntent::Relabel
+/// [`Relocate`]: ManualIntent::Relocate
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "intent", rename_all = "snake_case"))]
@@ -211,7 +218,9 @@ pub enum ManualIntent {
     /// A reviewer moved the entity to the event's location.
     Relocate,
     /// A reviewer confirmed a finding (a true positive): it is redacted, even
-    /// after an earlier [`Suppress`](Self::Suppress).
+    /// after an earlier [`Suppress`].
+    ///
+    /// [`Suppress`]: Self::Suppress
     #[cfg_attr(
         feature = "schema",
         schemars(

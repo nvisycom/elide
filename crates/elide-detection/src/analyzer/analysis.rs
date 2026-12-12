@@ -12,16 +12,19 @@ pub struct Analysis<M: Modality> {
     /// chunk's findings, then what the layers dropped from it, in the order
     /// dropped.
     ///
-    /// A dropped entity is [suppressed](Entity::is_suppressed), so redaction
+    /// A dropped entity is [suppressed], so redaction
     /// leaves it alone; its trail holds a [`Dropped`] event naming the layer
     /// that dropped it and, for a lost overlap, the entity that won, which may
-    /// be dropped too. A [`Discard`](crate::filter::Discard) layer leaves
+    /// be dropped too. A [`Discard`] layer leaves
     /// some of them out, such as what the request's catalog drops, but for an
     /// entity a drop kept lost to, so a loser's winner is always here. With
-    /// [`Discard::all`](crate::filter::Discard::all) as the first layer,
+    /// [`Discard::all`] as the first layer,
     /// only the findings are here.
     ///
     /// [`Dropped`]: elide_core::audit::detection::Dropped
+    /// [suppressed]: Entity::is_suppressed
+    /// [`Discard`]: crate::filter::Discard
+    /// [`Discard::all`]: crate::filter::Discard::all
     pub entities: Vec<Entity<M>>,
     /// The enrichment artifact the analysis produced (or was seeded with): the
     /// OCR `Layout` / STT `Transcription` the recognizers read. Carried out
@@ -54,8 +57,10 @@ impl<M: Modality> Analysis<M> {
         Self::new(Vec::new()).with_artifact(artifact)
     }
 
-    /// Attach the enrichment [`artifact`](Self::artifact) the analysis produced,
+    /// Attach the enrichment [`artifact`] the analysis produced,
     /// `Some` when it enriched (even to an empty artifact), `None` otherwise.
+    ///
+    /// [`artifact`]: Self::artifact
     #[must_use]
     pub fn with_artifact(mut self, artifact: Option<M::Artifact>) -> Self {
         self.artifact = artifact;

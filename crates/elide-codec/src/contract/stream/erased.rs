@@ -70,12 +70,16 @@ impl<M: Modality, S: Stream<M>> DynStream<M> for S {
 /// It holds the stream type-erased together with the function that recovers it
 /// as a [`Stream<M>`] of its modality. A function pointer outlives any borrow,
 /// so it erases into `Any` while the stream itself stays borrowed; the engine's
-/// [`downcast_mut`](Self::downcast_mut) by modality is the only downcast.
+/// [`downcast_mut`] by modality is the only downcast.
+///
+/// [`downcast_mut`]: Self::downcast_mut
 pub struct StreamMut<'a> {
     stream: &'a mut (dyn Any + Send + Sync),
     /// A [`Cast<M>`] for the stream's modality `M`.
     cast: Box<dyn Any + Send + Sync>,
-    /// The stream's modality's [name](Modality::NAME).
+    /// The stream's modality's [name].
+    ///
+    /// [name]: Modality::NAME
     modality: &'static str,
 }
 
@@ -89,7 +93,9 @@ impl<'a> StreamMut<'a> {
         }
     }
 
-    /// The [name](Modality::NAME) of the stream's modality (`text`, `image`).
+    /// The [name] of the stream's modality (`text`, `image`).
+    ///
+    /// [name]: Modality::NAME
     #[must_use]
     pub fn modality(&self) -> &'static str {
         self.modality

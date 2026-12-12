@@ -4,9 +4,11 @@
 //! `&`), while its address spans the *raw* source. Escapes
 //! compress, `&amp;` is 5 raw bytes but 1 decoded byte, so a decoded offset is
 //! not a raw offset once a reference has been passed. The map records the
-//! correspondence as a list of contiguous [`runs`](OffsetRun): identity
+//! correspondence as a list of contiguous [`runs`]: identity
 //! stretches where decoded and raw advance one-for-one, and atomic entity runs
 //! that map a decoded reference onto its whole raw spelling.
+//!
+//! [`runs`]: OffsetRun
 
 use std::ops::Range;
 
@@ -26,8 +28,11 @@ pub enum RunKind {
 /// `decoded` is local to the text (its decoded form starts at 0); `raw` is
 /// **source-absolute**, a byte range in the containing document or part, ready
 /// to hand back as a source pointer without any further offset math. For an
-/// [`Identity`](RunKind::Identity) run the two ranges are equal length; for an
-/// [`Entity`](RunKind::Entity) run they need not be.
+/// [`Identity`] run the two ranges are equal length; for an
+/// [`Entity`] run they need not be.
+///
+/// [`Identity`]: RunKind::Identity
+/// [`Entity`]: RunKind::Entity
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OffsetRun {
     /// What kind of run this is.
@@ -293,7 +298,7 @@ impl OffsetMap {
 
     /// Translate a source-absolute `raw` byte range into the decoded byte
     /// range(s) it corresponds to, the inverse of
-    /// [`raw_ranges`](Self::raw_ranges).
+    /// [`raw_ranges`].
     ///
     /// The entity atomicity is symmetric: as a decoded range touching an entity
     /// pulls in that entity's whole raw bytes, a raw range touching an entity
@@ -302,6 +307,8 @@ impl OffsetMap {
     /// within an identity run maps one-for-one; one spanning several runs yields
     /// several ranges; contiguous decoded ranges coalesce. Returns empty for an
     /// empty range or one outside the mapped raw text.
+    ///
+    /// [`raw_ranges`]: Self::raw_ranges
     pub fn decoded_ranges(&self, raw: Range<usize>) -> Vec<Range<usize>> {
         // Runs may lie out of raw order, so every one is read.
         translate(&self.runs, raw, |run| &run.raw, |run| &run.decoded)

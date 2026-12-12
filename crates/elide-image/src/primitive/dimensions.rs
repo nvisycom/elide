@@ -9,11 +9,15 @@ use super::Coordinate;
 /// [`Coordinate`]).
 ///
 /// `Dimensions<u32>` is an image or canvas size in whole pixels;
-/// `Dimensions<f64>` a fractional extent. Paired with a [`Point`](super::Point)
-/// origin, it constructs a [`BoundingBox`](super::BoundingBox). It also converts
+/// `Dimensions<f64>` a fractional extent. Paired with a [`Point`]
+/// origin, it constructs a [`BoundingBox`]. It also converts
 /// between normalized `0.0..=1.0` coordinates (what vision models typically emit)
 /// and absolute pixels; see
-/// [`UnitBoundingBoxExt::denormalize`](super::UnitBoundingBoxExt::denormalize).
+/// [`UnitBoundingBoxExt::denormalize`].
+///
+/// [`Point`]: super::Point
+/// [`BoundingBox`]: super::BoundingBox
+/// [`UnitBoundingBoxExt::denormalize`]: super::UnitBoundingBoxExt::denormalize
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Dimensions<C: Coordinate> {

@@ -109,7 +109,9 @@ impl MetaTag {
     ///
     /// The field is named by its `name`, `property`, `itemprop`, or `http-equiv`.
     /// A name this table does not know is still a field, labelled
-    /// [`UNRESOLVED`](builtins::UNRESOLVED).
+    /// [`UNRESOLVED`].
+    ///
+    /// [`UNRESOLVED`]: builtins::UNRESOLVED
     pub(crate) fn label(&self) -> Option<LabelRef> {
         if self.renders() {
             return None;

@@ -9,11 +9,14 @@
 ///
 /// The variants are always present — naming a format is data, independent of
 /// whether this build can decode it. Whether a codec is compiled in is a
-/// separate, runtime question: [`can_decode`](Self::can_decode) answers it, and
-/// [`ImageBuffer::open`](crate::ImageBuffer::open) returns a capability error
+/// separate, runtime question: [`can_decode`] answers it, and
+/// [`ImageBuffer::open`] returns a capability error
 /// for a format whose feature is off. This lets a caller that only needs to
 /// *name* a format (a remote OCR backend that never decodes locally) do so in
 /// any build.
+///
+/// [`can_decode`]: Self::can_decode
+/// [`ImageBuffer::open`]: crate::ImageBuffer::open
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
@@ -33,7 +36,9 @@ impl ImageFormat {
     ///
     /// A filename-based *hint* only, and independent of build features: the
     /// authoritative format is the one the caller resolved at ingestion, and
-    /// whether this build can decode it is [`can_decode`](Self::can_decode).
+    /// whether this build can decode it is [`can_decode`].
+    ///
+    /// [`can_decode`]: Self::can_decode
     #[must_use]
     pub fn from_extension(extension: &str) -> Option<Self> {
         match extension.to_ascii_lowercase().as_str() {
@@ -58,15 +63,19 @@ impl ImageFormat {
     ///
     /// The ingestion registry resolves format from a hint (extension, content
     /// type) and only sniffs as a last resort, so most callers already know the
-    /// format and pass it to [`open`](crate::ImageBuffer::open). This is for a
+    /// format and pass it to [`open`]. This is for a
     /// caller that genuinely has only bytes.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// the bytes are not a recognizable image, or
-    /// [`ErrorKind::CapabilityUnavailable`](elide_core::ErrorKind::CapabilityUnavailable)
+    /// [`ErrorKind::CapabilityUnavailable`]
     /// for a recognized format this crate does not model.
+    ///
+    /// [`open`]: crate::ImageBuffer::open
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    /// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
     pub fn detect(bytes: &[u8]) -> elide_core::Result<Self> {
         use elide_core::Error;
         let guessed = image::guess_format(bytes)

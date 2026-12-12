@@ -17,8 +17,10 @@ use uuid::Uuid;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 pub struct Decision {
-    /// The [id](super::Finding::id) of the finding, withheld or disclosed in
+    /// The [id] of the finding, withheld or disclosed in
     /// the same certificate.
+    ///
+    /// [id]: super::Finding::id
     pub id: Uuid,
     /// The reviewer.
     pub by: String,
@@ -57,7 +59,9 @@ pub enum Action {
 /// A reviewer: how many decisions they made, and when.
 ///
 /// Read from a certificate's decisions by
-/// [`Certificate::reviewers`](super::Certificate::reviewers).
+/// [`Certificate::reviewers`].
+///
+/// [`Certificate::reviewers`]: super::Certificate::reviewers
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reviewer {
     /// The reviewer, as the deployment named them.

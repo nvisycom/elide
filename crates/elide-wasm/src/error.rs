@@ -2,7 +2,9 @@
 //!
 //! A `wasm_bindgen` class rather than a bare `Error`, so a caller can tell an
 //! elide pipeline failure from any other with `e instanceof ElideError` and
-//! branch on its [`kind`](ElideError::kind).
+//! branch on its [`kind`].
+//!
+//! [`kind`]: ElideError::kind
 
 use elide::ErrorKind;
 use elide::primitive::LanguageTag;
@@ -43,7 +45,10 @@ const ERROR_KIND_SECTION: &str = ERROR_KIND;
 ///
 /// A JavaScript `catch` receives an `ElideError` instance: `e instanceof
 /// ElideError` distinguishes it from any other thrown value, and its
-/// [`kind`](Self::kind) and [`message`](Self::message) describe the failure.
+/// [`kind`] and [`message`] describe the failure.
+///
+/// [`kind`]: Self::kind
+/// [`message`]: Self::message
 #[wasm_bindgen]
 pub struct ElideError {
     kind: ErrorKind,
@@ -84,7 +89,9 @@ impl ElideError {
         self.kind
     }
 
-    /// A [`Configuration`](ErrorKind::Configuration) error with `message`.
+    /// A [`Configuration`] error with `message`.
+    ///
+    /// [`Configuration`]: ErrorKind::Configuration
     pub(crate) fn configuration(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::Configuration, message)
     }

@@ -2,10 +2,12 @@
 //!
 //! A recognizer is compiled once ([`Recognizer::pattern`]) or wired to a
 //! JS-callback [`Backend`] ([`Recognizer::ner`], [`Recognizer::llm`]) and handed
-//! to [`Analyzer::recognize`](crate::analyzer::Analyzer::recognize). The
+//! to [`Analyzer::recognize`]. The
 //! pattern and NER kinds recognize over any [`TextRecognizable`] modality, so
 //! one handle folds into any text-shaped stage; the LLM kind serves the text and
 //! image stages, and another stage refuses it when it is built.
+//!
+//! [`Analyzer::recognize`]: crate::analyzer::Analyzer::recognize
 
 mod llm;
 mod ner;
@@ -44,8 +46,10 @@ enum Kind {
 ///
 /// Built with [`Recognizer::pattern`], [`Recognizer::ner`] or
 /// [`Recognizer::llm`], and consumed by
-/// [`Analyzer::recognize`](crate::analyzer::Analyzer::recognize). Opaque: the
+/// [`Analyzer::recognize`]. Opaque: the
 /// wrapped recognizer is not `Clone`, so each handle is consumed when folded in.
+///
+/// [`Analyzer::recognize`]: crate::analyzer::Analyzer::recognize
 #[wasm_bindgen]
 pub struct Recognizer(Kind);
 

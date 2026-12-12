@@ -11,16 +11,19 @@ use crate::primitive::{LanguageClaim, LanguageTag};
 /// the subject), viewed together.
 ///
 /// A borrowed view built by
-/// [`Context::languages`](super::Context::languages); it
+/// [`Context::languages`]; it
 /// owns nothing, just the two slices, and folds them for the queries a
 /// recognizer runs — which language is primary, whether a language-scoped rule
 /// applies, attributing an entity to the language of its span.
 ///
 /// The asserted / detected distinction is deliberate: detection is unreliable on
 /// short, word-poor input, so a *detected* language never hard-filters a rule
-/// (only [`asserted_apply_to`](Self::asserted_apply_to) does), while ranking and
+/// (only [`asserted_apply_to`] does), while ranking and
 /// span attribution use both. A caller assertion is full confidence, so it sorts
 /// ahead of any detection.
+///
+/// [`Context::languages`]: super::Context::languages
+/// [`asserted_apply_to`]: Self::asserted_apply_to
 pub struct Languages<'a> {
     asserted: &'a [LanguageClaim],
     detected: &'a [LanguageClaim],

@@ -190,7 +190,9 @@ impl<'a> Layers<'a> {
 
     /// The visibility the expression `expression` (an operator and its
     /// operands) evaluates to, and how many levels its operands nest below
-    /// it, as [`evaluate`](Self::evaluate).
+    /// it, as [`evaluate`].
+    ///
+    /// [`evaluate`]: Self::evaluate
     fn operation(
         &self,
         expression: &[Object],

@@ -33,8 +33,10 @@ use crate::opc::{PartKind, PartRole, malformed_xml};
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Sanitization`](elide_core::ErrorKind::Sanitization) naming what survived or what dangles, or the
+/// [`ErrorKind::Sanitization`] naming what survived or what dangles, or the
 /// errors of [`sanitize`].
+///
+/// [`ErrorKind::Sanitization`]: elide_core::ErrorKind::Sanitization
 pub(crate) fn check(
     document: &[u8],
     policy: HiddenContentPolicy,
@@ -160,7 +162,9 @@ fn check_xml_part(index: &Index, part: &RawPart, sanitizer: &dyn Sanitizer) -> R
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if `raw` is not well-formed XML.
+/// [`ErrorKind::MalformedInput`] if `raw` is not well-formed XML.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 fn stray_text(raw: &str) -> Result<Option<String>> {
     let mut reader = Reader::from_str(raw);
     loop {

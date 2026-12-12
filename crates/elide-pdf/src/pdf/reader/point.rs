@@ -1,5 +1,7 @@
 //! [`Point`] and [`Vector`]: a position and a move in a 2-D space, as a
-//! [`Matrix`](super::Matrix) maps them.
+//! [`Matrix`] maps them.
+//!
+//! [`Matrix`]: super::Matrix
 
 use std::ops::{Add, Neg, Sub};
 

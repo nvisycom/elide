@@ -28,16 +28,19 @@ pub(crate) type MarkupItem = ExtractedItem<MarkupSpan>;
 /// The value is the text a reader sees: a text run's or an attribute value's
 /// character references (`&amp;`, `&#64;`, HTML's `&nbsp;`) are decoded, an
 /// attribute value's percent-encoded characters (`%40`) after them, and
-/// [`offsets`](Self::offsets) maps it back onto the raw bytes.
+/// [`offsets`] maps it back onto the raw bytes.
 ///
 /// [`ExtractedItem`]: elide_codec::extract::ExtractedItem
+/// [`offsets`]: Self::offsets
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MarkupSpan {
     /// The *inner* raw bytes the value was read from: a text run, an
     /// attribute value between its quotes, a comment body between `<!--` and
     /// `-->`, a CDATA payload between `<![CDATA[` and `]]>`.
     pub(crate) range: Range<usize>,
-    /// The map from the value back onto [`range`](Self::range).
+    /// The map from the value back onto [`range`].
+    ///
+    /// [`range`]: Self::range
     pub(crate) offsets: OffsetMap,
     /// How a new value is escaped where it lands.
     pub(crate) kind: SpanKind,
@@ -133,8 +136,10 @@ impl MarkupSpan {
     ///
     /// # Errors
     ///
-    /// [`Redaction`](elide_core::ErrorKind::Redaction) for a character
+    /// [`Redaction`] for a character
     /// `charset` lacks written into a comment.
+    ///
+    /// [`Redaction`]: elide_core::ErrorKind::Redaction
     pub(crate) fn write_back(&self, value: &str, charset: &Charset) -> Result<Option<Splice>> {
         let Some(Rewrite { raw, text }) = self.offsets.rewrite(&self.read, value) else {
             return Ok(None);

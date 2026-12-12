@@ -26,9 +26,11 @@ const FLAGGED_ATTRIBUTION: &str = "flagged-hidden-content";
 ///
 /// A flagged item is hidden content the policy chose to redact, so it is not
 /// kept merely because the caller's rules name none of its labels. A caller
-/// rule matching it still wins, [`Keep`](elide_redaction::operators::Keep)
+/// rule matching it still wins, [`Keep`]
 /// included. Only text and metadata streams flag items, so only their
 /// modalities have the rule; [`entities`] refuses an item flagged in any other.
+///
+/// [`Keep`]: elide_redaction::operators::Keep
 pub(crate) fn erase_rule<M: Modality>() -> Option<Rule<M>> {
     let rule: Box<dyn Any> = if TypeId::of::<M>() == TypeId::of::<Text>() {
         Box::new(removing::<Text>())
@@ -54,8 +56,8 @@ where
 
 /// One entity per item `stream` flags that `policy` selects.
 ///
-/// Under [`FlagEverything`](Disposition::FlagEverything) every item is
-/// selected. Under [`ScanAsContent`](Disposition::ScanAsContent) an item of a
+/// Under [`FlagEverything`] every item is
+/// selected. Under [`ScanAsContent`] an item of a
 /// metadata stream is selected when the scope's catalog declares its label,
 /// since its label is what the field is, whatever a recognizer finds in its
 /// value; an item of a text stream is not, since recognizers scan it like body
@@ -63,9 +65,13 @@ where
 ///
 /// # Errors
 ///
-/// [`ErrorKind::CapabilityUnavailable`](elide_core::ErrorKind::CapabilityUnavailable)
+/// [`ErrorKind::CapabilityUnavailable`]
 /// if a selected item's modality has no [`erase_rule`], so it would be kept
 /// unredacted.
+///
+/// [`FlagEverything`]: Disposition::FlagEverything
+/// [`ScanAsContent`]: Disposition::ScanAsContent
+/// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
 pub(crate) fn entities<M: Modality>(
     stream: &TypedStream<'_, M>,
     scope: &Scope,

@@ -297,7 +297,9 @@ impl<'d> Walk<'_, 'd> {
     ///
     /// # Errors
     ///
-    /// As [`walk_nested`](Self::walk_nested).
+    /// As [`walk_nested`].
+    ///
+    /// [`walk_nested`]: Self::walk_nested
     pub(super) fn walk_soft_mask(&mut self, mask: Mask<'d>) -> Result<()> {
         let inherited = Graphics {
             font: None,
@@ -352,13 +354,16 @@ impl<'d> Walk<'_, 'd> {
     /// however many tiles show it or times it is selected, and deleting it from
     /// the one stream removes it from every tile; its glyph boxes are held
     /// back, to be placed on its tiles once every cell is walked
-    /// ([`place_tiles`](Self::place_tiles)). Text it draws is set apart from
+    /// ([`place_tiles`]). Text it draws is set apart from
     /// the text around it by a gap on each side; one that draws none leaves no
     /// gap.
     ///
     /// # Errors
     ///
-    /// As [`walk_nested`](Self::walk_nested).
+    /// As [`walk_nested`].
+    ///
+    /// [`place_tiles`]: Self::place_tiles
+    /// [`walk_nested`]: Self::walk_nested
     pub(super) fn walk_pattern(&mut self, pattern: Nested<'d>) -> Result<()> {
         let inherited = Graphics {
             font: None,
@@ -393,10 +398,13 @@ impl<'d> Walk<'_, 'd> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
+    /// [`ErrorKind::ResourceLimit`] if
     /// the page's patterns would place more than [`MAX_TILED_GLYPHS`] glyph
     /// boxes, or compare them with more than [`MAX_COVERAGE_CHECKS`] regions,
-    /// or as [`placements`](Self::placements).
+    /// or as [`placements`].
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
+    /// [`placements`]: Self::placements
     pub(super) fn place_tiles(&mut self) -> Result<()> {
         // Only a pattern with text is placed, and those that paint it; one
         // drawing graphics alone needs no tiles.
@@ -463,10 +471,12 @@ impl<'d> Walk<'_, 'd> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
+    /// [`ErrorKind::ResourceLimit`] if
     /// it tiles more than [`MAX_TILED_GLYPHS`] times, its regions name more
     /// than [`MAX_TILE_CANDIDATES`] tiles, or cells paint it through more
     /// than [`MAX_XOBJECT_DEPTH`] others.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn placements(&self, id: ObjectId, placed: &mut Placements, nesting: usize) -> Result<()> {
         if placed.done.contains_key(&id) || !placed.active.insert(id) {
             return Ok(());
@@ -507,7 +517,9 @@ impl<'d> Walk<'_, 'd> {
     ///
     /// # Errors
     ///
-    /// As [`placements`](Self::placements).
+    /// As [`placements`].
+    ///
+    /// [`placements`]: Self::placements
     fn regions(
         &self,
         id: ObjectId,
@@ -614,8 +626,10 @@ impl<'d> Walk<'_, 'd> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit)
+    /// [`ErrorKind::ResourceLimit`]
     /// past [`MAX_WALKED_BYTES`] decoded or [`MAX_XOBJECT_WALKS`] walks.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn charge_walk(&mut self, decoded: usize) -> Result<()> {
         let Some(bytes) = self.decoded_remaining.checked_sub(decoded) else {
             return Err(Error::resource_limit(format!(

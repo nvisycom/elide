@@ -45,8 +45,10 @@ impl LanguageTag {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](crate::ErrorKind::MalformedInput) if `tag`
+    /// [`ErrorKind::MalformedInput`] if `tag`
     /// is not a well-formed BCP 47 tag.
+    ///
+    /// [`ErrorKind::MalformedInput`]: crate::ErrorKind::MalformedInput
     pub fn parse(tag: impl Into<HipStr<'static>>) -> Result<Self> {
         RawLanguageTag::parse(tag.into())
             .map(Self)

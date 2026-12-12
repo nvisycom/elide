@@ -55,7 +55,9 @@ where
     B: Backend<Request = NerRequest, Response = NerResponse>,
 {
     /// A NER recognizer over `backend`, named after the crate until
-    /// [`with_name`](Self::with_name) sets another.
+    /// [`with_name`] sets another.
+    ///
+    /// [`with_name`]: Self::with_name
     #[must_use]
     pub fn new(backend: B) -> Self {
         Self {
@@ -86,8 +88,10 @@ impl NerRecognizer<MockBackend> {
 }
 
 impl<B> NerRecognizer<B> {
-    /// Recognizer name: the one set with [`with_name`](Self::with_name), or the
+    /// Recognizer name: the one set with [`with_name`], or the
     /// crate name.
+    ///
+    /// [`with_name`]: Self::with_name
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name

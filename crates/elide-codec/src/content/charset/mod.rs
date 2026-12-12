@@ -181,8 +181,10 @@ impl Charset {
         Ok(Self::of(encoding, ascii && bytes.is_ascii(), source))
     }
 
-    /// Whether `label` names a charset [`read`](Self::read) decodes, so a
+    /// Whether `label` names a charset [`read`] decodes, so a
     /// declaration of it is one to follow.
+    ///
+    /// [`read`]: Self::read
     #[must_use]
     pub fn reads(label: &str) -> bool {
         encoding_for(label).is_some()
@@ -270,10 +272,12 @@ impl Charset {
     ///
     /// # Errors
     ///
-    /// [`Redaction`](elide_core::ErrorKind::Redaction) for a character the
+    /// [`Redaction`] for a character the
     /// charset lacks when the content came with no content type, as nothing
     /// could tell a reader the charset changed; and, the charset guessed, for
     /// text a reader would not guess back.
+    ///
+    /// [`Redaction`]: elide_core::ErrorKind::Redaction
     pub fn write(&self, text: &str) -> Result<ContentData> {
         let (bytes, utf8) = match self.encoded(text) {
             Ok(bytes) => (bytes, false),

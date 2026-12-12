@@ -42,10 +42,11 @@ use crate::context::RuleContext;
 pub struct Variant {
     /// Regex source. Compiled to a [`::regex::Regex`] by
     /// [`PatternRecognizer::build`]. An [`ENTITY_GROUP`] capture group, when
-    /// present, narrows each match to that group (see [Spans](Self#spans)).
+    /// present, narrows each match to that group (see [Spans]).
     ///
     /// [`PatternRecognizer::build`]: crate::PatternRecognizer
     /// [`ENTITY_GROUP`]: Self::ENTITY_GROUP
+    /// [Spans]: Self#spans
     pub regex: String,
     /// Confidence stamped on every match, before any
     /// post-recognition keyword boost.
@@ -121,14 +122,14 @@ fn default_score() -> Confidence {
 ///
 /// A rule groups several regex strategies under a shared entity-type
 /// candidate list plus a shared context-keyword list. Every variant emits
-/// the same [label](Pattern::labels) and shares the rule's
-/// [`context`](Pattern::context).
+/// the same [label] and shares the rule's
+/// [`context`].
 ///
 /// # Candidate labels
 ///
-/// [`labels`](Pattern::labels) is an ordered list, most-specific first. At
+/// [`labels`] is an ordered list, most-specific first. At
 /// recognize time the rule emits the **first** candidate the request's
-/// [catalog](elide_core::recognition::Context::catalog) declares, so
+/// [catalog] declares, so
 /// one pattern can serve consumers that opted into a fine-grained label and
 /// those that only enabled a coarser one. A rule that emits a single label
 /// carries a one-element list.
@@ -155,6 +156,10 @@ fn default_score() -> Confidence {
 /// ```
 ///
 /// [`PatternRecognizer`]: crate::PatternRecognizer
+/// [label]: Pattern::labels
+/// [`context`]: Pattern::context
+/// [`labels`]: Pattern::labels
+/// [catalog]: elide_core::recognition::Context::catalog
 #[derive(Debug, Clone, PartialEq, Builder, Deserialize)]
 #[builder(
     name = "PatternBuilder",
@@ -205,8 +210,10 @@ impl PatternBuilder {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Configuration`](elide_core::ErrorKind::Configuration) if
+    /// [`ErrorKind::Configuration`] if
     /// `name`, `labels`, or `variants` is unset.
+    ///
+    /// [`ErrorKind::Configuration`]: elide_core::ErrorKind::Configuration
     pub fn build(self) -> Result<Pattern> {
         self.try_build().map_err(Error::configuration)
     }

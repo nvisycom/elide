@@ -12,18 +12,22 @@ use hipstr::HipStr;
 
 use super::{Predicate, SharedOperator};
 
-/// What a [predicate rule](Rule::predicate) matches: the entity and its
+/// What a [predicate rule] matches: the entity and its
 /// context.
 ///
 /// A read-only bundle of everything a matcher can branch on: the
-/// [`entity`](Self::entity) under test, the [`catalog`](Self::catalog) that
+/// [`entity`] under test, the [`catalog`] that
 /// resolves a label's tags and metadata (empty when none was set), and the
-/// run [`scope`](Self::scope) carrying request context (purpose, audience,
+/// run [`scope`][Self::scope] carrying request context (purpose, audience,
 /// tags, languages, countries). A predicate reads whichever fields it needs
 /// and ignores the rest; new context lands here without changing any
 /// predicate's signature.
 ///
 /// [`Scope`]: elide_core::recognition::Scope
+/// [predicate rule]: Rule::predicate
+/// [`entity`]: Self::entity
+/// [`catalog`]: Self::catalog
+/// [Self::scope]: Self::scope
 #[non_exhaustive]
 pub struct MatchContext<'a, M: Modality> {
     /// The entity being matched, its label, confidence, location, and
@@ -90,7 +94,7 @@ impl<M: Modality> Matcher<M> {
 /// A matcher, the operator it runs, and an optional policy [`Attribution`].
 ///
 /// A [`Rule`] is a self-contained, first-class value: build it, attribute
-/// it with [`because`](Self::because), and hand it to [`Anonymizer::with`]
+/// it with [`because`], and hand it to [`Anonymizer::with`]
 /// / [`Anonymizer::with_multiple`]. Because the attribution is a field on the
 /// rule, it is bound to *this* rule structurally, there is no positional
 /// "attribute the last rule" step.
@@ -114,6 +118,7 @@ impl<M: Modality> Matcher<M> {
 ///
 /// [`Anonymizer::with`]: super::Anonymizer::with
 /// [`Anonymizer::with_multiple`]: super::Anonymizer::with_multiple
+/// [`because`]: Self::because
 #[must_use]
 pub struct Rule<M: Modality> {
     matcher: Matcher<M>,

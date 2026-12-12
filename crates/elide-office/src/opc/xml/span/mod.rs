@@ -1,11 +1,11 @@
 //! The XML span engine: locating the redactable byte ranges of a part's XML and
 //! rewriting text back into them.
 //!
-//! A [`StoredPart`](crate::opc::package::store::StoredPart) delegates here to turn raw XML
+//! A [`StoredPart`] delegates here to turn raw XML
 //! into [`Span`]s, a byte [`Range`] into the part's original bytes plus the
 //! [`BlockKind`] that says how the range is framed. A [`Span`] then knows how to
-//! [`decode`](Span::decode) its slice into logical text and how to
-//! [`escape`](Span::escape) a replacement for the context it lands in. Everything
+//! [`decode`] its slice into logical text and how to
+//! [`escape`] a replacement for the context it lands in. Everything
 //! operates on a bare `&str`; nothing here knows about packages or parts.
 //!
 //! The producers cover the kinds of PII-bearing text an OOXML part holds:
@@ -14,6 +14,10 @@
 //! cells, [`attribute_spans`] for the text attributes a format names, and
 //! [`relationship_spans`] for the external hyperlink `Target` values of a
 //! relationships part.
+//!
+//! [`StoredPart`]: crate::opc::package::store::StoredPart
+//! [`decode`]: Span::decode
+//! [`escape`]: Span::escape
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -63,9 +67,13 @@ pub(crate) enum BlockKind {
     Separator(char),
 }
 
-/// One redactable region of a part's XML: its byte [`range`](Span::range) into
-/// the original bytes, the [`kind`](Span::kind) of construct framing it, and
-/// how it joins the [`passage`](Span::passage) of the span before it.
+/// One redactable region of a part's XML: its byte [`range`] into
+/// the original bytes, the [`kind`] of construct framing it, and
+/// how it joins the [`passage`] of the span before it.
+///
+/// [`range`]: Span::range
+/// [`kind`]: Span::kind
+/// [`passage`]: Span::passage
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Span {
     /// The byte range into the part's original (BOM-inclusive) bytes.
@@ -137,8 +145,10 @@ impl Span {
     /// [`BlockKind`]. Text content is XML-escaped and an attribute value is fully
     /// escaped; a comment or CDATA replacement that would break its framing, and
     /// any replacement of a separator, is a fail-closed
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) error naming
+    /// [`ErrorKind::Processing`] error naming
     /// `part`.
+    ///
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub(crate) fn escape<'a>(&self, text: &'a str, part: &PartPath) -> Result<Cow<'a, str>> {
         match self.kind {
             BlockKind::Text => Ok(partial_escape(text)),
@@ -514,8 +524,10 @@ const SPACE_COLLAPSING_NAMESPACES: &[&str] = &[W, X];
 pub(crate) const PRESERVE_SPACE: &str = " xml:space=\"preserve\"";
 
 /// The run text elements of a part whose text drops its leading and trailing
-/// whitespace: those of a [space-collapsing namespace](SPACE_COLLAPSING_NAMESPACES)
+/// whitespace: those of a [space-collapsing namespace]
 /// that do not say how to treat space, each by where its start tag ends.
+///
+/// [space-collapsing namespace]: SPACE_COLLAPSING_NAMESPACES
 #[derive(Debug, Default)]
 pub(crate) struct CollapsingRuns(HashSet<usize>);
 
@@ -569,18 +581,22 @@ impl CollapsingRuns {
 const DELETIONS: &[&str] = &["del", "moveFrom"];
 
 /// Whether the start and end of the element `local` end the passage before
-/// them: a [deletion](DELETIONS), so text no longer in the document never
+/// them: a [deletion], so text no longer in the document never
 /// reads as one with the text around it, and a field character, so a field's
 /// instruction is a passage of its own. Inserted and moved-in text is live
 /// text and reads on with its neighbours.
+///
+/// [deletion]: DELETIONS
 fn is_passage_break(local: &str) -> bool {
     DELETIONS.contains(&local) || local == "fldChar"
 }
 
 /// Which passage the text spans of a part fall in: the text of one paragraph
 /// (`w:p`, `a:p`, a spreadsheet comment's `text`) reads as one passage, until
-/// a nested paragraph, a [passage break](is_passage_break), or a comment or CDATA
+/// a nested paragraph, a [passage break], or a comment or CDATA
 /// section interrupts it.
+///
+/// [passage break]: is_passage_break
 #[derive(Debug, Default)]
 struct Passages {
     /// The number of each open paragraph, innermost last.

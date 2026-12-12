@@ -45,21 +45,24 @@ where
     ) -> impl Future<Output = Result<()>> + Send;
 
     /// Enrich a batch of `subjects` in place, under one shared context. The batch
-    /// is a slice of what [`enrich`](Self::enrich) takes.
+    /// is a slice of what [`enrich`] takes.
     ///
-    /// The default runs [`enrich`](Self::enrich) for every subject concurrently.
+    /// The default runs [`enrich`] for every subject concurrently.
     /// An enricher
     /// backed by a provider that accepts several inputs in one round-trip (OCR,
     /// speech-to-text) overrides this to build one request per subject and issue a
-    /// single [`Backend::call_batch`](crate::backend::Backend::call_batch), turning
+    /// single [`Backend::call_batch`], turning
     /// N provider round-trips into one. It stays behavior-preserving: each subject
-    /// ends enriched exactly as a sequence of [`enrich`](Self::enrich) calls would
+    /// ends enriched exactly as a sequence of [`enrich`] calls would
     /// leave it, and an already-enriched subject is skipped.
     ///
     /// # Errors
     ///
     /// The first enrichment error; a batched enricher surfaces a whole-batch
     /// failure the same way, aborting the call before recognition.
+    ///
+    /// [`enrich`]: Self::enrich
+    /// [`Backend::call_batch`]: crate::backend::Backend::call_batch
     fn enrich_batch(
         &self,
         subjects: &mut [&mut Subject<M>],

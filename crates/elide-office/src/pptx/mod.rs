@@ -1,4 +1,4 @@
-//! [`SlideFormat`]: the PPTX format seam over the shared [`opc`](crate::opc)
+//! [`SlideFormat`]: the PPTX format seam over the shared [`opc`]
 //! engine.
 //!
 //! A presentation's user text lives as DrawingML `a:t` runs in its slides,
@@ -6,6 +6,8 @@
 //! text, with no shared-string indirection. So a PPTX is just the shared
 //! `OoxmlPackage` facade specialized to this format: the role each kind of part
 //! plays, and the element edits that sanitize it.
+//!
+//! [`opc`]: crate::opc
 
 mod sanitize;
 

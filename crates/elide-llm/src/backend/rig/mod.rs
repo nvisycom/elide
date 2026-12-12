@@ -31,11 +31,13 @@ use crate::provider::Provider;
 
 const TARGET: &str = "elide_llm::backend::rig";
 
-/// An [`LlmBackend`](crate::backend::LlmBackend) that calls a provider through the `rig` crate.
+/// An [`LlmBackend`] that calls a provider through the `rig` crate.
 ///
 /// Owns the provider's completion model (type-erased to [`DynModel`] at
 /// construction, so one field serves every provider) and the [`RigConfig`]
 /// driving sampling.
+///
+/// [`LlmBackend`]: crate::backend::LlmBackend
 pub struct RigBackend<M> {
     model: DynModel<Completion>,
     config: RigConfig,
@@ -144,8 +146,10 @@ impl Backend for RigBackend<Image> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if the PNG
+/// [`ErrorKind::Processing`] if the PNG
 /// re-encode fails.
+///
+/// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
 fn image_message(prompt: &str, data: &ImageData) -> Result<Message> {
     // The payload is already decoded; re-encode it to PNG (the media type the
     // API takes) without re-opening the bytes.

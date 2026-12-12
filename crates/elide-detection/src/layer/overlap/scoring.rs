@@ -13,10 +13,11 @@ use elide_core::primitive::Confidence;
 /// associative and commutative for the result not to depend on the members'
 /// order (both shipped scorings are).
 ///
-/// A scoring is a [`Component`]: its [`id`](Component::id) is recorded on the
+/// A scoring is a [`Component`]: its [`id`] is recorded on the
 /// fusion event, and names the [`FuseLayer`] it runs in.
 ///
 /// [`FuseLayer`]: super::FuseLayer
+/// [`id`]: Component::id
 pub trait Scoring: Component + Send + Sync {
     /// Combine two confidences into the merged score.
     fn score(&self, a: Confidence, b: Confidence) -> Confidence;

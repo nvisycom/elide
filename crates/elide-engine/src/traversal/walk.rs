@@ -15,8 +15,10 @@ use crate::pipeline::BoxFuture;
 ///
 /// Bundles the two things constant across the recursion — the `orchestrator`
 /// (for decoding blobs) and the `visitor` (the per-phase leaf behavior)
-/// — so [`parts`](Self::parts) recurses on `self` with only the document and
+/// — so [`parts`] recurses on `self` with only the document and
 /// its prefix as its moving cursor.
+///
+/// [`parts`]: Self::parts
 pub(crate) struct Walk<'a, V: PartVisitor> {
     orchestrator: &'a Orchestrator,
     visitor: &'a mut V,
@@ -35,10 +37,10 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
     /// leaf.
     ///
     /// Streams of a level are collected and handed to
-    /// [`visit_streams`](PartVisitor::visit_streams) together; blobs are
+    /// [`visit_streams`] together; blobs are
     /// decoded (through the orchestrator's registry) into their own child
     /// documents and recursed (post-order), each child then offered to
-    /// [`fold_child`](PartVisitor::fold_child). Returns whether anything in this
+    /// [`fold_child`]. Returns whether anything in this
     /// subtree changed the document, threaded up so a parent folds a child back
     /// only when its recursion changed it.
     ///
@@ -46,6 +48,9 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
     /// error. A blob no codec
     /// can read is offered to the visitor as [`Child::Unredactable`]; any other
     /// decode failure is a hard error.
+    ///
+    /// [`visit_streams`]: PartVisitor::visit_streams
+    /// [`fold_child`]: PartVisitor::fold_child
     pub(crate) fn parts<'s>(
         &'s mut self,
         document: &'s mut Document,

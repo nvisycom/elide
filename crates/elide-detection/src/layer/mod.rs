@@ -128,7 +128,7 @@ impl<M: Modality> From<Vec<Entity<M>>> for LayerOutput<M> {
 /// the analysis), and [`CatalogFilter`] (drop what the request did not ask
 /// for), which the analyzer runs innermost, after every other.
 ///
-/// A layer is a [`Component`]: its [`id`](Component::id) names it on
+/// A layer is a [`Component`]: its [`id`] names it on
 /// everything it drops.
 ///
 /// ```ignore
@@ -148,6 +148,7 @@ impl<M: Modality> From<Vec<Entity<M>>> for LayerOutput<M> {
 /// [`ThresholdLayer`]: filter::ThresholdLayer
 /// [`CatalogFilter`]: filter::CatalogFilter
 /// [`Discard`]: filter::Discard
+/// [`id`]: Component::id
 pub trait Layer<M: Modality>: Component + Send + Sync {
     /// Decide the fate of each of `entities` in the request `ctx`, and run
     /// the layers after it, `next`, on what it keeps.

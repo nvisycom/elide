@@ -12,8 +12,10 @@ use crate::xlsx::CellCoord;
 
 /// The body [`Stream<Tabular>`] of an XLSX workbook: each cell is independently
 /// addressable via a [`TabularLocation`] scoped by sheet name. Redactions land on
-/// its [`XlsxState`]; the [`XlsxDocument`](super::document::XlsxDocument)
+/// its [`XlsxState`]; the [`XlsxDocument`]
 /// re-packs from it.
+///
+/// [`XlsxDocument`]: super::document::XlsxDocument
 #[derive(Component)]
 #[component(name = "elide.tabular.xlsx")]
 pub(super) struct XlsxStream {

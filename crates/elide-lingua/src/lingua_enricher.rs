@@ -47,9 +47,11 @@ impl LinguaEnricher {
     ///
     /// # Errors
     ///
-    /// [`Configuration`](elide_core::ErrorKind::Configuration) when `lingua`
+    /// [`Configuration`] when `lingua`
     /// was compiled with none of `candidates`; its `common` and `all` features
     /// add languages.
+    ///
+    /// [`Configuration`]: elide_core::ErrorKind::Configuration
     pub fn restricted(candidates: impl IntoIterator<Item = LanguageTag>) -> Result<Self> {
         let candidates: Vec<LanguageTag> = candidates.into_iter().collect();
         let detector = LinguaDetector::for_languages(&candidates).ok_or_else(|| {

@@ -19,9 +19,12 @@ impl<'a> Builder<'a> {
     /// A font, a Type3 font's glyph procedures rebuilt as content with names
     /// resolved in its own resources, else in `at`'s scope. A simple font
     /// is given what the reader takes from its face or program: a standard
-    /// face's glyphs and widths ([`pin`](Self::pin)), or what the program it
-    /// embeds gives ([`pin_program`](Self::pin_program)), so every viewer
+    /// face's glyphs and widths ([`pin`]), or what the program it
+    /// embeds gives ([`pin_program`]), so every viewer
     /// selects and places its glyphs as the reader does.
+    ///
+    /// [`pin`]: Self::pin
+    /// [`pin_program`]: Self::pin_program
     pub(super) fn font<'s>(&mut self, dict: &'s Dictionary, at: At<'_, 's>) -> Result<Object>
     where
         'a: 's,
@@ -73,7 +76,10 @@ impl<'a> Builder<'a> {
     ///
     /// # Errors
     ///
-    /// As [`content`](Self::content) and [`charge`](Self::charge).
+    /// As [`content`] and [`charge`].
+    ///
+    /// [`content`]: Self::content
+    /// [`charge`]: Self::charge
     fn glyph_procedures<'s>(
         &mut self,
         dict: &'s Dictionary,
@@ -126,6 +132,8 @@ impl<'a> Builder<'a> {
     /// # Errors
     ///
     /// [`ErrorKind::ResourceLimit`] if what it writes is past the copy budget.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn pin<'s>(
         &mut self,
         standard: Standard,
@@ -181,6 +189,8 @@ impl<'a> Builder<'a> {
     ///
     /// [`ErrorKind::ResourceLimit`] if the program, or what is written, is
     /// past the copy budget.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn pin_program(&mut self, font: &Dictionary, out: &mut Dictionary) -> Result<()> {
         let source = self.source;
         if !Program::needed(source, font) {
@@ -207,6 +217,8 @@ impl<'a> Builder<'a> {
     /// # Errors
     ///
     /// [`ErrorKind::ResourceLimit`] if it is past the copy budget.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn differences<'n>(
         &mut self,
         names: impl Iterator<Item = Option<&'n str>> + Clone,
@@ -230,6 +242,8 @@ impl<'a> Builder<'a> {
     /// # Errors
     ///
     /// [`ErrorKind::ResourceLimit`] if they are past the copy budget.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn widths(&mut self, widths: &[f64; 256], out: &mut Dictionary) -> Result<()> {
         self.charge((widths.len() + 2) * VALUE_COST)?;
         out.set("FirstChar", 0);

@@ -15,11 +15,14 @@ use crate::operators::{Attempt, TryOperator};
 
 /// The text a clamped value collapses to.
 ///
-/// Either an [`Explicit`](Bucket::Explicit) label the caller wrote (a
+/// Either an [`Explicit`] label the caller wrote (a
 /// [`LocalizedText`], so it can carry per-language variants), or one
-/// [`Derived`](Bucket::Derived) from the threshold via a format template so
+/// [`Derived`] from the threshold via a format template so
 /// the caller doesn't repeat the number, `"{n}+"` renders `"90+"` for a
 /// ceiling of `90`.
+///
+/// [`Explicit`]: Bucket::Explicit
+/// [`Derived`]: Bucket::Derived
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -111,8 +114,6 @@ fn format_threshold(n: f64) -> String {
 /// directly as an [`Operator`] it erases a declined value (the safe
 /// default); wrap it in [`WithFallback`] to choose a different treatment.
 ///
-/// [`WithFallback`]: crate::operators::WithFallback
-///
 /// # Example
 ///
 /// ```
@@ -127,6 +128,8 @@ fn format_threshold(n: f64) -> String {
 /// let auto = Clamp::new().with_ceiling_auto(90.0);
 /// assert_eq!(auto.render("94", None), Some("90+".to_owned()));
 /// ```
+///
+/// [`WithFallback`]: crate::operators::WithFallback
 #[derive(Debug, Clone, Default, Component)]
 #[component(name = "clamp", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

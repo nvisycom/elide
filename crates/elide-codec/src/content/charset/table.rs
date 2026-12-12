@@ -10,8 +10,11 @@ use encoding_rs::{
 
 /// Whether `encoding` writes `c` as itself: every ASCII character but the
 /// escape and the shifts ISO-2022-JP switches its runs with, and past ASCII
-/// what [round-trips](text_round_trips) or its decoder alone
-/// [reads](ReadOnly).
+/// what [round-trips] or its decoder alone
+/// [reads].
+///
+/// [round-trips]: text_round_trips
+/// [reads]: ReadOnly
 pub(super) fn writes(encoding: &'static Encoding, c: char) -> bool {
     if encoding == ISO_2022_JP && matches!(c, '\x0E' | '\x0F' | '\x1B') {
         return false;
@@ -56,8 +59,10 @@ pub(super) enum Piece<'a> {
 }
 
 impl ReadOnly {
-    /// The table of `encoding`, if it is one of the [multi-byte](MULTI_BYTE)
+    /// The table of `encoding`, if it is one of the [multi-byte]
     /// charsets.
+    ///
+    /// [multi-byte]: MULTI_BYTE
     pub(super) fn of(encoding: &'static Encoding) -> Option<&'static Self> {
         static TABLES: [OnceLock<ReadOnly>; MULTI_BYTE.len()] =
             [const { OnceLock::new() }; MULTI_BYTE.len()];

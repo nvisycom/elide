@@ -1,5 +1,7 @@
-//! The HTTP client a [`RigBackend`](super::RigBackend) sends through: reqwest
+//! The HTTP client a [`RigBackend`] sends through: reqwest
 //! with exponential-backoff retry and tracing middleware.
+//!
+//! [`RigBackend`]: super::RigBackend
 
 use std::time::Duration;
 

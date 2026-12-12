@@ -21,9 +21,10 @@ pub struct NerRequest {
     /// bare names: zero-shot models such as GLiNER 2.0 use the
     /// descriptions for better performance. An empty set asks for no
     /// labels, so no spans: a backend answers it with an empty response
-    /// without calling its model (see [`wants_nothing`](Self::wants_nothing)).
+    /// without calling its model (see [`wants_nothing`]).
     ///
     /// [`Label`]: elide_core::entity::Label
+    /// [`wants_nothing`]: Self::wants_nothing
     pub labels: Option<Arc<[Label]>>,
     /// Caller-asserted language. Backends that support per-call
     /// language hinting use this; backends that don't ignore it.

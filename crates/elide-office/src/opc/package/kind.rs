@@ -4,8 +4,10 @@
 //! One table serves DOCX, PPTX, and XLSX: the three share OPC's packaging, its
 //! metadata and embedding parts, and DrawingML, and differ only in the content
 //! types of their own stories. A content type the table does not name is
-//! [`Unknown`](PartKind::Unknown), and the sanitizer refuses a document holding
+//! [`Unknown`], and the sanitizer refuses a document holding
 //! one rather than carry structure it cannot vouch for.
+//!
+//! [`Unknown`]: PartKind::Unknown
 
 use elide_core::redaction::HiddenContent;
 

@@ -14,7 +14,7 @@ use elide_core::primitive::LanguageTag;
 /// Polish NER model on Polish text, an English-only Whisper on English audio),
 /// but a recognizer or enricher holds a single backend. This decorator is that
 /// single backend: it reads each request's
-/// [`language`](elide_core::backend::Request::language) and dispatches to
+/// [`language`] and dispatches to
 /// the matching route, so the component above is unchanged.
 ///
 /// A request's route is chosen by, in order:
@@ -26,25 +26,31 @@ use elide_core::primitive::LanguageTag;
 ///    `en` route, and `en` to an `en-US` route when that is the only English one;
 /// 3. the fallback, for an unhinted request or one with no matching route.
 ///
-/// A [`call_batch`](Backend::call_batch) is partitioned by route: each route
+/// A [`call_batch`] is partitioned by route: each route
 /// receives one `call_batch` of its requests (in their original relative order),
 /// and the responses are scattered back so `responses[i]` still answers
 /// `requests[i]`. A batch whose requests all share one route passes through as a
 /// single call. Routes are called **sequentially**, like
-/// [`BatchChunked`](crate::limit::BatchChunked)'s windows.
+/// [`BatchChunked`]'s windows.
 ///
 /// All routes share one backend type `B`; to route across different backend
 /// implementations, make `B` an enum over them that implements [`Backend`].
 ///
 /// Each response names the model that produced it, so every request is
 /// attributed to the model of the route that served it.
+///
+/// [`language`]: elide_core::backend::Request::language
+/// [`call_batch`]: Backend::call_batch
+/// [`BatchChunked`]: crate::limit::BatchChunked
 pub struct LanguageRouted<B> {
     routes: Vec<(LanguageTag, B)>,
     fallback: B,
 }
 
 impl<B> LanguageRouted<B> {
-    /// Route every request to `fallback` until [`route`](Self::route)s are added.
+    /// Route every request to `fallback` until [`route`]s are added.
+    ///
+    /// [`route`]: Self::route
     #[must_use]
     pub fn new(fallback: B) -> Self {
         Self {

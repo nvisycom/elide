@@ -103,7 +103,10 @@ impl<'a> Builder<'a> {
     ///
     /// # Errors
     ///
-    /// As [`link`](Self::link) and [`flatten`](Self::flatten).
+    /// As [`link`] and [`flatten`].
+    ///
+    /// [`link`]: Self::link
+    /// [`flatten`]: Self::flatten
     fn annotations(
         &mut self,
         dict: &'a Dictionary,
@@ -160,8 +163,10 @@ impl<'a> Builder<'a> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+/// [`ErrorKind::MalformedInput`] if
 /// the content can't be encoded.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 fn drawn(appearances: Vec<Flattened>, resources: &mut Dictionary) -> Result<Vec<u8>> {
     let mut drawn = Vec::with_capacity(appearances.len() * 5);
     let (mut forms, mut states) = (Fresh::new("Annot"), Fresh::new("AnnotGS"));

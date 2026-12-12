@@ -7,16 +7,19 @@
 //! first. `elide` ships each pass's contract but no model — the browser supplies
 //! that through a JS-callback [`Backend`] ([`Enricher::language`],
 //! [`Enricher::ocr`], [`Enricher::stt`]). Each returns an [`Enricher`] handed to
-//! [`Analyzer::enrich`](crate::analyzer::Analyzer::enrich).
+//! [`Analyzer::enrich`].
 //!
 //! A handle is one opaque class regardless of which enricher it wraps, so a
 //! caller can pass a mixed list — a language enricher beside an OCR enricher —
 //! to one stage. Which enrichers a stage accepts is a modality question:
 //! language detection applies to every stage, OCR only to image, STT only to
 //! audio. An enricher offered to a stage it does not support fails the stage's
-//! build with a [`Configuration`](elide::ErrorKind::Configuration)
+//! build with a [`Configuration`]
 //! error. The published TypeScript brands each handle with its supported
 //! modalities so this mismatch is also a compile-time error.
+//!
+//! [`Analyzer::enrich`]: crate::analyzer::Analyzer::enrich
+//! [`Configuration`]: elide::ErrorKind::Configuration
 
 mod language;
 mod ocr;
@@ -58,9 +61,11 @@ impl Kind {
 /// A pre-recognition enricher, ready to fold into a modality's analyzer.
 ///
 /// Built with [`Enricher::language`], [`Enricher::ocr`], or [`Enricher::stt`],
-/// and consumed by [`Analyzer::enrich`](crate::analyzer::Analyzer::enrich). One
+/// and consumed by [`Analyzer::enrich`]. One
 /// class wraps every enricher kind, so a mixed list is one `Enricher[]`; the
 /// stage rejects a kind it does not support.
+///
+/// [`Analyzer::enrich`]: crate::analyzer::Analyzer::enrich
 #[wasm_bindgen]
 pub struct Enricher(Kind);
 
@@ -74,7 +79,7 @@ impl Enricher {
     /// `{ language, confidence, start?, end? }`: a BCP-47 tag, the confidence
     /// in `[0, 1]`, and the byte span it covers when not the whole text.
     /// `candidates` are the languages asserted with
-    /// [`Orchestrator::with_languages`](crate::orchestrator::Orchestrator::with_languages)
+    /// [`Orchestrator::with_languages`]
     /// to choose among, empty for any; with one asserted language the callback
     /// is not called. The resulting [`Enricher`] applies to every stage.
     ///
@@ -82,6 +87,8 @@ impl Enricher {
     ///
     /// Rejects a `languageRouted` backend: a detection request has no
     /// language to route by, since finding it is the request's job.
+    ///
+    /// [`Orchestrator::with_languages`]: crate::orchestrator::Orchestrator::with_languages
     #[wasm_bindgen(js_name = language)]
     pub fn language(backend: Backend) -> Result<Enricher, ElideError> {
         if backend.routes_by_language() {

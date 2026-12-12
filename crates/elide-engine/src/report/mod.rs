@@ -4,17 +4,23 @@
 //! [`AnalyzedDocument`]; applying the report yields an [`AppliedReport`].
 //!
 //! Detection yields two parallel structures, keyed the same way (by each part's
-//! [`PartId`](crate::PartId) path) but carrying opposite things. The [`Report`]
+//! [`PartId`] path) but carrying opposite things. The [`Report`]
 //! holds *references*, each entity a location into its part plus its audit
-//! trail, which a [`Review`](crate::review::Review) changes before
-//! [`anonymize_with`](crate::Orchestrator::anonymize_with). The [`Artifacts`]
+//! trail, which a [`Review`] changes before
+//! [`anonymize_with`]. The [`Artifacts`]
 //! holds *content*, the enrichment those locations point into (an image's OCR
 //! `Layout`, an audio clip's STT `Transcription`), kept out of the report so it
 //! stays references-only. Persist both across a review gap and hand them to
-//! [`re_analyze`](crate::Orchestrator::re_analyze) to re-recognize without
+//! [`re_analyze`] to re-recognize without
 //! re-enriching.
 //!
-//! How they cross a process boundary lives in [`schema`](crate::schema).
+//! How they cross a process boundary lives in [`schema`].
+//!
+//! [`PartId`]: crate::PartId
+//! [`Review`]: crate::review::Review
+//! [`anonymize_with`]: crate::Orchestrator::anonymize_with
+//! [`re_analyze`]: crate::Orchestrator::re_analyze
+//! [`schema`]: crate::schema
 
 mod applied;
 mod artifacts;
@@ -39,12 +45,16 @@ pub(crate) use self::walk::{CharsetRecord, Kinded, Seen, StrippedRecord, WalkRec
 
 /// The result of an analysis: its findings and the enrichment behind them.
 ///
-/// [`report`](Self::report) holds the detected entities (references into the
-/// document). [`artifacts`](Self::artifacts) holds the enrichment content (OCR
+/// [`report`] holds the detected entities (references into the
+/// document). [`artifacts`] holds the enrichment content (OCR
 /// `Layout`, STT `Transcription`) they were found in, kept apart because a
 /// report is references only. Persist both across a review gap and hand them to
-/// [`re_analyze`](crate::Orchestrator::re_analyze) to re-recognize without
+/// [`re_analyze`] to re-recognize without
 /// re-enriching.
+///
+/// [`report`]: Self::report
+/// [`artifacts`]: Self::artifacts
+/// [`re_analyze`]: crate::Orchestrator::re_analyze
 pub struct AnalyzedDocument {
     /// The detected entities, grouped by part.
     pub report: Report,

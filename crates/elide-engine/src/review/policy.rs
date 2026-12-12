@@ -1,6 +1,8 @@
 //! [`ReviewPolicy`]: which reviewer edits an orchestrator accepts, the
 //! [`ProposedEdit`] it judges, and the standard policies, [`Protect`] and
-//! [`RequireReason`], combined with [`and`](ReviewPolicy::and).
+//! [`RequireReason`], combined with [`and`].
+//!
+//! [`and`]: ReviewPolicy::and
 
 use std::collections::HashSet;
 
@@ -16,12 +18,12 @@ use crate::PartId;
 /// The orchestrator shows the policy each edit of a review in turn, as a
 /// [`ProposedEdit`], against the part as the edits before it left it. An `Err`
 /// refuses the edit, and with it the whole review: the report is left as it
-/// was. Return one of kind [`Refused`](elide_core::ErrorKind::Refused).
+/// was. Return one of kind [`Refused`].
 ///
 /// Each standard policy checks one thing: [`Protect`] keeps labels from being
 /// narrowed, and [`RequireReason`] wants every narrowing edit explained.
 /// Combine them, and policies of the deployment's own, with
-/// [`and`](Self::and); a closure taking a `&ProposedEdit` is a policy too,
+/// [`and`]; a closure taking a `&ProposedEdit` is a policy too,
 /// such as one letting only some actors narrow.
 ///
 /// The actor a policy reads is the one the deployment named when it applied
@@ -29,6 +31,8 @@ use crate::PartId;
 /// review carries.
 ///
 /// [`Orchestrator::review`]: crate::Orchestrator::review
+/// [`Refused`]: elide_core::ErrorKind::Refused
+/// [`and`]: Self::and
 pub trait ReviewPolicy: Send + Sync {
     /// Accept `edit`, or refuse it.
     ///

@@ -3,8 +3,10 @@
 //!
 //! The toolkit's report keeps no values, so what each entity matched is read
 //! from the documents between detection and redaction, with
-//! [`Orchestrator::read`](elide::Orchestrator::read) for what a part's stream
+//! [`Orchestrator::read`] for what a part's stream
 //! holds and from the enrichment artifacts for what OCR or a transcript holds.
+//!
+//! [`Orchestrator::read`]: elide::Orchestrator::read
 
 use std::collections::HashMap;
 use std::num::NonZeroU32;

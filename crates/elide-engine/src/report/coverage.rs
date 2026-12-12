@@ -29,15 +29,19 @@ use crate::PartId;
     )
 )]
 pub struct Analyzed {
-    /// The modality's [name](elide_core::modality::Modality::NAME) (`text`,
+    /// The modality's [name] (`text`,
     /// `image`).
+    ///
+    /// [name]: elide_core::modality::Modality::NAME
     pub modality: String,
     /// Each recognizer that searched its parts, in the order added.
     pub recognizers: Vec<ComponentId>,
     /// Each enricher whose output its recognizers searched (an OCR or
     /// speech-to-text model), in the order run. A
-    /// [re-analysis](crate::Orchestrator::re_analyze) restores an earlier
+    /// [re-analysis] restores an earlier
     /// output rather than running the enricher again, and still lists it.
+    ///
+    /// [re-analysis]: crate::Orchestrator::re_analyze
     pub enrichers: Vec<ComponentId>,
 }
 

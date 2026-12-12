@@ -7,8 +7,8 @@
 //! standard 14 fonts and embeds no program may give no `/Widths`; a reader
 //! then supplies the face's own (see [`Standard`]). A simple font that embeds
 //! its program and gives none is given the program's by the rebuild (see
-//! [`Program`](super::Program)). This module reads each into a uniform [`WidthSource`] that answers
-//! [`advance`](WidthSource::advance) in text-space thousandths per unit of
+//! [`Program`]). This module reads each into a uniform [`WidthSource`] that answers
+//! [`advance`] in text-space thousandths per unit of
 //! font size (the unit `/Widths` and `/W` use, `1000` to the em). A Type3 font's `/Widths` are in its glyph space, so
 //! are scaled by its `/FontMatrix` into that unit.
 //!
@@ -18,6 +18,9 @@
 //! deletes. Every lookup is best-effort: a missing or unparseable table yields
 //! [`WidthSource::Unknown`], and the caller falls back to treating any
 //! positional move as a word boundary rather than failing.
+//!
+//! [`Program`]: super::Program
+//! [`advance`]: WidthSource::advance
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -67,7 +70,9 @@ impl WidthSource {
     ///
     /// A `/Type0` font's widths live on its descendant CIDFont; any other font is
     /// treated as simple (`/Widths` + `/FirstChar`). Anything missing or
-    /// unreadable yields [`Unknown`](WidthSource::Unknown).
+    /// unreadable yields [`Unknown`].
+    ///
+    /// [`Unknown`]: WidthSource::Unknown
     pub(crate) fn from_font(doc: &Document, font: &Dictionary) -> Self {
         if font.is_subtype(doc, b"Type0") {
             Self::from_type0(doc, font)

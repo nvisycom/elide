@@ -46,7 +46,9 @@ impl Error {
         }
     }
 
-    /// An [`MalformedInput`](ErrorKind::MalformedInput) error caused by `source`.
+    /// An [`MalformedInput`] error caused by `source`.
+    ///
+    /// [`MalformedInput`]: ErrorKind::MalformedInput
     pub fn malformed<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -54,7 +56,9 @@ impl Error {
         Self::new(ErrorKind::MalformedInput, source)
     }
 
-    /// An [`Configuration`](ErrorKind::Configuration) error caused by `source`.
+    /// An [`Configuration`] error caused by `source`.
+    ///
+    /// [`Configuration`]: ErrorKind::Configuration
     pub fn configuration<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -62,7 +66,9 @@ impl Error {
         Self::new(ErrorKind::Configuration, source)
     }
 
-    /// An [`Processing`](ErrorKind::Processing) error caused by `source`.
+    /// An [`Processing`] error caused by `source`.
+    ///
+    /// [`Processing`]: ErrorKind::Processing
     pub fn processing<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -70,7 +76,9 @@ impl Error {
         Self::new(ErrorKind::Processing, source)
     }
 
-    /// An [`ResourceLimit`](ErrorKind::ResourceLimit) error caused by `source`.
+    /// An [`ResourceLimit`] error caused by `source`.
+    ///
+    /// [`ResourceLimit`]: ErrorKind::ResourceLimit
     pub fn resource_limit<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -78,7 +86,9 @@ impl Error {
         Self::new(ErrorKind::ResourceLimit, source)
     }
 
-    /// An [`CapabilityUnavailable`](ErrorKind::CapabilityUnavailable) error caused by `source`.
+    /// An [`CapabilityUnavailable`] error caused by `source`.
+    ///
+    /// [`CapabilityUnavailable`]: ErrorKind::CapabilityUnavailable
     pub fn capability_unavailable<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -86,7 +96,9 @@ impl Error {
         Self::new(ErrorKind::CapabilityUnavailable, source)
     }
 
-    /// An [`Recognition`](ErrorKind::Recognition) error caused by `source`.
+    /// An [`Recognition`] error caused by `source`.
+    ///
+    /// [`Recognition`]: ErrorKind::Recognition
     pub fn recognition<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -94,7 +106,9 @@ impl Error {
         Self::new(ErrorKind::Recognition, source)
     }
 
-    /// An [`Redaction`](ErrorKind::Redaction) error caused by `source`.
+    /// An [`Redaction`] error caused by `source`.
+    ///
+    /// [`Redaction`]: ErrorKind::Redaction
     pub fn redaction<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -102,7 +116,9 @@ impl Error {
         Self::new(ErrorKind::Redaction, source)
     }
 
-    /// An [`Sanitization`](ErrorKind::Sanitization) error caused by `source`.
+    /// An [`Sanitization`] error caused by `source`.
+    ///
+    /// [`Sanitization`]: ErrorKind::Sanitization
     pub fn sanitization<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -110,7 +126,9 @@ impl Error {
         Self::new(ErrorKind::Sanitization, source)
     }
 
-    /// A [`NotFound`](ErrorKind::NotFound) error caused by `source`.
+    /// A [`NotFound`] error caused by `source`.
+    ///
+    /// [`NotFound`]: ErrorKind::NotFound
     pub fn not_found<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -118,7 +136,9 @@ impl Error {
         Self::new(ErrorKind::NotFound, source)
     }
 
-    /// An [`Integrity`](ErrorKind::Integrity) error caused by `source`.
+    /// An [`Integrity`] error caused by `source`.
+    ///
+    /// [`Integrity`]: ErrorKind::Integrity
     pub fn integrity<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -126,7 +146,9 @@ impl Error {
         Self::new(ErrorKind::Integrity, source)
     }
 
-    /// A [`Mismatch`](ErrorKind::Mismatch) error caused by `source`.
+    /// A [`Mismatch`] error caused by `source`.
+    ///
+    /// [`Mismatch`]: ErrorKind::Mismatch
     pub fn mismatch<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -134,7 +156,9 @@ impl Error {
         Self::new(ErrorKind::Mismatch, source)
     }
 
-    /// A [`Refused`](ErrorKind::Refused) error caused by `source`.
+    /// A [`Refused`] error caused by `source`.
+    ///
+    /// [`Refused`]: ErrorKind::Refused
     pub fn refused<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -142,7 +166,9 @@ impl Error {
         Self::new(ErrorKind::Refused, source)
     }
 
-    /// An [`Provider`](ErrorKind::Provider) error caused by `source`.
+    /// An [`Provider`] error caused by `source`.
+    ///
+    /// [`Provider`]: ErrorKind::Provider
     pub fn provider<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -150,7 +176,9 @@ impl Error {
         Self::new(ErrorKind::Provider, source)
     }
 
-    /// An [`Transport`](ErrorKind::Transport) error caused by `source`.
+    /// An [`Transport`] error caused by `source`.
+    ///
+    /// [`Transport`]: ErrorKind::Transport
     pub fn transport<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -169,7 +197,7 @@ impl Error {
     }
 
     /// Whether retrying the failed operation unchanged could plausibly
-    /// succeed. A property of this error's [`kind`](Self::kind).
+    /// succeed. A property of this error's [`kind`].
     ///
     /// Only transport-layer failures ([`ErrorKind::Transport`]) are treated as
     /// retryable: a network hiccup or timeout may clear on a second attempt.
@@ -179,6 +207,8 @@ impl Error {
     /// caller should surface it rather than loop.
     ///
     /// See [`ErrorKind::is_retryable`] for the per-kind classification.
+    ///
+    /// [`kind`]: Self::kind
     pub fn is_retryable(&self) -> bool {
         self.kind.is_retryable()
     }
@@ -450,12 +480,15 @@ impl ErrorKind {
 
     /// Whether a failure of this kind could succeed if retried unchanged.
     ///
-    /// Only [`Transport`](Self::Transport) is retryable: a network failure or
+    /// Only [`Transport`] is retryable: a network failure or
     /// timeout may be transient. Every other kind is deterministic: the same
     /// input, rule, or absent capability fails identically on a retry, and a
-    /// [`Provider`](Self::Provider) that answered with an error is reporting a
+    /// [`Provider`] that answered with an error is reporting a
     /// decision, not a transient fault. The `match` is exhaustive so a new
     /// kind must state its retryability rather than default silently.
+    ///
+    /// [`Transport`]: Self::Transport
+    /// [`Provider`]: Self::Provider
     pub const fn is_retryable(self) -> bool {
         match self {
             Self::Transport => true,

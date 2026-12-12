@@ -1,17 +1,19 @@
 //! The [`Analyzer`]: the detect side of a modality's stage.
 //!
-//! It mirrors the Rust [`Analyzer`](elide::detection::Analyzer) builder.
+//! It mirrors the Rust [`Analyzer`] builder.
 //!
 //! A caller builds one per modality — [`Analyzer::text`], [`Analyzer::image`], … —
 //! then folds in enrichers, recognizers, and layers with [`enrich`],
 //! [`recognize`], and [`layer`], and hands it to
-//! [`Orchestrator::with`](crate::orchestrator::Orchestrator::with). The
+//! [`Orchestrator::with`]. The
 //! modality is fixed at construction; an enricher that does not apply to it, or
 //! (in TypeScript) a mismatched handle, is rejected.
 //!
 //! [`enrich`]: Analyzer::enrich
 //! [`recognize`]: Analyzer::recognize
 //! [`layer`]: Analyzer::layer
+//! [`Analyzer`]: elide::detection::Analyzer
+//! [`Orchestrator::with`]: crate::orchestrator::Orchestrator::with
 
 use elide::detection::Analyzer as RustAnalyzer;
 use elide::detection::filter::ThresholdLayer;
@@ -41,10 +43,13 @@ pub(crate) enum StageModality {
 ///
 /// Fixed to one modality.
 ///
-/// Mirrors the Rust [`Analyzer`](elide::detection::Analyzer) builder. Built with
+/// Mirrors the Rust [`Analyzer`] builder. Built with
 /// [`Analyzer::text`] / [`Analyzer::tabular`] / [`Analyzer::image`] /
 /// [`Analyzer::audio`] and consumed by
-/// [`Orchestrator::with`](crate::orchestrator::Orchestrator::with).
+/// [`Orchestrator::with`].
+///
+/// [`Analyzer`]: elide::detection::Analyzer
+/// [`Orchestrator::with`]: crate::orchestrator::Orchestrator::with
 #[wasm_bindgen]
 pub struct Analyzer {
     modality: StageModality,
@@ -120,11 +125,13 @@ impl Analyzer {
         self.modality
     }
 
-    /// Build the Rust [`Analyzer<Text>`](elide::detection::Analyzer).
+    /// Build the Rust [`Analyzer<Text>`].
     ///
     /// # Errors
     ///
     /// Errors if an enricher or a recognizer does not apply to text.
+    ///
+    /// [`Analyzer<Text>`]: elide::detection::Analyzer
     pub(crate) fn build_text(self) -> Result<RustAnalyzer<Text>, ElideError> {
         let mut analyzer = RustAnalyzer::new();
         for enricher in self.enrichers {
@@ -136,11 +143,13 @@ impl Analyzer {
         Ok(with_layers(analyzer, self.layers))
     }
 
-    /// Build the Rust [`Analyzer<Tabular>`](elide::detection::Analyzer).
+    /// Build the Rust [`Analyzer<Tabular>`].
     ///
     /// # Errors
     ///
     /// Errors if an enricher or a recognizer does not apply to tabular.
+    ///
+    /// [`Analyzer<Tabular>`]: elide::detection::Analyzer
     pub(crate) fn build_tabular(self) -> Result<RustAnalyzer<Tabular>, ElideError> {
         let mut analyzer = RustAnalyzer::new();
         for enricher in self.enrichers {
@@ -152,11 +161,13 @@ impl Analyzer {
         Ok(with_layers(analyzer, self.layers))
     }
 
-    /// Build the Rust [`Analyzer<Image>`](elide::detection::Analyzer).
+    /// Build the Rust [`Analyzer<Image>`].
     ///
     /// # Errors
     ///
     /// Errors if an enricher or a recognizer does not apply to image.
+    ///
+    /// [`Analyzer<Image>`]: elide::detection::Analyzer
     pub(crate) fn build_image(self) -> Result<RustAnalyzer<Image>, ElideError> {
         let mut analyzer = RustAnalyzer::new();
         for enricher in self.enrichers {
@@ -168,11 +179,13 @@ impl Analyzer {
         Ok(with_layers(analyzer, self.layers))
     }
 
-    /// Build the Rust [`Analyzer<Audio>`](elide::detection::Analyzer).
+    /// Build the Rust [`Analyzer<Audio>`].
     ///
     /// # Errors
     ///
     /// Errors if an enricher or a recognizer does not apply to audio.
+    ///
+    /// [`Analyzer<Audio>`]: elide::detection::Analyzer
     pub(crate) fn build_audio(self) -> Result<RustAnalyzer<Audio>, ElideError> {
         let mut analyzer = RustAnalyzer::new();
         for enricher in self.enrichers {

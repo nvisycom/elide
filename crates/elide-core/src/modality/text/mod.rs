@@ -37,8 +37,8 @@ pub struct Text;
 
 impl Entity<Text> {
     /// Translate this entity's text coordinates forward by `delta` bytes: both
-    /// its [`location`](Entity::location) span and its
-    /// [`recognized_range`](Entity::recognized_range). Returns `None` when the
+    /// its [`location`] span and its
+    /// [`recognized_range`]. Returns `None` when the
     /// location has no span to move (a reviewer mark).
     ///
     /// This rebases a finding made over a *sub-window* of a larger text onto the
@@ -55,6 +55,9 @@ impl Entity<Text> {
     /// as the artifact key. The origin event keeps the recognizer's own
     /// window-local view, which is genuinely where the match was reported, and
     /// the shift is recorded after it as an [`Annotated`] event.
+    ///
+    /// [`location`]: Entity::location
+    /// [`recognized_range`]: Entity::recognized_range
     #[must_use]
     pub fn offset(mut self, delta: usize) -> Option<Self> {
         let mut annotation = Annotated::new().with_location(self.location().offset(delta)?);

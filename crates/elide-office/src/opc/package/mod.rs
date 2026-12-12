@@ -1,6 +1,8 @@
 //! The package layer: the zip container and its parts, the content-types
 //! manifest and the relationships that type and connect them, and the
-//! classification of every part into a [`PartKind`](kind::PartKind).
+//! classification of every part into a [`PartKind`].
+//!
+//! [`PartKind`]: kind::PartKind
 
 pub(crate) mod archive;
 pub(crate) mod content_types;

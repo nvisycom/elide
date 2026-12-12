@@ -24,8 +24,10 @@ const TARGET: &str = "elide_ner::backend::label_excluded";
 ///
 /// Delegates recognition to the wrapped backend, then removes every span
 /// whose label is excluded. Spans whose label is not in the set pass
-/// through unchanged. The counterpart of [`LabelScoped`](super::LabelScoped),
+/// through unchanged. The counterpart of [`LabelScoped`],
 /// which keeps only the labels in its set.
+///
+/// [`LabelScoped`]: super::LabelScoped
 #[derive(Debug, Clone)]
 pub struct LabelExcluded<B> {
     inner: B,

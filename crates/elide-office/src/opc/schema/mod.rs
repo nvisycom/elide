@@ -29,8 +29,8 @@
 //!   is written as the escaped text it stands for.
 //!
 //! Each removal is recorded: what the schema does not name as
-//! [`ApplicationData`](HiddenContent::ApplicationData), text no reader shows
-//! as [`Undisplayed`](HiddenContent::Undisplayed).
+//! [`ApplicationData`], text no reader shows
+//! as [`Undisplayed`].
 //!
 //! The rebuild cuts what it leaves out of the source rather than
 //! re-serializing what it keeps, so a kept element round-trips byte for byte,
@@ -42,6 +42,9 @@
 //!
 //! A strict part is read against the transitional schema, its namespaces
 //! mapped onto the transitional ones.
+//!
+//! [`ApplicationData`]: HiddenContent::ApplicationData
+//! [`Undisplayed`]: HiddenContent::Undisplayed
 
 /// A schema [`Type`] as the generated [`table`] writes it: its flags, `text`
 /// and `wildcard`, named when set, then its attributes as `(namespace,
@@ -408,8 +411,10 @@ impl Frame {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+/// [`ErrorKind::MalformedInput`] if
 /// `raw` is not well-formed XML, or its root is not a whole `root`.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn rebuild(raw: &str, root: Root) -> Result<Option<Rebuilt>> {
     rebuild_within(raw, root, MAX_PART_BYTES)
 }

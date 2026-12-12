@@ -8,15 +8,23 @@
 //! can't.
 //!
 //! [`ValidatorRegistry::builtin`] registers the universal validators
-//! ([`luhn`](fn@luhn), [`iban`](fn@iban), [`swift`](fn@swift),
-//! [`phone`](fn@phone), [`date`](fn@date), [`ipv4`](fn@ipv4),
-//! [`ipv6`](fn@ipv6), [`btc`](fn@btc)) and every jurisdiction module's
+//! ([`luhn`], [`iban`], [`swift`],
+//! [`phone`], [`date`], [`ipv4`],
+//! [`ipv6`], [`btc`]) and every jurisdiction module's
 //! validators (from [`us`], [`uk`], [`de`], …), under the keys listed
 //! there. Each validator is also a public function, so a consumer can
 //! compose a custom registry without taking the full set.
 //!
 //! [`Variant`]: crate::Variant
 //! [`Pattern`]: crate::Pattern
+//! [`luhn`]: fn@luhn
+//! [`iban`]: fn@iban
+//! [`swift`]: fn@swift
+//! [`phone`]: fn@phone
+//! [`date`]: fn@date
+//! [`ipv4`]: fn@ipv4
+//! [`ipv6`]: fn@ipv6
+//! [`btc`]: fn@btc
 
 mod btc;
 mod date;

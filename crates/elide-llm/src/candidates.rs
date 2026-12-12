@@ -89,8 +89,10 @@ pub struct ImageCandidate {
 /// xmax]`) and the document-OCR convention (Google Document AI, Azure, AWS
 /// Textract all report corner vertices), so the model is asked for the shape it
 /// already produces. A corner-based DTO distinct from [`UnitBoundingBox`]'s
-/// origin-plus-size shape; [`to_unit_bounding_box`](Self::to_unit_bounding_box)
+/// origin-plus-size shape; [`to_unit_bounding_box`]
 /// converts to the box the rest of the pipeline uses.
+///
+/// [`to_unit_bounding_box`]: Self::to_unit_bounding_box
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct UnitBox {
     /// Left edge x in `0.0..=1.0` (fraction of image width).

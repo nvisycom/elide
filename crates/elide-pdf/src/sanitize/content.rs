@@ -124,8 +124,11 @@ impl<'a> Builder<'a> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
-    /// the content cannot be decoded or encoded, or as [`copy`](Self::copy).
+    /// [`ErrorKind::MalformedInput`] if
+    /// the content cannot be decoded or encoded, or as [`copy`].
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    /// [`copy`]: Self::copy
     pub(super) fn content<'s>(
         &mut self,
         bytes: &[u8],
@@ -622,8 +625,10 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// the content cannot be encoded, or as [`Builder::copy`].
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn finish(mut self) -> Result<Vec<u8>> {
         // Only the sequences written are closed: one hidden to the end, and
         // any inside it, wrote no opener. Those begun in the open text object

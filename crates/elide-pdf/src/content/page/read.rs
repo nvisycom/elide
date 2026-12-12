@@ -11,7 +11,9 @@ use crate::pdf::Pdf;
 use crate::pdf::render::each_page;
 
 /// The `scanned` pages rendered fresh at `scale`, each with the regions
-/// redacted on it painted over; see [`Repaint`](super::Repaint).
+/// redacted on it painted over; see [`Repaint`].
+///
+/// [`Repaint`]: super::Repaint
 pub(super) fn repaint(
     pdf: &Pdf,
     scanned: &[ScannedPage],

@@ -60,8 +60,10 @@ pub(crate) trait ErasedPipeline: Send + Sync {
     /// [`PartAnalysis`] per part in order. Each part's stream is seeded with its
     /// prior enrichment, and its flagged hidden content is detected under
     /// `policy`. Every stream must already match this pipeline's modality (the
-    /// orchestrator groups them with [`matches`](Self::matches) first); a
+    /// orchestrator groups them with [`matches`] first); a
     /// non-matching one is a caller error.
+    ///
+    /// [`matches`]: Self::matches
     fn analyze_streams<'a>(
         &'a self,
         parts: &'a mut [Seeded<'_, '_>],
@@ -212,8 +214,10 @@ where
 ///
 /// # Errors
 ///
-/// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) when they are of
+/// [`MalformedInput`] when they are of
 /// another modality.
+///
+/// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
 fn typed<M: Modality>(entities: &mut dyn EntityGroup) -> Result<&mut Vec<Entity<M>>> {
     entities
         .as_any_mut()

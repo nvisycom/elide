@@ -34,9 +34,10 @@ pub enum OnConflict {
 /// - **Near-coincident**, the same extent or an IoU at or above `threshold`:
 ///   two recognizers claiming substantially the same span with different
 ///   labels, a true conflict → resolved with the tiebreaker, or, after
-///   [`reviewing`](Structural::reviewing), contested for human review.
+///   [`reviewing`], contested for human review.
 ///
 /// [intersection-over-union]: elide_core::modality::Overlap::Crossing
+/// [`reviewing`]: Structural::reviewing
 #[derive(Debug, Clone, Copy, Component)]
 #[component(name = "structural")]
 pub struct Structural<T = HighestConfidence> {

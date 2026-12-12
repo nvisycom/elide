@@ -10,12 +10,15 @@ use crate::modality::LayoutRegion;
 
 /// Mock OCR backend: returns a fixed set of regions on every call.
 ///
-/// Empty by default ([`new`](Self::new) / [`default`](Default::default)), the
+/// Empty by default ([`new`] / [`default`]), the
 /// no-op stub examples and offline wiring rely on, recognizing nothing. Give it
-/// canned regions with [`with`](Self::with) to have every call enrich with the
+/// canned regions with [`with`] to have every call enrich with the
 /// same [`Layout`], for tests that need a real artifact to read back.
 ///
 /// [`Layout`]: crate::modality::Layout
+/// [`new`]: Self::new
+/// [`default`]: Default::default
+/// [`with`]: Self::with
 #[derive(Debug, Default, Clone)]
 pub struct MockBackend {
     regions: Vec<LayoutRegion>,

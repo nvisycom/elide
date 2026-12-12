@@ -7,6 +7,7 @@
 //! [`MarkupLoader`]: crate::engine::document::MarkupLoader
 //! [`ExtractStream`]: elide_codec::extract::ExtractStream
 //! [`MarkupDocument`]: crate::engine::document::MarkupDocument
+//! [`Document`]: elide_codec::Document
 
 use super::handler::FORMAT_ID;
 use crate::engine::config::MarkupConfig;

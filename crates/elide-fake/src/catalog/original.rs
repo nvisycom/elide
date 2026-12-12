@@ -7,8 +7,11 @@ use std::str::FromStr;
 ///
 /// A thin wrapper over the source string so a generator can inspect it, a bare
 /// `&str` re-parsed at each call is easy to get subtly wrong. Free-form
-/// generators ignore it; structured ones read its shape ([`as_str`](Self::as_str)),
-/// and some (like age) parse a semantic value from it ([`number`](Self::number)).
+/// generators ignore it; structured ones read its shape ([`as_str`]),
+/// and some (like age) parse a semantic value from it ([`number`]).
+///
+/// [`as_str`]: Self::as_str
+/// [`number`]: Self::number
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Original<'a>(&'a str);
 

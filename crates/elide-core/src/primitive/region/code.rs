@@ -42,8 +42,10 @@ impl CountryCode {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](crate::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// `alpha2` names no country.
+    ///
+    /// [`ErrorKind::MalformedInput`]: crate::ErrorKind::MalformedInput
     pub fn from_alpha2(alpha2: impl AsRef<str>) -> Result<Self> {
         let alpha2 = alpha2.as_ref();
         Country::from_alpha2(alpha2)
@@ -55,8 +57,10 @@ impl CountryCode {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](crate::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// `alpha3` names no country.
+    ///
+    /// [`ErrorKind::MalformedInput`]: crate::ErrorKind::MalformedInput
     pub fn from_alpha3(alpha3: impl AsRef<str>) -> Result<Self> {
         let alpha3 = alpha3.as_ref();
         Country::from_alpha3(alpha3)

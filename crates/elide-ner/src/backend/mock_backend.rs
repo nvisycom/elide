@@ -15,9 +15,11 @@ use super::{NerRequest, NerResponse};
 /// as the default NER backend when the operator wants the recognizer
 /// wired but isn't ready to configure a real backend.
 ///
-/// [`with_dropped_responses`](Self::with_dropped_responses) makes its
+/// [`with_dropped_responses`] makes its
 /// `call_batch` return fewer responses than requests, so a test can drive a
 /// consumer's response-count guard.
+///
+/// [`with_dropped_responses`]: Self::with_dropped_responses
 #[derive(Debug, Default, Clone, Copy)]
 pub struct MockBackend {
     /// How many trailing responses `call_batch` omits; `0` honors the contract.

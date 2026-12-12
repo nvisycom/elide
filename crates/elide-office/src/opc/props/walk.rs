@@ -1,9 +1,13 @@
 //! The walk every reading of a property part shares: [`Walk`] follows the
 //! open elements, matching each by its local name in its own vocabulary, and
 //! says what field an element holds ([`Entered`], in its [`Place`]).
-//! [`fields`](super::fields), [`rewrite`](super::rewrite), and
-//! [`UnsurfacedProperties`](super::strip::UnsurfacedProperties) all read a
+//! [`fields`], [`rewrite`], and
+//! [`UnsurfacedProperties`] all read a
 //! part by it, so what is stripped and what is read never disagree.
+//!
+//! [`fields`]: super::fields
+//! [`rewrite`]: super::rewrite
+//! [`UnsurfacedProperties`]: super::strip::UnsurfacedProperties
 
 use std::borrow::Cow;
 use std::collections::HashMap;

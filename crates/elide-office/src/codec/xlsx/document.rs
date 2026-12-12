@@ -23,10 +23,13 @@ use crate::xlsx::{SheetFormat, Xlsx};
 /// drawings, charts, external hyperlink targets), and its document-property
 /// streams over the retained package.
 ///
-/// [`encode`](Native::encode) turns the redacted cells into
-/// [`CellEdit`](crate::xlsx::CellEdit)s, the redacted non-cell text into text
+/// [`encode`] turns the redacted cells into
+/// [`CellEdit`]s, the redacted non-cell text into text
 /// splices, and the property streams and blobs (embeddings) into part
 /// replacements, for one byte-faithful re-pack.
+///
+/// [`encode`]: Native::encode
+/// [`CellEdit`]: crate::xlsx::CellEdit
 pub(super) struct XlsxDocument {
     /// The workbook's text-bearing cells.
     pub(super) cells: XlsxStream,

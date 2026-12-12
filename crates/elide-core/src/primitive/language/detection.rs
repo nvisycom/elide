@@ -17,9 +17,12 @@ use crate::primitive::Confidence;
 
 /// Where a [`LanguageClaim`] came from, and how much to trust it.
 ///
-/// A caller [`Asserted`](Self::Asserted) language is ground truth — treated as
+/// A caller [`Asserted`] language is ground truth — treated as
 /// full [`Confidence`], so it outranks any detector guess. A
-/// [`Detected`](Self::Detected) language carries the detector's own score.
+/// [`Detected`] language carries the detector's own score.
+///
+/// [`Asserted`]: Self::Asserted
+/// [`Detected`]: Self::Detected
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
@@ -40,10 +43,12 @@ pub enum LanguageSource {
 }
 
 impl LanguageSource {
-    /// How much to trust the claim: [`MAX`](Confidence::MAX) for a caller
+    /// How much to trust the claim: [`MAX`] for a caller
     /// assertion (ground truth), the detector's score for a detection. This is
     /// the sort key that ranks a call's languages best-first, so an assertion
     /// wins over any detection and detections order by their scores.
+    ///
+    /// [`MAX`]: Confidence::MAX
     #[must_use]
     pub fn confidence(&self) -> Confidence {
         match self {
@@ -54,12 +59,16 @@ impl LanguageSource {
 }
 
 /// A claim that some text, or a span of it, is in a
-/// [`language`](Self::language).
+/// [`language`].
 ///
-/// Its [`source`](Self::source) records whether the caller asserted it or a
-/// detector found it (with a score), and [`span`](Self::span) the byte range it
+/// Its [`source`] records whether the caller asserted it or a
+/// detector found it (with a score), and [`span`] the byte range it
 /// covers when a detector reports per-region results — a whole-text or asserted
 /// claim leaves it `None`.
+///
+/// [`language`]: Self::language
+/// [`source`]: Self::source
+/// [`span`]: Self::span
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

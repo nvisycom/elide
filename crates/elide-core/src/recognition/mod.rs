@@ -63,19 +63,19 @@ where
     /// Recognize over a batch of `subjects` under one shared context, returning
     /// one entity list per subject in the same order.
     ///
-    /// The batch is a slice of what [`recognize`](Self::recognize) takes, so a
+    /// The batch is a slice of what [`recognize`] takes, so a
     /// caller batches subjects it only borrows: a decorator can send a subset, or
     /// mix subjects with ones it builds, without copying any.
     ///
-    /// The default runs [`recognize`](Self::recognize) for every subject
+    /// The default runs [`recognize`] for every subject
     /// concurrently, so a recognizer that calls a provider per subject waits on
     /// the slowest call, not on the sum of them. A recognizer backed by a
     /// provider that accepts several inputs in one
     /// round-trip (a hosted NER or extraction endpoint) overrides this to build
     /// one request per subject and issue a single
-    /// [`Backend::call_batch`](crate::backend::Backend::call_batch), turning N
+    /// [`Backend::call_batch`], turning N
     /// provider round-trips into one. It stays behavior-preserving: each subject's
-    /// entities are what a single [`recognize`](Self::recognize) would return, and
+    /// entities are what a single [`recognize`] would return, and
     /// a subject the recognizer has nothing to do for (no recognizable text)
     /// yields an empty list.
     ///
@@ -83,6 +83,9 @@ where
     ///
     /// The first recognition error; a batched recognizer surfaces a whole-batch
     /// failure the same way.
+    ///
+    /// [`recognize`]: Self::recognize
+    /// [`Backend::call_batch`]: crate::backend::Backend::call_batch
     fn recognize_batch(
         &self,
         subjects: &[&Subject<M>],

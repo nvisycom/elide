@@ -30,7 +30,6 @@ use crate::operators::{Attempt, TryOperator};
 /// different treatment.
 ///
 /// [`WithFallback`]: crate::operators::WithFallback
-///
 /// [`Mask`]: crate::operators::Mask
 #[derive(Debug, Clone, Copy, Default, Component)]
 #[component(name = "truncate", version = "1.0.0")]

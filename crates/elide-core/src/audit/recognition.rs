@@ -223,7 +223,9 @@ pub struct Flagged<M: Modality> {
     /// The item's location.
     pub location: M::Location,
     /// The kind of hidden content the item is, whose
-    /// [`Disposition`](crate::redaction::Disposition) flagged it.
+    /// [`Disposition`] flagged it.
+    ///
+    /// [`Disposition`]: crate::redaction::Disposition
     pub content: HiddenContentKind,
 }
 

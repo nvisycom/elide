@@ -1,6 +1,6 @@
 //! Remove an OOXML package's hidden content before its text is extracted, and
 //! report what was removed. The check of an encoded package lives in
-//! [`check`](super::check).
+//! [`check`].
 //!
 //! Every part is classified by its content type ([`PartKind`]) and handled by
 //! kind:
@@ -8,12 +8,12 @@
 //! - **Metadata**: the document properties are stripped unless the policy
 //!   redacts them, and then keep only what their fields read
 //!   ([`UnsurfacedProperties`]); custom XML is not surfaced for detection, so it is stripped
-//!   under [`ScanAsContent`](elide_core::redaction::Disposition::ScanAsContent) too.
+//!   under [`ScanAsContent`] too.
 //! - **Collaboration** (comments and their authors) is stripped unless the
 //!   policy redacts it, and a format's tracked revisions and comment anchors
 //!   are resolved in its stories by the format's element edits. A workbook's
 //!   revision log is never extracted, so it is stripped under
-//!   [`ScanAsContent`](elide_core::redaction::Disposition::ScanAsContent) too.
+//!   [`ScanAsContent`] too.
 //! - **Always removed**: the thumbnail, active content (macros, ActiveX, web
 //!   extensions), links to external data, printer settings, signatures, and
 //!   application-private data; every external relationship but a hyperlink;
@@ -25,7 +25,7 @@
 //!   cannot redact.
 //! - **Without a schema**: a kept XML part whose content type names no root
 //!   element of the schemas this crate holds cannot be rebuilt, so it is
-//!   removed as [`ApplicationData`](HiddenContent::ApplicationData). Every
+//!   removed as [`ApplicationData`]. Every
 //!   kind classified today has one.
 //!
 //! Removing a part removes every relationship that targets it, and every
@@ -37,6 +37,10 @@
 //! attribute its parent's type does not allow, an extension (but for one
 //! referencing a kept part), and markup compatibility's choices go, so
 //! nothing the schema does not name ships.
+//!
+//! [`check`]: super::check
+//! [`ScanAsContent`]: elide_core::redaction::Disposition::ScanAsContent
+//! [`ApplicationData`]: HiddenContent::ApplicationData
 
 use std::collections::{HashMap, HashSet};
 
@@ -85,8 +89,10 @@ pub(crate) struct Sanitized {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the package cannot be read, or holds a
+/// [`ErrorKind::MalformedInput`] if the package cannot be read, or holds a
 /// part this crate does not recognize or cannot redact.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn sanitize(
     document: &[u8],
     policy: HiddenContentPolicy,
@@ -160,7 +166,9 @@ pub(crate) fn sanitize(
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the package cannot be read or repacked.
+/// [`ErrorKind::MalformedInput`] if the package cannot be read or repacked.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn remove_parts(document: &[u8], parts: HashSet<PartPath>) -> Result<Option<Vec<u8>>> {
     if parts.is_empty() {
         return Ok(None);
@@ -199,7 +207,9 @@ struct Repack<'a> {
     document: &'a [u8],
     index: &'a Index,
     plan: Plan<'a>,
-    /// The relationships dropped, once [`run`](Self::run) has worked them out.
+    /// The relationships dropped, once [`run`] has worked them out.
+    ///
+    /// [`run`]: Self::run
     dropped: Dropped,
 }
 

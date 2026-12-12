@@ -73,7 +73,7 @@ impl<'a> Builder<'a> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
+    /// [`ErrorKind::ResourceLimit`] if
     /// objects nest past [`MAX_NESTING`] or the rebuild copies more than
     /// [`MAX_COPIED_BYTES`].
     pub(super) fn copy<'s>(
@@ -329,7 +329,7 @@ impl<'a> Builder<'a> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
+    /// [`ErrorKind::ResourceLimit`] if
     /// the rebuild would copy more than [`MAX_COPIED_BYTES`].
     pub(super) fn charge(&mut self, bytes: usize) -> Result<()> {
         self.copy_budget = self.copy_budget.checked_sub(bytes).ok_or_else(|| {
@@ -426,8 +426,10 @@ impl<'a> Builder<'a> {
         Ok(out)
     }
 
-    /// As [`keys`](Self::keys), for a stream's dictionary: the stream encoding
+    /// As [`keys`], for a stream's dictionary: the stream encoding
     /// entries are kept too, and its length is rewritten on save.
+    ///
+    /// [`keys`]: Self::keys
     pub(super) fn stream_keys<'s>(
         &mut self,
         dict: &'s Dictionary,
@@ -481,9 +483,11 @@ impl<'a> Builder<'a> {
     /// # Errors
     ///
     /// As [`UnicodeMap::read`] and [`UnicodeMap::readable`], and
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
+    /// [`ErrorKind::ResourceLimit`] if
     /// the CMaps written across the document take more than
-    /// [`MAX_CONTENT_BYTES`](crate::pdf::reader::MAX_CONTENT_BYTES).
+    /// [`MAX_CONTENT_BYTES`].
+    ///
+    /// [`MAX_CONTENT_BYTES`]: crate::pdf::reader::MAX_CONTENT_BYTES
     fn unicode_map<'s>(
         &mut self,
         stream: &'s Stream,

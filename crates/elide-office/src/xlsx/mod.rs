@@ -1,5 +1,5 @@
 //! [`Xlsx`]: an opened XLSX workbook, its cells extracted and redacted in place
-//! over the shared [`opc`](crate::opc) engine.
+//! over the shared [`opc`] engine.
 //!
 //! A workbook's user text lives in its worksheet cells, either as shared
 //! strings (`xl/sharedStrings.xml`, referenced by index) or inline strings (in
@@ -7,6 +7,8 @@
 //! and column, and rewrites them byte-faithfully. Redacting a shared-string cell
 //! *de-shares* it: the cell becomes an inline string carrying the redacted text,
 //! so the pooled value other cells still reference is left untouched.
+//!
+//! [`opc`]: crate::opc
 
 mod coord;
 mod names;
@@ -54,8 +56,10 @@ const SHARED_STRINGS_PART: &str = "xl/sharedStrings.xml";
 /// relationships parts external hyperlink targets, redacted through the shared
 /// text path; an embedding is binary; the document properties are a property
 /// part; everything else is structure. Sheet and table column names, data
-/// validation messages, and the other [text attributes](sanitize::TEXT_ATTRIBUTES)
+/// validation messages, and the other [text attributes]
 /// are redacted too.
+///
+/// [text attributes]: sanitize::TEXT_ATTRIBUTES
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct SheetFormat;
 
@@ -139,8 +143,12 @@ impl From<&Cell> for CellEdit {
 type EditsByPart<'a> = HashMap<&'a PartPath, HashMap<CellCoord, &'a CellEdit>>;
 
 /// An opened XLSX workbook: its parts read once, ready to read its
-/// [`cells`](Xlsx::cells) and [`extract`](Xlsx::extract) its content outside
-/// them, or [`rewrite`](Xlsx::rewrite) them back to bytes.
+/// [`cells`] and [`extract`] its content outside
+/// them, or [`rewrite`] them back to bytes.
+///
+/// [`cells`]: Xlsx::cells
+/// [`extract`]: Xlsx::extract
+/// [`rewrite`]: Xlsx::rewrite
 #[derive(Debug, Clone)]
 pub(crate) struct Xlsx {
     package: Package,
@@ -153,12 +161,14 @@ impl Xlsx {
     ///
     /// # Errors
     ///
-    /// - [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the
+    /// - [`ErrorKind::MalformedInput`] if the
     ///   bytes are not a zip;
-    /// - [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the
+    /// - [`ErrorKind::MalformedInput`] if the
     ///   workbook part is missing;
-    /// - [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the workbook
+    /// - [`ErrorKind::MalformedInput`] if the workbook
     ///   or its relationships are malformed.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn open(document: &[u8]) -> Result<Self> {
         let package = Package::open(document, &SheetFormat)?;
         let workbook = package
@@ -192,10 +202,12 @@ impl Xlsx {
     ///
     /// # Errors
     ///
-    /// - [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
+    /// - [`ErrorKind::MalformedInput`] if a
     ///   referenced worksheet part is missing;
-    /// - [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a sheet or the
+    /// - [`ErrorKind::MalformedInput`] if a sheet or the
     ///   shared-string table is not UTF-8 or is malformed.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn cells(&self) -> Result<Vec<Cell>> {
         let shared = self.shared_strings()?;
         let mut cells = Vec::new();
@@ -237,7 +249,9 @@ impl Xlsx {
     /// The raw bytes of the part at `path`, or `None` if the workbook has no
     /// such part. For a caller parsing a property part (`docProps/*`) before
     /// deciding what to redact, then feeding edited bytes back through
-    /// [`rewrite`](Xlsx::rewrite).
+    /// [`rewrite`].
+    ///
+    /// [`rewrite`]: Xlsx::rewrite
     pub(crate) fn part_bytes(&self, path: &str) -> Option<Bytes> {
         self.package.part_bytes(path)
     }
@@ -259,8 +273,11 @@ impl Xlsx {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if an edit or replacement cannot be applied, or
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a sheet cannot be read.
+    /// [`ErrorKind::Processing`] if an edit or replacement cannot be applied, or
+    /// [`ErrorKind::MalformedInput`] if a sheet cannot be read.
+    ///
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn rewrite(
         &self,
         edits: &[CellEdit],
@@ -316,8 +333,10 @@ impl Xlsx {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if an edit
+    /// [`ErrorKind::Processing`] if an edit
     /// names an unknown sheet.
+    ///
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     fn edits_by_part<'a>(&'a self, edits: &'a [CellEdit]) -> Result<EditsByPart<'a>> {
         let mut by_part: EditsByPart<'a> = HashMap::new();
         for edit in edits {

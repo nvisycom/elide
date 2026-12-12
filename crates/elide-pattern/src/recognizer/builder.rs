@@ -154,12 +154,13 @@ impl PatternRecognizerBuilder {
     /// regex compiles well under 1 MiB, so a tight cap here rejects a
     /// pathological source at [`build`] without touching the (larger) union
     /// budget. A single budget cannot bound both, which is why the per-variant
-    /// and [union](Self::with_union_budget) budgets are separate. [`build`]
+    /// and [union] budgets are separate. [`build`]
     /// fails with a validation error when any one variant exceeds its budget.
     ///
     /// Any field left `None` leaves the `regex` crate's own default in place.
     ///
     /// [`build`]: Self::build
+    /// [union]: Self::with_union_budget
     #[must_use]
     pub fn with_variant_budget(mut self, budget: RegexBudget) -> Self {
         self.variant_budget = budget;
@@ -396,9 +397,11 @@ impl PatternRecognizerBuilder {
         Ok((compiled, regex_set))
     }
 
-    /// Compile one regex source under the per-[`variant`](Self::with_variant_budget)
+    /// Compile one regex source under the per-[`variant`]
     /// budget. Unset budget fields leave the `regex` crate defaults untouched,
     /// so an unconfigured builder compiles exactly as before.
+    ///
+    /// [`variant`]: Self::with_variant_budget
     fn compile_regex(&self, source: &str) -> StdResult<Regex, RegexError> {
         // A single variant is bounded by the per-variant budget, kept separate
         // from the (necessarily larger) shared-`RegexSet` union budget so a

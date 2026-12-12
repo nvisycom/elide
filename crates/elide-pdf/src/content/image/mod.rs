@@ -45,11 +45,13 @@ impl ImageId {
     }
 }
 
-/// One image replacement: overwrite the image XObject [`id`](ImageReplacement::id)
+/// One image replacement: overwrite the image XObject [`id`]
 /// with a redacted image.
 ///
 /// The `image` bytes are a self-contained encoded image (PNG or JPEG), the same
 /// form a caller extracts, redacts, and re-encodes.
+///
+/// [`id`]: ImageReplacement::id
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ImageReplacement {
     /// The image to replace.
@@ -75,9 +77,11 @@ pub(crate) struct SurfacedImage {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) for an
+/// [`ErrorKind::MalformedInput`] for an
 /// image that cannot be surfaced: the rebuild removes those at decode, so one
 /// left is an error, never an image shipped unscanned.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) struct Images;
 
 impl Read for Images {
@@ -94,10 +98,13 @@ impl Read for Images {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a
+/// [`ErrorKind::Redaction`] if a
 /// replacement names no image of the document, or
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
+/// [`ErrorKind::MalformedInput`] if a
 /// replacement cannot be decoded or a content stream rewritten.
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) struct ImageRedaction<'a> {
     pub(crate) replaced: &'a [ImageReplacement],
     pub(crate) removed: &'a [ImageId],

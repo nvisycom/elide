@@ -1,6 +1,8 @@
 //! CSV loader: decode bytes to text, auto-detect the delimiter, parse rows
 //! into a [`CsvHandler`], and strip the terminal control sequences in each
 //! cell ([`control`]).
+//!
+//! [`control`]: crate::control
 
 use csv::{ReaderBuilder, StringRecord};
 use elide_codec::content::{Charset, ContentData};
@@ -34,7 +36,9 @@ impl CsvLoader {
     }
 
     /// The handler over `content`'s rows, each cell without its terminal
-    /// control sequences ([`control`](crate::control)).
+    /// control sequences ([`control`]).
+    ///
+    /// [`control`]: crate::control
     pub(crate) fn load(&self, content: ContentData) -> Result<Loaded<CsvHandler>> {
         let (text, charset) = Charset::read(&content, None)?;
         let trailing_newline = text.ends_with('\n');

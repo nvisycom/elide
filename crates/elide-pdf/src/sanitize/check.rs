@@ -13,9 +13,12 @@ use crate::pdf::{Pdf, Read};
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Sanitization`](elide_core::ErrorKind::Sanitization) naming what
+/// [`ErrorKind::Sanitization`] naming what
 /// breaks the normal form or a rebuild would drop, or as
-/// [`Rebuild`](super::Rebuild).
+/// [`Rebuild`].
+///
+/// [`ErrorKind::Sanitization`]: elide_core::ErrorKind::Sanitization
+/// [`Rebuild`]: super::Rebuild
 pub(crate) struct Check;
 
 impl Read for Check {

@@ -38,9 +38,11 @@ pub struct RuleContext {
     /// Keywords that apply only in their language.
     #[serde(default)]
     pub languages: HashMap<LanguageTag, Vec<String>>,
-    /// Names of dictionaries whose terms join [`keywords`](Self::keywords).
+    /// Names of dictionaries whose terms join [`keywords`].
     /// The dictionaries must be registered on the same builder; an unknown
     /// name contributes nothing.
+    ///
+    /// [`keywords`]: Self::keywords
     #[serde(default)]
     pub dictionaries: Vec<String>,
     /// How a keyword matches the surrounding text. Defaults to
@@ -82,11 +84,13 @@ impl From<Vec<String>> for RuleContext {
     }
 }
 
-/// A context [`anchor`](RuleContext::anchor): a neighbouring match's `label`.
+/// A context [`anchor`]: a neighbouring match's `label`.
 ///
 /// It also names the least confidence the neighbour must carry.
 /// `min_confidence` defaults to the acceptance threshold, so a bare `{ label =
 /// "currency" }` requires a confirmed neighbour.
+///
+/// [`anchor`]: RuleContext::anchor
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Anchor {

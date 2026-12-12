@@ -20,8 +20,10 @@ const MAX_PARENT_WALK: u32 = 64;
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+/// [`ErrorKind::MalformedInput`] if
 /// they cannot be decoded.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn parse_content(bytes: &[u8]) -> Result<Content> {
     Content::decode(bytes).map_err(|e| Error::malformed(format!("decode content: {e}")))
 }
@@ -58,10 +60,13 @@ pub(crate) trait DocumentExt {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if the
+    /// [`ErrorKind::ResourceLimit`] if the
     /// content decodes past the bound, or
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
+    /// [`ErrorKind::MalformedInput`] if a
     /// content stream is missing or cannot be decoded.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn page_content(&self, page: ObjectId) -> Result<Vec<u8>>;
 
     /// Write `content` as the body of the stream `id`, compressed where it
@@ -69,8 +74,10 @@ pub(crate) trait DocumentExt {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// `id` is not a stream, or `content` cannot be compressed.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn set_stream_content(&mut self, id: ObjectId, content: Vec<u8>) -> Result<()>;
 }
 
@@ -158,17 +165,22 @@ pub(crate) trait StreamExt {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if the
+    /// [`ErrorKind::ResourceLimit`] if the
     /// content decodes past the bound, or
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// it cannot be decoded.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn decoded(&self) -> Result<Vec<u8>>;
 
-    /// As [`decoded`](Self::decoded), at most `limit` bytes.
+    /// As [`decoded`], at most `limit` bytes.
     ///
     /// # Errors
     ///
-    /// As [`decoded`](Self::decoded), past `limit`.
+    /// As [`decoded`], past `limit`.
+    ///
+    /// [`decoded`]: Self::decoded
     fn decoded_within(&self, limit: usize) -> Result<Vec<u8>>;
 }
 

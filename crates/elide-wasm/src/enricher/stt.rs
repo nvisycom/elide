@@ -1,9 +1,11 @@
 //! The STT enricher building block: speech-to-text in JavaScript.
 //!
 //! `elide-audio` ships the STT contract but no engine; the browser supplies one.
-//! [`Enricher::stt`](super::Enricher::stt) takes a [`Backend`] whose callback is
+//! [`Enricher::stt`] takes a [`Backend`] whose callback is
 //! `(audio) => Promise<Segment[]>` and builds an [`SttEnricher`] over it, so a
 //! text recognizer can scan the transcript and matched time spans are silenced.
+//!
+//! [`Enricher::stt`]: super::Enricher::stt
 
 use elide::audit::recognition::ModelId;
 use elide::backend::Backend as BackendTrait;

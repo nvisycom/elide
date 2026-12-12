@@ -37,8 +37,10 @@ const MAX_FAULTS: usize = 8;
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Sanitization`](elide_core::ErrorKind::Sanitization) naming
+/// [`ErrorKind::Sanitization`] naming
 /// what breaks it.
+///
+/// [`ErrorKind::Sanitization`]: elide_core::ErrorKind::Sanitization
 pub(super) fn verify(doc: &Document) -> Result<()> {
     let mut faults = Faults {
         doc,

@@ -1,8 +1,8 @@
 //! Backend layer: the LLM backend contract and its shipped impls.
 //!
 //! An LLM backend for modality `M` is a [`Backend`] whose request is
-//! [`LlmRequest<M>`](LlmRequest) and whose response is
-//! [`LlmResponse<M>`](LlmResponse). It turns a rendered prompt into the model's
+//! [`LlmRequest<M>`] and whose response is
+//! [`LlmResponse<M>`]. It turns a rendered prompt into the model's
 //! structured candidate batch — a [`Candidates<M::Item>`], the typed batch the
 //! model is asked to produce. A backend declares which modalities it serves by
 //! which `Backend` impls it carries. Prompt wording lives in [`crate::prompt`];
@@ -11,6 +11,8 @@
 //!
 //! [`Candidates<M::Item>`]: crate::candidates::Candidates
 //! [`LlmModality::lift`]: crate::backend::LlmModality::lift
+//! [`LlmRequest<M>`]: LlmRequest
+//! [`LlmResponse<M>`]: LlmResponse
 
 #[cfg(feature = "rig")]
 mod http;
@@ -37,11 +39,16 @@ pub use crate::modality::{Finding, Lifter, LlmModality};
 /// type.
 ///
 /// Auto-implemented for every [`Backend`] whose request is
-/// [`LlmRequest<M>`](LlmRequest) and whose response is
-/// [`LlmResponse<M>`](LlmResponse): its [`Modality`](Self::Modality) is that `M`.
-/// This is what lets [`LlmRecognizer`](crate::LlmRecognizer) be generic over the
+/// [`LlmRequest<M>`] and whose response is
+/// [`LlmResponse<M>`]: its [`Modality`] is that `M`.
+/// This is what lets [`LlmRecognizer`] be generic over the
 /// single type `B` and still name the modality it recognizes (as `B::Modality`),
 /// instead of carrying a redundant second type parameter.
+///
+/// [`LlmRequest<M>`]: LlmRequest
+/// [`LlmResponse<M>`]: LlmResponse
+/// [`Modality`]: Self::Modality
+/// [`LlmRecognizer`]: crate::LlmRecognizer
 pub trait LlmBackend:
     Backend<Request = LlmRequest<Self::Modality>, Response = LlmResponse<Self::Modality>>
 {

@@ -180,8 +180,10 @@ impl DictionaryBuilder {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Configuration`](elide_core::ErrorKind::Configuration) if
+    /// [`ErrorKind::Configuration`] if
     /// `name`, `labels`, or `terms` is unset.
+    ///
+    /// [`ErrorKind::Configuration`]: elide_core::ErrorKind::Configuration
     pub fn build(self) -> Result<Dictionary> {
         self.try_build().map_err(Error::configuration)
     }

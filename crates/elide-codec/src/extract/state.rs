@@ -1,5 +1,7 @@
 //! The mutable decoded item stream (`SpliceState<A>`) an
-//! [`ExtractStream`](super::ExtractStream) owns, with its offset index.
+//! [`ExtractStream`] owns, with its offset index.
+//!
+//! [`ExtractStream`]: super::ExtractStream
 
 use std::ops::Range;
 
@@ -10,7 +12,7 @@ use super::{ExtractedItem, ItemEdit, OffsetMap, Passage};
 use crate::string::{ContiguousSpan, RedactRange};
 
 /// The mutable decoded item stream of a structured document, owned by its
-/// [`ExtractStream`](super::ExtractStream).
+/// [`ExtractStream`].
 ///
 /// `item_starts` is a cumulative-offset index over the items:
 /// `item_starts[i]` is the byte position of item `i` in the concatenated
@@ -18,6 +20,8 @@ use crate::string::{ContiguousSpan, RedactRange};
 /// sentinel. Maintained on every redaction so random-access reads run in
 /// `O(log N)`. Offsets are over the redactable-item sequence in document
 /// order, not raw source bytes.
+///
+/// [`ExtractStream`]: super::ExtractStream
 #[derive(Debug)]
 pub(super) struct SpliceState<A> {
     /// The redactable item stream, in document order.

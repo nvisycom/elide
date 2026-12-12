@@ -33,13 +33,15 @@ pub(super) fn gap(text: &mut String, next_char: &mut usize, runs: &mut Vec<Offse
 
 /// A page's text and glyph map under construction, driven by the text geometry.
 ///
-/// [`show`](TextRun::show) decodes a `Tj`/`TJ` operand list, appending each
+/// [`show`] decodes a `Tj`/`TJ` operand list, appending each
 /// glyph's characters as one [`OffsetRun`] and advancing the pen by the glyph's
 /// width; where a glyph lands beyond its predecessor's advance (a positional word
 /// gap, or a `TJ` kern wide enough to be one) it inserts a synthetic space run
 /// that no glyph drew. The same accumulation spans the page's own content and the
 /// Form XObjects it draws, so a detected span is located wherever it was drawn,
 /// and each glyph run records the stream its bytes live in.
+///
+/// [`show`]: TextRun::show
 pub(super) struct TextRun<'a> {
     pub(super) text: &'a mut String,
     pub(super) runs: &'a mut Vec<OffsetRun>,

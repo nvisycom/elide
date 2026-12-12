@@ -11,9 +11,12 @@ use hipstr::HipStr;
 use crate::xlsx::{Cell, CellCoord, CellEdit};
 
 /// The workbook's editable cell state, owned by the body
-/// [`XlsxStream`](super::stream::XlsxStream): redactions edit it, and the
-/// [`XlsxDocument`](super::document::XlsxDocument) reads the changed cells
+/// [`XlsxStream`]: redactions edit it, and the
+/// [`XlsxDocument`] reads the changed cells
 /// back to re-pack.
+///
+/// [`XlsxStream`]: super::stream::XlsxStream
+/// [`XlsxDocument`]: super::document::XlsxDocument
 #[derive(Debug)]
 pub(super) struct XlsxState {
     /// The workbook's text-bearing cells, in extraction order.

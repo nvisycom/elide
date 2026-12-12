@@ -3,9 +3,12 @@
 //!
 //! Built with [`Rule::label`] (act on entities of one label) or [`Rule::fallback`]
 //! (act on anything not matched by an earlier rule) and folded into an
-//! [`Anonymizer`](crate::anonymizer::Anonymizer) with
-//! [`Anonymizer::rule`](crate::anonymizer::Anonymizer::rule). The operator a rule
+//! [`Anonymizer`] with
+//! [`Anonymizer::rule`]. The operator a rule
 //! carries decides which modality it applies to.
+//!
+//! [`Anonymizer`]: crate::anonymizer::Anonymizer
+//! [`Anonymizer::rule`]: crate::anonymizer::Anonymizer::rule
 
 use wasm_bindgen::prelude::*;
 
@@ -22,7 +25,9 @@ pub(crate) enum RuleKind {
 /// A redaction rule that binds an operator to entities, for an anonymizer.
 ///
 /// Built with [`Rule::label`] or [`Rule::fallback`] and consumed by
-/// [`Anonymizer::rule`](crate::anonymizer::Anonymizer::rule).
+/// [`Anonymizer::rule`].
+///
+/// [`Anonymizer::rule`]: crate::anonymizer::Anonymizer::rule
 #[wasm_bindgen]
 pub struct Rule(pub(crate) RuleKind);
 

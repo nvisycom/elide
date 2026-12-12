@@ -26,7 +26,9 @@ pub trait RedactRange {
     ///
     /// # Errors
     ///
-    /// As [`redact_range`](Self::redact_range).
+    /// As [`redact_range`].
+    ///
+    /// [`redact_range`]: Self::redact_range
     fn redact_with(&mut self, replacement: &TextReplacement, range: Range<usize>) -> Result<()>;
 }
 

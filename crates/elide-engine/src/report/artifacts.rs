@@ -8,14 +8,16 @@
 //! *extracted from* a part, the very thing an entity's location points into.
 //! Keeping it out of the report preserves that separation; it lives here, in a
 //! parallel structure with the same parts-by-[`PartId`] shape, the
-//! document's own artifact at the [root](PartId::root).
+//! document's own artifact at the [root].
 //!
 //! Its purpose is re-recognition after a time gap: persist the [`Artifacts`]
-//! alongside the report, and [`re_analyze`](crate::Orchestrator::re_analyze)
+//! alongside the report, and [`re_analyze`]
 //! seeds each group's recognition with its artifact so the OCR/transcript is
 //! reused instead of recomputed.
 //!
 //! [`Report`]: crate::report::Report
+//! [root]: PartId::root
+//! [`re_analyze`]: crate::Orchestrator::re_analyze
 
 use std::any::TypeId;
 use std::collections::BTreeMap;
@@ -70,23 +72,29 @@ impl ModalityTag {
 /// Every enriched part's artifact from an analysis of one document, by
 /// [`PartId`].
 ///
-/// It carries its document's [source](Self::source), and is keyed exactly as
+/// It carries its document's [source], and is keyed exactly as
 /// the [`Report`] keys its parts: the document's own artifact is under the
-/// [root](PartId::root).
-/// [`re_analyze`](crate::Orchestrator::re_analyze) refuses a set made from
+/// [root].
+/// [`re_analyze`] refuses a set made from
 /// another document, so one document's content never seeds another's.
 ///
-/// Produced beside a [`Report`] by [`analyze`](crate::Orchestrator::analyze)
-/// (see [`AnalyzedDocument`](crate::report::AnalyzedDocument)) and consumed by
-/// [`re_analyze`](crate::Orchestrator::re_analyze). A part is in the set only
+/// Produced beside a [`Report`] by [`analyze`]
+/// (see [`AnalyzedDocument`]) and consumed by
+/// [`re_analyze`]. A part is in the set only
 /// when it was enriched or restored, even to an empty artifact (an image OCR'd
 /// to no text); a part of a modality with nothing to enrich (metadata, whose
-/// artifact is [`NoArtifact`](elide_core::modality::NoArtifact)) has no
+/// artifact is [`NoArtifact`]) has no
 /// entry. An artifact whose type serializes to `null` is held in memory, but
 /// is written as `null` and so reads back as no entry; the digest leaves it
 /// out to match.
 ///
 /// [`Report`]: crate::report::Report
+/// [source]: Self::source
+/// [root]: PartId::root
+/// [`re_analyze`]: crate::Orchestrator::re_analyze
+/// [`analyze`]: crate::Orchestrator::analyze
+/// [`AnalyzedDocument`]: crate::report::AnalyzedDocument
+/// [`NoArtifact`]: elide_core::modality::NoArtifact
 pub struct Artifacts {
     /// Its document's source.
     pub(crate) source: AuditHash,
@@ -94,8 +102,10 @@ pub struct Artifacts {
 }
 
 impl Artifacts {
-    /// An empty set of the document whose [source](Document::source) is
+    /// An empty set of the document whose [source] is
     /// `source`, no parts.
+    ///
+    /// [source]: Document::source
     #[must_use]
     pub fn new(source: AuditHash) -> Self {
         Self {
@@ -104,8 +114,10 @@ impl Artifacts {
         }
     }
 
-    /// The [source](Document::source) of the set's document: the digest of
+    /// The [source] of the set's document: the digest of
     /// its bytes and decode policy.
+    ///
+    /// [source]: Document::source
     #[must_use]
     pub fn source(&self) -> AuditHash {
         self.source
@@ -126,10 +138,12 @@ impl Artifacts {
         self.parts.is_empty()
     }
 
-    /// The enrichment [`artifact`](Modality::Artifact) of part `id`, as
+    /// The enrichment [`artifact`] of part `id`, as
     /// modality `P`.
     ///
     /// Read-only. `None` for an unknown part or a modality mismatch.
+    ///
+    /// [`artifact`]: Modality::Artifact
     pub fn part<P: Modality>(&self, id: &PartId) -> Option<&P::Artifact> {
         let entry = self.parts.get(id)?;
         if entry.modality.id != TypeId::of::<P>() {
@@ -159,9 +173,11 @@ impl Artifacts {
         self.parts.insert(id, ArtifactEntry { modality, artifact });
     }
 
-    /// A digest of the set, what a [`Schema`](crate::schema::Schema) checks it
+    /// A digest of the set, what a [`Schema`] checks it
     /// against when it is read back: an altered layout would change what
     /// re-analysis reads.
+    ///
+    /// [`Schema`]: crate::schema::Schema
     #[must_use]
     pub fn digest(&self) -> AuditHash {
         digest(self)

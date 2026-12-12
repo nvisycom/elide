@@ -124,9 +124,11 @@ impl ScopeMetadata {
 )]
 pub struct Scope {
     /// Caller-asserted languages for the analysis, read through
-    /// [`languages`](Self::languages). Every claim is asserted: the builders
+    /// [`languages`]. Every claim is asserted: the builders
     /// record each tag with [`LanguageClaim::asserted`], and serde carries the
     /// bare tags, so a deserialized scope cannot smuggle in a detected claim.
+    ///
+    /// [`languages`]: Self::languages
     #[cfg_attr(feature = "serde", serde(with = "asserted_tags"))]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
     #[cfg_attr(
@@ -168,19 +170,23 @@ pub struct Scope {
 }
 
 impl Scope {
-    /// Empty scope: nothing asserted. Its [`catalog`](Self::catalog) is empty,
+    /// Empty scope: nothing asserted. Its [`catalog`] is empty,
     /// so a bare `Scope::new()` **detects nothing**, set a catalog (e.g.
     /// `.with_catalog(`[`LabelCatalog::with_builtins`]`())`) to detect.
+    ///
+    /// [`catalog`]: Self::catalog
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Assert a `language` for the analysis, returning `self` for chaining.
     ///
-    /// The tag is recorded as a caller [`asserted`](LanguageClaim::asserted)
+    /// The tag is recorded as a caller [`asserted`]
     /// claim (full confidence, outranks any detection). Taking a bare
     /// [`LanguageTag`] keeps the scope's languages *asserted* by construction —
     /// a detected claim can never leak in and suppress a locale filter.
+    ///
+    /// [`asserted`]: LanguageClaim::asserted
     #[must_use]
     pub fn with_language(mut self, language: impl Into<LanguageTag>) -> Self {
         self.languages
@@ -189,8 +195,11 @@ impl Scope {
     }
 
     /// Replace the asserted languages with `languages`, each recorded as a
-    /// caller [`asserted`](LanguageClaim::asserted) claim like
-    /// [`with_language`](Self::with_language).
+    /// caller [`asserted`] claim like
+    /// [`with_language`].
+    ///
+    /// [`asserted`]: LanguageClaim::asserted
+    /// [`with_language`]: Self::with_language
     #[must_use]
     pub fn with_languages(mut self, languages: impl IntoIterator<Item = LanguageTag>) -> Self {
         self.languages = languages.into_iter().map(LanguageClaim::asserted).collect();
@@ -221,24 +230,30 @@ impl Scope {
         self
     }
 
-    /// Attach document-level classification [tags](ScopeMetadata::tags)
+    /// Attach document-level classification [tags]
     /// (e.g. `"medical"`).
+    ///
+    /// [tags]: ScopeMetadata::tags
     #[must_use]
     pub fn with_tags(mut self, tags: impl IntoIterator<Item = impl Into<HipStr<'static>>>) -> Self {
         self.metadata.tags = tags.into_iter().map(Into::into).collect();
         self
     }
 
-    /// Assert the business [purpose](ScopeMetadata::purpose) driving this
+    /// Assert the business [purpose] driving this
     /// request (e.g. `"fraud_detection"`).
+    ///
+    /// [purpose]: ScopeMetadata::purpose
     #[must_use]
     pub fn with_purpose(mut self, purpose: impl Into<HipStr<'static>>) -> Self {
         self.metadata.purpose = Some(purpose.into());
         self
     }
 
-    /// Set the [audience](ScopeMetadata::audience) the redacted output is for
+    /// Set the [audience] the redacted output is for
     /// (e.g. `"auditor"`), the axis a per-audience redaction branches on.
+    ///
+    /// [audience]: ScopeMetadata::audience
     #[must_use]
     pub fn with_audience(
         mut self,

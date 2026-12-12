@@ -83,7 +83,9 @@ where
 
 /// A group of one modality's entities, a `Vec<Entity<M>>` behind one type.
 pub(crate) trait EntityGroup: ErasedGroup {
-    /// Each entity's [`digest`](Entity::digest), ordered by entity id.
+    /// Each entity's [`digest`], ordered by entity id.
+    ///
+    /// [`digest`]: Entity::digest
     fn digests(&self) -> Vec<AuditHash>;
     /// Each entity's id.
     fn ids(&self) -> Vec<Uuid>;
@@ -127,6 +129,7 @@ where
 /// it is routed by the entry's modality, never by its own type.
 ///
 /// [`M::Artifact`]: elide_core::modality::Modality::Artifact
+/// [`Artifacts`]: crate::report::Artifacts
 pub(crate) trait ArtifactGroup: Send + Sync + erased_serde::Serialize {
     /// The artifact as `&dyn Any`, to `downcast_ref` to an `M::Artifact`.
     fn as_any(&self) -> &dyn Any;

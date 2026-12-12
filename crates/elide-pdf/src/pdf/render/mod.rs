@@ -17,11 +17,14 @@ use super::{Pdf, Read};
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+/// [`ErrorKind::MalformedInput`] if
 /// PDFium cannot load or render the document (or the native library is
 /// unavailable), or
-/// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if it has
+/// [`ErrorKind::ResourceLimit`] if it has
 /// too many pages or they render too large.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+/// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
 pub(crate) struct Renders {
     pub(crate) pages: BTreeSet<u32>,
     pub(crate) scale: f32,

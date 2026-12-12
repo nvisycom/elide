@@ -22,7 +22,7 @@ use futures::future;
 /// rather than stop the pipeline. Recognizers left unwrapped stay fail-fast.
 ///
 /// On failure it emits a `warn` log naming the wrapped recognizer (via its
-/// [`id`](Component::id)) and the error, so a dropped recognizer is never
+/// [`id`]) and the error, so a dropped recognizer is never
 /// silent, then returns empty results. A failed batch is retried subject by
 /// subject, so one subject's failure costs only that subject its findings, and
 /// the result keeps the one-list-per-subject contract the analyzer enforces.
@@ -30,8 +30,11 @@ use futures::future;
 ///
 /// Because it is itself a `Recognizer` over the same modality, it drops in
 /// anywhere the inner recognizer goes and composes with the other decorators
-/// (e.g. wrap an [`Escalating`](crate::decorator::escalating::Escalating)
+/// (e.g. wrap an [`Escalating`]
 /// to make its whole escalation best-effort).
+///
+/// [`id`]: Component::id
+/// [`Escalating`]: crate::decorator::escalating::Escalating
 #[derive(Component)]
 pub struct Resilient<R> {
     #[component(delegate)]

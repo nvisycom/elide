@@ -8,9 +8,11 @@
 //!
 //! The vault is generic over the key `K` as well as the value, so a
 //! caller can key on a *full identity* (collision-free by construction)
-//! rather than a lossy digest. The contract lives here in [`mod`](self)
+//! rather than a lossy digest. The contract lives here in [`mod`]
 //! alongside the batteries-included [`InMemoryVault`] backing; a durable
 //! backing (a KV store, a KMS-backed blob) is just another `impl`.
+//!
+//! [`mod`]: self
 
 mod memory;
 

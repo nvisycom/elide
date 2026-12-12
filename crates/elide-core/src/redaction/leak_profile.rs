@@ -53,7 +53,9 @@ pub enum LeakProfile {
 
 impl LeakProfile {
     /// Whether the output hides anything of the value: every profile but
-    /// [`Exposed`](Self::Exposed).
+    /// [`Exposed`].
+    ///
+    /// [`Exposed`]: Self::Exposed
     #[must_use]
     pub fn withholds(self) -> bool {
         self != Self::Exposed

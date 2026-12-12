@@ -48,18 +48,22 @@ impl Plan {
     }
 
     /// `pdf` with the redaction applied: the glyphs of the detected text
-    /// deleted (located through `blocks`, its [`Text`](crate::content::text::Text)),
+    /// deleted (located through `blocks`, its [`Text`]),
     /// the redacted images and rendered pages written back, the unreadable
     /// images removed, and the attachments replaced or dropped.
     ///
     /// # Errors
     ///
     /// As each redaction:
-    /// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a
+    /// [`ErrorKind::Redaction`] if a
     /// replacement or removal names nothing in the document, or a detected
     /// glyph cannot be found;
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
+    /// [`ErrorKind::MalformedInput`] if a
     /// content stream cannot be rewritten or the document cannot be saved.
+    ///
+    /// [`Text`]: crate::content::text::Text
+    /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(super) fn apply(&self, pdf: &Pdf, blocks: &[TextBlock]) -> Result<Pdf> {
         let mut edit = pdf.edit();
         edit.redact(TextRedaction {

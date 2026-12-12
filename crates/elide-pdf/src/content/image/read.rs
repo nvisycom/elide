@@ -61,8 +61,10 @@ pub(crate) fn is_surfaceable(doc: &Document, stream: &Stream) -> bool {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+/// [`ErrorKind::MalformedInput`] if
 /// its samples are of an unsupported kind or cannot be decompressed.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn raw_samples(doc: &Document, stream: &Stream) -> Result<Option<Vec<u8>>> {
     match EmbeddingKind::of(stream) {
         EmbeddingKind::Raw => samples::samples(doc, stream).map(Some),
@@ -71,6 +73,8 @@ pub(crate) fn raw_samples(doc: &Document, stream: &Stream) -> Result<Option<Vec<
 }
 
 /// Every image XObject of `doc`, as [`Images`] reads them.
+///
+/// [`Images`]: super::Images
 pub(super) fn surfaced(doc: &Document) -> Result<Vec<SurfacedImage>> {
     doc.objects
         .iter()

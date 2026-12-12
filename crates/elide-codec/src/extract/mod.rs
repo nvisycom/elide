@@ -10,11 +10,11 @@
 //! - [`ExtractStream`]: the [`Stream`] machinery over the item stream it
 //!   owns: cumulative offsets, `chunks`, random read, batch redact, and `lift`.
 //!   It never inspects the address, only yields and edits `value`. The format's
-//!   [`Native`](crate::Native) document reads the redacted items through
+//!   [`Native`] document reads the redacted items through
 //!   [`ExtractStream::items`] and re-serialises the native container.
 //! - [`SourceAddresser<A>`]: the address-specific decoded↔raw mapping
-//!   ([`source_span`](SourceAddresser::source_span) /
-//!   [`locate_source`](SourceAddresser::locate_source)); the default addresses
+//!   ([`source_span`] /
+//!   [`locate_source`]); the default addresses
 //!   nothing.
 //!
 //! A concrete format supplies a parser that produces the item stream, a
@@ -26,6 +26,9 @@
 //!
 //! [`Stream`]: crate::Stream
 //! [`Text`]: elide_core::modality::text::Text
+//! [`Native`]: crate::Native
+//! [`source_span`]: SourceAddresser::source_span
+//! [`locate_source`]: SourceAddresser::locate_source
 
 mod addresser;
 mod offset;
@@ -50,11 +53,13 @@ pub use self::stream::ExtractStream;
 ///
 /// `value` is the text a recognizer scans and that redaction mutates in
 /// place; `address` is the "where": how the format's
-/// [`Native`](crate::Native) document re-finds this unit to splice the mutated
+/// [`Native`] document re-finds this unit to splice the mutated
 /// value back in. The stream machinery never inspects `address`; it only
 /// streams and edits `value`, so each format chooses the addressing scheme its
 /// re-pack needs (source byte spans for in-place patching, `(part, span,
 /// OffsetMap)` for an OOXML block, …).
+///
+/// [`Native`]: crate::Native
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtractedItem<A> {
     /// The location of this item in the document. It describes the value as
@@ -77,7 +82,9 @@ pub struct ExtractedItem<A> {
 
 /// What a hidden-content [`ExtractedItem`] is: its label and its kind.
 ///
-/// The stream reports it as a [`FlaggedItem`](crate::FlaggedItem).
+/// The stream reports it as a [`FlaggedItem`].
+///
+/// [`FlaggedItem`]: crate::FlaggedItem
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemFlag {
     /// What the item is.

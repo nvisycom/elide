@@ -155,10 +155,12 @@ impl SpaceRule {
     ///
     /// The move is split into its component *along* the writing direction
     /// (forward advance) and *perpendicular* to it (a baseline change). A
-    /// perpendicular shift beyond [`GAP_EM`](Self::GAP_EM) of `em` is a new line
+    /// perpendicular shift beyond [`GAP_EM`] of `em` is a new line
     /// (a word boundary); otherwise a forward advance of at least that threshold
     /// is a word space. Projecting onto the axis — rather than comparing raw x/y
     /// — makes this correct for rotated and vertical text, not just upright.
+    ///
+    /// [`GAP_EM`]: Self::GAP_EM
     pub(super) fn needs_space(pen: Point, next: Point, axis: Vector, em: f64) -> bool {
         let moved = next - pen;
         // Component along the writing direction, and perpendicular to it.

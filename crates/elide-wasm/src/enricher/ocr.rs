@@ -1,13 +1,15 @@
 //! The OCR enricher building block: image text recognition in JavaScript.
 //!
 //! `elide-image` ships the OCR contract but no engine; the browser supplies one.
-//! [`Enricher::ocr`](super::Enricher::ocr) takes a [`Backend`] whose callback is
+//! [`Enricher::ocr`] takes a [`Backend`] whose callback is
 //! `(image) => Promise<OcrRegion[]>` and builds an [`OcrEnricher`] over it, so
 //! a text recognizer can scan the recognized image text and the matched regions
 //! are redacted from the pixels.
 //!
 //! The callback returns a flat list of positioned text regions — a word, or a
 //! coarser run — each with its own box, the shape browser OCR engines emit.
+//!
+//! [`Enricher::ocr`]: super::Enricher::ocr
 
 use elide::Result;
 use elide::audit::recognition::ModelId;

@@ -8,13 +8,15 @@ use super::Charset;
 use crate::extract::{OffsetMap, OffsetRun, RunKind};
 
 impl Charset {
-    /// Where the text [`read`](Self::read) from `bytes` lies in them: each
+    /// Where the text [`read`] from `bytes` lies in them: each
     /// stretch of the text mapped onto the bytes it was read from, past the
     /// byte-order mark.
     ///
     /// ASCII a single byte reads as is mapped one-for-one; every other
     /// character maps atomically onto all the bytes it was read from, an
     /// escape sequence switching its run (ISO-2022-JP) included.
+    ///
+    /// [`read`]: Self::read
     #[must_use]
     pub fn offsets(&self, bytes: &[u8]) -> OffsetMap {
         let base = if self.bom {

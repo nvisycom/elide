@@ -18,8 +18,10 @@ pub trait UnitBoundingBoxExt {
     /// Build a unit box from a pixel-space [`BoundingBox`] on an image of
     /// `dims`, dividing each axis by the matching dimension.
     ///
-    /// The inverse of [`denormalize`](Self::denormalize). A zero `dims` axis
+    /// The inverse of [`denormalize`]. A zero `dims` axis
     /// yields a zero on that axis rather than a non-finite value.
+    ///
+    /// [`denormalize`]: Self::denormalize
     fn normalize(bbox: &BoundingBox<f64>, dims: Dimensions<u32>) -> Self;
 }
 

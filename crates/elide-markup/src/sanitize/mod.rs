@@ -31,13 +31,13 @@
 //!   hyperlink's `ping`, and inline style that loads from a server go even
 //!   when the allowlist names them. A `<meta>` that acts when the page opens
 //!   (a redirect, a cookie) goes always, and one that describes the page under
-//!   [`KeepOnlyEssential`](elide_core::redaction::Disposition::KeepOnlyEssential)
+//!   [`KeepOnlyEssential`]
 //!   metadata.
 //! - **XML**: the document as parsed, without processing instructions, its
 //!   document type, or XInclude (whose namespace is compared with its
 //!   references decoded); a document whose root is an XInclude is refused.
 //! - **Comments** go under
-//!   [`KeepOnlyEssential`](elide_core::redaction::Disposition::KeepOnlyEssential)
+//!   [`KeepOnlyEssential`]
 //!   collaboration; a conditional comment, markup an old browser runs, always.
 //!
 //! A document type that declares entities, or in XML names an external one, is
@@ -45,7 +45,10 @@
 //! it would ship past detection.
 //!
 //! The rebuild is a fixed point: rebuilding what it wrote writes the same
-//! bytes, which is how an encoded document is [`check`](MarkupSanitizer::check)ed.
+//! bytes, which is how an encoded document is [`check`]ed.
+//!
+//! [`KeepOnlyEssential`]: elide_core::redaction::Disposition::KeepOnlyEssential
+//! [`check`]: MarkupSanitizer::check
 
 mod html;
 mod open;
@@ -91,10 +94,12 @@ impl MarkupSanitizer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the
+    /// [`ErrorKind::MalformedInput`] if the
     /// markup cannot be read, a browser would read it differently from this
     /// reader, or its document type declares entities or (in XML) names an
     /// external one.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn sanitize(&self, raw: String) -> Result<Rebuilt> {
         let mut rebuild = Rebuild::new(self, &raw);
         rebuild.run()?;
@@ -110,8 +115,11 @@ impl MarkupSanitizer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Sanitization`](elide_core::ErrorKind::Sanitization) if a
-    /// rebuild would change `raw`, or the errors of [`sanitize`](Self::sanitize).
+    /// [`ErrorKind::Sanitization`] if a
+    /// rebuild would change `raw`, or the errors of [`sanitize`].
+    ///
+    /// [`ErrorKind::Sanitization`]: elide_core::ErrorKind::Sanitization
+    /// [`sanitize`]: Self::sanitize
     pub(crate) fn check(&self, raw: &str) -> Result<()> {
         let mut rebuild = Rebuild::new(self, raw);
         rebuild.run()?;
@@ -496,10 +504,12 @@ impl<'a> Rebuild<'a> {
     ///   which markup copied as written must not hold, nor a style sheet read
     ///   as text;
     /// - a `<style>` body is copied as the text it is (see
-    ///   [`style_text`](Self::style_text));
+    ///   [`style_text`]);
     /// - a construct a browser ends before quick-xml does hides live markup
     ///   inside it from this reader;
     /// - a `<textarea>` or `<title>` body holds no markup.
+    ///
+    /// [`style_text`]: Self::style_text
     fn text_body(
         &mut self,
         event: &Event<'_>,

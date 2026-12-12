@@ -52,7 +52,9 @@ pub(crate) enum CellValue {
 }
 
 impl CellValue {
-    /// The shared-string index of a [`Shared`](Self::Shared) value.
+    /// The shared-string index of a [`Shared`] value.
+    ///
+    /// [`Shared`]: Self::Shared
     pub(crate) fn shared_index(&self) -> Option<usize> {
         match self {
             Self::Shared(index) => Some(*index),
@@ -60,7 +62,9 @@ impl CellValue {
         }
     }
 
-    /// The text of an [`Inline`](Self::Inline) value.
+    /// The text of an [`Inline`] value.
+    ///
+    /// [`Inline`]: Self::Inline
     #[cfg(test)]
     fn inline_text(&self) -> Option<&str> {
         match self {

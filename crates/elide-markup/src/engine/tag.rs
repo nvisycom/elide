@@ -59,11 +59,12 @@ pub(crate) struct AttributeSpan {
 /// `<meta>` field is flagged as the metadata it is. Strict XML validates
 /// attributes (rejecting e.g. a duplicate key or an unquoted value) and reports
 /// an [`AttrError`] as
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput). An
+/// [`ErrorKind::MalformedInput`]. An
 /// attribute without a value, or with only whitespace, has nothing to redact
 /// and is left out.
 ///
 /// [`AttrError`]: quick_xml::events::attributes::AttrError
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn start_tag(raw: &str, e: &BytesStart<'_>, dialect: Dialect) -> Result<StartTag> {
     let mut attributes = Vec::new();
     if dialect == Dialect::Html {
@@ -177,11 +178,13 @@ pub(crate) trait HtmlTagExt {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput)
+    /// [`ErrorKind::MalformedInput`]
     /// when the event was not read from `raw`, or when a browser would end the
     /// tag before quick-xml does: the two would disagree on everything after
     /// it, so the document is refused rather than read differently from how it
     /// renders.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn html5_tag<'a>(&self, raw: &'a str) -> Result<HtmlTag<'a>>;
 }
 

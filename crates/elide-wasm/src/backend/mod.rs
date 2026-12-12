@@ -7,14 +7,19 @@
 //! wrapped in turn by the same decorators, named as `BackendExt` names them:
 //! `rateLimited`, `concurrencyLimited`, `fallbackRouted`, and `languageRouted`
 //! with its `route`s.
-//! [`Recognizer::ner`](crate::recognizer::Recognizer::ner),
-//! [`Recognizer::llm`](crate::recognizer::Recognizer::llm),
-//! [`Enricher::ocr`](crate::enricher::Enricher::ocr) and
-//! [`Enricher::stt`](crate::enricher::Enricher::stt) each take one.
+//! [`Recognizer::ner`],
+//! [`Recognizer::llm`],
+//! [`Enricher::ocr`] and
+//! [`Enricher::stt`] each take one.
 //!
 //! Which request a callback answers is not known until the backend is handed to
 //! one of those, so a [`Backend`] holds its decorators unbuilt, and the
 //! recognizer or enricher builds them around its own leaf backend.
+//!
+//! [`Recognizer::ner`]: crate::recognizer::Recognizer::ner
+//! [`Recognizer::llm`]: crate::recognizer::Recognizer::llm
+//! [`Enricher::ocr`]: crate::enricher::Enricher::ocr
+//! [`Enricher::stt`]: crate::enricher::Enricher::stt
 
 use std::pin::Pin;
 use std::time::Duration;
@@ -150,8 +155,10 @@ impl Backend {
     }
 
     /// Route requests by language, with this backend serving every language
-    /// without a [`route`](Self::route) and requests whose language is
+    /// without a [`route`] and requests whose language is
     /// unknown.
+    ///
+    /// [`route`]: Self::route
     #[wasm_bindgen(js_name = languageRouted)]
     pub fn language_routed(self) -> Backend {
         Self(Spec::LanguageRouted {
@@ -165,7 +172,9 @@ impl Backend {
     /// # Errors
     ///
     /// Rejects a `language` that is not a valid BCP-47 tag, or a backend that
-    /// is not [`languageRouted`](Self::language_routed).
+    /// is not [`languageRouted`].
+    ///
+    /// [`languageRouted`]: Self::language_routed
     #[wasm_bindgen(js_name = route)]
     pub fn route(self, language: String, backend: Backend) -> Result<Backend, ElideError> {
         let Spec::LanguageRouted {

@@ -58,10 +58,13 @@ pub(super) const MAX_WALKED_BYTES: usize = 4 * MAX_CONTENT_BYTES;
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a page's
+/// [`ErrorKind::MalformedInput`] if a page's
 /// content, resources, or an XObject stream cannot be read;
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a page draws text
+/// [`ErrorKind::Redaction`] if a page draws text
 /// with a font whose encoding cannot be decoded.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(super) fn text_blocks(source: &Pdf) -> Result<Vec<TextBlock>> {
     let doc = source.doc();
     let pages = doc.get_pages();
@@ -78,10 +81,13 @@ pub(super) fn text_blocks(source: &Pdf) -> Result<Vec<TextBlock>> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the page's
+/// [`ErrorKind::MalformedInput`] if the page's
 /// content, resources, or an XObject stream cannot be read;
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if the page draws text
+/// [`ErrorKind::Redaction`] if the page draws text
 /// with a font whose encoding cannot be decoded.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn text_block_for_page(doc: &Document, page: u32, page_id: ObjectId) -> Result<TextBlock> {
     let content_data = doc.page_content(page_id)?;
     let content = Content::decode(&content_data)
@@ -240,8 +246,11 @@ impl<'a, 'd> Walk<'a, 'd> {
     ///
     /// # Errors
     ///
-    /// As [`walk_pattern`](Self::walk_pattern) and
-    /// [`walk_soft_mask`](Self::walk_soft_mask).
+    /// As [`walk_pattern`] and
+    /// [`walk_soft_mask`].
+    ///
+    /// [`walk_pattern`]: Self::walk_pattern
+    /// [`walk_soft_mask`]: Self::walk_soft_mask
     fn walk_selected(&mut self) -> Result<()> {
         loop {
             let selected = mem::take(&mut self.selected);

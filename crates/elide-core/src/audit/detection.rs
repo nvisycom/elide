@@ -293,7 +293,10 @@ impl<M: Modality> Refined<M> {
 
     /// A refinement fired by the `recognizer`'s `keyword`, with no located
     /// hint or resolved location. Attach them with
-    /// [`with_hint`](Self::with_hint) / [`with_location`](Self::with_location).
+    /// [`with_hint`] / [`with_location`].
+    ///
+    /// [`with_hint`]: Self::with_hint
+    /// [`with_location`]: Self::with_location
     pub fn new(recognizer: ComponentId, keyword: impl Into<HipStr<'static>>) -> Self {
         Self {
             recognizer,

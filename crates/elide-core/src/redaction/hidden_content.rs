@@ -12,9 +12,9 @@ use serde::{Deserialize, Serialize};
 /// sees exactly what will ship. Only two kinds of hidden content are a choice,
 /// because only for these do reasonable callers want different outcomes:
 ///
-/// - [`metadata`](Self::metadata): document properties, EXIF and XMP, audio
+/// - [`metadata`]: document properties, EXIF and XMP, audio
 ///   tags, HTML `<meta>` fields;
-/// - [`collaboration`](Self::collaboration): comments, tracked revisions,
+/// - [`collaboration`]: comments, tracked revisions,
 ///   annotations.
 ///
 /// Everything else hidden is handled the same way whatever the policy:
@@ -28,6 +28,9 @@ use serde::{Deserialize, Serialize};
 /// model as content: it then strips that kind whatever the policy, and
 /// records what it stripped, so asking to scan or flag it is not a guarantee
 /// that it is kept. Each such format's documentation says so.
+///
+/// [`metadata`]: Self::metadata
+/// [`collaboration`]: Self::collaboration
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
@@ -35,14 +38,18 @@ use serde::{Deserialize, Serialize};
 pub struct HiddenContentPolicy {
     /// What to do with document metadata.
     ///
-    /// [`KeepOnlyEssential`](Disposition::KeepOnlyEssential) keeps only the
+    /// [`KeepOnlyEssential`] keeps only the
     /// fields the format needs to render correctly (an image's orientation and
     /// colour profile, an HTML page's character set).
-    /// [`ScanAsContent`](Disposition::ScanAsContent) keeps the fields the
+    /// [`ScanAsContent`] keeps the fields the
     /// format labels (a location, an author, a device) and strips the rest;
     /// each labelled field is an entity when the request's catalog declares its
-    /// label. [`FlagEverything`](Disposition::FlagEverything) makes every
+    /// label. [`FlagEverything`] makes every
     /// labelled field an entity.
+    ///
+    /// [`KeepOnlyEssential`]: Disposition::KeepOnlyEssential
+    /// [`ScanAsContent`]: Disposition::ScanAsContent
+    /// [`FlagEverything`]: Disposition::FlagEverything
     #[cfg_attr(
         feature = "schema",
         schemars(description = "What to do with document metadata.\n\
@@ -57,13 +64,17 @@ pub struct HiddenContentPolicy {
     pub metadata: Disposition,
     /// What to do with collaboration content.
     ///
-    /// [`KeepOnlyEssential`](Disposition::KeepOnlyEssential) produces the final
+    /// [`KeepOnlyEssential`] produces the final
     /// visible document: tracked insertions are accepted (their text kept),
     /// tracked deletions applied, and comments and annotations dropped with
-    /// their authors. [`ScanAsContent`](Disposition::ScanAsContent) keeps them
+    /// their authors. [`ScanAsContent`] keeps them
     /// and detects in their text like body text.
-    /// [`FlagEverything`](Disposition::FlagEverything) also makes each
+    /// [`FlagEverything`] also makes each
     /// comment, author, and tracked deletion an entity of its own.
+    ///
+    /// [`KeepOnlyEssential`]: Disposition::KeepOnlyEssential
+    /// [`ScanAsContent`]: Disposition::ScanAsContent
+    /// [`FlagEverything`]: Disposition::FlagEverything
     #[cfg_attr(
         feature = "schema",
         schemars(description = "What to do with collaboration content.\n\
@@ -117,10 +128,12 @@ pub enum Disposition {
     /// finds under the request's label catalog is redacted, the rest is kept.
     /// Content the format cannot surface to detection is stripped.
     ScanAsContent,
-    /// Keep the content as [`ScanAsContent`](Self::ScanAsContent) does, and
+    /// Keep the content as [`ScanAsContent`] does, and
     /// make every item the format labels (a metadata field, a comment, an
     /// author, a tracked deletion) an entity, whatever the catalog declares.
     /// The anonymizer decides how each is treated.
+    ///
+    /// [`ScanAsContent`]: Self::ScanAsContent
     #[cfg_attr(
         feature = "schema",
         schemars(
@@ -145,8 +158,11 @@ impl Disposition {
     }
 
     /// Whether the content is kept and handled as content, as
-    /// [`ScanAsContent`](Self::ScanAsContent) and
-    /// [`FlagEverything`](Self::FlagEverything) do.
+    /// [`ScanAsContent`] and
+    /// [`FlagEverything`] do.
+    ///
+    /// [`ScanAsContent`]: Self::ScanAsContent
+    /// [`FlagEverything`]: Self::FlagEverything
     pub const fn treats_as_content(self) -> bool {
         !matches!(self, Self::KeepOnlyEssential)
     }
@@ -156,8 +172,11 @@ impl Disposition {
 ///
 /// An item is named by what it is, never by the format that carries it: EXIF,
 /// a PDF's `/Info`, an ID3 tag, and an HTML `<meta>` field are all
-/// [`Properties`](Self::Properties). Every item belongs to exactly one
-/// [`HiddenContentKind`], its [`kind`](Self::kind).
+/// [`Properties`]. Every item belongs to exactly one
+/// [`HiddenContentKind`], its [`kind`].
+///
+/// [`Properties`]: Self::Properties
+/// [`kind`]: Self::kind
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
@@ -273,9 +292,12 @@ impl HiddenContent {
 
 /// The kind of a [`HiddenContent`] item, for choosing what to do with it.
 ///
-/// [`Metadata`](Self::Metadata) and [`Collaboration`](Self::Collaboration) are
+/// [`Metadata`] and [`Collaboration`] are
 /// what a [`HiddenContentPolicy`] chooses for; every other kind is always
 /// stripped.
+///
+/// [`Metadata`]: Self::Metadata
+/// [`Collaboration`]: Self::Collaboration
 // Explicit discriminants: `Flagged::hash_into` folds `kind as u8` into the
 // tamper-evident hash, so these values are part of the hash. Append new
 // variants with the next value.

@@ -9,7 +9,9 @@ use crate::pdf::Edit;
 use crate::pdf::reader::{PRINT_BOXES, PageBoxes, page_boxes};
 
 /// Replace the whole content of each page `replacements` names with its
-/// image; see [`PageRedaction`](super::PageRedaction).
+/// image; see [`PageRedaction`].
+///
+/// [`PageRedaction`]: super::PageRedaction
 pub(super) fn reflatten(edit: &mut Edit, replacements: &[PageReplacement]) -> Result<()> {
     let doc = edit.doc_mut();
     let pages = doc.get_pages();

@@ -1,14 +1,18 @@
-//! The redaction operators: what a [`Rule`](crate::rule::Rule) does to a matched
+//! The redaction operators: what a [`Rule`] does to a matched
 //! entity.
 //!
 //! Built with the [`Operator`] static constructors ([`Operator::replace`],
 //! [`Operator::mask`], …) and folded into a rule with
-//! [`Rule::label`](crate::rule::Rule::label) or
-//! [`Rule::fallback`](crate::rule::Rule::fallback). One class wraps every
+//! [`Rule::label`] or
+//! [`Rule::fallback`]. One class wraps every
 //! operator kind; which modality a stage's anonymizer accepts is an operator
 //! question — text substitution applies to text and tabular, a cover to every
 //! modality — checked when the anonymizer is built
 //! (and, in TypeScript, branded so the mismatch is a compile-time error).
+//!
+//! [`Rule`]: crate::rule::Rule
+//! [`Rule::label`]: crate::rule::Rule::label
+//! [`Rule::fallback`]: crate::rule::Rule::fallback
 
 use elide::entity::LabelRef;
 use elide::modality::audio::{Audio, Waveform as RustWaveform};
@@ -315,8 +319,11 @@ impl OperatorKind {
 /// A redaction operator, ready to fold into an anonymizer rule.
 ///
 /// Built with one of the static constructors and consumed by
-/// [`Rule::label`](crate::rule::Rule::label) or
-/// [`Rule::fallback`](crate::rule::Rule::fallback).
+/// [`Rule::label`] or
+/// [`Rule::fallback`].
+///
+/// [`Rule::label`]: crate::rule::Rule::label
+/// [`Rule::fallback`]: crate::rule::Rule::fallback
 #[wasm_bindgen]
 pub struct Operator(OperatorKind);
 
@@ -456,12 +463,14 @@ impl Operator {
     /// Replace the matched value by its SHA-2 hash in hex (text, tabular).
     ///
     /// A short value, like a phone number, can be recovered from its hash by
-    /// hashing every candidate, salt or not; prefer [`hmac`](Self::hmac) with
+    /// hashing every candidate, salt or not; prefer [`hmac`] with
     /// a secret key.
     ///
     /// # Errors
     ///
     /// Rejects if `config` is not a valid hash configuration.
+    ///
+    /// [`hmac`]: Self::hmac
     #[wasm_bindgen(js_name = hash)]
     pub fn hash(config: Option<Ts<HashConfig>>) -> Result<Operator, ElideError> {
         let config = from_js_or_default(config.as_ref(), "hash config")?;

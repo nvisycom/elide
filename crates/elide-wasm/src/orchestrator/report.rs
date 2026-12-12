@@ -1,6 +1,8 @@
-//! The [`Report`] an [`Orchestrator`](super::Orchestrator) run hands back to
+//! The [`Report`] an [`Orchestrator`] run hands back to
 //! JavaScript: the redacted blob and the entities it found, in `Tsify`-generated
 //! TypeScript shapes.
+//!
+//! [`Orchestrator`]: super::Orchestrator
 
 use std::ops::Range;
 

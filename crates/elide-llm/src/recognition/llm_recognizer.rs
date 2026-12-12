@@ -1,12 +1,14 @@
 //! [`LlmRecognizer`]: LLM-driven recognizer.
 //!
-//! Generic over its LLM backend `B`, whose [`Modality`](LlmBackend::Modality)
+//! Generic over its LLM backend `B`, whose [`Modality`]
 //! it recognizes for, so one type drives text and image detection through the
 //! same surface. Holds `B` for the swappable LLM plumbing plus an
 //! `Arc<dyn Prompt<B::Modality>>` for the swappable prompt wording. The
 //! recognizer renders the prompt, asks the backend to extract the candidate
 //! batch, then lifts each candidate into an entity via [`LlmModality::lift`],
 //! attributed to the model its response names.
+//!
+//! [`Modality`]: LlmBackend::Modality
 
 use std::sync::Arc;
 
@@ -28,8 +30,11 @@ const TARGET: &str = "elide_llm::recognition";
 ///
 /// The backend fixes both the plumbing and the modality: `B::Modality` is what
 /// the recognizer recognizes for, so there is no separate modality type
-/// parameter. Built with [`new`](Self::new) (an explicit [`Prompt`]) or
-/// [`with_default`](Self::with_default) (the built-in [`DefaultPrompt`]).
+/// parameter. Built with [`new`] (an explicit [`Prompt`]) or
+/// [`with_default`] (the built-in [`DefaultPrompt`]).
+///
+/// [`new`]: Self::new
+/// [`with_default`]: Self::with_default
 #[derive(Clone, Component)]
 pub struct LlmRecognizer<B: LlmBackend> {
     /// Recognizer name, its id; the crate name unless set.
@@ -44,7 +49,9 @@ pub struct LlmRecognizer<B: LlmBackend> {
 
 impl<B: LlmBackend> LlmRecognizer<B> {
     /// An LLM recognizer over `backend` using `prompt`, named after the crate
-    /// until [`with_name`](Self::with_name) sets another.
+    /// until [`with_name`] sets another.
+    ///
+    /// [`with_name`]: Self::with_name
     #[must_use]
     pub fn new<P: Prompt<B::Modality>>(backend: B, prompt: P) -> Self {
         Self {
@@ -73,8 +80,10 @@ impl<B: LlmBackend> LlmRecognizer<B> {
         self
     }
 
-    /// Recognizer name: the one set with [`with_name`](Self::with_name), or the
+    /// Recognizer name: the one set with [`with_name`], or the
     /// crate name.
+    ///
+    /// [`with_name`]: Self::with_name
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
@@ -139,7 +148,9 @@ impl<B: LlmBackend> Recognizer<B::Modality> for LlmRecognizer<B> {
     }
 
     /// One prompt per subject, sent as one batch through the backend's
-    /// [`call_batch`](elide_core::backend::Backend::call_batch).
+    /// [`call_batch`].
+    ///
+    /// [`call_batch`]: elide_core::backend::Backend::call_batch
     async fn recognize_batch(
         &self,
         subjects: &[&Subject<B::Modality>],

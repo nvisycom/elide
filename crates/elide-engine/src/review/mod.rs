@@ -41,13 +41,13 @@ use crate::schema::{digest, part_fields};
 
 /// A reviewer's edits to a [`Report`], made against one version of it.
 ///
-/// Start one from the report a reviewer is shown with [`new`](Self::new), add
-/// edits part by part through [`part`](Self::part), and apply it with
+/// Start one from the report a reviewer is shown with [`new`], add
+/// edits part by part through [`part`], and apply it with
 /// [`Orchestrator::review`]. It serializes, so it can travel from a review
 /// layer to the side that holds the report, and is read back with a
 /// [`Schema`].
 ///
-/// A review is bound to the [digest](Report::digest) of the report it was made
+/// A review is bound to the [digest] of the report it was made
 /// against, and applies only to that report: one made against another
 /// report, or an earlier version of this one, is refused. A review that
 /// changes the report changes its digest, so it applies once.
@@ -57,12 +57,16 @@ use crate::schema::{digest, part_fields};
 /// reviewer, so a review cannot claim to be someone else's. What a review
 /// cannot protect itself against is its carrier: an edit dropped on the way
 /// leaves the entity as the analysis found it, and an
-/// [include](ReviewPart::include) dropped leaves content unredacted. Carry it
+/// [include] dropped leaves content unredacted. Carry it
 /// over a channel the deployment authenticates.
 ///
 /// [`Schema`]: crate::schema::Schema
 /// [`Orchestrator::review`]: crate::Orchestrator::review
 /// [`Schema::read`]: crate::schema::Schema::read
+/// [`new`]: Self::new
+/// [`part`]: Self::part
+/// [digest]: Report::digest
+/// [include]: ReviewPart::include
 pub struct Review {
     /// The digest of the report the review was made against.
     pub(crate) against: AuditHash,
@@ -86,8 +90,10 @@ impl Review {
         self.against
     }
 
-    /// A digest of the review: what a [`Schema`](crate::schema::Schema) checks it
+    /// A digest of the review: what a [`Schema`] checks it
     /// against when it is read back.
+    ///
+    /// [`Schema`]: crate::schema::Schema
     #[must_use]
     pub fn digest(&self) -> AuditHash {
         digest(self)
@@ -103,9 +109,11 @@ impl Review {
     ///
     /// # Errors
     ///
-    /// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) when the
+    /// [`MalformedInput`] when the
     /// review already holds edits of part `id` as another modality. A part
     /// opened as another modality but left without edits is reopened as `M`.
+    ///
+    /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn part<M: Modality>(&mut self, id: &PartId) -> Result<ReviewPart<'_, M>>
     where
         M::Location: Serialize + DeserializeOwned,
@@ -237,8 +245,10 @@ impl fmt::Debug for Review {
 /// One part of a [`Review`], typed to its modality, to add edits to.
 ///
 /// Returned by [`Review::part`]. Each edit carries the reason set with
-/// [`because`](Self::because), which the [`ReviewPolicy`] may require, and
+/// [`because`], which the [`ReviewPolicy`] may require, and
 /// which the applied report records on the entities the edit touches.
+///
+/// [`because`]: Self::because
 #[derive(Debug)]
 pub struct ReviewPart<'r, M: Modality> {
     edits: &'r mut Vec<Edit<M>>,

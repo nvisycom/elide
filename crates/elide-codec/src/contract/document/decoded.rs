@@ -1,5 +1,7 @@
-//! [`Decoded`]: what a [`DocumentLoader`](crate::DocumentLoader) reads from
+//! [`Decoded`]: what a [`DocumentLoader`] reads from
 //! a document's bytes, before its format makes it a [`Document`].
+//!
+//! [`DocumentLoader`]: crate::DocumentLoader
 
 use std::fmt;
 
@@ -11,13 +13,16 @@ use super::{Blob, Document, Encode, LeafDocument, Native, StrippedContent};
 use crate::content::Charset;
 use crate::contract::{FormatId, Stream};
 
-/// What a [`DocumentLoader`](crate::DocumentLoader) decoded: the format's
+/// What a [`DocumentLoader`] decoded: the format's
 /// [`Native`] document, the blobs embedded in it, what decode stripped from
 /// it, and for text the charset it was read in.
 ///
-/// [`Format::decode`](crate::Format::decode) makes it a [`Document`],
+/// [`Format::decode`] makes it a [`Document`],
 /// recording the format, the policy it was decoded under, and its source, so
 /// every [`Document`] is tied to the bytes it was decoded from.
+///
+/// [`DocumentLoader`]: crate::DocumentLoader
+/// [`Format::decode`]: crate::Format::decode
 pub struct Decoded {
     native: Box<dyn Native>,
     blobs: Vec<Blob>,
@@ -36,10 +41,12 @@ impl Decoded {
         }
     }
 
-    /// A leaf document: one `stream` that [encodes](Encode) itself as bytes.
+    /// A leaf document: one `stream` that [encodes] itself as bytes.
     ///
     /// Its native document is a [`LeafDocument`], for a single-modality format
     /// with no embedded files (TXT, JSON, CSV).
+    ///
+    /// [encodes]: Encode
     pub fn leaf<M: Modality, S: Stream<M> + Encode>(stream: S) -> Self {
         Self::new(LeafDocument::<M, S>::new(stream), Vec::new())
     }

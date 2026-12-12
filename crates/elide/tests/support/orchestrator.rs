@@ -153,14 +153,14 @@ pub fn ocr_analyzer(backend: elide::enrichment::ocr::MockBackend) -> Result<Anal
 /// built-in format registry, and default Text (+ Image, with `llm`) pipelines,
 /// so a test wanting the standard setup writes `TestOrchestrator::new()?.build()`.
 /// Override any piece with the `with_*` methods, or start from
-/// [`bare`](Self::bare) (scope + registry, no pipelines) and add only the
+/// [`bare`] (scope + registry, no pipelines) and add only the
 /// modalities the test needs.
 ///
 /// Wraps a partially-built [`Orchestrator`] and applies each modality eagerly, so
-/// [`with_body`](Self::with_body) can register *any* modality (`Text`, `Tabular`,
+/// [`with_body`] can register *any* modality (`Text`, `Tabular`,
 /// `Image`), the generic arm [`Fixture`] uses for a `Tabular` body.
 ///
-/// Defaults ([`new`](Self::new)):
+/// Defaults ([`new`]):
 /// - scope: [`LabelCatalog::with_builtins`] (detect every built-in).
 /// - registry: [`FormatRegistry::with_builtin`].
 /// - Text: [`default_text_analyzer`]; [`build_anonymizer`] (`[{label}]` fallback,
@@ -169,14 +169,21 @@ pub fn ocr_analyzer(backend: elide::enrichment::ocr::MockBackend) -> Result<Anal
 ///   erase anonymizer.
 ///
 /// [`Fixture`]: super::fixture::Fixture
+/// [`bare`]: Self::bare
+/// [`with_body`]: Self::with_body
+/// [`new`]: Self::new
 pub struct TestOrchestrator {
     inner: Orchestrator,
 }
 
 impl TestOrchestrator {
     /// Scope (built-in catalog) + registry (built-in), with **no** modality
-    /// pipelines. Opt in to each modality with [`with_body`](Self::with_body) /
-    /// [`with_text`](Self::with_text) / [`with_image`](Self::with_image).
+    /// pipelines. Opt in to each modality with [`with_body`] /
+    /// [`with_text`] / [`with_image`].
+    ///
+    /// [`with_body`]: Self::with_body
+    /// [`with_text`]: Self::with_text
+    /// [`with_image`]: Self::with_image
     #[must_use]
     pub fn bare() -> Self {
         Self {
@@ -186,9 +193,11 @@ impl TestOrchestrator {
         }
     }
 
-    /// The fully opinionated default (see the type docs): [`bare`](Self::bare)
+    /// The fully opinionated default (see the type docs): [`bare`]
     /// plus the default Text pipeline and, with `image`+`llm`, the default
     /// Image pipeline. Errors only if a default recognizer fails to build.
+    ///
+    /// [`bare`]: Self::bare
     pub fn new() -> Result<Self> {
         let this = Self::bare().with_text(default_text_analyzer()?, build_anonymizer::<Text>());
         #[cfg(all(feature = "image", feature = "llm"))]
@@ -212,8 +221,11 @@ impl TestOrchestrator {
     }
 
     /// Register (or replace) the pipeline for **any** modality `M`, the generic
-    /// arm. [`with_text`](Self::with_text) / [`with_image`](Self::with_image) are
+    /// arm. [`with_text`] / [`with_image`] are
     /// typed conveniences over this.
+    ///
+    /// [`with_text`]: Self::with_text
+    /// [`with_image`]: Self::with_image
     #[must_use]
     pub fn with_body<M>(mut self, analyzer: Analyzer<M>, anonymizer: Anonymizer<M>) -> Self
     where

@@ -184,9 +184,11 @@ impl DeviceRect {
 ///
 /// The walker's device coordinates are in unrotated PDF user space (bottom-left
 /// origin). A viewer displays the page's `CropBox` region, rotated
-/// by [`rotate`](Self::rotate) degrees, so normalization must (1) place the crop
+/// by [`rotate`] degrees, so normalization must (1) place the crop
 /// origin at zero, (2) divide by the crop size, (3) apply the rotation, and
 /// (4) flip Y to the top-left origin a renderer uses.
+///
+/// [`rotate`]: Self::rotate
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PageFrame {
     /// CropBox lower-left corner in user space (fallback: MediaBox).
@@ -397,7 +399,9 @@ impl<'a> PageGeometry<'a> {
     }
 
     /// The device-space rectangles covering the characters `chars`, one per
-    /// line, as [`rects_for`](Self::rects_for) gives them normalized.
+    /// line, as [`rects_for`] gives them normalized.
+    ///
+    /// [`rects_for`]: Self::rects_for
     pub(crate) fn lines_for(&self, chars: Range<usize>) -> Vec<DeviceRect> {
         self.lines_for_each(&[((), chars)])
             .into_iter()
@@ -407,7 +411,7 @@ impl<'a> PageGeometry<'a> {
 
     /// The device-space rectangles covering each of `spans`, with its tag, one
     /// per line of each drawing of it, in the order of `spans`:
-    /// [`lines_for`](Self::lines_for) for many spans at once, in one pass over
+    /// [`lines_for`] for many spans at once, in one pass over
     /// the glyphs. `spans` are sorted and disjoint; a glyph in two of them
     /// boxes the first. A drawing places its glyphs in character order under
     /// one clip, so a glyph no later than the one before, or under another
@@ -416,6 +420,8 @@ impl<'a> PageGeometry<'a> {
     /// a box, so the bounds of glyphs within one stay within it; bounds
     /// joined across two clips could cover what each hides, such as the gap
     /// between two regions a pattern paints.
+    ///
+    /// [`lines_for`]: Self::lines_for
     pub(crate) fn lines_for_each<T: Copy>(
         &self,
         spans: &[(T, Range<usize>)],

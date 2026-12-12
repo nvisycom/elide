@@ -4,8 +4,8 @@
 //! on the clusters:
 //!
 //! - [`FuseLayer`] fuses each cluster into one entity, over the union of its
-//!   spans, pooling confidence with a [`Scoring`](scoring::Scoring): the same
-//!   finding reported more than once (by default, [`SameLabel`](group::SameLabel)
+//!   spans, pooling confidence with a [`Scoring`][scoring::Scoring]: the same
+//!   finding reported more than once (by default, [`SameLabel`]
 //!   overlaps).
 //! - [`ReconcileLayer`] arbitrates each pair in a cluster with a
 //!   [`Reconciler`]: keep both, contest, or resolve to a winner (by default,
@@ -15,6 +15,9 @@
 //! at the root. The customization traits live in topic modules: [`group`] (which
 //! entities cluster), [`scoring`] (how fusion pools confidences), and
 //! [`tiebreaker`] (how a conflict picks a winner).
+//!
+//! [`SameLabel`]: group::SameLabel
+//! [scoring::Scoring]: scoring::Scoring
 
 pub mod group;
 pub mod scoring;

@@ -15,13 +15,15 @@ impl<M: Modality> AuditLog<M> {
 
     /// The entity's current operator *pick*, if one was recorded: the
     /// [`Selected`] payload from the latest selection event on its
-    /// [line](Self::line). `None` when no operator was picked (e.g. a
+    /// [line]. `None` when no operator was picked (e.g. a
     /// suppressed entity, or before the anonymizer's pick ran).
     ///
     /// This is the plan, which a later pick can change after a redaction; what
-    /// a redaction applied is [`applied_selection`](Self::applied_selection).
+    /// a redaction applied is [`applied_selection`].
     ///
     /// [`Selected`]: crate::audit::redaction::Selected
+    /// [line]: Self::line
+    /// [`applied_selection`]: Self::applied_selection
     pub fn selection(&self) -> Option<&Selected> {
         self.selection_event().and_then(|e| match &e.kind {
             AuditKind::Selected(s) => Some(s),
@@ -30,20 +32,22 @@ impl<M: Modality> AuditLog<M> {
     }
 
     /// The entity's most recent [`Selected`] event, whose
-    /// [`hash`](AuditEvent::hash) a [`Redacted`] event applying it names.
+    /// [`hash`] a [`Redacted`] event applying it names.
     ///
     /// [`Selected`]: crate::audit::redaction::Selected
     /// [`Redacted`]: crate::audit::redaction::Redacted
+    /// [`hash`]: AuditEvent::hash
     pub fn selection_event(&self) -> Option<&AuditEvent<M>> {
         self.line()
             .find(|e| matches!(e.kind, AuditKind::Selected(_)))
     }
 
     /// The entity's redaction, if one was recorded: the [`Redacted`] payload
-    /// from the latest redaction event on its [line](Self::line). `None` when
+    /// from the latest redaction event on its [line]. `None` when
     /// the entity was not redacted (e.g. suppressed, or not yet applied).
     ///
     /// [`Redacted`]: crate::audit::redaction::Redacted
+    /// [line]: Self::line
     pub fn redaction(&self) -> Option<&Redacted<M>> {
         self.line().find_map(|e| match &e.kind {
             AuditKind::Redacted(r) => Some(r),
@@ -54,7 +58,7 @@ impl<M: Modality> AuditLog<M> {
     /// The [`Selected`] event that the entity's most recent [`Redacted`]
     /// event applied.
     ///
-    /// It is found on the entity's [line](Self::line) through the hash the
+    /// It is found on the entity's [line] through the hash the
     /// redaction names: which operator ran, why, and how much its output
     /// leaks. `None` when the entity was not redacted, or when the named
     /// selection is not on the line (which [`verify`] reports).
@@ -62,6 +66,7 @@ impl<M: Modality> AuditLog<M> {
     /// [`Selected`]: crate::audit::redaction::Selected
     /// [`Redacted`]: crate::audit::redaction::Redacted
     /// [`verify`]: Self::verify
+    /// [line]: Self::line
     pub fn applied_selection(&self) -> Option<&Selected> {
         let redaction = self.redaction()?;
         self.line().find_map(|e| match &e.kind {
@@ -71,34 +76,40 @@ impl<M: Modality> AuditLog<M> {
     }
 
     /// Whether an operator hid this entity, i.e. a [`Redacted`] event is on
-    /// its [line](Self::line).
+    /// its [line].
     ///
     /// [`Redacted`]: crate::audit::redaction::Redacted
+    /// [line]: Self::line
     pub fn is_redacted(&self) -> bool {
         self.redaction().is_some()
     }
 
     /// Whether this entity is hidden content its format flagged, i.e. a
-    /// [`Flagged`] event is on its [line](Self::line).
+    /// [`Flagged`] event is on its [line].
     ///
     /// [`Flagged`]: super::recognition::Flagged
+    /// [line]: Self::line
     pub fn is_flagged(&self) -> bool {
         self.line().any(|e| matches!(e.kind, AuditKind::Flagged(_)))
     }
 
-    /// Whether redaction leaves this entity alone: its [standing](Self::standing)
+    /// Whether redaction leaves this entity alone: its [standing]
     /// is a detection drop or a reviewer's suppression, not taken back by a
     /// confirmation since.
     ///
     /// The audit trail is the single source of truth: there is no separate
     /// flag to keep in sync.
+    ///
+    /// [standing]: Self::standing
     pub fn is_suppressed(&self) -> bool {
         self.standing().is_some_and(Standing::is_suppressed)
     }
 
-    /// The latest decision on its [line](Self::line) about whether this entity
+    /// The latest decision on its [line] about whether this entity
     /// is redacted: a [`Dropped`] event, a [`ManualIntent::Suppress`], or a
     /// [`ManualIntent::Confirm`]. `None` when nothing decided it.
+    ///
+    /// [line]: Self::line
     pub fn standing(&self) -> Option<Standing> {
         self.line().find_map(|e| match &e.kind {
             AuditKind::Dropped(_) => Some(Standing::Dropped),
@@ -112,8 +123,11 @@ impl<M: Modality> AuditLog<M> {
     }
 
     /// Why detection left this entity out, when it did: the [`Dropped`] event
-    /// on its [line](Self::line). A reviewer's later confirmation does not
-    /// erase it, see [`is_suppressed`](Self::is_suppressed).
+    /// on its [line]. A reviewer's later confirmation does not
+    /// erase it, see [`is_suppressed`].
+    ///
+    /// [line]: Self::line
+    /// [`is_suppressed`]: Self::is_suppressed
     pub fn dropped(&self) -> Option<&Dropped> {
         self.line().find_map(|e| match &e.kind {
             AuditKind::Dropped(dropped) => Some(dropped),
@@ -121,13 +135,14 @@ impl<M: Modality> AuditLog<M> {
         })
     }
 
-    /// The latest reviewer verdict on this entity's [line](Self::line): a
+    /// The latest reviewer verdict on this entity's [line]: a
     /// [`Suppress`] or a [`Confirm`], or `None` if no reviewer has given
     /// one. An include, a relabel or a relocation decides nothing about
     /// redaction and is skipped.
     ///
     /// [`Suppress`]: crate::audit::review::ManualIntent::Suppress
     /// [`Confirm`]: crate::audit::review::ManualIntent::Confirm
+    /// [line]: Self::line
     pub fn verdict(&self) -> Option<&ManualIntent> {
         self.line().find_map(|e| match &e.kind {
             AuditKind::Manual(m)

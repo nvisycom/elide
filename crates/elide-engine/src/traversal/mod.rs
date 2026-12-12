@@ -2,7 +2,7 @@
 //! redaction drive, and the two phase visitors that drive it.
 //!
 //! A document is a tree: its streams are the leaves, and each of its
-//! [`Blob`](elide_codec::Blob)s decodes into a child document of its own.
+//! [`Blob`]s decodes into a child document of its own.
 //! Analyzing and redacting walk that tree the same way — number each part, handle
 //! the stream leaves, recurse into each blob, enforce the depth limit — and differ
 //! only in *what* a stream leaf does and whether a blob child folds back.
@@ -10,6 +10,8 @@
 //! per-phase leaf behavior. [`Analyze`] and [`Redact`] are the two phase
 //! visitors, and [`Read`] reads data at given locations without changing
 //! anything.
+//!
+//! [`Blob`]: elide_codec::Blob
 
 mod phase;
 mod walk;

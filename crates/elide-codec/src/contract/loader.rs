@@ -1,11 +1,14 @@
-//! Decoding raw bytes into a [`Document`](super::Document).
+//! Decoding raw bytes into a [`Document`].
 //!
 //! - [`Loader`]: per-modality decoder a leaf format implementation writes.
 //!   Returns a concrete [`Stream`].
 //! - [`DocumentLoader`]: the whole-document decoder the `FormatRegistry` holds
 //!   behind `Arc`; it decodes the whole document ([`Decoded`]), which its
-//!   [`Format`](super::Format) makes a document. `LeafLoader` adapts a
+//!   [`Format`] makes a document. `LeafLoader` adapts a
 //!   [`Loader`] into one for a leaf format.
+//!
+//! [`Document`]: super::Document
+//! [`Format`]: super::Format
 
 use elide_core::Result;
 use elide_core::modality::Modality;
@@ -26,7 +29,7 @@ use crate::content::ContentData;
 ///
 /// # Implementing a third-party leaf format
 ///
-/// 1. Implement [`Stream`](super::Stream) and [`Encode`] for the per-format type
+/// 1. Implement [`Stream`] and [`Encode`] for the per-format type
 ///    that owns the parsed in-memory representation.
 /// 2. Implement `Loader` for a stateless type whose [`decode`] validates raw
 ///    [`ContentData`] and returns the stream.
@@ -42,7 +45,9 @@ pub trait Loader: Send + Sync + 'static {
     type Modality: Modality;
 
     /// The stream type this loader produces: the whole document, so it
-    /// [encodes](Encode) itself.
+    /// [encodes] itself.
+    ///
+    /// [encodes]: Encode
     type Stream: Stream<Self::Modality> + Encode;
 
     /// Validate and parse the content, returning the loaded stream.
@@ -55,19 +60,25 @@ pub trait Loader: Send + Sync + 'static {
 
 /// Decodes raw bytes into a whole document, sanitizing hidden content.
 ///
-/// Where a [`Loader`] produces a single [`Stream`](super::Stream), a
+/// Where a [`Loader`] produces a single [`Stream`], a
 /// `DocumentLoader` produces the whole document ([`Decoded`]): the format's
-/// [`Native`](super::Native) document, which owns its streams, and the blobs
-/// embedded in it. Its [`Format`](super::Format) makes that a
-/// [`Document`](super::Document), tied to the bytes it was decoded from.
+/// [`Native`] document, which owns its streams, and the blobs
+/// embedded in it. Its [`Format`] makes that a
+/// [`Document`], tied to the bytes it was decoded from.
 ///
 /// Decoding is where a format applies the [`HiddenContentPolicy`]: hidden content
 /// the policy strips is gone before any part is built, so detection only sees
 /// what the encoded document will carry. A format records what it stripped on
-/// the document ([`with_stripped`](Decoded::with_stripped)), naming each item
-/// by the [`HiddenContent`](elide_core::redaction::HiddenContent) vocabulary,
+/// the document ([`with_stripped`]), naming each item
+/// by the [`HiddenContent`] vocabulary,
 /// so the strip is reported and the document is re-encoded even when detection
 /// finds nothing.
+///
+/// [`Native`]: super::Native
+/// [`Format`]: super::Format
+/// [`Document`]: super::Document
+/// [`with_stripped`]: Decoded::with_stripped
+/// [`HiddenContent`]: elide_core::redaction::HiddenContent
 pub trait DocumentLoader: Send + Sync + 'static {
     /// Validate, sanitize under `policy`, and parse the content into a
     /// [`Decoded`] document.
@@ -106,11 +117,13 @@ impl<D: DocumentLoader> DynDocumentLoader for D {
 
 /// A [`Loader`] wrapped so it produces a leaf document.
 ///
-/// Its one stream becomes a [`LeafDocument`](super::LeafDocument): the bridge
+/// Its one stream becomes a [`LeafDocument`]: the bridge
 /// for a leaf format that has only a [`Loader`] and no embedded files. Such a
 /// format carries no hidden content, so the [`HiddenContentPolicy`] has nothing
 /// to act on; a format with hidden content implements [`DocumentLoader`]
 /// itself.
+///
+/// [`LeafDocument`]: super::LeafDocument
 pub(crate) struct LeafLoader<L>(pub(crate) L);
 
 impl<L: Loader> DocumentLoader for LeafLoader<L> {

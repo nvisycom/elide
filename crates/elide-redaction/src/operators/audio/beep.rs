@@ -50,8 +50,10 @@ impl Beep {
     ///
     /// # Errors
     ///
-    /// [`Configuration`](elide_core::ErrorKind::Configuration) if `hz` is not
+    /// [`Configuration`] if `hz` is not
     /// a finite, positive frequency.
+    ///
+    /// [`Configuration`]: elide_core::ErrorKind::Configuration
     pub fn new(hz: f32) -> Result<Self> {
         if !hz.is_finite() || hz <= 0.0 {
             return Err(Error::configuration(format!(

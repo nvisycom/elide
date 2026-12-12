@@ -1,5 +1,7 @@
-//! [`Calibration`]: how a [`Calibrated`](super::Calibrated)
+//! [`Calibration`]: how a [`Calibrated`]
 //! rescales its recognizer's confidence, by [`Multiplier`]s.
+//!
+//! [`Calibrated`]: super::Calibrated
 
 use std::collections::HashMap;
 

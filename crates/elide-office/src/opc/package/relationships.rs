@@ -7,8 +7,10 @@
 //! part; the package itself keeps its own in `_rels/.rels`. A relationship's
 //! target is a URI relative to its source part's directory, or, with
 //! `TargetMode="External"`, a URL outside the package. A relationships part
-//! is read as [`package_xml`](super::package_xml) cuts it down to its OPC
+//! is read as [`package_xml`] cuts it down to its OPC
 //! vocabulary, so it reads the same before and after.
+//!
+//! [`package_xml`]: super::package_xml
 
 use std::collections::HashSet;
 use std::ops::Range;
@@ -75,8 +77,10 @@ impl Relationship {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the
+/// [`ErrorKind::MalformedInput`] if the
 /// part is not well-formed, or a relationship has no `Id`.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn parse(xml: &str) -> Result<Vec<Relationship>> {
     Ok(parse_spanned(xml)?
         .into_iter()
@@ -140,7 +144,9 @@ pub(crate) fn parse_spanned(xml: &str) -> Result<Vec<(Relationship, Option<Range
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the part is not well-formed.
+/// [`ErrorKind::MalformedInput`] if the part is not well-formed.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn without(xml: &str, removed: &HashSet<String>) -> Result<String> {
     without_entries(xml, &RELATIONSHIPS, "Id", |id| removed.contains(id))
 }

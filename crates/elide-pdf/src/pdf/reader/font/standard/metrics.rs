@@ -19,7 +19,9 @@
 
 use super::Metrics;
 
-/// Each face's metrics, in the order of [`Face`](super::Face).
+/// Each face's metrics, in the order of [`Face`].
+///
+/// [`Face`]: super::Face
 pub(super) static FACES: [Metrics; 14] = [
     COURIER,
     COURIER_BOLD,

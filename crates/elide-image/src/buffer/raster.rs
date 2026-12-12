@@ -10,7 +10,7 @@ use crate::primitive::{BoundingBox, Color, Dimensions, Point};
 
 /// A decoded image plus the format it encodes to: the pixel-level working type.
 ///
-/// Where [`ImageBuffer`](super::ImageBuffer) is an *opened source document*
+/// Where [`ImageBuffer`] is an *opened source document*
 /// (this image plus its original container and metadata), a `RasterImage` is
 /// just the pixels — no source bytes, no metadata. Every pixel operation lives
 /// here: [`crop`], [`redact`], and [`encode`] to container bytes. A crop is
@@ -20,6 +20,7 @@ use crate::primitive::{BoundingBox, Color, Dimensions, Point};
 /// [`crop`]: Self::crop
 /// [`redact`]: Self::redact
 /// [`encode`]: Self::encode
+/// [`ImageBuffer`]: super::ImageBuffer
 #[derive(Debug, Clone)]
 pub struct RasterImage {
     inner: DynamicImage,
@@ -63,7 +64,9 @@ impl RasterImage {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if the encoder rejects the image.
+    /// [`ErrorKind::Processing`] if the encoder rejects the image.
+    ///
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub fn encode(&self) -> Result<Bytes> {
         self.encode_as(self.format)
     }
@@ -74,18 +77,23 @@ impl RasterImage {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if the encoder rejects the image.
+    /// [`ErrorKind::Processing`] if the encoder rejects the image.
+    ///
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub fn encode_as(&self, format: ImageFormat) -> Result<Bytes> {
         self.encode_bytes(format)
     }
 
     /// The current pixels as raw container bytes in this image's format, for the
-    /// [`ImageBuffer`](super::ImageBuffer) metadata path that lays EXIF over the
+    /// [`ImageBuffer`] metadata path that lays EXIF over the
     /// re-encoded image.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if the encoder rejects the image.
+    /// [`ErrorKind::Processing`] if the encoder rejects the image.
+    ///
+    /// [`ImageBuffer`]: super::ImageBuffer
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub(super) fn encode_raw(&self) -> Result<Bytes> {
         self.encode_bytes(self.format)
     }

@@ -14,7 +14,7 @@ use tokio::sync::Semaphore;
 /// analyzer running recognizers in parallel, an escalation decorator running
 /// subjects in parallel). A caller may spawn any number of concurrent calls; the
 /// permit count decides how many run at the provider at a time, so a burst waits
-/// instead of all hitting the provider at once. [`call_batch`](Backend::call_batch)
+/// instead of all hitting the provider at once. [`call_batch`]
 /// takes a single permit — a batch is one round-trip.
 ///
 /// This caps *simultaneity*, not requests over time: it bounds open connections,
@@ -23,6 +23,7 @@ use tokio::sync::Semaphore;
 /// response), it drops in anywhere the inner backend goes.
 ///
 /// [`RateLimited`]: crate::limit::RateLimited
+/// [`call_batch`]: Backend::call_batch
 pub struct ConcurrencyLimited<B> {
     inner: B,
     permits: Semaphore,

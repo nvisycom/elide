@@ -63,8 +63,10 @@ impl<'a> Source<'a> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
+    /// [`ErrorKind::MalformedInput`] if
     /// a TIFF's IFDs cannot be read.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn parse(&self) -> Result<Option<(Exif, Diagnostics)>> {
         match self.read() {
             Ok(exif) => Ok(exif),
@@ -86,7 +88,9 @@ impl<'a> Source<'a> {
             .collect())
     }
 
-    /// [`rendered`](Self::rendered), keyed by each field's key.
+    /// [`rendered`], keyed by each field's key.
+    ///
+    /// [`rendered`]: Self::rendered
     #[cfg(test)]
     fn values(&self) -> Result<Vec<(&'static str, String)>> {
         Ok(self
@@ -119,9 +123,12 @@ impl<'a> Source<'a> {
         self.reduce(true)
     }
 
-    /// The reduction behind [`strip`](Self::strip) and
-    /// [`reduce_to_surfaced`](Self::reduce_to_surfaced): keep only the tags
+    /// The reduction behind [`strip`] and
+    /// [`reduce_to_surfaced`]: keep only the tags
     /// [`keeps`] names, with the surfaced fields when `keep_fields`.
+    ///
+    /// [`strip`]: Self::strip
+    /// [`reduce_to_surfaced`]: Self::reduce_to_surfaced
     fn reduce(&self, keep_fields: bool) -> Result<Scrubbed> {
         let parsed = self.parse()?;
         let clean = parsed
@@ -156,7 +163,7 @@ impl<'a> Source<'a> {
     /// returning the resulting container and how many blocks outside EXIF were
     /// removed.
     ///
-    /// Unlike [`strip`](Self::strip), which drops everything but the render
+    /// Unlike [`strip`], which drops everything but the render
     /// tags, this edits only the caller's chosen keys, so a per-field
     /// redaction decision (from picked entities) maps straight to the byte edit.
     /// A field is cleared with its whole logical group (the GPS IFD for a
@@ -170,6 +177,8 @@ impl<'a> Source<'a> {
     /// XMP, IPTC and Photoshop tags) cannot be addressed as fields, so they are
     /// always removed, even when nothing is edited. The maker note is dropped
     /// with any edit, as its vendor offsets cannot be kept valid.
+    ///
+    /// [`strip`]: Self::strip
     pub(crate) fn edit(&self, fields: &[(&str, &str)]) -> Result<Scrubbed> {
         let mut exif = self.parse()?.map(|(exif, _)| exif);
         let mut removed = 0;
@@ -269,8 +278,11 @@ impl<'a> Source<'a> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Sanitization`](elide_core::ErrorKind::Sanitization) if metadata survived, or
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the container cannot be read.
+    /// [`ErrorKind::Sanitization`] if metadata survived, or
+    /// [`ErrorKind::MalformedInput`] if the container cannot be read.
+    ///
+    /// [`ErrorKind::Sanitization`]: elide_core::ErrorKind::Sanitization
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     #[cfg(feature = "codec")]
     pub(crate) fn check_stripped(&self, fields_allowed: bool) -> Result<()> {
         let listed = blocks(self.bytes).map_err(|error| exif_error(&error))?;

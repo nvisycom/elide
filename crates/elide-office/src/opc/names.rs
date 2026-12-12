@@ -2,13 +2,15 @@
 //! bookmark, a defined name), and the attributes that refer to them, so a
 //! redacted name still leaves a document that opens.
 //!
-//! A name is a [text attribute](crate::opc::TextAttribute): detection sees it
+//! A name is a [text attribute]: detection sees it
 //! and may redact part of it. A redaction landing in a name is folded into one
 //! replacement of the whole name, fitted to its [`NameRule`] (its character set
 //! and length) and made unique in its group regardless of case. Every
 //! [`NameReference`] to a renamed name is rewritten to the new one, so a
 //! hyperlink to a bookmark or a sheet keeps working. A reference inside a
 //! formula or a field code is not rewritten.
+//!
+//! [text attribute]: crate::opc::TextAttribute
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -160,8 +162,10 @@ type Renamed = HashMap<OldName, String>;
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a part is not well-formed XML or holds a
+/// [`ErrorKind::MalformedInput`] if a part is not well-formed XML or holds a
 /// malformed attribute value.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn fit_names<'a>(
     names: &'static Names,
     parts: impl Iterator<Item = (&'a PartPath, &'a str)> + Clone,
