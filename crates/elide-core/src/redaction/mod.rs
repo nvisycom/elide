@@ -27,7 +27,6 @@ use std::sync::Arc;
 
 use futures::future::BoxFuture;
 
-pub(crate) use self::attribution::hash_opt;
 pub use self::attribution::{Attribution, CitedAttribution, FreeformAttribution};
 pub use self::generator::Generator;
 pub use self::hidden_content::{

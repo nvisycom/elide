@@ -62,7 +62,7 @@ pub struct AnalyzedDocument {
 /// Shared helpers for the analysis and review unit tests.
 #[cfg(test)]
 pub(crate) mod test_support {
-    use elide_core::audit::AuditHash;
+    use elide_core::audit::AuditDigest;
     #[cfg(feature = "schema")]
     use elide_core::audit::review::Included;
     #[cfg(feature = "schema")]
@@ -91,5 +91,5 @@ pub(crate) mod test_support {
 
     /// A stand-in source for the document under test, which a report built by
     /// hand and never applied carries.
-    pub(crate) const SOURCE: AuditHash = AuditHash::from_bytes([7; 32]);
+    pub(crate) const SOURCE: AuditDigest = AuditDigest::from_bytes([7; 32]);
 }

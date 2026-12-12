@@ -13,9 +13,9 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use super::hash::AuditHasher;
+use super::AuditHash;
 use crate::entity::LabelRef;
-use crate::modality::{Modality, ModalityLocation};
+use crate::modality::Modality;
 use crate::primitive::ComponentId;
 use crate::redaction::HiddenContentKind;
 
@@ -24,7 +24,7 @@ use crate::redaction::HiddenContentKind;
 ///
 /// The [`PatternRule`] in `rule` of the `recognizer` matched `label` at
 /// `location`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -68,10 +68,6 @@ pub struct Pattern<M: Modality> {
 }
 
 impl<M: Modality> Pattern<M> {
-    /// This kind's discriminant byte, unique across all kinds, written before
-    /// the payload's own bytes.
-    pub(crate) const TAG: u8 = 0;
-
     /// The `recognizer`'s `rule` matched `label` at `location`.
     pub fn new(
         recognizer: ComponentId,
@@ -94,16 +90,6 @@ impl<M: Modality> Pattern<M> {
         self.recognized_range = Some(range);
         self
     }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.component(&self.recognizer);
-        out.bytes(self.label.as_str().as_bytes());
-        out.bytes(&self.location.hash());
-        out.bytes(self.rule.name.as_bytes());
-        out.opt(self.rule.regex.as_ref().map(|s| s.as_bytes()));
-        out.opt(self.rule.validator.as_ref().map(|s| s.as_bytes()));
-        out.range(self.recognized_range.as_ref());
-    }
 }
 
 /// Detail of a model or NER recognition: what it found, where, and by which
@@ -111,7 +97,7 @@ impl<M: Modality> Pattern<M> {
 ///
 /// The `recognizer`, asking the model named by `model`, matched `label` at
 /// `location`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -155,9 +141,6 @@ pub struct Model<M: Modality> {
 }
 
 impl<M: Modality> Model<M> {
-    /// This kind's discriminant byte, unique across all kinds.
-    pub(crate) const TAG: u8 = 1;
-
     /// The `recognizer`, asking `model`, matched `label` at `location`.
     pub fn new(
         recognizer: ComponentId,
@@ -180,15 +163,6 @@ impl<M: Modality> Model<M> {
         self.recognized_range = Some(range);
         self
     }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.component(&self.recognizer);
-        out.bytes(self.label.as_str().as_bytes());
-        out.bytes(&self.location.hash());
-        out.bytes(self.model.name.as_bytes());
-        out.opt(self.model.version.as_ref().map(|s| s.as_bytes()));
-        out.range(self.recognized_range.as_ref());
-    }
 }
 
 /// Detail of a flagged item: hidden content made a redaction subject.
@@ -201,7 +175,7 @@ impl<M: Modality> Model<M> {
 /// out of free content: the format names it, and it is simply present. There is
 /// nothing probabilistic to weigh, so the entity carries it as its own event
 /// kind rather than pretending a pattern fired.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -230,9 +204,6 @@ pub struct Flagged<M: Modality> {
 }
 
 impl<M: Modality> Flagged<M> {
-    /// This kind's discriminant byte, unique across all kinds.
-    pub(crate) const TAG: u8 = 10;
-
     /// An item of hidden content of kind `content`, flagged as `label` at
     /// `location` by the stream `flagged_by`.
     pub fn new(
@@ -248,20 +219,13 @@ impl<M: Modality> Flagged<M> {
             content,
         }
     }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.component(&self.flagged_by);
-        out.bytes(self.label.as_str().as_bytes());
-        out.bytes(&self.location.hash());
-        out.byte(self.content as u8);
-    }
 }
 
 /// The rule behind a [`Pattern`] match: its name, regex, and validator.
 ///
 /// The pattern or dictionary rule's name, the regex it matched with, and the
 /// validator that confirmed it.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PatternRule {
@@ -284,7 +248,7 @@ pub struct PatternRule {
 /// ([`Model::recognizer`]), and a model's version is often unknown.
 ///
 /// [`model`]: crate::backend::Response::model
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(

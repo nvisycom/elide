@@ -82,7 +82,7 @@ async fn a_marked_number_leaves_the_rest_of_its_line() -> Result<()> {
     let orchestrator = orchestrator(&registry)?;
     let (number, rect) = drawn(&orchestrator, builtins::PHONE_NUMBER.to_ref()).await?;
     assert!(
-        rect.width > 0.0 && rect.width < 0.5,
+        rect.width() > 0.0 && rect.width() < 0.5,
         "the number's box spans its glyphs, not its line: {rect:?}"
     );
 
@@ -105,9 +105,14 @@ async fn two_regions_with_text_between_fail() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let orchestrator = orchestrator(&registry)?;
     let (number, rect) = drawn(&orchestrator, builtins::PHONE_NUMBER.to_ref()).await?;
-    let slice = rect.width / 10.0;
-    let left = UnitBoundingBox::new(rect.x, rect.y, slice, rect.height);
-    let right = UnitBoundingBox::new(rect.x + rect.width - slice, rect.y, slice, rect.height);
+    let slice = rect.width() / 10.0;
+    let left = UnitBoundingBox::new(rect.x(), rect.y(), slice, rect.height());
+    let right = UnitBoundingBox::new(
+        rect.x() + rect.width() - slice,
+        rect.y(),
+        slice,
+        rect.height(),
+    );
     let mark = TextLocation::Marked(Marked::Rendered {
         page: number,
         rects: vec![left, right],

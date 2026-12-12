@@ -469,11 +469,11 @@ impl<'a> PageGeometry<'a> {
                     return false;
                 };
                 let rect = frame.normalize(visible);
-                let x = rect.x + rect.width / 2.0;
-                let y = rect.y + rect.height / 2.0;
+                let x = rect.x() + rect.width() / 2.0;
+                let y = rect.y() + rect.height() / 2.0;
                 regions.iter().any(|region| {
-                    (region.x..=region.x + region.width).contains(&x)
-                        && (region.y..=region.y + region.height).contains(&y)
+                    (region.x()..=region.x() + region.width()).contains(&x)
+                        && (region.y()..=region.y() + region.height()).contains(&y)
                 })
             })
             .map(|glyph| glyph.chars.clone())
@@ -520,10 +520,10 @@ mod tests {
         };
         let u = frame.normalize(rect);
         // x: 10/100..30/100. y (top-left): top = 1 - 60/200 = 0.7, height = 40/200.
-        assert!(close(u.x, 0.1), "{u:?}");
-        assert!(close(u.width, 0.2), "{u:?}");
-        assert!(close(u.y, 0.7), "{u:?}");
-        assert!(close(u.height, 0.2), "{u:?}");
+        assert!(close(u.x(), 0.1), "{u:?}");
+        assert!(close(u.width(), 0.2), "{u:?}");
+        assert!(close(u.y(), 0.7), "{u:?}");
+        assert!(close(u.height(), 0.2), "{u:?}");
     }
 
     /// A non-zero crop origin shifts the box before normalizing.
@@ -544,10 +544,10 @@ mod tests {
         };
         let u = frame.normalize(rect);
         // x: (60-50)/100 = 0.1. top: 1 - (120-100)/100 = 0.8.
-        assert!(close(u.x, 0.1), "{u:?}");
-        assert!(close(u.width, 0.1), "{u:?}");
-        assert!(close(u.y, 0.8), "{u:?}");
-        assert!(close(u.height, 0.1), "{u:?}");
+        assert!(close(u.x(), 0.1), "{u:?}");
+        assert!(close(u.width(), 0.1), "{u:?}");
+        assert!(close(u.y(), 0.8), "{u:?}");
+        assert!(close(u.height(), 0.1), "{u:?}");
     }
 
     /// A 90° page rotation maps the unrotated unit square into the displayed
@@ -573,10 +573,10 @@ mod tests {
         // rotate_unit_point(x,y,90) = (y, 1-x). Corners (0.1,0.3)->(0.3,0.9),
         // (0.2,0.4)->(0.4,0.8). x: 0.3..0.4. bottom-left y: 0.8..0.9 → top-left
         // (1-y): 0.1..0.2.
-        assert!(close(u.x, 0.3), "{u:?}");
-        assert!(close(u.width, 0.1), "{u:?}");
-        assert!(close(u.y, 0.1), "{u:?}");
-        assert!(close(u.height, 0.1), "{u:?}");
+        assert!(close(u.x(), 0.3), "{u:?}");
+        assert!(close(u.width(), 0.1), "{u:?}");
+        assert!(close(u.y(), 0.1), "{u:?}");
+        assert!(close(u.height(), 0.1), "{u:?}");
     }
 
     #[test]

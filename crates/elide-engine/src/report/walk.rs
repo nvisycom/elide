@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use elide_codec::content::{Charset, CharsetSource};
+use elide_core::audit::AuditHash;
 use elide_core::redaction::{HiddenContent, HiddenContentKind, HiddenContentPolicy};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -16,7 +17,7 @@ pub(crate) const ENGINE: &str = env!("CARGO_PKG_VERSION");
 
 /// What one walk over the document saw, which the report keeps whole until the
 /// next walk replaces it.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, AuditHash)]
 pub(crate) struct WalkRecord {
     /// The hidden content stripped.
     pub(crate) stripped: StrippedRecord,
@@ -59,7 +60,7 @@ impl WalkRecord {
 
 /// The hidden content a walk saw stripped, keyed by part and item, with how
 /// many. Each walk builds its own and hands it to the report whole.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, AuditHash)]
 pub(crate) struct StrippedRecord(BTreeMap<(PartId, HiddenContent), usize>);
 
 impl StrippedRecord {
@@ -167,7 +168,7 @@ impl<'de> Deserialize<'de> for StrippedItem {
 /// The charsets a walk read text parts in, keyed by part: each part whose text
 /// was not UTF-8, with how its charset was found. A guessed one is how a
 /// reviewer learns the text was read on a guess.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, AuditHash)]
 pub(crate) struct CharsetRecord(BTreeMap<PartId, (String, CharsetSource)>);
 
 impl CharsetRecord {

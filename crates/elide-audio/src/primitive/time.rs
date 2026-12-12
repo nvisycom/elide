@@ -3,6 +3,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+use elide_core::audit::AuditHash;
 use elide_core::modality::Overlap;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -29,7 +30,9 @@ const MICROS_PER_SECOND: u64 = 1_000_000;
 /// [`overlap`]: Self::overlaps
 /// [`from_millis`]: Self::from_millis
 /// [`as_millis`]: Self::start_millis
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, AuditHash
+)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(

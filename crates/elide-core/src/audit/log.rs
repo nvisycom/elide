@@ -8,7 +8,7 @@ use serde::de::Error as _;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Deserializer, Serialize};
 
-use super::{AuditEvent, AuditHash};
+use super::{AuditDigest, AuditEvent, AuditHash, AuditHasher};
 use crate::modality::Modality;
 
 /// An [`Entity`]'s full audit trail, as a tamper-evident DAG of events.
@@ -111,6 +111,15 @@ where
     }
 }
 
+/// Digested as its [tip], whose hash covers every event on the trail.
+///
+/// [tip]: AuditLog::tip
+impl<M: Modality> AuditHash for AuditLog<M> {
+    fn hash_into(&self, hasher: &mut AuditHasher) {
+        hasher.write(&self.tip());
+    }
+}
+
 impl<M: Modality> AuditLog<M> {
     /// The recorded events, in order.
     pub fn events(&self) -> &[AuditEvent<M>] {
@@ -120,11 +129,11 @@ impl<M: Modality> AuditLog<M> {
     /// The hash of the trail's last event, which every earlier event's hash is
     /// folded into, or [`GENESIS`] for an empty trail.
     ///
-    /// [`GENESIS`]: AuditHash::GENESIS
-    pub fn tip(&self) -> AuditHash {
+    /// [`GENESIS`]: AuditDigest::GENESIS
+    pub fn tip(&self) -> AuditDigest {
         self.events
             .last()
-            .map_or(AuditHash::GENESIS, AuditEvent::hash)
+            .map_or(AuditDigest::GENESIS, AuditEvent::hash)
     }
 
     /// The number of events.
@@ -208,7 +217,7 @@ impl<M: Modality> AuditLog<M> {
     pub(crate) fn record_fusion(
         &mut self,
         mut event: AuditEvent<M>,
-        parents: impl Into<Vec<AuditHash>>,
+        parents: impl Into<Vec<AuditDigest>>,
     ) {
         event.parents = parents.into();
         event.hash = event.digest();

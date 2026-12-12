@@ -8,6 +8,8 @@ use std::borrow::Cow;
 use std::fmt;
 use std::path::Path;
 
+use elide_core::audit::AuditHash;
+
 /// A [`Document`]'s own, local id for one of its streams or [`Blob`]s.
 ///
 /// A zip entry name (`word/media/image1.png`) or a PDF object reference, unique
@@ -18,7 +20,7 @@ use std::path::Path;
 ///
 /// [`Document`]: super::Document
 /// [`Blob`]: super::Blob
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, AuditHash)]
 pub struct LocalId(Cow<'static, str>);
 
 impl LocalId {

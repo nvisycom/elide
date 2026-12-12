@@ -262,10 +262,10 @@ pub struct Rect {
 impl From<&UnitBoundingBox> for Rect {
     fn from(rect: &UnitBoundingBox) -> Self {
         Self {
-            x: rect.x,
-            y: rect.y,
-            width: rect.width,
-            height: rect.height,
+            x: rect.x(),
+            y: rect.y(),
+            width: rect.width(),
+            height: rect.height(),
         }
     }
 }

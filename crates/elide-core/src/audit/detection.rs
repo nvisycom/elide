@@ -12,15 +12,15 @@ use hipstr::HipStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::hash::AuditHasher;
+use super::AuditHash;
 use crate::entity::{Entity, EntityCoRef, LabelRef};
-use crate::modality::{Hint, Modality, ModalityLocation};
-use crate::primitive::{ComponentId, Confidence, LanguageTag};
+use crate::modality::{Hint, Modality};
+use crate::primitive::{ComponentId, Confidence, LanguageTag, Multiplier};
 
 /// Several detections of the same finding, fused into this one entity.
 ///
 /// It is located at the span that covers them all.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -42,18 +42,10 @@ pub struct Fused<M: Modality> {
 }
 
 impl<M: Modality> Fused<M> {
-    /// This kind's discriminant byte, unique across all kinds.
-    pub(crate) const TAG: u8 = 2;
-
     /// The `strategy` fused detections into one at `location`, the union of
     /// theirs.
     pub fn new(strategy: ComponentId, location: M::Location) -> Self {
         Self { strategy, location }
-    }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.component(&self.strategy);
-        out.bytes(&self.location.hash());
     }
 }
 
@@ -62,7 +54,7 @@ impl<M: Modality> Fused<M> {
 /// It covered the same span and was resolved against this (winning) entity. The
 /// loser is kept beside it, its own trail holding a [`Dropped`] event
 /// superseded by this entity, unless the analyzer discards what it drops.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Resolved {
@@ -78,9 +70,6 @@ pub struct Resolved {
 }
 
 impl Resolved {
-    /// This kind's discriminant byte, unique across all kinds.
-    pub(crate) const TAG: u8 = 3;
-
     /// `loser` lost a cross-label arbitration to this entity, and the
     /// reconciler `resolved_by` chose the winner.
     pub fn new<M: Modality>(loser: &Entity<M>, resolved_by: ComponentId) -> Self {
@@ -91,20 +80,13 @@ impl Resolved {
             resolved_by,
         }
     }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.raw(self.competing_id.as_bytes());
-        out.bytes(self.competing_label.as_str().as_bytes());
-        out.raw(&self.competing_confidence.get().to_le_bytes());
-        out.component(&self.resolved_by);
-    }
 }
 
 /// A competing detection of a different label was left *unresolved*.
 ///
 /// It covered the same span; both entities survive, flagged for a human.
 /// Recorded on each entity of the contested pair, naming the other.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Contested {
@@ -120,9 +102,6 @@ pub struct Contested {
 }
 
 impl Contested {
-    /// This kind's discriminant byte, unique across all kinds.
-    pub(crate) const TAG: u8 = 4;
-
     /// `rival` is the other side of an unresolved cross-label overlap, and the
     /// reconciler `flagged_by` flagged the contest.
     pub fn new<M: Modality>(rival: &Entity<M>, flagged_by: ComponentId) -> Self {
@@ -132,13 +111,6 @@ impl Contested {
             competing_confidence: rival.confidence(),
             flagged_by,
         }
-    }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.raw(self.competing_id.as_bytes());
-        out.bytes(self.competing_label.as_str().as_bytes());
-        out.raw(&self.competing_confidence.get().to_le_bytes());
-        out.component(&self.flagged_by);
     }
 }
 
@@ -150,7 +122,7 @@ impl Contested {
 /// [`AuditLog::is_suppressed`].
 ///
 /// [`AuditLog::is_suppressed`]: crate::audit::AuditLog::is_suppressed
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(
@@ -176,9 +148,6 @@ pub struct Dropped {
 }
 
 impl Dropped {
-    /// This kind's discriminant byte, unique across all kinds.
-    pub(crate) const TAG: u8 = 13;
-
     /// A rejection by `by`: the entity was left out on its own account.
     pub fn rejected(by: ComponentId) -> Self {
         Self {
@@ -194,49 +163,28 @@ impl Dropped {
             superseded_by: Some(winner),
         }
     }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.component(&self.by);
-        match self.superseded_by {
-            Some(winner) => {
-                out.byte(1);
-                out.raw(winner.as_bytes());
-            }
-            None => {
-                out.byte(0);
-            }
-        }
-    }
 }
 
 /// The confidence was rescaled by the recognizer's calibration for the label.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Calibrated {
     /// The recognizer whose scores were rescaled.
     pub recognizer: ComponentId,
     /// Multiplier applied.
-    pub factor: f64,
+    pub factor: Multiplier,
 }
 
 impl Calibrated {
-    /// This kind's discriminant byte, unique across all kinds.
-    pub(crate) const TAG: u8 = 5;
-
     /// The `recognizer`'s score rescaled by `factor`.
-    pub fn new(recognizer: ComponentId, factor: f64) -> Self {
+    pub fn new(recognizer: ComponentId, factor: Multiplier) -> Self {
         Self { recognizer, factor }
-    }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.component(&self.recognizer);
-        out.raw(&self.factor.to_bits().to_le_bytes());
     }
 }
 
 /// A context keyword near the entity lifted its confidence.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -288,9 +236,6 @@ pub struct Refined<M: Modality> {
 }
 
 impl<M: Modality> Refined<M> {
-    /// This kind's discriminant byte, unique across all kinds.
-    pub(crate) const TAG: u8 = 6;
-
     /// A refinement fired by the `recognizer`'s `keyword`, with no located hint
     /// or resolved location. Attach them with [`with_hint`] /
     /// [`with_location`].
@@ -322,15 +267,6 @@ impl<M: Modality> Refined<M> {
         self.location = Some(location);
         self
     }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.component(&self.recognizer);
-        out.bytes(self.keyword.as_bytes());
-        // The hint's location identifies where the keyword sits; its data
-        // payload is auxiliary context and stays out of the hash.
-        out.opt(self.hint.as_ref().map(|h| h.location.hash()).as_deref());
-        out.opt(self.location.as_ref().map(|l| l.hash()).as_deref());
-    }
 }
 
 /// Detail of an annotation: what became known about an entity, not a decision.
@@ -341,7 +277,7 @@ impl<M: Modality> Refined<M> {
 /// chunk's finding in its document, a reviewer's mark resolved to the span it
 /// covers), shifts where it matched in the text it was recognized in, or
 /// describes it (its language, its coreference cluster).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -397,9 +333,6 @@ impl<M: Modality> Default for Annotated<M> {
 }
 
 impl<M: Modality> Annotated<M> {
-    /// This kind's discriminant byte, unique across all kinds.
-    pub(crate) const TAG: u8 = 11;
-
     /// An annotation setting nothing yet.
     #[must_use]
     pub fn new() -> Self {
@@ -432,17 +365,5 @@ impl<M: Modality> Annotated<M> {
     pub fn with_coref(mut self, coref: EntityCoRef) -> Self {
         self.coref = Some(coref);
         self
-    }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.opt(
-            self.location
-                .as_ref()
-                .map(ModalityLocation::hash)
-                .as_deref(),
-        );
-        out.range(self.recognized_range.as_ref());
-        out.opt(self.language.as_ref().map(|tag| tag.as_str().as_bytes()));
-        out.opt(self.coref.as_ref().map(|coref| coref.as_str().as_bytes()));
     }
 }

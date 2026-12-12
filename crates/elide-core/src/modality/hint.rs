@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::Modality;
+use crate::audit::AuditHash;
 
 /// Located context a recognizer may treat as in-context for a nearby value.
 ///
@@ -15,7 +16,7 @@ use super::Modality;
 /// prompt reads the hint's text back from the source at that location, and a
 /// confidence boost records *which* hint lifted a score and *where* it came
 /// from — provenance a review consumer can resolve back to the document.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",

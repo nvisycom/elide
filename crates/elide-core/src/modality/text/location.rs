@@ -12,6 +12,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::SourceRef;
+use crate::audit::AuditHash;
 use crate::modality::{ModalityLocation, Overlap};
 use crate::primitive::UnitBoundingBox;
 
@@ -35,7 +36,7 @@ use crate::primitive::UnitBoundingBox;
 /// Ordering, overlap, and union are defined on the decoded span (a [`Marked`]
 /// location has none, so it never range-dedups); the physical anchor rides
 /// along.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 #[cfg_attr(feature = "serde", serde(untagged))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -107,7 +108,7 @@ impl<'de> Deserialize<'de> for TextLocation {
 /// A location detected over decoded text: a byte span and where it lives.
 ///
 /// The span is always set; the variant says where that text physically lives.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -158,7 +159,7 @@ pub enum Detected {
 ///
 /// A mark on plain text gives a byte range, so it is a [`Detected::Inline`],
 /// not a `Marked`; hence no inline variant here.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -401,7 +402,7 @@ impl ModalityLocation for TextLocation {
     /// reviewer's mark, which has no decoded span, can cover the detections it
     /// encloses.
     fn covers(&self, other: &Self) -> bool {
-        if self.overlap(other) == Overlap::Contains || self.hash() == other.hash() {
+        if self.overlap(other) == Overlap::Contains || self.digest() == other.digest() {
             return true;
         }
         let (refs, inner) = (self.source_refs(), other.source_refs());
@@ -416,14 +417,9 @@ impl ModalityLocation for TextLocation {
         }
         let (rects, inner) = (self.rects(), other.rects());
         if !rects.is_empty() && !inner.is_empty() && self.page() == other.page() {
-            return inner.iter().all(|inner| {
-                rects.iter().any(|outer| {
-                    outer.x <= inner.x
-                        && outer.y <= inner.y
-                        && inner.x + inner.width <= outer.x + outer.width
-                        && inner.y + inner.height <= outer.y + outer.height
-                })
-            });
+            return inner
+                .iter()
+                .all(|inner| rects.iter().any(|outer| outer.contains(inner)));
         }
         false
     }
@@ -467,25 +463,7 @@ impl ModalityLocation for TextLocation {
             .cmp(&other.page())
             .then_with(|| span_cmp_for_order(self.range(), other.range()))
             .then_with(|| self.source_refs().cmp(other.source_refs()))
-            .then_with(|| rects_order(self.rects(), other.rects()))
-    }
-
-    fn hash(&self) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        // The page (0 when unpaged), then the span, then the physical anchor — the
-        // tamper-evidence fold. (Box floats are folded by bit pattern.)
-        bytes.extend_from_slice(&self.page().map_or(0, NonZeroU32::get).to_le_bytes());
-        match self.range() {
-            Some(span) => {
-                bytes.push(1);
-                bytes.extend_from_slice(&(span.start as u64).to_le_bytes());
-                bytes.extend_from_slice(&(span.end as u64).to_le_bytes());
-            }
-            None => bytes.push(0),
-        }
-        hash_refs(&mut bytes, self.source_refs());
-        hash_rects(&mut bytes, self.rects());
-        bytes
+            .then_with(|| self.rects().cmp(other.rects()))
     }
 }
 
@@ -536,65 +514,6 @@ fn span_overlap(a: &Range<usize>, b: &Range<usize>) -> Overlap {
     let union = a.end.max(b.end) - a.start.min(b.start);
     Overlap::Crossing {
         iou: inter as f32 / union as f32,
-    }
-}
-
-/// A total order on two rect lists, element-wise then by length.
-fn rects_order(a: &[UnitBoundingBox], b: &[UnitBoundingBox]) -> Ordering {
-    for (x, y) in a.iter().zip(b.iter()) {
-        let ord = rect_order(x, y);
-        if ord != Ordering::Equal {
-            return ord;
-        }
-    }
-    a.len().cmp(&b.len())
-}
-
-/// A total order on normalized boxes (their fields are floats, so ordered by
-/// bit patterns — only used to canonicalize order, never geometrically).
-fn rect_order(a: &UnitBoundingBox, b: &UnitBoundingBox) -> Ordering {
-    let key = |r: &UnitBoundingBox| {
-        [
-            r.x.to_bits(),
-            r.y.to_bits(),
-            r.width.to_bits(),
-            r.height.to_bits(),
-        ]
-    };
-    key(a).cmp(&key(b))
-}
-
-/// Fold raw-byte refs into the tamper-evidence hash: the count, then each ref
-/// by range and optional part.
-fn hash_refs(bytes: &mut Vec<u8>, refs: &[SourceRef]) {
-    bytes.extend_from_slice(&(refs.len() as u64).to_le_bytes());
-    for source in refs {
-        bytes.extend_from_slice(&(source.range.start as u64).to_le_bytes());
-        bytes.extend_from_slice(&(source.range.end as u64).to_le_bytes());
-        match &source.part {
-            Some(part) => {
-                bytes.push(1);
-                bytes.extend_from_slice(&(part.len() as u64).to_le_bytes());
-                bytes.extend_from_slice(part.as_bytes());
-            }
-            None => bytes.push(0),
-        }
-    }
-}
-
-/// Fold rendered rects into the tamper-evidence hash: the count, then each box
-/// by bit pattern.
-fn hash_rects(bytes: &mut Vec<u8>, rects: &[UnitBoundingBox]) {
-    bytes.extend_from_slice(&(rects.len() as u64).to_le_bytes());
-    for rect in rects {
-        for bits in [
-            rect.x.to_bits(),
-            rect.y.to_bits(),
-            rect.width.to_bits(),
-            rect.height.to_bits(),
-        ] {
-            bytes.extend_from_slice(&bits.to_le_bytes());
-        }
     }
 }
 
@@ -727,14 +646,14 @@ mod tests {
     fn hash_covers_the_source_ranges() {
         let bare = TextLocation::inline(0..5);
         let with = TextLocation::source(0..5, [r(2, 4)]);
-        assert_ne!(bare.hash(), with.hash());
+        assert_ne!(bare.digest(), with.digest());
     }
 
     #[test]
     fn hash_is_stable_regardless_of_source_order() {
         let a = TextLocation::source(0..5, [r(2, 4), r(10, 12)]);
         let b = TextLocation::source(0..5, [r(10, 12), r(2, 4)]);
-        assert_eq!(a.hash(), b.hash());
+        assert_eq!(a.digest(), b.digest());
     }
 
     #[test]
@@ -758,7 +677,7 @@ mod tests {
         let mark = TextLocation::marked_source(r(0, 5));
         assert_eq!(detected.position_cmp(&mark), Ordering::Less);
         assert_eq!(mark.position_cmp(&detected), Ordering::Greater);
-        assert_ne!(TextLocation::inline(0..5).hash(), mark.hash());
+        assert_ne!(TextLocation::inline(0..5).digest(), mark.digest());
     }
 
     #[test]

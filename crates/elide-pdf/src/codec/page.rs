@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use bytes::Bytes;
 use elide_codec::{LocalId, Stream};
-use elide_core::modality::{Chunk, DataReader, DataWriter};
+use elide_core::modality::{Chunk, DataReader, DataWriter, ModalityLocation};
 use elide_core::redaction::Redactions;
 use elide_core::{Component, Error, Result};
 use elide_image::ImageBuffer;
@@ -101,7 +101,7 @@ impl PageStream {
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn on_this_page(&self, location: &ImageLocation) -> Result<()> {
-        match location.page {
+        match location.page() {
             Some(page) if page.get() != self.number => Err(Error::malformed(format!(
                 "a region of page {page} addressed to page {}'s render",
                 self.number

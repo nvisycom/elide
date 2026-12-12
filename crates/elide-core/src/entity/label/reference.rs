@@ -6,6 +6,8 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+use crate::audit::AuditHash;
+
 /// A lightweight reference to a [`Label`] by id, resolved through a catalog.
 ///
 /// This is what detections and entities hold: cloning is cheap (short ids
@@ -16,7 +18,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// [`Label`]: crate::entity::Label
 /// [`LabelCatalog`]: crate::entity::LabelCatalog
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

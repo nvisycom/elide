@@ -4,6 +4,8 @@
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+use crate::audit::AuditHash;
+
 /// What a codec does with the content a reader of the document never sees.
 ///
 /// A document carries two kinds of content. Visible content (body text, pixels,
@@ -29,7 +31,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// [`metadata`]: Self::metadata
 /// [`collaboration`]: Self::collaboration
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -110,7 +112,10 @@ impl HiddenContentPolicy {
 }
 
 /// What happens to one kind of hidden content: stripped, scanned, or flagged.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+// Explicit discriminants: a value is digested as its discriminant, so these
+// values are part of the hash format. Append new variants with the next value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, AuditHash)]
+#[repr(u8)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -118,11 +123,11 @@ pub enum Disposition {
     /// Remove the content without inspecting it, keeping only what the format
     /// needs to render the visible document.
     #[default]
-    KeepOnlyEssential,
+    KeepOnlyEssential = 0,
     /// Keep the content and handle it like visible content: what detection
     /// finds under the request's label catalog is redacted, the rest is kept.
     /// Content the format cannot surface to detection is stripped.
-    ScanAsContent,
+    ScanAsContent = 1,
     /// Keep the content as [`ScanAsContent`] does, and make every item the
     /// format labels (a metadata field, a comment, an author, a tracked
     /// deletion) an entity, whatever the catalog declares. The anonymizer
@@ -137,21 +142,10 @@ pub enum Disposition {
             deletion) an entity, whatever the catalog declares."
         )
     )]
-    FlagEverything,
+    FlagEverything = 2,
 }
 
 impl Disposition {
-    /// The disposition's name, as it serializes (`keep_only_essential`), for a
-    /// digest that covers it.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::KeepOnlyEssential => "keep_only_essential",
-            Self::ScanAsContent => "scan_as_content",
-            Self::FlagEverything => "flag_everything",
-        }
-    }
-
     /// Whether the content is kept and handled as content, as [`ScanAsContent`]
     /// and [`FlagEverything`] do.
     ///
@@ -171,7 +165,10 @@ impl Disposition {
 ///
 /// [`Properties`]: Self::Properties
 /// [`kind`]: Self::kind
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+// Explicit discriminants: a value is digested as its discriminant, so these
+// values are part of the hash format. Append new variants with the next value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, AuditHash)]
+#[repr(u8)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -189,70 +186,70 @@ pub enum HiddenContent {
     /// device, and location, wherever the format keeps them (document
     /// properties, EXIF, XMP, IPTC, audio tags, `<meta>` fields, document
     /// variables).
-    Properties,
+    Properties = 0,
     /// A custom data store bound into the document, such as custom XML.
-    CustomData,
+    CustomData = 1,
     /// A comment, a reply, or the record of who wrote one.
-    Comment,
+    Comment = 2,
     /// A tracked insertion, deletion, move, or formatting change, or a shared
     /// workbook's revision log.
-    TrackedChange,
+    TrackedChange = 3,
     /// A markup annotation drawn over the page: a highlight, a stamp, an ink
     /// drawing, a note.
-    Annotation,
+    Annotation = 4,
     /// A rendered preview of the document or one of its pages.
-    Thumbnail,
+    Thumbnail = 5,
     /// A reference to a resource outside the document: an attached template, a
     /// linked image or object, another workbook, a URL the document opens.
-    Link,
+    Link = 6,
     /// A connection that pulls data into the document from outside: a database
     /// or query connection, a mail-merge data source.
-    DataConnection,
+    DataConnection = 7,
     /// A script: JavaScript, an HTML `<script>` or event handler, a
     /// `javascript:` URL.
-    Script,
+    Script = 8,
     /// A macro project and the bindings that run it.
-    Macro,
+    Macro = 9,
     /// An action the document runs when opened or interacted with.
-    Action,
+    Action = 10,
     /// An embedded interactive control: an ActiveX control, a plugin object,
     /// rich media.
-    Control,
+    Control = 11,
     /// An application add-in the document loads.
-    AddIn,
+    AddIn = 12,
     /// An identifier of an editing session, paragraph, or revision that ties
     /// the document's history together.
-    EditingSessionId,
+    EditingSessionId = 13,
     /// An identifier of the document or file itself.
-    DocumentId,
+    DocumentId = 14,
     /// A path on the author's machine.
-    FilePath,
+    FilePath = 15,
     /// The settings of the printer the document was last printed on.
-    PrinterSettings,
+    PrinterSettings = 16,
     /// Data an application keeps for itself.
-    ApplicationData,
+    ApplicationData = 17,
     /// A digital signature, which names its signer.
-    Signature,
+    Signature = 18,
     /// A password hash, or the name of a user holding the file.
-    Credential,
+    Credential = 19,
     /// Content from an earlier revision of the file that is no longer part of
     /// the document.
-    PriorRevision,
+    PriorRevision = 20,
     /// Content the document carries but never displays: a markup template, an
     /// element marked hidden.
-    Undisplayed,
+    Undisplayed = 21,
     /// An interactive form field and its value.
-    FormField,
+    FormField = 22,
     /// Navigation outside the page: bookmarks, article threads.
-    Outline,
+    Outline = 23,
     /// Text describing the content for assistive technology, and the structure
     /// that carries it.
-    AlternativeText,
+    AlternativeText = 24,
     /// An optional-content layer: its configuration, and the content of a layer
     /// hidden by default.
-    Layer,
+    Layer = 25,
     /// An embedded file no codec can read, so it cannot be redacted.
-    Unreadable,
+    Unreadable = 26,
 }
 
 impl HiddenContent {
@@ -291,10 +288,9 @@ impl HiddenContent {
 ///
 /// [`Metadata`]: Self::Metadata
 /// [`Collaboration`]: Self::Collaboration
-// Explicit discriminants: `Flagged::hash_into` folds `kind as u8` into the
-// tamper-evident hash, so these values are part of the hash. Append new
-// variants with the next value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+// Explicit discriminants: a value is digested as its discriminant, so these
+// values are part of the hash format. Append new variants with the next value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, AuditHash)]
 #[repr(u8)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
@@ -332,23 +328,6 @@ pub enum HiddenContentKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A disposition's name is the one it serializes under, so a digest over
-    /// the name and the serialized policy agree.
-    #[cfg(feature = "serde")]
-    #[test]
-    fn a_disposition_is_named_as_it_serializes() {
-        for disposition in [
-            Disposition::KeepOnlyEssential,
-            Disposition::ScanAsContent,
-            Disposition::FlagEverything,
-        ] {
-            assert_eq!(
-                serde_json::to_value(disposition).unwrap(),
-                disposition.name()
-            );
-        }
-    }
 
     #[test]
     fn the_default_strips_all_hidden_content() {

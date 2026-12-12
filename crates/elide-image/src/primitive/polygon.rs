@@ -57,15 +57,15 @@ impl Polygon<f64> {
     /// Uses the separating-axis theorem, which is exact for **convex** polygons
     /// (axis-aligned or rotated rectangles, quadrilaterals from an OCR engine,
     /// vision-model regions). Two polygons overlap when no edge-normal axis
-    /// separates them. A polygon with fewer than three vertices encloses no
-    /// area and never overlaps.
+    /// separates them. A polygon that encloses no area (fewer than three
+    /// vertices, or all of them on one line) never overlaps.
     ///
     /// Touching-but-disjoint polygons (sharing only an edge or vertex) do not
     /// count as overlapping, matching the [`BoundingBox`] convention.
     ///
     /// [`BoundingBox`]: super::BoundingBox
     pub fn overlaps(&self, other: &Self) -> bool {
-        if self.0.len() < 3 || other.0.len() < 3 {
+        if self.doubled_area() == 0.0 || other.doubled_area() == 0.0 {
             return false;
         }
         !self.separates(other) && !other.separates(self)
@@ -82,15 +82,10 @@ impl Polygon<f64> {
     #[must_use]
     pub fn contains(&self, other: &Self) -> bool {
         let n = self.0.len();
-        if n < 3 || other.0.is_empty() {
-            return false;
-        }
-        // Twice the signed area: its sign gives the winding, and so which
-        // side of each edge is inside.
-        let winding: f64 = (0..n)
-            .map(|i| self.0[i].perp().dot(self.0[(i + 1) % n]))
-            .sum();
-        if winding == 0.0 {
+        // The sign of the area gives the winding, and so which side of each
+        // edge is inside.
+        let winding = self.doubled_area();
+        if winding == 0.0 || other.0.is_empty() {
             return false;
         }
         (0..n).all(|i| {
@@ -103,11 +98,39 @@ impl Polygon<f64> {
         })
     }
 
+    /// Twice the polygon's signed area: positive for one winding, negative for
+    /// the other, and zero for a polygon that encloses none (fewer than three
+    /// vertices, or all of them on one line).
+    ///
+    /// Each vertex is measured from the first, so a small polygon far from the
+    /// origin keeps its area rather than losing it to the cancellation of
+    /// large products.
+    fn doubled_area(&self) -> f64 {
+        let n = self.0.len();
+        if n < 3 {
+            return 0.0;
+        }
+        let origin = self.0[0];
+        (0..n)
+            .map(|i| {
+                (self.0[i] - origin)
+                    .perp()
+                    .dot(self.0[(i + 1) % n] - origin)
+            })
+            .sum()
+    }
+
     /// Whether any edge of `self` yields an axis that separates it from `other`
     /// (their projections onto that edge normal don't overlap).
+    ///
+    /// An edge of no length, between a repeated vertex and itself, has no
+    /// normal and so no axis; it is skipped rather than read as a separation.
     fn separates(&self, other: &Self) -> bool {
         for i in 0..self.0.len() {
             let edge = self.0[(i + 1) % self.0.len()] - self.0[i];
+            if edge.x == 0.0 && edge.y == 0.0 {
+                continue;
+            }
             let axis = edge.perp();
             let (a_min, a_max) = self.project(axis);
             let (b_min, b_max) = other.project(axis);
@@ -162,6 +185,45 @@ mod tests {
     #[test]
     fn disjoint_squares() {
         assert!(!square(0.0, 0.0, 10.0).overlaps(&square(20.0, 20.0, 5.0)));
+    }
+
+    /// A repeated vertex, as rounding to a grid can leave, adds an edge of no
+    /// length, which separates nothing.
+    #[test]
+    fn a_repeated_vertex_still_overlaps() {
+        let repeated = Polygon::new(vec![
+            Point::new(0.0, 0.0),
+            Point::new(0.0, 0.0),
+            Point::new(10.0, 10.0),
+            Point::new(0.0, 10.0),
+        ]);
+        assert!(repeated.overlaps(&repeated));
+        assert!(repeated.overlaps(&square(1.0, 5.0, 2.0)));
+    }
+
+    /// A small polygon far from the origin keeps its area, and so overlaps
+    /// itself and contains itself.
+    #[test]
+    fn a_polygon_far_from_the_origin_keeps_its_area() {
+        let far = square(134_217_728.0, 134_217_728.0, 1.0);
+        assert!(far.overlaps(&far));
+        assert!(far.contains(&far));
+    }
+
+    /// A polygon with no area, its vertices repeated or on one line, overlaps
+    /// nothing.
+    #[test]
+    fn a_polygon_with_no_area_overlaps_nothing() {
+        let point = Polygon::new(vec![Point::new(5.0, 5.0); 3]);
+        let line = Polygon::new(vec![
+            Point::new(0.0, 5.0),
+            Point::new(5.0, 5.0),
+            Point::new(10.0, 5.0),
+        ]);
+        for empty in [point, line] {
+            assert!(!empty.overlaps(&square(0.0, 0.0, 10.0)));
+            assert!(!square(0.0, 0.0, 10.0).overlaps(&empty));
+        }
     }
 
     #[test]

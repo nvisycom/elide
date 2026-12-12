@@ -208,8 +208,8 @@ mod tests {
         // "Alice" is at bytes 3..8; locate resolves it to the word's box.
         let region =
             Image::locate(3..8, subject.data(), subject.artifact()).expect("range resolves");
-        assert_eq!(region.bounding_box.min.x, 40.0);
-        assert_eq!(region.bounding_box.max.x, 100.0);
+        assert_eq!(region.bounding_box().min.x, 40.0);
+        assert_eq!(region.bounding_box().max.x, 100.0);
     }
 
     /// A spy OCR backend that counts its calls and answers each with the canned

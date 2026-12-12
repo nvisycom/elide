@@ -7,16 +7,16 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use super::hash::AuditHasher;
+use super::AuditHash;
 use crate::entity::LabelRef;
-use crate::modality::{Modality, ModalityLocation};
-use crate::redaction::{Attribution, hash_opt};
+use crate::modality::Modality;
+use crate::redaction::Attribution;
 
 /// A reviewer's inclusion: an entity at `location` that detection missed.
 ///
 /// A false negative. It starts the entity's trail, never follows an origin, and
 /// the entity is redacted like any detected one.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -47,9 +47,6 @@ pub struct Included<M: Modality> {
 }
 
 impl<M: Modality> Included<M> {
-    /// This kind's discriminant byte, unique across all kinds.
-    pub(crate) const TAG: u8 = 12;
-
     /// The reviewer `by`'s inclusion of `label` at `location`, with no reason
     /// given.
     pub fn new(
@@ -71,13 +68,6 @@ impl<M: Modality> Included<M> {
         self.attribution = Some(attribution.into());
         self
     }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.bytes(self.by.as_bytes());
-        out.bytes(self.label.as_str().as_bytes());
-        out.bytes(&self.location.hash());
-        hash_opt(out, self.attribution.as_ref());
-    }
 }
 
 /// A reviewer's decision to suppress, confirm, relabel, or relocate an entity.
@@ -85,7 +75,7 @@ impl<M: Modality> Included<M> {
 /// Its provenance is a person's decision, not a recognizer's, so the trail
 /// records who made it, what it set, and *why* (an [`Attribution`], when
 /// supplied).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -133,9 +123,6 @@ pub struct Manual<M: Modality> {
 }
 
 impl<M: Modality> Manual<M> {
-    /// This kind's discriminant byte, unique across all kinds.
-    pub(crate) const TAG: u8 = 8;
-
     /// The reviewer `by`'s decision recording `intent` at `location`, with no
     /// rationale. Attach one with [`with_attribution`].
     ///
@@ -159,13 +146,6 @@ impl<M: Modality> Manual<M> {
         self.attribution = Some(attribution.into());
         self
     }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.bytes(self.by.as_bytes());
-        self.intent.hash_into(out);
-        out.bytes(&self.location.hash());
-        hash_opt(out, self.attribution.as_ref());
-    }
 }
 
 /// Which reviewer decision a [`Manual`] event records, with what it set.
@@ -178,7 +158,10 @@ impl<M: Modality> Manual<M> {
 /// [`Confirm`]: ManualIntent::Confirm
 /// [`Relabel`]: ManualIntent::Relabel
 /// [`Relocate`]: ManualIntent::Relocate
-#[derive(Debug, Clone, PartialEq, Eq)]
+// Tags are pinned so a reordered or inserted variant cannot silently change a
+// recorded hash; append new variants with the next value. 0 is retired and
+// never reused.
+#[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "intent", rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -208,13 +191,16 @@ pub enum ManualIntent {
             Redaction skips it."
         )
     )]
+    #[audit_hash(tag = 1)]
     Suppress,
     /// A reviewer gave the entity the label `label`.
+    #[audit_hash(tag = 2)]
     Relabel {
         /// The label the entity has from this event on.
         label: LabelRef,
     },
     /// A reviewer moved the entity to the event's location.
+    #[audit_hash(tag = 3)]
     Relocate,
     /// A reviewer confirmed a finding (a true positive): it is redacted, even
     /// after an earlier [`Suppress`].
@@ -227,29 +213,6 @@ pub enum ManualIntent {
             after an earlier `suppress`."
         )
     )]
+    #[audit_hash(tag = 4)]
     Confirm,
-}
-
-impl ManualIntent {
-    /// This intent's discriminant byte, folded into the hash. Pinned so a
-    /// reordered or inserted variant cannot silently change a recorded hash;
-    /// append new variants with the next value. 0 is retired and never reused.
-    const fn tag(&self) -> u8 {
-        match self {
-            Self::Suppress => 1,
-            Self::Relabel { .. } => 2,
-            Self::Relocate => 3,
-            Self::Confirm => 4,
-        }
-    }
-
-    fn hash_into(&self, out: &mut AuditHasher) {
-        out.byte(self.tag());
-        match self {
-            Self::Relabel { label } => {
-                out.bytes(label.as_str().as_bytes());
-            }
-            Self::Suppress | Self::Relocate | Self::Confirm => {}
-        }
-    }
 }

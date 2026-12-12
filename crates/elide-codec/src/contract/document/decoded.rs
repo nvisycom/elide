@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use elide_core::audit::AuditHash;
+use elide_core::audit::AuditDigest;
 use elide_core::modality::Modality;
 use elide_core::redaction::HiddenContentPolicy;
 
@@ -73,7 +73,7 @@ impl Decoded {
     pub(crate) fn into_document(
         self,
         format_id: FormatId,
-        source: AuditHash,
+        source: AuditDigest,
         policy: HiddenContentPolicy,
     ) -> Document {
         Document {

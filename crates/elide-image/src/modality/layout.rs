@@ -17,7 +17,8 @@
 
 use std::ops::Range;
 
-use elide_core::modality::ModalityArtifact;
+use elide_core::audit::AuditHash;
+use elide_core::modality::{ModalityArtifact, ModalityLocation};
 use elide_core::primitive::Confidence;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -38,7 +39,7 @@ const REGION_SEPARATOR: &str = " ";
 ///
 /// [`text`]: Self::text
 /// [`resolve`]: Self::resolve
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(
@@ -61,7 +62,7 @@ pub struct Layout {
 ///
 /// The atom an OCR backend emits — typically a word, but a backend may report a
 /// coarser run (a whole line) as one region; the layout treats them uniformly.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LayoutRegion {
@@ -154,7 +155,6 @@ impl Layout {
     #[must_use]
     pub fn resolve(&self, range: Range<usize>) -> Option<ImageLocation> {
         let mut union: Option<ImageLocation> = None;
-        let mut count = 0usize;
 
         for (region_start, region) in self.region_offsets() {
             let region_end = region_start + region.text.len();
@@ -166,25 +166,21 @@ impl Layout {
             union = Some(match union {
                 None => region.region.clone(),
                 Some(acc) => {
-                    let bbox = acc.bounding_box.union(&region.region.bounding_box);
+                    let bbox = acc.bounding_box().union(&region.region.bounding_box());
                     // Keep the first region's page; a later region on a
                     // different page is a degenerate cross-page match.
                     let mut merged = ImageLocation::new(bbox);
-                    if let Some(page) = acc.page {
+                    if let Some(page) = acc.page() {
                         merged = merged.with_page(page);
                     }
                     merged
                 }
             });
-            count += 1;
         }
 
-        let mut location = union?;
-        // A lone covered region passes its polygon through; a union cannot.
-        if count > 1 {
-            location.polygon = None;
-        }
-        Some(location)
+        // A lone covered region passes its polygon through; a union is built
+        // from the bounding boxes alone, so it has none.
+        union
     }
 }
 
@@ -224,7 +220,7 @@ mod tests {
         let l = two_region_layout();
         // "Alice" is at bytes 5..10.
         let region = l.resolve(5..10).expect("in bounds");
-        let bb = region.bounding_box;
+        let bb = region.bounding_box();
         assert_eq!((bb.min.x, bb.min.y), (50.0, 0.0));
         assert_eq!((bb.max.x, bb.max.y), (100.0, 20.0));
     }
@@ -234,7 +230,7 @@ mod tests {
         let l = two_region_layout();
         // "Call Alice" -> bytes 0..10 -> union of both boxes.
         let region = l.resolve(0..10).expect("in bounds");
-        let bb = region.bounding_box;
+        let bb = region.bounding_box();
         assert_eq!((bb.min.x, bb.min.y), (0.0, 0.0));
         assert_eq!((bb.max.x, bb.max.y), (100.0, 20.0));
     }
@@ -250,7 +246,7 @@ mod tests {
         // "Alice Smith" -> bytes 0..11.
         let region = l.resolve(0..11).expect("in bounds");
         assert_eq!(
-            (region.bounding_box.min.x, region.bounding_box.max.x),
+            (region.bounding_box().min.x, region.bounding_box().max.x),
             (0.0, 110.0)
         );
     }

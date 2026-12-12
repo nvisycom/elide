@@ -274,7 +274,7 @@ pub(super) fn to_entities(report: &AppliedReport, values: Values) -> Vec<Entity>
         span: entity.location().span.clone().map(Span::from),
     });
     out.push::<Image>(|entity, _| {
-        let bbox = &entity.location().bounding_box;
+        let bbox = &entity.location().bounding_box();
         Location::Image {
             x: bbox.min.x,
             y: bbox.min.y,

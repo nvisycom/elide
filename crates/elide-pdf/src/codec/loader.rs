@@ -590,8 +590,7 @@ mod tests {
     #[tokio::test]
     async fn a_region_of_another_page_is_refused() {
         let mut doc = scanned_document(&scanned_doc(), &png(30, 30, [200, 200, 200]), vec![]).await;
-        let mut elsewhere = region(0.0, 0.0, 30.0, 30.0);
-        elsewhere.page = NonZeroU32::new(2);
+        let elsewhere = region(0.0, 0.0, 30.0, 30.0).with_page(NonZeroU32::new(2).unwrap());
         let err = redact_page(&mut doc, elsewhere, BLACK).await.unwrap_err();
         assert_eq!(err.kind(), ErrorKind::MalformedInput);
         let out = doc.encode().unwrap().to_bytes();

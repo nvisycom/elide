@@ -21,7 +21,7 @@ mod policy;
 use std::collections::HashSet;
 use std::fmt;
 
-use elide_core::audit::AuditHash;
+use elide_core::audit::AuditDigest;
 use elide_core::entity::LabelRef;
 use elide_core::modality::Modality;
 use elide_core::redaction::Attribution;
@@ -37,7 +37,7 @@ pub use self::policy::{
 };
 use crate::PartId;
 use crate::report::Report;
-use crate::schema::{digest, part_fields};
+use crate::schema::digest;
 
 /// A reviewer's edits to a [`Report`], made against one version of it.
 ///
@@ -67,7 +67,7 @@ use crate::schema::{digest, part_fields};
 /// [include]: ReviewPart::include
 pub struct Review {
     /// The digest of the report the review was made against.
-    pub(crate) against: AuditHash,
+    pub(crate) against: AuditDigest,
     /// Each part's edits, in the order the part was first edited.
     pub(crate) parts: Vec<(PartId, Box<dyn EditGroup>)>,
 }
@@ -84,7 +84,7 @@ impl Review {
 
     /// The digest of the report the review was made against.
     #[must_use]
-    pub fn against(&self) -> AuditHash {
+    pub fn against(&self) -> AuditDigest {
         self.against
     }
 
@@ -93,7 +93,7 @@ impl Review {
     ///
     /// [`Schema`]: crate::schema::Schema
     #[must_use]
-    pub fn digest(&self) -> AuditHash {
+    pub fn digest(&self) -> AuditDigest {
         digest(self)
     }
 
@@ -203,26 +203,6 @@ impl Review {
         }
         report.parts.extend(reviewed);
         Ok(())
-    }
-
-    /// The fields the review's digest covers: the report's digest, then each
-    /// part by path with its modality and its edits in order. Parts are ordered
-    /// by path, as they apply independently.
-    pub(crate) fn digest_fields(&self) -> Vec<Vec<u8>> {
-        // An empty group is left out, as a schema drops one whose modality
-        // it does not know.
-        let parts = self
-            .parts
-            .iter()
-            .filter(|(_, edits)| !edits.is_empty())
-            .map(|(id, edits)| {
-                let mut body = Vec::new();
-                edits.fields(&mut body);
-                (id, edits.modality_name(), body)
-            });
-        let mut fields = vec![self.against.as_bytes().to_vec()];
-        fields.extend(part_fields(parts));
-        fields
     }
 }
 

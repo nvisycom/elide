@@ -8,6 +8,7 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+use crate::audit::AuditHash;
 use crate::modality::{ModalityLocation, Overlap};
 
 /// A metadata field addressed by its key, optionally narrowed to some bytes.
@@ -25,7 +26,7 @@ use crate::modality::{ModalityLocation, Overlap};
 ///
 /// [`key`]: Self::key
 /// [`span`]: Self::span
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MetadataLocation {
@@ -127,23 +128,6 @@ impl ModalityLocation for MetadataLocation {
         let span = |location: &Self| location.span.as_ref().map(|span| (span.start, span.end));
         self.key.cmp(&other.key).then(span(self).cmp(&span(other)))
     }
-
-    fn hash(&self) -> Vec<u8> {
-        // Length-prefix the key and mark the span's presence so the digest is
-        // unambiguous.
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(&(self.key.len() as u64).to_le_bytes());
-        bytes.extend_from_slice(self.key.as_bytes());
-        match &self.span {
-            Some(span) => {
-                bytes.push(1);
-                bytes.extend_from_slice(&(span.start as u64).to_le_bytes());
-                bytes.extend_from_slice(&(span.end as u64).to_le_bytes());
-            }
-            None => bytes.push(0),
-        }
-        bytes
-    }
 }
 
 #[cfg(test)]
@@ -220,8 +204,8 @@ mod tests {
     fn hash_distinguishes_keys_and_ranges() {
         let a = MetadataLocation::new("Make");
         let b = MetadataLocation::new("Model");
-        assert_ne!(a.hash(), b.hash());
-        assert_ne!(a.hash(), part("Make", 0..2).hash());
-        assert_ne!(part("Make", 0..2).hash(), part("Make", 0..3).hash());
+        assert_ne!(a.digest(), b.digest());
+        assert_ne!(a.digest(), part("Make", 0..2).digest());
+        assert_ne!(part("Make", 0..2).digest(), part("Make", 0..3).digest());
     }
 }

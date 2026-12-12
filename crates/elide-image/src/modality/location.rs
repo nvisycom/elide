@@ -3,7 +3,9 @@
 use std::cmp::Ordering;
 use std::num::NonZeroU32;
 
+use elide_core::audit::AuditHash;
 use elide_core::modality::{ModalityLocation, Overlap};
+use elide_core::primitive::FixedScale;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
@@ -15,8 +17,17 @@ use crate::primitive::{BoundingBox, Point, Polygon};
 /// optional [`Polygon`] captures a rotated or quadrilateral shape when the
 /// source produced one (OCR engines that emit 4-point polygons), and an
 /// optional page number addresses multi-page documents.
-#[derive(Debug, Clone, PartialEq)]
+///
+/// Coordinates are held in whole thousandths of a pixel, the steps an audit
+/// hash covers, so a location verifies after a trip through any serialized
+/// form. Each is rounded to a step as the location is made or read: the
+/// bounding box outward, its top-left corner down and its bottom-right corner
+/// up, so it still covers every pixel the original touched, and a polygon
+/// vertex to the nearest step. Coordinates are kept within a billion pixels of
+/// the origin; a NaN reads as `0`.
+#[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "serde", serde(from = "Repr", into = "Repr"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(
     feature = "schema",
@@ -27,31 +38,47 @@ use crate::primitive::{BoundingBox, Point, Polygon};
     )
 )]
 pub struct ImageLocation {
-    /// Axis-aligned bounding box of the region, in pixel coordinates.
-    pub bounding_box: BoundingBox<f64>,
+    /// Top-left corner of the bounding box.
+    min: Step,
+    /// Bottom-right corner of the bounding box.
+    max: Step,
     /// Polygon vertices when the region is rotated or quadrilateral.
-    /// Axis-aligned-only sources leave this unset.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, skip_serializing_if = "Option::is_none")
-    )]
-    pub polygon: Option<Polygon<f64>>,
+    polygon: Option<Vec<Step>>,
     /// 1-based page number, for multi-page documents like PDFs.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, skip_serializing_if = "Option::is_none")
-    )]
-    pub page: Option<NonZeroU32>,
+    page: Option<NonZeroU32>,
 }
+
+/// Thousandths of a pixel, the steps coordinates are held in.
+///
+/// Part of the audit hash format: changing it changes the hash of every image
+/// location.
+const MILLIPIXELS: FixedScale = FixedScale::new(1_000.0);
+
+/// The farthest a coordinate sits from the origin, in pixels. Keeps every step
+/// exactly representable as an `f64`.
+const MAX_PIXELS: f64 = 1e9;
 
 impl ImageLocation {
     /// Location from the bounding box alone, every optional field unset.
     pub fn new(bounding_box: BoundingBox<f64>) -> Self {
         Self {
-            bounding_box,
+            min: Step::new(bounding_box.min, FixedScale::floor),
+            max: Step::new(bounding_box.max, FixedScale::ceil),
             polygon: None,
             page: None,
         }
+    }
+
+    /// Axis-aligned bounding box of the region, in pixel coordinates.
+    pub fn bounding_box(&self) -> BoundingBox<f64> {
+        BoundingBox::new(self.min.into(), self.max.into())
+    }
+
+    /// Polygon vertices when the region is rotated or quadrilateral.
+    /// Axis-aligned-only sources leave this unset.
+    pub fn polygon(&self) -> Option<Polygon<f64>> {
+        let vertices = self.polygon.as_ref()?;
+        Some(vertices.iter().copied().map(Point::from).collect())
     }
 
     /// Set the page number.
@@ -64,7 +91,12 @@ impl ImageLocation {
     /// Set the region polygon.
     #[must_use]
     pub fn with_polygon(mut self, polygon: Polygon<f64>) -> Self {
-        self.polygon = Some(polygon);
+        let vertices = polygon.vertices().iter();
+        self.polygon = Some(
+            vertices
+                .map(|&vertex| Step::new(vertex, FixedScale::nearest))
+                .collect(),
+        );
         self
     }
 
@@ -73,9 +105,8 @@ impl ImageLocation {
     ///
     /// [`polygon`]: Self::polygon
     fn shape(&self) -> Polygon<f64> {
-        self.polygon
-            .clone()
-            .unwrap_or_else(|| self.bounding_box.to_polygon())
+        self.polygon()
+            .unwrap_or_else(|| self.bounding_box().to_polygon())
     }
 }
 
@@ -98,7 +129,7 @@ impl ModalityLocation for ImageLocation {
         }
         // Containment and the IoU measure use the bounding box; exact
         // polygon containment is not modelled.
-        self.bounding_box.overlap(&other.bounding_box)
+        self.bounding_box().overlap(&other.bounding_box())
     }
 
     fn covers(&self, other: &Self) -> bool {
@@ -115,18 +146,25 @@ impl ModalityLocation for ImageLocation {
         // The union of two boxes is an axis-aligned rectangle, so any
         // rotated/quadrilateral polygon is dropped, the bounding union is
         // what gets redacted.
-        let mut location = Self::new(self.bounding_box.union(&other.bounding_box));
-        if let Some(page) = self.page {
-            location = location.with_page(page);
-        }
-        Some(location)
+        Some(Self {
+            min: Step {
+                x: self.min.x.min(other.min.x),
+                y: self.min.y.min(other.min.y),
+            },
+            max: Step {
+                x: self.max.x.max(other.max.x),
+                y: self.max.y.max(other.max.y),
+            },
+            polygon: None,
+            page: self.page,
+        })
     }
 
     fn span_cmp(&self, other: &Self) -> Ordering {
         // By area: the larger region is the more specific match.
-        self.bounding_box
+        self.bounding_box()
             .area()
-            .total_cmp(&other.bounding_box.area())
+            .total_cmp(&other.bounding_box().area())
     }
 
     fn position_cmp(&self, other: &Self) -> Ordering {
@@ -134,36 +172,74 @@ impl ModalityLocation for ImageLocation {
         // then left-to-right.
         self.page
             .cmp(&other.page)
-            .then(self.bounding_box.min.y.total_cmp(&other.bounding_box.min.y))
-            .then(self.bounding_box.min.x.total_cmp(&other.bounding_box.min.x))
+            .then(self.min.y.cmp(&other.min.y))
+            .then(self.min.x.cmp(&other.min.x))
     }
+}
 
-    fn hash(&self) -> Vec<u8> {
-        fn point(bytes: &mut Vec<u8>, p: &Point<f64>) {
-            bytes.extend_from_slice(&p.x.to_bits().to_le_bytes());
-            bytes.extend_from_slice(&p.y.to_bits().to_le_bytes());
+/// A point in whole thousandths of a pixel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, AuditHash)]
+struct Step {
+    x: i64,
+    y: i64,
+}
+
+impl Step {
+    /// `point` in whole steps on each axis, rounded by `round`, within
+    /// [`MAX_PIXELS`] of the origin.
+    fn new(point: Point<f64>, round: fn(FixedScale, f64) -> i64) -> Self {
+        let steps = |value: f64| round(MILLIPIXELS, value.clamp(-MAX_PIXELS, MAX_PIXELS));
+        Self {
+            x: steps(point.x),
+            y: steps(point.y),
         }
-        let mut bytes = Vec::new();
-        point(&mut bytes, &self.bounding_box.min);
-        point(&mut bytes, &self.bounding_box.max);
-        match &self.polygon {
-            Some(polygon) => {
-                bytes.push(1);
-                bytes.extend_from_slice(&(polygon.vertices().len() as u64).to_le_bytes());
-                for vertex in polygon.vertices() {
-                    point(&mut bytes, vertex);
-                }
-            }
-            None => bytes.push(0),
+    }
+}
+
+impl From<Step> for Point<f64> {
+    fn from(step: Step) -> Self {
+        Point::new(MILLIPIXELS.value(step.x), MILLIPIXELS.value(step.y))
+    }
+}
+
+/// The serialized form of an [`ImageLocation`], in pixels.
+#[cfg(feature = "serde")]
+#[derive(Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+struct Repr {
+    /// Axis-aligned bounding box of the region, in pixel coordinates.
+    bounding_box: BoundingBox<f64>,
+    /// Polygon vertices when the region is rotated or quadrilateral.
+    /// Axis-aligned-only sources leave this unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    polygon: Option<Polygon<f64>>,
+    /// 1-based page number, for multi-page documents like PDFs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    page: Option<NonZeroU32>,
+}
+
+#[cfg(feature = "serde")]
+impl From<Repr> for ImageLocation {
+    fn from(repr: Repr) -> Self {
+        let mut location = Self::new(repr.bounding_box);
+        if let Some(polygon) = repr.polygon {
+            location = location.with_polygon(polygon);
         }
-        match self.page {
-            Some(page) => {
-                bytes.push(1);
-                bytes.extend_from_slice(&page.get().to_le_bytes());
-            }
-            None => bytes.push(0),
+        if let Some(page) = repr.page {
+            location = location.with_page(page);
         }
-        bytes
+        location
+    }
+}
+
+#[cfg(feature = "serde")]
+impl From<ImageLocation> for Repr {
+    fn from(location: ImageLocation) -> Self {
+        Self {
+            bounding_box: location.bounding_box(),
+            polygon: location.polygon(),
+            page: location.page,
+        }
     }
 }
 
@@ -217,6 +293,48 @@ mod tests {
         let small = loc([0.0, 0.0, 2.0, 2.0]);
         let large = loc([0.0, 0.0, 10.0, 10.0]);
         assert_eq!(small.span_cmp(&large), Ordering::Less);
+    }
+
+    #[test]
+    fn the_box_rounds_outward_and_a_vertex_to_the_nearest_step() {
+        let location = loc([0.1236, 2.0, 1.0, 1.0]).with_polygon(Polygon::new(vec![
+            Point::new(0.0006, f64::NAN),
+            Point::new(1e12, -1e12),
+        ]));
+        assert_eq!(location.bounding_box().min, Point::new(0.123, 2.0));
+        assert_eq!(location.bounding_box().max, Point::new(1.124, 3.0));
+        let polygon = location.polygon().unwrap();
+        assert_eq!(polygon.vertices()[0], Point::new(0.001, 0.0));
+        assert_eq!(polygon.vertices()[1], Point::new(MAX_PIXELS, -MAX_PIXELS));
+    }
+
+    /// An edge just past a pixel boundary still covers the pixel it reaches
+    /// into, and an edge on the boundary does not reach past it.
+    #[test]
+    fn an_edge_by_a_pixel_boundary_keeps_its_pixel() {
+        let dims = Dimensions::new(20, 20);
+        let pixels = |min: Point<f64>, max: Point<f64>| {
+            ImageLocation::new(BoundingBox::new(min, max))
+                .bounding_box()
+                .to_pixels(dims)
+                .unwrap()
+        };
+        let past = pixels(Point::new(5.0, 5.0), Point::new(10.0004, 6.0));
+        assert_eq!(past.max.x, 11);
+        let short = pixels(Point::new(10.9996, 5.0), Point::new(12.0, 6.0));
+        assert_eq!(short.min.x, 10);
+        let on = pixels(Point::new(10.0, 5.0), Point::new(12.0, 6.0));
+        assert_eq!((on.min.x, on.max.x), (10, 12));
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_location_read_back_hashes_the_same() {
+        let location = loc([0.1, 0.2, 333.333, 1e-3]).with_page(page(2));
+        let json = serde_json::to_string(&location).unwrap();
+        let back: ImageLocation = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, location);
+        assert_eq!(back.digest(), location.digest());
     }
 
     #[test]

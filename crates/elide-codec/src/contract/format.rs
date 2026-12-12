@@ -13,7 +13,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use elide_core::Result;
-use elide_core::audit::AuditHash;
+use elide_core::audit::{AuditDigest, AuditHasher};
 use elide_core::redaction::HiddenContentPolicy;
 use hipstr::HipStr;
 
@@ -189,17 +189,13 @@ impl Format {
 /// as the same bytes decode to another document under another policy, or read
 /// in another charset (one a content type declares). A document that is not
 /// text digests its bytes and policy only.
-fn source(bytes: &[u8], policy: HiddenContentPolicy, charset: Option<&Charset>) -> AuditHash {
-    let fields = [
-        bytes,
-        policy.metadata.name().as_bytes(),
-        policy.collaboration.name().as_bytes(),
-    ];
-    AuditHash::of_fields(
-        fields
-            .into_iter()
-            .chain(charset.map(|charset| charset.name().as_bytes())),
-    )
+fn source(bytes: &[u8], policy: HiddenContentPolicy, charset: Option<&Charset>) -> AuditDigest {
+    let mut hasher = AuditHasher::new();
+    hasher
+        .bytes(bytes)
+        .write(&policy)
+        .write(&charset.map(Charset::name));
+    hasher.finish()
 }
 
 impl fmt::Debug for Format {
@@ -214,23 +210,21 @@ impl fmt::Debug for Format {
 
 #[cfg(test)]
 mod tests {
+    use elide_core::redaction::Disposition;
+
     use super::*;
 
-    /// A document that is not text digests its bytes and policy only; text adds
-    /// its charset.
+    /// A document read in a charset digests apart from the same bytes read
+    /// without one, and from the same bytes under another policy.
     #[test]
-    fn only_text_adds_its_charset_to_its_source() {
-        let content = b"x";
+    fn the_charset_and_policy_count_toward_the_source() {
         let policy = HiddenContentPolicy::default();
-        let fields = [
-            b"x".as_slice(),
-            policy.metadata.name().as_bytes(),
-            policy.collaboration.name().as_bytes(),
-        ];
-        assert_eq!(source(content, policy, None), AuditHash::of_fields(fields));
-        assert_ne!(
-            source(content, policy, Some(Charset::utf8())),
-            AuditHash::of_fields(fields)
-        );
+        let other = HiddenContentPolicy {
+            metadata: Disposition::FlagEverything,
+            ..policy
+        };
+        let plain = source(b"x", policy, None);
+        assert_ne!(source(b"x", policy, Some(Charset::utf8())), plain);
+        assert_ne!(source(b"x", other, None), plain);
     }
 }

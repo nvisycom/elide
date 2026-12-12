@@ -62,8 +62,8 @@ async fn image_context_boosts_and_keeps_the_native_region() {
     assert!(entity.confidence() > Confidence::new(0.5).unwrap());
     assert!(ConfidenceThreshold::BASELINE.passes(entity.confidence()));
     // The entity addresses the image region of the match, not a byte range.
-    assert_eq!(entity.location().bounding_box.min.x, 45.0);
-    assert!(entity.location().bounding_box.area() > 0.0);
+    assert_eq!(entity.location().bounding_box().min.x, 45.0);
+    assert!(entity.location().bounding_box().area() > 0.0);
 
     // The boost's provenance resolves the *keyword* to its own region, the
     // "ssn" word box at x=0..40, distinct from the match's box at x=45.
@@ -76,8 +76,8 @@ async fn image_context_boosts_and_keeps_the_native_region() {
             _ => None,
         })
         .expect("an in-text refinement with a resolved keyword location");
-    assert_eq!(kw.bounding_box.min.x, 0.0);
-    assert!(kw.bounding_box.max.x <= entity.location().bounding_box.min.x);
+    assert_eq!(kw.bounding_box().min.x, 0.0);
+    assert!(kw.bounding_box().max.x <= entity.location().bounding_box().min.x);
 }
 
 #[tokio::test]

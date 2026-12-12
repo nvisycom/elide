@@ -9,10 +9,10 @@ mod rule_match;
 use serde::{Deserialize, Serialize};
 
 pub use self::rule_match::RuleMatch;
-use super::hash::{AuditHash, AuditHasher};
-use crate::modality::{Modality, ModalityLocation};
+use super::{AuditDigest, AuditHash};
+use crate::modality::Modality;
 use crate::primitive::ComponentId;
-use crate::redaction::{Attribution, LeakProfile, hash_opt};
+use crate::redaction::{Attribution, LeakProfile};
 
 /// The redaction *decision*: which operator was picked to hide the entity.
 ///
@@ -22,7 +22,7 @@ use crate::redaction::{Attribution, LeakProfile, hash_opt};
 /// It carries the whole decision: which operator, how much its output leaks,
 /// which rule chose it, and the policy's rationale. The [`Redacted`] event that
 /// applies it names this event by its hash.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Selected {
@@ -52,9 +52,6 @@ pub struct Selected {
 }
 
 impl Selected {
-    /// This kind's discriminant byte, unique across all kinds.
-    pub(crate) const TAG: u8 = 9;
-
     /// A pick of `operator`, whose output leaks as `leak_profile`, chosen by
     /// the rule `matched_by`, with no policy attribution. Attach one with
     /// [`with_attribution`].
@@ -76,13 +73,6 @@ impl Selected {
         self.attribution = Some(attribution.into());
         self
     }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.component(&self.operator);
-        out.byte(self.leak_profile as u8);
-        self.matched_by.hash_into(out);
-        hash_opt(out, self.attribution.as_ref());
-    }
 }
 
 /// The redaction *execution*: the entity was hidden as a [`Selected`] event
@@ -100,7 +90,7 @@ impl Selected {
 ///
 /// [`AuditLog::applied_selection`]: crate::audit::AuditLog::applied_selection
 /// [`AuditLog::verify`]: crate::audit::AuditLog::verify
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -129,7 +119,7 @@ impl Selected {
 )]
 pub struct Redacted<M: Modality> {
     /// The hash of the [`Selected`] event this redaction applied.
-    pub selection: AuditHash,
+    pub selection: AuditDigest,
     /// How much what the operator wrote leaks about the original.
     pub leak_profile: LeakProfile,
     /// Where the operator wrote.
@@ -137,22 +127,13 @@ pub struct Redacted<M: Modality> {
 }
 
 impl<M: Modality> Redacted<M> {
-    /// This kind's discriminant byte, unique across all kinds.
-    pub(crate) const TAG: u8 = 7;
-
     /// A redaction applying the [`Selected`] event whose hash is `selection`,
     /// which wrote at `location` what leaks as `leak_profile`.
-    pub fn new(selection: AuditHash, leak_profile: LeakProfile, location: M::Location) -> Self {
+    pub fn new(selection: AuditDigest, leak_profile: LeakProfile, location: M::Location) -> Self {
         Self {
             selection,
             leak_profile,
             location,
         }
-    }
-
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        out.raw(self.selection.as_bytes());
-        out.byte(self.leak_profile as u8);
-        out.bytes(&self.location.hash());
     }
 }

@@ -7,6 +7,8 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+use crate::audit::AuditHash;
+
 /// A reference back to the original source: a byte range, and which part.
 ///
 /// The part is named for a container whose body spans several files, saying
@@ -21,7 +23,7 @@ use serde::{Deserialize, Serialize};
 /// HTML). It lets a consumer point back at the untouched source bytes.
 ///
 /// [`TextLocation`]: super::TextLocation
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(
@@ -81,12 +83,6 @@ impl SourceRef {
     }
 }
 
-/// Canonical total order: by part, then range start, then range end.
-/// `Range<usize>` is not `Ord`, so this is defined by hand rather than derived.
-/// It is the single source of truth `normalize` orders and dedups by, and that
-/// [`TextLocation`]'s hash folds in order.
-///
-/// [`TextLocation`]: super::TextLocation
 impl Ord for SourceRef {
     fn cmp(&self, other: &Self) -> Ordering {
         self.part

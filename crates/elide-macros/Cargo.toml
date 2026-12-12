@@ -2,7 +2,7 @@
 
 [package]
 name = "elide-macros"
-description = "Derive macros for Elide: component identity and the backend request/response contract"
+description = "Derive macros for Elide: component identity, the audit hash encoding, and the backend request/response contract"
 keywords = ["elide", "derive", "macros"]
 categories = ["development-tools::procedural-macro-helpers"]
 

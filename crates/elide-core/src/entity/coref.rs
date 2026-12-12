@@ -6,6 +6,8 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+use crate::audit::AuditHash;
+
 /// Coreference identifier shared by entities that denote the same real-world
 /// thing.
 ///
@@ -20,7 +22,7 @@ use serde::{Deserialize, Serialize};
 /// across calls, to the call), because operators key a consistent surrogate on
 /// it. It may still embed the model's handle, which can echo a mention, so it
 /// is not safe to write into a redacted document as is.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

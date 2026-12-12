@@ -1,8 +1,8 @@
 //! Confidence scores and the thresholds they are compared against.
 //!
 //! [`Confidence`] is a *produced* score; [`ConfidenceThreshold`] is a
-//! *configured* cutoff. Both are range-checked newtypes over `f32` constrained
-//! to `0.0..=1.0`, kept distinct so the two cannot be confused at a call site.
+//! *configured* cutoff. Both are range-checked newtypes constrained to
+//! `0.0..=1.0`, kept distinct so the two cannot be confused at a call site.
 
 mod threshold;
 
@@ -12,6 +12,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 pub use self::threshold::ConfidenceThreshold;
+use super::{FixedScale, Multiplier};
+use crate::audit::AuditHash;
 
 /// How sure a detection is: a score in the closed range `0.0..=1.0`.
 ///
@@ -25,9 +27,13 @@ pub use self::threshold::ConfidenceThreshold;
 /// configured to filter scores. Compare the two with
 /// [`ConfidenceThreshold::passes`].
 ///
+/// Stored in whole millionths, the steps an audit hash covers, so a score
+/// verifies after a trip through any serialized form. A score made from an
+/// `f32` is rounded to the nearest step.
+///
 /// [`AuditEvent`]: crate::audit::AuditEvent
 /// [`Entity`]: crate::entity::Entity
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "f32", into = "f32"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -40,7 +46,7 @@ pub use self::threshold::ConfidenceThreshold;
         its effective score. A score is produced by detection, unlike a threshold, \
         which is a configured cutoff that scores are compared to.")
 )]
-pub struct Confidence(f32);
+pub struct Confidence(u32);
 
 impl Confidence {
     /// Sensible default score, `0.35`.
@@ -51,17 +57,17 @@ impl Confidence {
     /// at the default acceptance cutoff, for a later layer to confirm or drop.
     ///
     /// [`ConfidenceThreshold::BASELINE`]: super::ConfidenceThreshold::BASELINE
-    pub const BASELINE: Self = Self(0.35);
+    pub const BASELINE: Self = Self(350_000);
     /// Maximum score, `1.0`; full confidence.
-    pub const MAX: Self = Self(1.0);
+    pub const MAX: Self = Self(1_000_000);
     /// Minimum score, `0.0`; no confidence.
-    pub const MIN: Self = Self(0.0);
+    pub const MIN: Self = Self(0);
 
     /// Construct a score, returning [`None`] if the value is outside
     /// `0.0..=1.0` or not finite.
     pub const fn new(score: f32) -> Option<Self> {
         if is_unit_interval(score) {
-            Some(Self(score))
+            Some(Self(FixedScale::MICROS.nearest(score as f64) as u32))
         } else {
             None
         }
@@ -75,12 +81,17 @@ impl Confidence {
         if score.is_nan() {
             Self::MIN
         } else {
-            Self(score.clamp(0.0, 1.0))
+            Self(FixedScale::MICROS.nearest(f64::from(score.clamp(0.0, 1.0))) as u32)
         }
     }
 
     /// Score as a bare `f32`.
     pub const fn get(self) -> f32 {
+        self.0 as f32 / FixedScale::MICROS.steps_per_unit() as f32
+    }
+
+    /// The score in whole millionths, the steps it is stored and hashed as.
+    pub(crate) const fn micros(self) -> u32 {
         self.0
     }
 
@@ -89,25 +100,27 @@ impl Confidence {
     /// `0.95 + 0.35` yields `1.0`, not an out-of-range value. Used by
     /// confidence-lifting steps such as context boosting.
     pub fn saturating_add(self, delta: f32) -> Self {
-        Self::clamped(self.0 + delta)
+        Self::clamped(self.get() + delta)
     }
 
     /// Multiply the score by `factor`, saturating at the `[0, 1]` bounds.
     ///
     /// `0.9 * 1.2` yields `1.0`, not an out-of-range value. Used by
-    /// score-scaling steps such as calibration.
-    ///
-    /// The product is taken in `f64`, so a factor too large for an `f32` still
-    /// scales a small score rather than saturating it:
+    /// score-scaling steps such as calibration. The product is taken on the
+    /// stored steps, so it is exact up to the final rounding:
     ///
     /// ```
-    /// use elide_core::primitive::Confidence;
+    /// use elide_core::primitive::{Confidence, Multiplier};
     ///
-    /// let tiny = Confidence::new(1e-40).unwrap();
-    /// assert!((tiny.saturating_mul(1e39).get() - 0.1).abs() < 1e-3);
+    /// let score = Confidence::new(0.9).unwrap();
+    /// let scaled = score.saturating_mul(Multiplier::new(0.5).unwrap());
+    /// assert_eq!(scaled, Confidence::new(0.45).unwrap());
     /// ```
-    pub fn saturating_mul(self, factor: f64) -> Self {
-        Self::clamped((f64::from(self.0) * factor) as f32)
+    pub fn saturating_mul(self, factor: Multiplier) -> Self {
+        // At most 1e6 * 1e12 steps, well inside a u64.
+        let max = u64::from(Self::MAX.0);
+        let rounded = (u64::from(self.0) * factor.micros() + max / 2) / max;
+        Self(rounded.min(max) as u32)
     }
 }
 
@@ -122,13 +135,13 @@ impl TryFrom<f32> for Confidence {
 
 impl From<Confidence> for f32 {
     fn from(score: Confidence) -> Self {
-        score.0
+        score.get()
     }
 }
 
 impl fmt::Display for Confidence {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:.3}", self.0)
+        write!(f, "{:.3}", self.get())
     }
 }
 

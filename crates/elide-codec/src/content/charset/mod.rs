@@ -21,6 +21,7 @@ use std::result::Result as StdResult;
 
 use bytes::Bytes;
 use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
+use elide_core::audit::AuditHash;
 use elide_core::modality::text::TextReplacement;
 use elide_core::{Error, Result};
 use encoding_rs::{Encoding, UTF_8, UTF_8_INIT, UTF_16BE, UTF_16LE, WINDOWS_1252};
@@ -69,7 +70,10 @@ pub struct Charset {
 }
 
 /// How a [`Charset`] was found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+// Explicit discriminants: a value is digested as its discriminant, so these
+// values are part of the hash format. Append new variants with the next value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, AuditHash)]
+#[repr(u8)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
@@ -79,15 +83,15 @@ pub struct Charset {
 )]
 pub enum CharsetSource {
     /// The content's byte-order mark.
-    ByteOrderMark,
+    ByteOrderMark = 0,
     /// The `charset` its content type declares.
-    ContentType,
+    ContentType = 1,
     /// The declaration the document makes of itself.
-    Document,
+    Document = 2,
     /// Nothing declared it, and the bytes are valid UTF-8.
-    Utf8,
+    Utf8 = 3,
     /// Nothing declared it, and the bytes are not UTF-8: guessed from them.
-    Guessed,
+    Guessed = 4,
 }
 
 impl Charset {

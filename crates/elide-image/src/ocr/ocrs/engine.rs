@@ -203,18 +203,18 @@ mod tests {
         assert_eq!(regions[0].text, "Call");
         assert_eq!(regions[1].text, "Alice");
         // "Call" spans columns 0..4.
-        assert_eq!(regions[0].region.bounding_box.min.x, 0.0);
-        assert_eq!(regions[0].region.bounding_box.max.x, 4.0);
+        assert_eq!(regions[0].region.bounding_box().min.x, 0.0);
+        assert_eq!(regions[0].region.bounding_box().max.x, 4.0);
         // "Alice" starts at column 5.
-        assert_eq!(regions[1].region.bounding_box.min.x, 5.0);
+        assert_eq!(regions[1].region.bounding_box().min.x, 5.0);
     }
 
     #[test]
     fn rect_maps_to_pixel_location() {
         let loc = rect_to_location(Rect::from_tlhw(3, 7, 4, 5));
-        assert_eq!(loc.bounding_box.min.x, 7.0);
-        assert_eq!(loc.bounding_box.min.y, 3.0);
-        assert_eq!(loc.bounding_box.max.x, 12.0);
-        assert_eq!(loc.bounding_box.max.y, 7.0);
+        assert_eq!(loc.bounding_box().min.x, 7.0);
+        assert_eq!(loc.bounding_box().min.y, 3.0);
+        assert_eq!(loc.bounding_box().max.x, 12.0);
+        assert_eq!(loc.bounding_box().max.y, 7.0);
     }
 }

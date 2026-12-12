@@ -62,12 +62,11 @@ mod tests {
     use elide_core::audit::recognition::{Pattern, PatternRule};
     use elide_core::entity::{Entity, builtins};
     use elide_core::modality::text::{Text, TextData, TextLocation};
-    use elide_core::primitive::{ComponentId, Confidence};
+    use elide_core::primitive::{ComponentId, Confidence, Multiplier};
     use elide_core::recognition::{Context, Recognizer, Scope, Subject};
     use elide_core::{Error, Result};
 
     use super::*;
-    use crate::decorator::calibrated::Multiplier;
 
     /// Finds one person name at full confidence, or fails, as built.
     #[derive(Component)]

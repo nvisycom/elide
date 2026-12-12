@@ -1,7 +1,8 @@
 //! [`Edit`] and [`Change`]: one reviewer decision about one part of a report.
 
+use elide_core::audit::AuditHash;
 use elide_core::entity::LabelRef;
-use elide_core::modality::{Modality, ModalityLocation};
+use elide_core::modality::Modality;
 use elide_core::redaction::Attribution;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -18,7 +19,7 @@ use super::policy::Decision;
 ///
 /// [`ReviewPart`]: super::ReviewPart
 /// [`Orchestrator::review`]: crate::Orchestrator::review
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, AuditHash)]
 #[serde(bound = "M::Location: Serialize + for<'a> Deserialize<'a>")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(
@@ -58,7 +59,7 @@ pub struct Edit<M: Modality> {
 /// [`Include`]: Self::Include
 /// [`Confirm`]: Self::Confirm
 /// [`ReviewPolicy`]: super::ReviewPolicy
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, AuditHash)]
 #[serde(
     tag = "op",
     rename_all = "snake_case",
@@ -89,6 +90,7 @@ pub struct Edit<M: Modality> {
 pub enum Change<M: Modality> {
     /// Add an entity of `label` at `location`, one detection missed, with the
     /// id `entity`, so later edits can address it.
+    #[audit_hash(tag = 0)]
     Include {
         /// The new entity's id: one no entity of the report holds, in any part,
         /// and no other include of the review gives.
@@ -99,23 +101,27 @@ pub enum Change<M: Modality> {
         location: M::Location,
     },
     /// Leave the entity `entity` unredacted.
+    #[audit_hash(tag = 1)]
     Suppress {
         /// The entity's id.
         entity: Uuid,
     },
     /// Redact the entity `entity`, a finding the reviewer confirms: it is
     /// redacted even after an earlier suppression.
+    #[audit_hash(tag = 5)]
     Confirm {
         /// The entity's id.
         entity: Uuid,
     },
     /// Leave every entity `region` contains unredacted. An entity reaching
     /// outside it is kept, so nothing outside the region is spared.
+    #[audit_hash(tag = 2)]
     SuppressWithin {
         /// The region whose entities are suppressed.
         region: M::Location,
     },
     /// Give the entity `entity` the label `label`.
+    #[audit_hash(tag = 3)]
     Relabel {
         /// The entity's id.
         entity: Uuid,
@@ -123,6 +129,7 @@ pub enum Change<M: Modality> {
         label: LabelRef,
     },
     /// Move the entity `entity` to `location`.
+    #[audit_hash(tag = 4)]
     Relocate {
         /// The entity's id.
         entity: Uuid,
@@ -150,45 +157,5 @@ impl<M: Modality> Change<M> {
     /// hidden: every change but an include and a confirmation.
     pub(crate) fn can_narrow(&self) -> bool {
         !matches!(self, Self::Include { .. } | Self::Confirm { .. })
-    }
-
-    /// The change's fields, for the review's digest: a tag, then each field.
-    fn fields(&self, out: &mut Vec<Vec<u8>>) {
-        match self {
-            Self::Include {
-                entity,
-                label,
-                location,
-            } => {
-                out.extend([
-                    vec![0],
-                    entity.as_bytes().to_vec(),
-                    label.as_str().as_bytes().to_vec(),
-                    location.hash(),
-                ]);
-            }
-            Self::Suppress { entity } => out.extend([vec![1], entity.as_bytes().to_vec()]),
-            Self::SuppressWithin { region } => out.extend([vec![2], region.hash()]),
-            Self::Relabel { entity, label } => out.extend([
-                vec![3],
-                entity.as_bytes().to_vec(),
-                label.as_str().as_bytes().to_vec(),
-            ]),
-            Self::Relocate { entity, location } => {
-                out.extend([vec![4], entity.as_bytes().to_vec(), location.hash()]);
-            }
-            Self::Confirm { entity } => out.extend([vec![5], entity.as_bytes().to_vec()]),
-        }
-    }
-}
-
-impl<M: Modality> Edit<M> {
-    /// The edit's fields, for the review's digest: its change, and why.
-    pub(crate) fn fields(&self, out: &mut Vec<Vec<u8>>) {
-        self.change.fields(out);
-        out.push(match &self.because {
-            Some(because) => [&[1], because.digest().as_bytes().as_slice()].concat(),
-            None => vec![0],
-        });
     }
 }

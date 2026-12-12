@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use elide_core::audit::AuditHash;
 use elide_core::entity::LabelRef;
 use elide_core::primitive::ComponentId;
 #[cfg(feature = "schema")]
@@ -16,7 +17,7 @@ use crate::PartId;
 /// A modality with no recognizer had nothing search its parts for the labels in
 /// scope; what its format labels as hidden content (a metadata field, a comment
 /// under `FlagEverything`) is still found, as the policy says.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, AuditHash)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[cfg_attr(
     feature = "schema",
@@ -46,7 +47,7 @@ pub struct Analyzed {
 
 /// How far an analysis reached, which only an analysis records: applying a
 /// report carries it as it was.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, AuditHash)]
 pub(crate) struct Coverage {
     /// The labels the request put in scope, sorted: its whole vocabulary,
     /// whether or not anything could find each.

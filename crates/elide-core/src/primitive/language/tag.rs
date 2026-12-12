@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use hipstr::HipStr;
 use oxilangtag::LanguageTag as RawLanguageTag;
 
+use crate::audit::{AuditHash, AuditHasher};
 use crate::{Error, Result};
 
 /// A well-formed [BCP 47] language tag, such as `en`, `en-US`, or `zh-Hant-HK`.
@@ -96,6 +97,13 @@ impl LanguageTag {
     pub fn matches(&self, other: &LanguageTag) -> bool {
         self.primary_subtag()
             .eq_ignore_ascii_case(other.primary_subtag())
+    }
+}
+
+/// Digested as its tag text.
+impl AuditHash for LanguageTag {
+    fn hash_into(&self, hasher: &mut AuditHasher) {
+        hasher.write(self.as_str());
     }
 }
 

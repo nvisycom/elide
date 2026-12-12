@@ -7,10 +7,10 @@ use serde::{Deserialize, Serialize};
 use super::super::detection::{
     Annotated, Calibrated, Contested, Dropped, Fused, Refined, Resolved,
 };
-use super::super::hash::AuditHasher;
 use super::super::recognition::{Flagged, Model, Pattern};
 use super::super::redaction::{Redacted, Selected};
 use super::super::review::{Included, Manual};
+use crate::audit::AuditHash;
 use crate::modality::Modality;
 
 /// What kind of [`AuditEvent`] happened, with its event-specific detail.
@@ -40,7 +40,7 @@ use crate::modality::Modality;
 /// [`Pattern`]: AuditKind::Pattern
 /// [`Model`]: AuditKind::Model
 /// [`Location`]: Modality::Location
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -71,117 +71,56 @@ use crate::modality::Modality;
 )]
 pub enum AuditKind<M: Modality> {
     /// A pattern or dictionary recognizer matched here.
+    #[audit_hash(tag = 0)]
     Pattern(Pattern<M>),
     /// A model / NER recognizer matched here.
+    #[audit_hash(tag = 1)]
     Model(Model<M>),
     /// An item of hidden content its format labels (a metadata field, a
     /// comment, an author, a tracked deletion) was flagged here as a redaction
     /// subject.
+    #[audit_hash(tag = 10)]
     Flagged(Flagged<M>),
     /// Several detections were fused into one entity.
+    #[audit_hash(tag = 2)]
     Fused(Fused<M>),
     /// A competing detection of a different label over the same span was
     /// resolved against this (winning) entity.
+    #[audit_hash(tag = 3)]
     Resolved(Resolved),
     /// A competing detection of a different label over the same span was left
     /// *unresolved*: both entities survive, flagged for a human to settle.
+    #[audit_hash(tag = 4)]
     Contested(Contested),
     /// The entity's confidence was rescaled by a per-recognizer factor.
+    #[audit_hash(tag = 5)]
     Calibrated(Calibrated),
     /// Detection left the entity out: a layer rejected it, or another entity
     /// superseded it.
+    #[audit_hash(tag = 13)]
     Dropped(Dropped),
     /// A context keyword near the entity lifted its confidence.
+    #[audit_hash(tag = 6)]
     Refined(Refined<M>),
     /// An operator hid the entity.
+    #[audit_hash(tag = 7)]
     Redacted(Redacted<M>),
     /// An operator was *picked* to hide the entity, the redaction decision,
     /// recorded before it is applied so it can be reviewed first.
+    #[audit_hash(tag = 9)]
     Selected(Selected),
     /// A reviewer included an entity detection missed.
+    #[audit_hash(tag = 12)]
     Included(Included<M>),
     /// A reviewer's decision about an entity: a verdict on whether it is
     /// redacted, or an amendment of its label or location.
+    #[audit_hash(tag = 8)]
     Manual(Manual<M>),
     /// Something became known about the entity besides a decision: where it
     /// sits in another coordinate space, where it matched in the text it was
     /// recognized in, its language, or its coreference cluster.
+    #[audit_hash(tag = 11)]
     Annotated(Annotated<M>),
-}
-
-impl<M: Modality> AuditKind<M> {
-    /// This event kind's identifying bytes, for the audit hash.
-    ///
-    /// A leading discriminant byte tags the variant, then each field is folded
-    /// in (locations via [`ModalityLocation::hash`]). No serialization and no
-    /// `serde` bound: the tamper-evident chain hashes the same in every build.
-    ///
-    /// [`ModalityLocation::hash`]: crate::modality::ModalityLocation::hash
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        // Each arm writes its payload's central discriminant `TAG`, then folds
-        // the payload's own fields in. The per-kind logic (the `TAG` and the
-        // `hash_into`) lives with the kind's struct in the `recognition`,
-        // `reconcile`, and `apply` submodules; here it is uniform "tag, then
-        // body" dispatch.
-        match self {
-            Self::Pattern(p) => {
-                out.byte(Pattern::<M>::TAG);
-                p.hash_into(out);
-            }
-            Self::Flagged(f) => {
-                out.byte(Flagged::<M>::TAG);
-                f.hash_into(out);
-            }
-            Self::Model(m) => {
-                out.byte(Model::<M>::TAG);
-                m.hash_into(out);
-            }
-            Self::Fused(d) => {
-                out.byte(Fused::<M>::TAG);
-                d.hash_into(out);
-            }
-            Self::Resolved(c) => {
-                out.byte(Resolved::TAG);
-                c.hash_into(out);
-            }
-            Self::Contested(c) => {
-                out.byte(Contested::TAG);
-                c.hash_into(out);
-            }
-            Self::Calibrated(c) => {
-                out.byte(Calibrated::TAG);
-                c.hash_into(out);
-            }
-            Self::Dropped(d) => {
-                out.byte(Dropped::TAG);
-                d.hash_into(out);
-            }
-            Self::Refined(r) => {
-                out.byte(Refined::<M>::TAG);
-                r.hash_into(out);
-            }
-            Self::Redacted(r) => {
-                out.byte(Redacted::<M>::TAG);
-                r.hash_into(out);
-            }
-            Self::Selected(s) => {
-                out.byte(Selected::TAG);
-                s.hash_into(out);
-            }
-            Self::Included(i) => {
-                out.byte(Included::<M>::TAG);
-                i.hash_into(out);
-            }
-            Self::Manual(m) => {
-                out.byte(Manual::<M>::TAG);
-                m.hash_into(out);
-            }
-            Self::Annotated(a) => {
-                out.byte(Annotated::<M>::TAG);
-                a.hash_into(out);
-            }
-        }
-    }
 }
 
 // Each payload converts into its `AuditKind` variant, so a built payload flows

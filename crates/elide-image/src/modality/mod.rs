@@ -108,8 +108,8 @@ mod tests {
         // "Alice" is bytes 0..5.
         let region =
             Image::locate(0..5, subject.data(), subject.artifact()).expect("range resolves");
-        assert_eq!(region.bounding_box.min.x, 0.0);
-        assert_eq!(region.bounding_box.max.x, 100.0);
+        assert_eq!(region.bounding_box().min.x, 0.0);
+        assert_eq!(region.bounding_box().max.x, 100.0);
     }
 
     #[test]

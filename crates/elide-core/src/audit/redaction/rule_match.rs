@@ -4,7 +4,7 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use super::super::hash::AuditHasher;
+use crate::audit::AuditHash;
 use crate::entity::LabelRef;
 
 /// Which selection rule bound an operator to an entity: why it was redacted.
@@ -22,7 +22,7 @@ use crate::entity::LabelRef;
 ///
 /// [`Selected`]: crate::audit::AuditKind::Selected
 /// [`Predicate`]: RuleMatch::Predicate
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -52,26 +52,4 @@ pub enum RuleMatch {
     Predicate,
     /// Matched the catch-all fallback.
     Fallback,
-}
-
-impl RuleMatch {
-    /// Fold this rule match's identifying bytes into `out`, for the audit hash.
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        match self {
-            Self::Label(label) => {
-                out.byte(0);
-                out.bytes(label.as_str().as_bytes());
-            }
-            Self::Tag(tag) => {
-                out.byte(1);
-                out.bytes(tag.as_bytes());
-            }
-            Self::Predicate => {
-                out.byte(2);
-            }
-            Self::Fallback => {
-                out.byte(3);
-            }
-        }
-    }
 }

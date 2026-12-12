@@ -28,10 +28,10 @@ use crate::audit::detection::{Annotated, Fused};
 #[cfg(any(test, feature = "fixtures"))]
 use crate::audit::recognition::{Pattern, PatternRule};
 use crate::audit::review::{Manual, ManualIntent};
-use crate::audit::{AuditEvent, AuditHash, AuditHasher, AuditLog, Standing};
+use crate::audit::{AuditDigest, AuditEvent, AuditHash, AuditLog, Standing};
+use crate::modality::Modality;
 #[cfg(any(test, feature = "fixtures"))]
 use crate::modality::text::{Text, TextLocation};
-use crate::modality::{Modality, ModalityLocation};
 #[cfg(any(test, feature = "fixtures"))]
 use crate::primitive::ComponentId;
 use crate::primitive::{Confidence, LanguageTag};
@@ -67,7 +67,7 @@ use crate::{Error, Result};
 /// [`confidence`]: Entity::confidence
 /// [line]: AuditLog::line
 /// [Entity::location]: Entity::location
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -104,8 +104,10 @@ pub struct Entity<M: Modality> {
     /// Stable unique identity for this entity (time-ordered UUIDv7), minted
     /// when the entity is assembled.
     pub(crate) id: Uuid,
-    /// What the entity says, read from its trail.
+    /// What the entity says, read from its trail. Left out of the digest, as
+    /// the trail's tip covers every event it is read from.
     #[cfg_attr(feature = "serde", serde(flatten))]
+    #[audit_hash(skip)]
     pub(crate) state: State<M>,
     /// Tamper-evident audit trail: every contributing detection, the fusion
     /// event if any, every decision and annotation, and the redaction that hid
@@ -262,7 +264,7 @@ impl<M: Modality> Entity<M> {
     /// [`record_manual`]: Self::record_manual
     /// [`fuse`]: Self::fuse
     pub fn lift(&mut self, location: M::Location) {
-        if location.hash() != self.state.location.hash() {
+        if location.digest() != self.state.location.digest() {
             self.annotate(Annotated::new().with_location(location));
         }
     }
@@ -284,7 +286,7 @@ impl<M: Modality> Entity<M> {
     pub fn fuse(&mut self, absorbed: &[Entity<M>], fusion: Fused<M>, confidence: Confidence) {
         // Trails that share events (two findings of one recognition) merge
         // each shared event once, and join each shared tip once.
-        let mut seen: HashSet<AuditHash> =
+        let mut seen: HashSet<AuditDigest> =
             self.audit.events().iter().map(AuditEvent::hash).collect();
         // This entity's own tip comes first, so its line runs through its own
         // history, not an absorbed one's.
@@ -301,21 +303,6 @@ impl<M: Modality> Entity<M> {
         let event = AuditEvent::new(confidence, fusion);
         self.state.apply(&event);
         self.audit.record_fusion(event, heads);
-    }
-
-    /// A digest of everything the entity says: its id and its trail's [tip].
-    ///
-    /// Every other field is read from the trail, and the tip's hash covers
-    /// every event on it, so the two cover everything. The order events are
-    /// stored in is not covered, as nothing is read by it.
-    ///
-    /// [tip]: AuditLog::tip
-    pub fn digest(&self) -> AuditHash {
-        let mut hasher = AuditHasher::new();
-        hasher
-            .raw(self.id.as_bytes())
-            .raw(self.audit.tip().as_bytes());
-        hasher.finish()
     }
 
     /// Record `event` on the audit trail, and apply what it decided.

@@ -347,12 +347,12 @@ mod tests {
         assert_eq!(rects.len(), 1, "one line → one rect: {rects:?}");
         let r = rects[0];
         // Left edge at x = 10/100 = 0.1.
-        assert!((r.x - 0.1).abs() < 1e-6, "left {r:?}");
+        assert!((r.x() - 0.1).abs() < 1e-6, "left {r:?}");
         // Baseline y=150 of 200 is in the page's upper third; with a top-left
         // origin the box top sits above 0.3 (1 - (150+ascent)/200 < 0.25).
-        assert!(r.y < 0.3 && r.y >= 0.0, "top {r:?}");
+        assert!(r.y() < 0.3 && r.y() >= 0.0, "top {r:?}");
         // The box has real extent.
-        assert!(r.width > 0.0 && r.height > 0.0, "extent {r:?}");
+        assert!(r.width() > 0.0 && r.height() > 0.0, "extent {r:?}");
     }
 
     /// A region selects exactly the glyphs whose centers it holds: boxes over
@@ -532,7 +532,7 @@ mod tests {
                 Operation::new("ET", vec![]),
             ];
             let block = extract_block_with_widths(ops, true);
-            block.geometry().rects_for(0..1)[0].y
+            block.geometry().rects_for(0..1)[0].y()
         };
         // The page is 200 points tall, and fractions run down from its top.
         assert!((top(0) - top(20) - 0.1).abs() < 1e-9);
@@ -667,7 +667,7 @@ mod tests {
         let rects = geometry.rects_for(0..block.text.chars().count());
         assert_eq!(rects.len(), 1, "one line: {rects:?}");
         assert!(
-            (rects[0].x - 0.2).abs() < 1e-6,
+            (rects[0].x() - 0.2).abs() < 1e-6,
             "inherited translate: {:?}",
             rects[0]
         );
@@ -780,7 +780,7 @@ mod tests {
         // Width > 0 proves the inherited font's widths advanced the pen; with no
         // inherited widths the advance would be zero and the box degenerate.
         assert!(
-            rects[0].width > 0.0,
+            rects[0].width() > 0.0,
             "inherited widths give a real box: {:?}",
             rects[0]
         );
@@ -861,9 +861,9 @@ mod tests {
         // "AB" at F1's 900/1000 × 10pt × 2 glyphs = 18pt wide, /100-pt page =
         // 0.18. With the bug (font left as F2, 100/1000) it would be ~0.02.
         assert!(
-            rects[0].width > 0.1,
+            rects[0].width() > 0.1,
             "Q restored the wide font (width {} should be ~0.18, not ~0.02)",
-            rects[0].width
+            rects[0].width()
         );
     }
 

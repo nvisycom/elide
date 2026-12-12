@@ -30,8 +30,11 @@ impl UnitBoundingBoxExt for UnitBoundingBox {
         let w = f64::from(dims.width);
         let h = f64::from(dims.height);
         BoundingBox::new(
-            Point::new(self.x * w, self.y * h),
-            Point::new((self.x + self.width) * w, (self.y + self.height) * h),
+            Point::new(self.x() * w, self.y() * h),
+            Point::new(
+                (self.x() + self.width()) * w,
+                (self.y() + self.height()) * h,
+            ),
         )
     }
 

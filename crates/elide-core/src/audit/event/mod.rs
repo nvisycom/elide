@@ -3,9 +3,9 @@
 //!
 //! The per-kind detail lives in the payload modules, by the stage that records
 //! it: [`recognition`], [`detection`], [`review`], and [`redaction`]. Each
-//! payload owns its fields, its `new` / `with_*` builders, its central `TAG`
-//! discriminant, written before its own bytes so two kinds never hash alike,
-//! and how it folds into the hash. Who acted is a payload field typed to what
+//! payload owns its fields and its `new` / `with_*` builders; [`AuditKind`]
+//! tags each kind with a byte written before its payload, so two kinds never
+//! hash alike. Who acted is a payload field typed to what
 //! can act there: a component for a recognition, a detection step, or an
 //! operator's pick, a reviewer for their decisions.
 //!
@@ -23,8 +23,7 @@ use serde::{Deserialize, Serialize};
 
 pub use self::kind::AuditKind;
 pub use self::view::{AuditEventView, AuditKindTag};
-use super::AuditHash;
-use super::hash::AuditHasher;
+use super::{AuditDigest, AuditHasher};
 use crate::modality::Modality;
 use crate::primitive::{ComponentId, Confidence};
 
@@ -117,7 +116,7 @@ pub struct AuditEvent<M: Modality> {
             for a normal step, several for a fusion. Set when the event is recorded."
         )
     )]
-    pub(super) parents: Vec<AuditHash>,
+    pub(super) parents: Vec<AuditDigest>,
     /// This event's hash, over its payload and its parents' hashes. Assigned by
     /// [`AuditLog`] when the event is recorded; read it through [`hash`].
     /// Recomputing it is how the DAG is verified.
@@ -135,7 +134,7 @@ pub struct AuditEvent<M: Modality> {
             the trail."
         )
     )]
-    pub(super) hash: AuditHash,
+    pub(super) hash: AuditDigest,
 }
 
 /// Who acted in an [`AuditEvent`], read from its payload by
@@ -157,7 +156,7 @@ impl<M: Modality> AuditEvent<M> {
     ///
     /// [`parents`]: Self::parents
     /// [`hash`]: Self::hash
-    /// [`GENESIS`]: AuditHash::GENESIS
+    /// [`GENESIS`]: AuditDigest::GENESIS
     /// [`AuditLog`]: crate::audit::AuditLog
     pub fn new(confidence: Confidence, kind: impl Into<AuditKind<M>>) -> Self {
         Self {
@@ -165,33 +164,31 @@ impl<M: Modality> AuditEvent<M> {
             timestamp: Timestamp::now(),
             kind: kind.into(),
             parents: Vec::new(),
-            hash: AuditHash::GENESIS,
+            hash: AuditDigest::GENESIS,
         }
     }
 
     /// This event's hash: BLAKE3 over its parents' hashes, its spine
     /// (timestamp, confidence), and its [`kind`] detail.
     ///
-    /// The kind folds itself in through its own `hash_into`, which hashes each
-    /// field directly (locations via [`ModalityLocation::hash`]), so no
-    /// serialization and no `serde` bound is involved. Parents are folded in
+    /// The kind folds itself in by its [`AuditHash`] encoding, which hashes
+    /// each field directly, so no serialization and no `serde` bound is
+    /// involved. Parents are folded in
     /// first, so an event's hash covers the exact sub-DAG it descends from.
     /// [`AuditLog`] assigns the result to [`hash`] when recording, and
     /// recomputes it here to verify the trail.
     ///
-    /// [`ModalityLocation::hash`]: crate::modality::ModalityLocation::hash
+    /// [`AuditHash`]: crate::audit::AuditHash
     /// [`AuditLog`]: crate::audit::AuditLog
     /// [`kind`]: Self::kind
     /// [`hash`]: Self::hash
-    pub(super) fn digest(&self) -> AuditHash {
+    pub(super) fn digest(&self) -> AuditDigest {
         let mut hasher = AuditHasher::new();
-        for parent in &self.parents {
-            hasher.raw(parent.as_bytes());
-        }
-        hasher.raw(&(self.parents.len() as u64).to_le_bytes());
-        hasher.raw(&self.timestamp.as_nanosecond().to_le_bytes());
-        hasher.raw(&self.confidence.get().to_le_bytes());
-        self.kind.hash_into(&mut hasher);
+        hasher
+            .write(&self.parents)
+            .write(&self.timestamp.as_nanosecond())
+            .write(&self.confidence)
+            .write(&self.kind);
         hasher.finish()
     }
 
@@ -235,12 +232,12 @@ impl<M: Modality> AuditEvent<M> {
     /// None for an origin event, one for a normal step, several for a fusion.
     ///
     /// [`hash`]: Self::hash
-    pub fn parents(&self) -> &[AuditHash] {
+    pub fn parents(&self) -> &[AuditDigest] {
         &self.parents
     }
 
     /// This event's tamper-evident hash, over its payload and its parents.
-    pub fn hash(&self) -> AuditHash {
+    pub fn hash(&self) -> AuditDigest {
         self.hash
     }
 }
