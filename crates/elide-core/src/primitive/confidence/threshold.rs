@@ -9,9 +9,9 @@ use super::{Confidence, is_unit_interval};
 
 /// A minimum-confidence cutoff in the closed range `0.0..=1.0`.
 ///
-/// A [`Confidence`] at or above the threshold *passes*; below it is
-/// filtered out. Kept a separate type from [`Confidence`] so a cutoff
-/// can never be passed where a score is expected, or vice versa.
+/// A [`Confidence`] at or above the threshold *passes*; below it is filtered
+/// out. Kept a separate type from [`Confidence`] so a cutoff can never be
+/// passed where a score is expected, or vice versa.
 ///
 /// [`Confidence`]: crate::primitive::Confidence
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
@@ -25,8 +25,8 @@ impl ConfidenceThreshold {
     /// Sensible default cutoff, `0.35`.
     ///
     /// Mirrors Presidio's default acceptance level: low enough to retain
-    /// weak-but-plausible detections for a later layer to confirm, high
-    /// enough to drop near-noise.
+    /// weak-but-plausible detections for a later layer to confirm, high enough
+    /// to drop near-noise.
     pub const BASELINE: Self = Self(0.35);
     /// Maximum threshold, `1.0`; accepts only full confidence.
     pub const MAX: Self = Self(1.0);
@@ -46,9 +46,8 @@ impl ConfidenceThreshold {
     /// Construct a threshold, clamping out-of-range values into `[0, 1]`.
     ///
     /// NaN clamps to [`ConfidenceThreshold::MIN`]; an infinity clamps to the
-    /// bound on its side. Mirrors
-    /// [`Confidence::clamped`], for the common case of a literal cutoff
-    /// known to be in range.
+    /// bound on its side. Mirrors [`Confidence::clamped`], for the common case
+    /// of a literal cutoff known to be in range.
     ///
     /// [`Confidence::clamped`]: crate::primitive::Confidence::clamped
     pub fn clamped(threshold: f32) -> Self {

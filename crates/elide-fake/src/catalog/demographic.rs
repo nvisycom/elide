@@ -57,8 +57,8 @@ pub(super) fn citizenship<R: RngExt + ?Sized>(locale: Locale, rng: &mut R) -> St
     fan_locale!(locale, rng, address::CountryName)
 }
 
-/// Per-locale gender label sets. English is the fallback for
-/// locales without an explicit list.
+/// Per-locale gender label sets. English is the fallback for locales without an
+/// explicit list.
 fn gender_options(locale: Locale) -> &'static [&'static str] {
     match locale {
         Locale::FrFr => &["féminin", "masculin", "non-binaire", "autre"],

@@ -24,9 +24,10 @@ pub struct OcrRequest {
     /// backend that never decodes the bytes takes it from here rather than
     /// sniffing.
     pub format: ImageFormat,
-    /// The image's pixel dimensions. A backend that returns *normalized* (ratio)
-    /// boxes denormalizes them against these; without them it would have to
-    /// decode the image just to read two integers it was already handed.
+    /// The image's pixel dimensions. A backend that returns *normalized*
+    /// (ratio) boxes denormalizes them against these; without them it would
+    /// have to decode the image just to read two integers it was already
+    /// handed.
     pub dimensions: Dimensions<u32>,
     /// Caller-asserted language. Backends that support per-call language
     /// hinting use this to pick a model variant; others ignore it.

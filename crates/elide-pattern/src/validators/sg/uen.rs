@@ -3,15 +3,13 @@
 //! Three formats issued by ACRA:
 //!
 //! - Format A: 9 chars, 8 digits + check letter.
-//! - Format B: 10 chars, 4-digit year of registration + 4
-//!   digits + check letter. The year cannot be in the future.
-//! - Format C: 10 chars, `T`/`S`/`R` prefix + 2 digits + 2-letter
-//!   entity-type code (from a fixed list) + 4 digits + check
-//!   letter.
+//! - Format B: 10 chars, 4-digit year of registration + 4 digits + check
+//!   letter. The year cannot be in the future.
+//! - Format C: 10 chars, `T`/`S`/`R` prefix + 2 digits + 2-letter entity-type
+//!   code (from a fixed list) + 4 digits + check letter.
 //!
-//! Each format uses its own weight vector and check-letter
-//! alphabet. Format C's modulo arithmetic subtracts 5 before
-//! taking `mod 11`.
+//! Each format uses its own weight vector and check-letter alphabet. Format C's
+//! modulo arithmetic subtracts 5 before taking `mod 11`.
 
 const FORMAT_A_WEIGHTS: [u32; 8] = [10, 4, 9, 3, 8, 2, 7, 1];
 const FORMAT_A_ALPHABET: &[u8; 11] = b"XMKECAWLJDB";

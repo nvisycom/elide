@@ -7,8 +7,8 @@
 //! lends; a blob is re-decoded through the registry into its own child
 //! `Document`, redacted, and folded back. [`Document::encode`] writes the
 //! (possibly redacted) document into native bytes through its [`Native`]
-//! document; the engine re-encodes blob children first (post-order), so a nested
-//! container is written before the level above needs its bytes.
+//! document; the engine re-encodes blob children first (post-order), so a
+//! nested container is written before the level above needs its bytes.
 
 mod decoded;
 mod local_id;
@@ -32,8 +32,12 @@ use crate::content::{Charset, ContentData};
 /// A decoded document: its format's [`Native`] document and the blobs embedded
 /// in it, tied to the bytes it was decoded from.
 ///
-/// Only [`Format::decode`](crate::Format::decode) makes one, from what its
-/// loader [decoded](Decoded), so every document has a [source](Self::source).
+/// Only [`Format::decode`] makes one, from what its loader [decoded], so every
+/// document has a [source].
+///
+/// [`Format::decode`]: crate::Format::decode
+/// [decoded]: Decoded
+/// [source]: Self::source
 pub struct Document {
     format_id: FormatId,
     native: Box<dyn Native>,
@@ -62,10 +66,10 @@ pub struct Blob {
     /// The blob's current content: the original, or the redacted content
     /// [`Document::replace_blob`] staged.
     ///
-    /// Decoded, its content type is the one the container declares the blob
-    /// as, if any, which a text blob's `charset` is read from. Replaced, it is
-    /// the one the redacted output declares, or the blob's own where the
-    /// output declares none.
+    /// Decoded, its content type is the one the container declares the blob as,
+    /// if any, which a text blob's `charset` is read from. Replaced, it is the
+    /// one the redacted output declares, or the blob's own where the output
+    /// declares none.
     pub content: ContentData,
     /// A hint at the blob's format (a filename extension); empty when the
     /// container can't say.
@@ -106,16 +110,19 @@ impl Document {
     /// under.
     ///
     /// Every document embedded in it is decoded under the same policy, so one
-    /// policy governs the whole tree. [`Format::decode`](crate::Format::decode)
-    /// records it.
+    /// policy governs the whole tree. [`Format::decode`] records it.
+    ///
+    /// [`Format::decode`]: crate::Format::decode
     pub fn hidden_content_policy(&self) -> HiddenContentPolicy {
         self.policy
     }
 
     /// The digest of what the document was decoded from: its bytes and the
-    /// [policy](Self::hidden_content_policy) its hidden content was handled
-    /// under, which together fix what it holds. A report on it carries the
-    /// digest, so a report is applied only to the document it was made from.
+    /// [policy] its hidden content was handled under, which together fix what
+    /// it holds. A report on it carries the digest, so a report is applied only
+    /// to the document it was made from.
+    ///
+    /// [policy]: Self::hidden_content_policy
     #[must_use]
     pub fn source(&self) -> AuditHash {
         self.source
@@ -149,16 +156,19 @@ impl Document {
     }
 
     /// Stage the redacted `content` for the blob `id`, to be folded in on
-    /// [`encode`](Self::encode). A content type or filename `content` does not
-    /// declare is kept from the blob's.
+    /// [`encode`]. A content type or filename `content` does not declare is
+    /// kept from the blob's.
     ///
     /// The orchestrator decodes a blob into its own child document, redacts it,
     /// re-encodes it, and hands the result back here.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::NotFound`](elide_core::ErrorKind::NotFound) for an id that
-    /// names no blob, so a caller can't silently lose a redaction.
+    /// [`ErrorKind::NotFound`] for an id that names no blob, so a caller can't
+    /// silently lose a redaction.
+    ///
+    /// [`encode`]: Self::encode
+    /// [`ErrorKind::NotFound`]: elide_core::ErrorKind::NotFound
     pub fn replace_blob(&mut self, id: &LocalId, content: impl Into<ContentData>) -> Result<()> {
         let blob = self
             .blobs
@@ -169,16 +179,18 @@ impl Document {
         Ok(())
     }
 
-    /// Drop the blob `id`, removing it from the output on
-    /// [`encode`](Self::encode).
+    /// Drop the blob `id`, removing it from the output on [`encode`].
     ///
-    /// The orchestrator drops a blob no codec can decode: content it cannot read
-    /// it cannot redact, so the embedding is removed rather than shipped as-is.
+    /// The orchestrator drops a blob no codec can decode: content it cannot
+    /// read it cannot redact, so the embedding is removed rather than shipped
+    /// as-is.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::NotFound`](elide_core::ErrorKind::NotFound) for an id that
-    /// names no blob.
+    /// [`ErrorKind::NotFound`] for an id that names no blob.
+    ///
+    /// [`encode`]: Self::encode
+    /// [`ErrorKind::NotFound`]: elide_core::ErrorKind::NotFound
     pub fn remove_blob(&mut self, id: &LocalId) -> Result<()> {
         let index = self
             .blobs
@@ -194,11 +206,10 @@ impl Document {
     /// them.
     ///
     /// The [`Native`] document writes its streams' current content with each
-    /// blob's current bytes (its staged redaction if
-    /// [`replace_blob`](Self::replace_blob) set one, else the original); each
-    /// [removed](Self::remove_blob) blob is dropped. It then
-    /// [validates](Native::validate) the output, and for a text format writes
-    /// it in the charset its text was read in.
+    /// blob's current bytes (its staged redaction if [`replace_blob`] set one,
+    /// else the original); each [removed] blob is dropped. It then [validates]
+    /// the output, and for a text format writes it in the charset its text was
+    /// read in.
     ///
     /// A blob's *own* redaction is folded in before this is called (the
     /// orchestrator re-encodes each blob's child document first — post-order),
@@ -207,6 +218,10 @@ impl Document {
     /// # Errors
     ///
     /// Propagates the native document's encode error or its validation error.
+    ///
+    /// [`replace_blob`]: Self::replace_blob
+    /// [removed]: Self::remove_blob
+    /// [validates]: Native::validate
     pub fn encode(&self) -> Result<ContentData> {
         let context = EncodeContext {
             blobs: &self.blobs,

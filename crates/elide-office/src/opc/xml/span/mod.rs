@@ -1,19 +1,23 @@
 //! The XML span engine: locating the redactable byte ranges of a part's XML and
 //! rewriting text back into them.
 //!
-//! A [`StoredPart`](crate::opc::package::store::StoredPart) delegates here to turn raw XML
-//! into [`Span`]s, a byte [`Range`] into the part's original bytes plus the
-//! [`BlockKind`] that says how the range is framed. A [`Span`] then knows how to
-//! [`decode`](Span::decode) its slice into logical text and how to
-//! [`escape`](Span::escape) a replacement for the context it lands in. Everything
-//! operates on a bare `&str`; nothing here knows about packages or parts.
+//! A [`StoredPart`] delegates here to turn raw XML into [`Span`]s, a byte
+//! [`Range`] into the part's original bytes plus the [`BlockKind`] that says
+//! how the range is framed. A [`Span`] then knows how to [`decode`] its slice
+//! into logical text and how to [`escape`] a replacement for the context it
+//! lands in. Everything operates on a bare `&str`; nothing here knows about
+//! packages or parts.
 //!
 //! The producers cover the kinds of PII-bearing text an OOXML part holds:
-//! [`text_spans`] for the element text of story parts (body, headers, notes, …),
-//! [`cell_markup_spans`] for the text of a spreadsheet cell part outside its
-//! cells, [`attribute_spans`] for the text attributes a format names, and
+//! [`text_spans`] for the element text of story parts (body, headers, notes,
+//! …), [`cell_markup_spans`] for the text of a spreadsheet cell part outside
+//! its cells, [`attribute_spans`] for the text attributes a format names, and
 //! [`relationship_spans`] for the external hyperlink `Target` values of a
 //! relationships part.
+//!
+//! [`StoredPart`]: crate::opc::package::store::StoredPart
+//! [`decode`]: Span::decode
+//! [`escape`]: Span::escape
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -54,18 +58,22 @@ pub(crate) enum BlockKind {
     Comment,
     /// Body of a `<![CDATA[ ... ]]>` section: reject `]]>`.
     Cdata,
-    /// An attribute value (a text attribute a format names, or a
-    /// relationship `Target`): escape `&`, `<`, and the quotes so the
-    /// replacement cannot break out of them.
+    /// An attribute value (a text attribute a format names, or a relationship
+    /// `Target`): escape `&`, `<`, and the quotes so the replacement cannot
+    /// break out of them.
     Attribute,
     /// An element standing for a character of its passage (a run's tab, a line
     /// break), which reads as that character and is never replaced.
     Separator(char),
 }
 
-/// One redactable region of a part's XML: its byte [`range`](Span::range) into
-/// the original bytes, the [`kind`](Span::kind) of construct framing it, and
-/// how it joins the [`passage`](Span::passage) of the span before it.
+/// One redactable region of a part's XML: its byte [`range`] into the original
+/// bytes, the [`kind`] of construct framing it, and how it joins the
+/// [`passage`] of the span before it.
+///
+/// [`range`]: Span::range
+/// [`kind`]: Span::kind
+/// [`passage`]: Span::passage
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Span {
     /// The byte range into the part's original (BOM-inclusive) bytes.
@@ -89,8 +97,8 @@ impl Span {
         }
     }
 
-    /// The span in `spans` that wholly covers `range`, if any. Used to
-    /// recover a replacement's framing before splicing.
+    /// The span in `spans` that wholly covers `range`, if any. Used to recover
+    /// a replacement's framing before splicing.
     pub(crate) fn covering<'s>(spans: &'s [Span], range: &Range<usize>) -> Option<&'s Span> {
         spans
             .iter()
@@ -98,16 +106,15 @@ impl Span {
     }
 
     /// Decode this span's slice of `raw` into its logical text (XML entities
-    /// resolved) and the decoded-to-raw [`OffsetMap`] that carries a byte offset
-    /// in that text back to its raw source range. Errs on malformed XML.
+    /// resolved) and the decoded-to-raw [`OffsetMap`] that carries a byte
+    /// offset in that text back to its raw source range. Errs on malformed XML.
     ///
     /// Text and attribute values carry entities, so they unescape and get an
     /// entity-aware map; an attribute value reads a literal tab, line feed, or
-    /// carriage return as a space, as [`attribute_value`] does (a CR-LF pair
-    /// as one, mapped onto both bytes). A comment or CDATA body is
-    /// byte-identical to its source, so its text is borrowed as-is over a
-    /// single identity run. A separator reads as its character and maps to no
-    /// source text.
+    /// carriage return as a space, as [`attribute_value`] does (a CR-LF pair as
+    /// one, mapped onto both bytes). A comment or CDATA body is byte-identical
+    /// to its source, so its text is borrowed as-is over a single identity run.
+    /// A separator reads as its character and maps to no source text.
     pub(crate) fn decode<'a>(&self, raw: &'a str) -> Readable<(Cow<'a, str>, OffsetMap)> {
         let slice = &raw[self.range.clone()];
         match self.kind {
@@ -134,11 +141,12 @@ impl Span {
     }
 
     /// Escape or validate `text` for splicing into this span, per its
-    /// [`BlockKind`]. Text content is XML-escaped and an attribute value is fully
-    /// escaped; a comment or CDATA replacement that would break its framing, and
-    /// any replacement of a separator, is a fail-closed
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) error naming
-    /// `part`.
+    /// [`BlockKind`]. Text content is XML-escaped and an attribute value is
+    /// fully escaped; a comment or CDATA replacement that would break its
+    /// framing, and any replacement of a separator, is a fail-closed
+    /// [`ErrorKind::Processing`] error naming `part`.
+    ///
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub(crate) fn escape<'a>(&self, text: &'a str, part: &PartPath) -> Result<Cow<'a, str>> {
         match self.kind {
             BlockKind::Text => Ok(partial_escape(text)),
@@ -212,10 +220,10 @@ fn decode_attribute(raw: &str, base: usize) -> (String, OffsetMap) {
 }
 
 /// The text/comment/CDATA spans of `raw`, each with its inner byte range
-/// (delimiters stripped), the [`BlockKind`] it belongs to, and its
-/// [`Passage`]; whitespace-only text runs are dropped unless they are the text
-/// of a run inside a passage, and a run's tab or a line break inside a passage
-/// is a separator span. Errs on malformed XML.
+/// (delimiters stripped), the [`BlockKind`] it belongs to, and its [`Passage`];
+/// whitespace-only text runs are dropped unless they are the text of a run
+/// inside a passage, and a run's tab or a line break inside a passage is a
+/// separator span. Errs on malformed XML.
 ///
 /// quick-xml emits a separate [`Event::GeneralRef`] for each `&entity;`, so a
 /// logical text run splits into `Text`/`GeneralRef` events; a contiguous run of
@@ -226,10 +234,10 @@ pub(crate) fn text_spans(raw: &str) -> Readable<Vec<Span>> {
 }
 
 /// The text spans of a SpreadsheetML cell part `raw` that its cell model does
-/// not read: everything but a cell's value (`<c>…<v>`), an inline string's
-/// runs (`<c>…<t>`), and a shared string's runs (`<si>…<t>`, its phonetic
-/// reading `<rPh>` excepted). A header or footer, a validation list, a formula,
-/// and a phonetic reading are all surfaced. Errs on malformed XML.
+/// not read: everything but a cell's value (`<c>…<v>`), an inline string's runs
+/// (`<c>…<t>`), and a shared string's runs (`<si>…<t>`, its phonetic reading
+/// `<rPh>` excepted). A header or footer, a validation list, a formula, and a
+/// phonetic reading are all surfaced. Errs on malformed XML.
 pub(crate) fn cell_markup_spans(raw: &str) -> Readable<Vec<Span>> {
     text_spans_where(raw, |open| !is_cell_text(open))
 }
@@ -285,8 +293,8 @@ struct TextSpans<'r> {
     raw: &'r str,
     /// The spans found so far.
     spans: Vec<Span>,
-    /// The text run being read: text and entity references, read on until
-    /// any other event.
+    /// The text run being read: text and entity references, read on until any
+    /// other event.
     run: Option<Range<usize>>,
     /// The local names of the open elements, outermost first.
     open: Vec<String>,
@@ -316,8 +324,8 @@ impl<'r> TextSpans<'r> {
 
     /// Emit the pending text run as a `Text` span in its passage, then clear
     /// it. A whitespace-only run is dropped unless it is the text of a run
-    /// element reading on from the span before it: the space between two
-    /// words a document stores in separate runs.
+    /// element reading on from the span before it: the space between two words
+    /// a document stores in separate runs.
     fn flush_run(&mut self) {
         let Some(range) = self.run.take() else {
             return;
@@ -338,8 +346,8 @@ impl<'r> TextSpans<'r> {
         });
     }
 
-    /// Open the element `local`, its start tag spanning `span`, inside
-    /// elements whose text is `kept` or not.
+    /// Open the element `local`, its start tag spanning `span`, inside elements
+    /// whose text is `kept` or not.
     fn start(&mut self, local: String, span: Range<usize>, kept: bool) {
         self.passages.open(&local, &self.open);
         if kept {
@@ -362,10 +370,10 @@ impl<'r> TextSpans<'r> {
         self.separator(local, span);
     }
 
-    /// Emit the separator span of the element `local` opening at `span`, if
-    /// it stands for a character of the passage it reads on in. Its range is
-    /// the start tag: a separator is never replaced, so the children of a
-    /// break (PowerPoint's `<a:br><a:rPr/></a:br>`) need no address.
+    /// Emit the separator span of the element `local` opening at `span`, if it
+    /// stands for a character of the passage it reads on in. Its range is the
+    /// start tag: a separator is never replaced, so the children of a break
+    /// (PowerPoint's `<a:br><a:rPr/></a:br>`) need no address.
     fn separator(&mut self, local: &str, span: Range<usize>) {
         if let Some(separator) = separator(local, &self.open).filter(|_| self.passages.continues())
         {
@@ -406,9 +414,9 @@ pub(crate) fn attribute_spans(raw: &str, attributes: &[TextAttribute]) -> Readab
 }
 
 /// The value ranges of the attributes of `raw` that `attributes` names, one
-/// list per entry of `attributes`, each in document order, read in one pass;
-/// an empty value is skipped, and an attribute two entries name is in both
-/// lists. Errs on malformed XML.
+/// list per entry of `attributes`, each in document order, read in one pass; an
+/// empty value is skipped, and an attribute two entries name is in both lists.
+/// Errs on malformed XML.
 pub(crate) fn attribute_ranges(
     raw: &str,
     attributes: &[TextAttribute],
@@ -514,8 +522,10 @@ const SPACE_COLLAPSING_NAMESPACES: &[&str] = &[W, X];
 pub(crate) const PRESERVE_SPACE: &str = " xml:space=\"preserve\"";
 
 /// The run text elements of a part whose text drops its leading and trailing
-/// whitespace: those of a [space-collapsing namespace](SPACE_COLLAPSING_NAMESPACES)
-/// that do not say how to treat space, each by where its start tag ends.
+/// whitespace: those of a [space-collapsing namespace] that do not say how to
+/// treat space, each by where its start tag ends.
+///
+/// [space-collapsing namespace]: SPACE_COLLAPSING_NAMESPACES
 #[derive(Debug, Default)]
 pub(crate) struct CollapsingRuns(HashSet<usize>);
 
@@ -553,10 +563,10 @@ impl CollapsingRuns {
         Ok(Self(ends))
     }
 
-    /// Where to insert [`PRESERVE_SPACE`] so `text`, written as the text of
-    /// the part at `start`, keeps its leading and trailing whitespace: at the
-    /// `>` of a collapsing run text element's start tag ending at `start`.
-    /// `None` when `text` needs nothing.
+    /// Where to insert [`PRESERVE_SPACE`] so `text`, written as the text of the
+    /// part at `start`, keeps its leading and trailing whitespace: at the `>`
+    /// of a collapsing run text element's start tag ending at `start`. `None`
+    /// when `text` needs nothing.
     pub(crate) fn preserve_space_at(&self, start: usize, text: &str) -> Option<usize> {
         let edge = |c: Option<char>| c.is_some_and(|c| matches!(c, ' ' | '\t' | '\n' | '\r'));
         let needs = edge(text.chars().next()) || edge(text.chars().next_back());
@@ -569,18 +579,22 @@ impl CollapsingRuns {
 const DELETIONS: &[&str] = &["del", "moveFrom"];
 
 /// Whether the start and end of the element `local` end the passage before
-/// them: a [deletion](DELETIONS), so text no longer in the document never
-/// reads as one with the text around it, and a field character, so a field's
-/// instruction is a passage of its own. Inserted and moved-in text is live
-/// text and reads on with its neighbours.
+/// them: a [deletion], so text no longer in the document never reads as one
+/// with the text around it, and a field character, so a field's instruction is
+/// a passage of its own. Inserted and moved-in text is live text and reads on
+/// with its neighbours.
+///
+/// [deletion]: DELETIONS
 fn is_passage_break(local: &str) -> bool {
     DELETIONS.contains(&local) || local == "fldChar"
 }
 
 /// Which passage the text spans of a part fall in: the text of one paragraph
-/// (`w:p`, `a:p`, a spreadsheet comment's `text`) reads as one passage, until
-/// a nested paragraph, a [passage break](is_passage_break), or a comment or CDATA
-/// section interrupts it.
+/// (`w:p`, `a:p`, a spreadsheet comment's `text`) reads as one passage, until a
+/// nested paragraph, a [passage break], or a comment or CDATA section
+/// interrupts it.
+///
+/// [passage break]: is_passage_break
 #[derive(Debug, Default)]
 struct Passages {
     /// The number of each open paragraph, innermost last.

@@ -1,11 +1,11 @@
-//! [`OcrEnricher`]: OCR an image and stamp the recognized text onto the
-//! call so the text recognizers can read it.
+//! [`OcrEnricher`]: OCR an image and stamp the recognized text onto the call so
+//! the text recognizers can read it.
 //!
 //! The OCR counterpart to language detection: it produces no entities, it
 //! *enriches*. On each call it OCRs the [`ImageData`] bytes through its OCR
-//! backend and stamps the resulting [`Layout`] onto the call as
-//! `Image`'s [`artifact`]. Recognizers running afterward read the OCR text and
-//! resolve each match back to the image region it covers (see [`Image`]'s
+//! backend and stamps the resulting [`Layout`] onto the call as `Image`'s
+//! [`artifact`]. Recognizers running afterward read the OCR text and resolve
+//! each match back to the image region it covers (see [`Image`]'s
 //! [`TextRecognizable`] impl).
 //!
 //! [`ImageData`]: crate::modality::ImageData
@@ -31,8 +31,7 @@ use crate::modality::{Image, Layout};
 ///
 /// Stamps the resulting [`Layout`] onto the call's artifact. Registered on an
 /// `Analyzer<Image>` ahead of its recognizers, the same way a language detector
-/// is registered on a text analyzer. `B` may be a
-/// decorated backend.
+/// is registered on a text analyzer. `B` may be a decorated backend.
 #[derive(Clone, Component)]
 pub struct OcrEnricher<B = ()> {
     /// Enricher name, its id; the crate name unless set.
@@ -48,8 +47,10 @@ where
 {
     /// An OCR enricher over `backend`.
     ///
-    /// Named after the crate until [`with_name`](Self::with_name) sets another;
-    /// set one when running more than one so their ids stay distinct.
+    /// Named after the crate until [`with_name`] sets another; set one when
+    /// running more than one so their ids stay distinct.
+    ///
+    /// [`with_name`]: Self::with_name
     #[must_use]
     pub fn new(backend: B) -> Self {
         Self {
@@ -79,8 +80,10 @@ impl OcrEnricher<MockBackend> {
 }
 
 impl<B> OcrEnricher<B> {
-    /// This enricher's name — the one set with
-    /// [`with_name`](Self::with_name), or the crate name when unset.
+    /// This enricher's name — the one set with [`with_name`], or the crate name
+    /// when unset.
+    ///
+    /// [`with_name`]: Self::with_name
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
@@ -209,8 +212,8 @@ mod tests {
         assert_eq!(region.bounding_box.max.x, 100.0);
     }
 
-    /// A spy OCR backend that counts its calls and answers each with the
-    /// canned regions, for asserting the enricher's self-skip on a re-run.
+    /// A spy OCR backend that counts its calls and answers each with the canned
+    /// regions, for asserting the enricher's self-skip on a re-run.
     #[derive(Clone, Default)]
     struct OcrSpy {
         calls: Arc<AtomicUsize>,
@@ -265,8 +268,8 @@ mod tests {
     }
 
     /// A restored *empty* `Layout`, a payload a prior pass OCR'd to no text,
-    /// still counts as enriched, so the backend is not called again. Guarding on
-    /// artifact *presence* rather than emptiness is what makes this hold.
+    /// still counts as enriched, so the backend is not called again. Guarding
+    /// on artifact *presence* rather than emptiness is what makes this hold.
     #[tokio::test]
     async fn a_restored_empty_artifact_skips_the_backend() {
         let backend = OcrSpy::default();
@@ -291,8 +294,8 @@ mod tests {
 
     /// A backend recording how it was called, to prove `enrich_batch` coalesced
     /// N images into one `call_batch` rather than N single calls. Counters are
-    /// `Arc`-shared so the test can read them after the backend is moved into the
-    /// enricher.
+    /// `Arc`-shared so the test can read them after the backend is moved into
+    /// the enricher.
     #[derive(Clone, Default)]
     struct BatchCounting {
         batch_calls: Arc<AtomicUsize>,

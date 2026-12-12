@@ -1,20 +1,22 @@
 //! The shared OOXML codec layer: helpers common to the docx, pptx, and xlsx
 //! adapters over this crate's package engine.
 //!
-//! The two text-only OOXML formats decode to the same
-//! [`OoxmlPackage`](crate::text_package::OoxmlPackage) and build the same
-//! [`Document`](elide_codec::Document) the same way; this module holds the pieces
-//! that would otherwise be copy-pasted across them: extract element-text blocks
-//! addressed by `(part, span, OffsetMap)` into a body
-//! [`ExtractStream`](elide_codec::extract::ExtractStream) (the
-//! [`addresser`] maps decoded↔raw), surface embeddings as blobs and
-//! document-property parts as metadata streams, and re-pack (the native
-//! document, [`document`]). The only per-format differences — the engine format,
-//! the codec [`FormatId`](elide_codec::FormatId), and the extension (also the
-//! label used in errors) and MIME type it resolves by — are named by the
-//! [`OoxmlCodec`] seam. The sanitize,
-//! extraction-issue, blob, and re-pack helpers are shared with the xlsx codec
-//! too.
+//! The two text-only OOXML formats decode to the same [`OoxmlPackage`] and
+//! build the same [`Document`][elide_codec::Document] the same way; this module
+//! holds the pieces that would otherwise be copy-pasted across them: extract
+//! element-text blocks addressed by `(part, span, OffsetMap)` into a body
+//! [`ExtractStream`] (the [`addresser`] maps decoded↔raw), surface embeddings
+//! as blobs and document-property parts as metadata streams, and re-pack (the
+//! native document, [`document`]). The only per-format differences — the engine
+//! format, the codec [`FormatId`], and the extension (also the label used in
+//! errors) and MIME type it resolves by — are named by the [`OoxmlCodec`] seam.
+//! The sanitize, extraction-issue, blob, and re-pack helpers are shared with
+//! the xlsx codec too.
+//!
+//! [`OoxmlPackage`]: crate::text_package::OoxmlPackage
+//! [`ExtractStream`]: elide_codec::extract::ExtractStream
+//! [`FormatId`]: elide_codec::FormatId
+//! [elide_codec::Document]: elide_codec::Document
 
 mod addresser;
 mod document;
@@ -98,8 +100,9 @@ pub(crate) fn items(blocks: Vec<Block>) -> Vec<ExtractedItem<OoxmlAddress>> {
 ///
 /// # Errors
 ///
-/// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes are
-/// not a package this crate can sanitize.
+/// [`MalformedInput`] if the bytes are not a package this crate can sanitize.
+///
+/// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn sanitized(
     content: &ContentData,
     policy: HiddenContentPolicy,
@@ -119,8 +122,9 @@ pub(crate) fn sanitized(
 ///
 /// # Errors
 ///
-/// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) naming every
-/// unread part, if `issues` is not empty.
+/// [`MalformedInput`] naming every unread part, if `issues` is not empty.
+///
+/// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn refuse_issues(label: &str, issues: &[Issue]) -> Result<()> {
     if issues.is_empty() {
         return Ok(());
@@ -159,8 +163,8 @@ pub(crate) fn part_replacements(properties: &DocProps, blobs: &[Blob]) -> Vec<Pa
     properties.replacements().into_iter().chain(blobs).collect()
 }
 
-/// The text replacements that write each item's current value back over its
-/// raw span; a separator is never written back.
+/// The text replacements that write each item's current value back over its raw
+/// span; a separator is never written back.
 pub(crate) fn replacements(items: &[ExtractedItem<OoxmlAddress>]) -> Vec<Replacement> {
     items
         .iter()
@@ -179,8 +183,9 @@ pub(crate) fn replacements(items: &[ExtractedItem<OoxmlAddress>]) -> Vec<Replace
 ///
 /// # Errors
 ///
-/// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) if the package
-/// cannot be read or repacked.
+/// [`MalformedInput`] if the package cannot be read or repacked.
+///
+/// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn finish(package: Vec<u8>, removed: &[LocalId]) -> Result<ContentData> {
     let gone: HashSet<PartPath> = removed.iter().map(part_path).collect();
     let package = remove_parts(&package, gone)?.unwrap_or(package);

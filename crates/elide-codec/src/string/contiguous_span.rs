@@ -7,10 +7,10 @@ use elide_core::{Error, Result};
 
 /// Join byte ranges of a text into the one span they cover.
 ///
-/// A reviewer's mark can name text in several pieces: a source reference
-/// each, or the glyphs under a box on a rendered page. A stream redacts a
-/// mark as one span, so the pieces must form one: a span from the first to
-/// the last would also take whatever text lies between them.
+/// A reviewer's mark can name text in several pieces: a source reference each,
+/// or the glyphs under a box on a rendered page. A stream redacts a mark as one
+/// span, so the pieces must form one: a span from the first to the last would
+/// also take whatever text lies between them.
 pub trait ContiguousSpan {
     /// The span `pieces` cover together, in any order. Pieces may overlap or
     /// touch, and may be separated by whitespace, which the span takes too.
@@ -18,8 +18,8 @@ pub trait ContiguousSpan {
     /// # Errors
     ///
     /// [`MalformedInput`] if there are no pieces, a piece is reversed, runs
-    /// past the end or splits a character, or anything but whitespace
-    /// separates two pieces.
+    /// past the end or splits a character, or anything but whitespace separates
+    /// two pieces.
     ///
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn contiguous_span<I>(&self, pieces: I) -> Result<Range<usize>>

@@ -1,18 +1,23 @@
-//! [`LocalId`]: a [`Document`](super::Document)'s own, local id for one of its
-//! streams or [`Blob`](super::Blob)s.
+//! [`LocalId`]: a [`Document`]'s own, local id for one of its streams or
+//! [`Blob`]s.
+//!
+//! [`Document`]: super::Document
+//! [`Blob`]: super::Blob
 
 use std::borrow::Cow;
 use std::fmt;
 use std::path::Path;
 
-/// A [`Document`](super::Document)'s own, local id for one of its
-/// streams or [`Blob`](super::Blob)s.
+/// A [`Document`]'s own, local id for one of its streams or [`Blob`]s.
 ///
 /// A zip entry name (`word/media/image1.png`) or a PDF object reference, unique
 /// only **within that one document**. The orchestrator composes these into a
 /// `PartId` tree path when documents nest (two documents can share a local id,
 /// which the path disambiguates). Backed by a `Cow<'static, str>`, so a
 /// `&'static str` id costs no allocation.
+///
+/// [`Document`]: super::Document
+/// [`Blob`]: super::Blob
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct LocalId(Cow<'static, str>);
 

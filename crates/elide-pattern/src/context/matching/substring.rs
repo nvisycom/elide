@@ -10,9 +10,9 @@ use super::{KeywordMatcher, KeywordSet};
 
 /// A [`KeywordMatcher`] that finds keywords as case-insensitive substrings.
 ///
-/// The default matcher. Fast and permissive: the keyword `"email"` fires
-/// inside `"MyEmailAddress"`, and the rule's word-boundary policy decides
-/// whether that counts. Ignores the `tokens` argument.
+/// The default matcher. Fast and permissive: the keyword `"email"` fires inside
+/// `"MyEmailAddress"`, and the rule's word-boundary policy decides whether that
+/// counts. Ignores the `tokens` argument.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SubstringMatcher;
 

@@ -4,9 +4,8 @@
 //! Modified from the AFM files: only each glyph's name, built-in code (-1 for
 //! none) and width, and the face's cap height, ascender, descender, bounding
 //! box, italic angle and dominant vertical stem, are kept, written as input to
-//! [`face!`]. The AFM files are
-//! distributed with Adobe's licence, `MustRead.html` beside this file.
-//! Their notices:
+//! [`face!`]. The AFM files are distributed with Adobe's licence,
+//! `MustRead.html` beside this file. Their notices:
 //!
 //! - Copyright (c) 1989, 1990, 1991, 1992, 1993, 1997 Adobe Systems Incorporated.  All Rights Reserved.
 //! - Copyright (c) 1989, 1990, 1991, 1993, 1997 Adobe Systems Incorporated.  All Rights Reserved.
@@ -19,7 +18,9 @@
 
 use super::Metrics;
 
-/// Each face's metrics, in the order of [`Face`](super::Face).
+/// Each face's metrics, in the order of [`Face`].
+///
+/// [`Face`]: super::Face
 pub(super) static FACES: [Metrics; 14] = [
     COURIER,
     COURIER_BOLD,

@@ -4,8 +4,8 @@
 //! recovered from it (copy, search, extraction) independently of the drawn
 //! glyphs. A CMap is never edited as text: it is read as lopdf reads it, the
 //! reader text detection decodes with, changed as a map of codes, and written
-//! whole. So the CMap a viewer reads maps what detection read and nothing
-//! else: no comment, and no entry lopdf passes over, survives.
+//! whole. So the CMap a viewer reads maps what detection read and nothing else:
+//! no comment, and no entry lopdf passes over, survives.
 //!
 //! The rebuild writes each destination as [`readable`] text, so the text a
 //! viewer copies is the text detection read; text redaction removes each
@@ -19,8 +19,8 @@ use lopdf::{Dictionary, Document, Encoding, Object, ObjectId, Stream};
 
 use crate::pdf::reader::font::{SymbolText, readable, to_unicode};
 
-/// The most UTF-16 units a CMap's destinations hold together, so the map
-/// held while a CMap is written, and the CMap written, stay bounded.
+/// The most UTF-16 units a CMap's destinations hold together, so the map held
+/// while a CMap is written, and the CMap written, stay bounded.
 const MAX_UNITS: usize = 1 << 20;
 
 /// The most entries one `bfchar` or `bfrange` section holds.
@@ -48,14 +48,15 @@ pub(crate) struct UnicodeMap {
 }
 
 impl UnicodeMap {
-    /// The CMap `stream` in `doc` as lopdf reads it, or `None` when lopdf
-    /// can't read it.
+    /// The CMap `stream` in `doc` as lopdf reads it, or `None` when lopdf can't
+    /// read it.
     ///
     /// # Errors
     ///
-    /// As [`to_unicode`], and
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
-    /// its destinations hold more than [`MAX_UNITS`] UTF-16 units together.
+    /// As [`to_unicode`], and [`ErrorKind::ResourceLimit`] if its destinations
+    /// hold more than [`MAX_UNITS`] UTF-16 units together.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     pub(crate) fn read(doc: &Document, stream: &Stream) -> Result<Option<Self>> {
         let Some(Encoding::UnicodeMapEncoding(cmap)) = to_unicode(doc, stream)? else {
             return Ok(None);
@@ -81,9 +82,11 @@ impl UnicodeMap {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
-    /// the destinations, so written, hold more than [`MAX_UNITS`] UTF-16
-    /// units together, so the map written would not be read again.
+    /// [`ErrorKind::ResourceLimit`] if the destinations, so written, hold more
+    /// than [`MAX_UNITS`] UTF-16 units together, so the map written would not
+    /// be read again.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     pub(crate) fn readable(mut self, symbol: SymbolText) -> Result<Self> {
         let mut units_left = MAX_UNITS;
         for units in self.codes.values_mut() {
@@ -98,16 +101,18 @@ impl UnicodeMap {
         Ok(self)
     }
 
-    /// Unmap every code of one of `values`, at any length: the code text
-    /// drew, and every entry a viewer reading a code by its value alone would
-    /// take for it; an entry `kept` (codes text that stays still draws, by
-    /// their bytes) is spared.
+    /// Unmap every code of one of `values`, at any length: the code text drew,
+    /// and every entry a viewer reading a code by its value alone would take
+    /// for it; an entry `kept` (codes text that stays still draws, by their
+    /// bytes) is spared.
     pub(crate) fn remove(&mut self, values: &BTreeSet<u32>, kept: &BTreeSet<Vec<u8>>) {
         self.codes
             .retain(|&(len, code), _| !removed(len, code, values, kept));
     }
 
-    /// Whether any entry maps a code [`remove`](Self::remove) would remove.
+    /// Whether any entry maps a code [`remove`] would remove.
+    ///
+    /// [`remove`]: Self::remove
     fn maps(&self, values: &BTreeSet<u32>, kept: &BTreeSet<Vec<u8>>) -> bool {
         self.codes
             .keys()
@@ -115,8 +120,8 @@ impl UnicodeMap {
     }
 
     /// The CMap written: its codespace, then each run of codes whose
-    /// destinations step one by one as a `bfrange`, and every other code as
-    /// a `bfchar`.
+    /// destinations step one by one as a `bfrange`, and every other code as a
+    /// `bfchar`.
     pub(crate) fn write(&self) -> Vec<u8> {
         let mut out = String::from(HEADER);
         for section in self.codespace().chunks(SECTION) {
@@ -170,13 +175,13 @@ impl UnicodeMap {
 }
 
 impl UnicodeMap {
-    /// The codespace of the codes mapped: a range for each run of first
-    /// bytes, in order, that codes of one length start with, its other bytes
-    /// spanning those of the length's codes. A run ends only where a code of
-    /// another length starts between, so codes of different lengths keep the
-    /// first bytes they have apart and a reader splits them as the source
-    /// did. A map of no code spans the one-byte codes, so the CMap stays one a
-    /// reader reads.
+    /// The codespace of the codes mapped: a range for each run of first bytes,
+    /// in order, that codes of one length start with, its other bytes spanning
+    /// those of the length's codes. A run ends only where a code of another
+    /// length starts between, so codes of different lengths keep the first
+    /// bytes they have apart and a reader splits them as the source did. A map
+    /// of no code spans the one-byte codes, so the CMap stays one a reader
+    /// reads.
     fn codespace(&self) -> Vec<(u8, u32, u32)> {
         let mut leads: BTreeSet<(u32, u8)> = BTreeSet::new();
         let mut rest: BTreeMap<u8, (u32, u32)> = BTreeMap::new();
@@ -213,17 +218,17 @@ impl UnicodeMap {
     }
 }
 
-/// Remove `deleted` codes from each named `/ToUnicode` CMap stream, each by
-/// its value at any length the CMap stores it under (see
-/// [`UnicodeMap::remove`]), sparing any code `surviving` text still draws
-/// with it.
+/// Remove `deleted` codes from each named `/ToUnicode` CMap stream, each by its
+/// value at any length the CMap stores it under (see [`UnicodeMap::remove`]),
+/// sparing any code `surviving` text still draws with it.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a CMap
-/// holding a deleted code cannot be read, or its rewrite, read back, still
-/// maps one, so the redaction fails closed rather than leaving a
-/// recoverable code->Unicode entry; or as [`UnicodeMap::read`].
+/// [`ErrorKind::Redaction`] if a CMap holding a deleted code cannot be read, or
+/// its rewrite, read back, still maps one, so the redaction fails closed rather
+/// than leaving a recoverable code->Unicode entry; or as [`UnicodeMap::read`].
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(crate) fn scrub(
     doc: &mut Document,
     deleted: &BTreeMap<ObjectId, BTreeSet<Vec<u8>>>,
@@ -292,9 +297,9 @@ fn key(bytes: &[u8]) -> Option<(u8, u32)> {
     ))
 }
 
-/// Whether `units` are what a range starting at `first` maps the code
-/// `step` past its first to: `first` with its last byte stepped, the step
-/// staying within that byte, as a range's destinations do (9.10.3).
+/// Whether `units` are what a range starting at `first` maps the code `step`
+/// past its first to: `first` with its last byte stepped, the step staying
+/// within that byte, as a range's destinations do (9.10.3).
 fn steps(first: &[u16], step: u32, units: &[u16]) -> bool {
     let (Some((&last, head)), Some((&unit, rest))) = (first.split_last(), units.split_last())
     else {
@@ -318,8 +323,9 @@ fn with_byte(code: u32, shift: u32, byte: u32) -> u32 {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) past
-/// the limit.
+/// [`ErrorKind::ResourceLimit`] past the limit.
+///
+/// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
 fn charge_units(left: &mut usize, units: usize) -> Result<()> {
     *left = left.checked_sub(units).ok_or_else(|| {
         Error::resource_limit(format!(
@@ -371,8 +377,8 @@ mod tests {
             .map(|units| String::from_utf16(units).unwrap())
     }
 
-    /// A CMap as a producer writes one: chars, a stepping range, and a range
-    /// of an array.
+    /// A CMap as a producer writes one: chars, a stepping range, and a range of
+    /// an array.
     fn source() -> Vec<u8> {
         cmap(
             "1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n\
@@ -407,8 +413,8 @@ mod tests {
         assert_eq!(read(&map.write()), map);
     }
 
-    /// A code removed from inside a range leaves the codes around it
-    /// mapped as they were.
+    /// A code removed from inside a range leaves the codes around it mapped as
+    /// they were.
     #[test]
     fn a_code_is_removed_from_inside_a_range() {
         let mut map = read(&source());
@@ -419,9 +425,9 @@ mod tests {
         assert_eq!(text(&map, 2, 0x12).as_deref(), Some("c"));
     }
 
-    /// A one-byte code is removed under whatever length the CMap stores it,
-    /// so a viewer reading codes by value alone finds it nowhere; a code
-    /// text that stays still draws is spared.
+    /// A one-byte code is removed under whatever length the CMap stores it, so
+    /// a viewer reading codes by value alone finds it nowhere; a code text that
+    /// stays still draws is spared.
     #[test]
     fn a_code_is_removed_at_every_length_it_is_stored() {
         let mut map = read(&cmap(
@@ -436,8 +442,8 @@ mod tests {
         assert_eq!(text(&map, 2, 0x42).as_deref(), Some("b"));
     }
 
-    /// A deleted code that text elsewhere still draws stays, while an entry
-    /// of its value at another length, which nothing draws, goes.
+    /// A deleted code that text elsewhere still draws stays, while an entry of
+    /// its value at another length, which nothing draws, goes.
     #[test]
     fn a_surviving_code_spares_only_itself() {
         let mut doc = Document::new();
@@ -490,8 +496,8 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::ResourceLimit);
     }
 
-    /// Nothing but the map is written: a comment does not survive, and an
-    /// entry in it is no entry.
+    /// Nothing but the map is written: a comment does not survive, and an entry
+    /// in it is no entry.
     #[test]
     fn only_the_map_is_written() {
         let map = read(&cmap(
@@ -516,9 +522,9 @@ mod tests {
         assert!(read(&map.write()).codes.is_empty());
     }
 
-    /// Codes of one length span one codespace however far apart they are;
-    /// a code of another length between them splits it, so that byte stays
-    /// the first byte of the longer code.
+    /// Codes of one length span one codespace however far apart they are; a
+    /// code of another length between them splits it, so that byte stays the
+    /// first byte of the longer code.
     #[test]
     fn the_codespace_keeps_first_bytes_apart() {
         let map = read(&cmap(

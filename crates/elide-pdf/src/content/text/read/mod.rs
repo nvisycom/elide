@@ -2,13 +2,14 @@
 //! [`OffsetMap`] by walking content operators in order, recursing through
 //! `Do`-invoked Form XObjects so their text is located too.
 //!
-//! Walking one glyph at a time is what lets a detected character span map to the
-//! exact glyph byte ranges that drew it. The walk replays the PDF text machinery:
-//! it tracks the text matrix and the font-size, spacing and scaling parameters,
-//! advances the pen by each glyph's width, and reads a word space wherever the
-//! next glyph lands further along than its predecessor's advance accounts for
-//! (see [`geometry`]). PDFs store no spaces between positioned
-//! glyphs, so this is what recovers the logical text a caller runs detection over.
+//! Walking one glyph at a time is what lets a detected character span map to
+//! the exact glyph byte ranges that drew it. The walk replays the PDF text
+//! machinery: it tracks the text matrix and the font-size, spacing and scaling
+//! parameters, advances the pen by each glyph's width, and reads a word space
+//! wherever the next glyph lands further along than its predecessor's advance
+//! accounts for (see [`geometry`]). PDFs store no spaces between positioned
+//! glyphs, so this is what recovers the logical text a caller runs detection
+//! over.
 
 mod geometry;
 mod nested;
@@ -34,21 +35,21 @@ use crate::pdf::reader::{
     DocumentExt, GlyphRect, MAX_CONTENT_BYTES, PageFrame, Point, Scope, page_frame,
 };
 
-/// Deepest Form-XObject nesting the walker follows, a guard against pathological
-/// or cyclic documents (the cycle guard already stops re-entry; this bounds
-/// legitimately deep nesting).
+/// Deepest Form-XObject nesting the walker follows, a guard against
+/// pathological or cyclic documents (the cycle guard already stops re-entry;
+/// this bounds legitimately deep nesting).
 pub(super) const MAX_XOBJECT_DEPTH: u8 = 12;
 
 /// Total Form-XObject walks permitted per page. Depth and the cycle guard bound
 /// how *deep* and how re-entrant the walk is, but a form reached through many
-/// distinct paths is re-walked on each, so a small document can still fan out to
-/// an enormous number of decodes. This caps the total; a genuine page draws far
-/// fewer forms than this, so it only bites pathological fan-out.
+/// distinct paths is re-walked on each, so a small document can still fan out
+/// to an enormous number of decodes. This caps the total; a genuine page draws
+/// far fewer forms than this, so it only bites pathological fan-out.
 pub(super) const MAX_XOBJECT_WALKS: u32 = 4_096;
 
-/// The most content the forms and patterns one page draws decode to, all
-/// told: a form drawn many times is decoded each time, so the walk budget
-/// alone would let a few large forms decode without bound.
+/// The most content the forms and patterns one page draws decode to, all told:
+/// a form drawn many times is decoded each time, so the walk budget alone would
+/// let a few large forms decode without bound.
 pub(super) const MAX_WALKED_BYTES: usize = 4 * MAX_CONTENT_BYTES;
 
 /// Build one [`TextBlock`] per page by walking its content in operator order,
@@ -58,10 +59,12 @@ pub(super) const MAX_WALKED_BYTES: usize = 4 * MAX_CONTENT_BYTES;
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a page's
-/// content, resources, or an XObject stream cannot be read;
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a page draws text
-/// with a font whose encoding cannot be decoded.
+/// [`ErrorKind::MalformedInput`] if a page's content, resources, or an XObject
+/// stream cannot be read; [`ErrorKind::Redaction`] if a page draws text with a
+/// font whose encoding cannot be decoded.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(super) fn text_blocks(source: &Pdf) -> Result<Vec<TextBlock>> {
     let doc = source.doc();
     let pages = doc.get_pages();
@@ -73,15 +76,17 @@ pub(super) fn text_blocks(source: &Pdf) -> Result<Vec<TextBlock>> {
 }
 
 /// Build the [`TextBlock`] for one page by walking its content (and the Form
-/// XObjects it draws) in operator order, so a character offset maps to the glyph
-/// that drew it.
+/// XObjects it draws) in operator order, so a character offset maps to the
+/// glyph that drew it.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the page's
-/// content, resources, or an XObject stream cannot be read;
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if the page draws text
-/// with a font whose encoding cannot be decoded.
+/// [`ErrorKind::MalformedInput`] if the page's content, resources, or an
+/// XObject stream cannot be read; [`ErrorKind::Redaction`] if the page draws
+/// text with a font whose encoding cannot be decoded.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn text_block_for_page(doc: &Document, page: u32, page_id: ObjectId) -> Result<TextBlock> {
     let content_data = doc.page_content(page_id)?;
     let content = Content::decode(&content_data)
@@ -164,11 +169,10 @@ impl TextAccum<'_> {
 
 /// The state threaded through a page's content walk, unchanged as it recurses
 /// into Form XObjects: the document walked, the accumulating text/glyph/font
-/// output, the pen
-/// position shared across the page and every form it draws (so a word gap is
-/// judged consistently across a `Do` boundary), the XObjects currently on the
-/// recursion stack (cycle guard), the 1-based page number for diagnostics, and the
-/// remaining total-walk budget.
+/// output, the pen position shared across the page and every form it draws (so
+/// a word gap is judged consistently across a `Do` boundary), the XObjects
+/// currently on the recursion stack (cycle guard), the 1-based page number for
+/// diagnostics, and the remaining total-walk budget.
 struct Walk<'a, 'd> {
     doc: &'d Document,
     accum: TextAccum<'a>,
@@ -176,17 +180,17 @@ struct Walk<'a, 'd> {
     /// every stream of the page (`None` before the first glyph).
     pen: Option<Point>,
     active: BTreeSet<ObjectId>,
-    /// The tiling patterns already selected on this page: a pattern's walk
-    /// does not depend on where it is selected, so each is walked once.
+    /// The tiling patterns already selected on this page: a pattern's walk does
+    /// not depend on where it is selected, so each is walked once.
     patterns: BTreeSet<ObjectId>,
-    /// The tiling patterns selected and not yet walked: each is walked once
-    /// the page's own text is, so its text never falls inside the page's.
+    /// The tiling patterns selected and not yet walked: each is walked once the
+    /// page's own text is, so its text never falls inside the page's.
     selected: Vec<Nested<'d>>,
-    /// The soft mask groups set and not yet walked, each walked once the
-    /// page's own text is.
+    /// The soft mask groups set and not yet walked, each walked once the page's
+    /// own text is.
     masks: Vec<Mask<'d>>,
-    /// The regions tiling patterns paint on this page, each with the
-    /// pattern whose cell it was painted in, if any.
+    /// The regions tiling patterns paint on this page, each with the pattern
+    /// whose cell it was painted in, if any.
     painted: Vec<(Option<ObjectId>, Painted)>,
     /// The tiling pattern whose cell is being walked, if any.
     cell: Option<ObjectId>,
@@ -194,20 +198,19 @@ struct Walk<'a, 'd> {
     /// placed on their tiles.
     cells: BTreeMap<ObjectId, Cell<'d>>,
     page: u32,
-    /// Form XObject walks still permitted on this page. The stack-based `active`
-    /// guard stops re-entry (cycles) but not re-walks: a form reached through
-    /// several distinct paths is walked once per path, so a shallow tree that
-    /// draws each child many times per level can fan out to a huge number of
-    /// stream decodes without ever recursing cyclically. This bounds the total,
-    /// independent of nesting depth.
+    /// Form XObject walks still permitted on this page. The stack-based
+    /// `active` guard stops re-entry (cycles) but not re-walks: a form reached
+    /// through several distinct paths is walked once per path, so a shallow
+    /// tree that draws each child many times per level can fan out to a huge
+    /// number of stream decodes without ever recursing cyclically. This bounds
+    /// the total, independent of nesting depth.
     walks_remaining: u32,
-    /// The bytes of form and pattern content the page's walk may still
-    /// decode.
+    /// The bytes of form and pattern content the page's walk may still decode.
     decoded_remaining: usize,
     /// Each font held as an object of its own, read once for the page.
     read_fonts: HashMap<ObjectId, Rc<ScopeFont>>,
-    /// Whether a glyph was drawn that can't be placed: in a font whose
-    /// advances can't be known, or written vertically.
+    /// Whether a glyph was drawn that can't be placed: in a font whose advances
+    /// can't be known, or written vertically.
     unplaced: bool,
 }
 
@@ -240,8 +243,10 @@ impl<'a, 'd> Walk<'a, 'd> {
     ///
     /// # Errors
     ///
-    /// As [`walk_pattern`](Self::walk_pattern) and
-    /// [`walk_soft_mask`](Self::walk_soft_mask).
+    /// As [`walk_pattern`] and [`walk_soft_mask`].
+    ///
+    /// [`walk_pattern`]: Self::walk_pattern
+    /// [`walk_soft_mask`]: Self::walk_soft_mask
     fn walk_selected(&mut self) -> Result<()> {
         loop {
             let selected = mem::take(&mut self.selected);
@@ -275,8 +280,8 @@ mod tests {
         extract_block_with_widths(ops, false)
     }
 
-    /// As [`extract_block`], optionally giving the font a `/Widths` array (so glyph
-    /// advances — and thus box widths — are known) and a descriptor with
+    /// As [`extract_block`], optionally giving the font a `/Widths` array (so
+    /// glyph advances — and thus box widths — are known) and a descriptor with
     /// ascent/descent (so box heights are real rather than the default em box).
     fn extract_block_with_widths(ops: Vec<Operation>, widths: bool) -> super::TextBlock {
         let mut font = type1("Helvetica");
@@ -317,9 +322,9 @@ mod tests {
         Operation::new("Tj", vec![Object::string_literal(s)])
     }
 
-    /// A glyph drawn at a known position yields a page-normalized rect: its left
-    /// edge at the pen's x fraction, its box in the expected page quadrant with a
-    /// top-left origin.
+    /// A glyph drawn at a known position yields a page-normalized rect: its
+    /// left edge at the pen's x fraction, its box in the expected page quadrant
+    /// with a top-left origin.
     #[test]
     fn a_glyph_yields_a_normalized_rect() {
         // Page 100×200. Draw "Hi" at x=10, baseline y=150 (near the top in PDF's
@@ -374,8 +379,9 @@ mod tests {
         assert_eq!(chars, [0, 1, 2, 3, 9, 10, 11]);
     }
 
-    /// Two words positioned by a `Td` jump, with no space character between them
-    /// (the Chrome/Skia "print to PDF" shape), extract with a space between.
+    /// Two words positioned by a `Td` jump, with no space character between
+    /// them (the Chrome/Skia "print to PDF" shape), extract with a space
+    /// between.
     #[test]
     fn a_positional_td_gap_reads_as_a_space() {
         let text = extract_text(vec![
@@ -410,8 +416,8 @@ mod tests {
     }
 
     /// Text in a standard font with no `/Widths`, drawn one glyph at a time,
-    /// reads as one word: each glyph advances by its width in the face, so
-    /// the next starts where it ends.
+    /// reads as one word: each glyph advances by its width in the face, so the
+    /// next starts where it ends.
     #[test]
     fn standard_font_glyphs_drawn_one_at_a_time_read_as_one_word() {
         // `a@b.io` in Helvetica and Courier, their AFM widths.
@@ -422,9 +428,9 @@ mod tests {
         assert_eq!(text, "a@b.io");
     }
 
-    /// A font with no widths a reader can know advances each glyph by
-    /// nothing, so text drawn one glyph at a time reads with a space at each
-    /// move, while text in one run still reads whole.
+    /// A font with no widths a reader can know advances each glyph by nothing,
+    /// so text drawn one glyph at a time reads with a space at each move, while
+    /// text in one run still reads whole.
     #[test]
     fn a_font_with_unknown_widths_reads_by_gaps() {
         let ops = one_glyph_at_a_time("a@b.io", &[556, 1015, 556, 278, 222, 556]);
@@ -440,8 +446,8 @@ mod tests {
     }
 
     /// A page that draws glyphs in a font whose advances can't be known is
-    /// unplaced; one whose fonts all give them, or that selects such a font
-    /// and draws nothing in it, is not.
+    /// unplaced; one whose fonts all give them, or that selects such a font and
+    /// draws nothing in it, is not.
     #[test]
     fn a_glyph_in_a_font_without_widths_leaves_its_page_unplaced() {
         assert!(extract_block_in(shown("Jane"), type1("Custom")).unplaced);
@@ -454,8 +460,8 @@ mod tests {
         assert!(!extract_block_in(selected, type1("Custom")).unplaced);
     }
 
-    /// A font a form names is read once a page and keeps one slot, however
-    /// many times the form is drawn.
+    /// A font a form names is read once a page and keeps one slot, however many
+    /// times the form is drawn.
     #[test]
     fn a_font_drawn_through_a_form_many_times_is_read_once() {
         let mut pdf = DocBuilder::with_version("1.5");
@@ -498,9 +504,9 @@ mod tests {
     }
 
     /// Vertical writing is not laid out, so a page drawing glyphs in a font
-    /// that writes vertically is unplaced, though its widths are known, and
-    /// its text is not read: a code that maps to no text doesn't stop the
-    /// page from being redacted from its render.
+    /// that writes vertically is unplaced, though its widths are known, and its
+    /// text is not read: a code that maps to no text doesn't stop the page from
+    /// being redacted from its render.
     #[test]
     fn vertical_writing_leaves_its_page_unplaced() {
         let drawn = |bytes: &[u8]| shown(bytes.to_vec());
@@ -625,10 +631,10 @@ mod tests {
         assert_eq!(text, "Took here");
     }
 
-    /// Text drawn inside a `Do`-invoked Form XObject is extracted, and its glyph
-    /// geometry uses the inherited transform (the form's `/Matrix` composed onto
-    /// the page CTM) — so a translated form lands its text where the matrix puts
-    /// it, not at the content's local origin.
+    /// Text drawn inside a `Do`-invoked Form XObject is extracted, and its
+    /// glyph geometry uses the inherited transform (the form's `/Matrix`
+    /// composed onto the page CTM) — so a translated form lands its text where
+    /// the matrix puts it, not at the content's local origin.
     #[test]
     fn form_xobject_text_inherits_the_transform() {
         let mut pdf = DocBuilder::with_version("1.5");
@@ -668,9 +674,10 @@ mod tests {
     }
 
     /// Mirrored text (negative horizontal scale) advances the pen *backwards*
-    /// along the matrix x-basis. A forward positional gap in that direction still
-    /// reads as a word space, while a small intra-word `TJ` kern does not — the
-    /// gap is judged along the glyph-advance direction, with a positive threshold.
+    /// along the matrix x-basis. A forward positional gap in that direction
+    /// still reads as a word space, while a small intra-word `TJ` kern does not
+    /// — the gap is judged along the glyph-advance direction, with a positive
+    /// threshold.
     #[test]
     fn mirrored_text_spacing_follows_the_advance_direction() {
         // `Tz -100` mirrors horizontally; draw at x=90 so the mirrored advance
@@ -780,9 +787,9 @@ mod tests {
     }
 
     /// The pen is shared across the `Do` boundary in both directions: a page
-    /// draws a word, invokes a form that draws a word further along, then draws a
-    /// third word further still. A gap must be seen entering the form AND leaving
-    /// it — all three words stay space-separated, none run together.
+    /// draws a word, invokes a form that draws a word further along, then draws
+    /// a third word further still. A gap must be seen entering the form AND
+    /// leaving it — all three words stay space-separated, none run together.
     #[test]
     fn pen_is_shared_across_the_form_boundary() {
         let mut pdf = DocBuilder::with_version("1.5");
@@ -814,9 +821,10 @@ mod tests {
         assert_eq!(block.text, "Alpha Beta Gamma");
     }
 
-    /// `q`/`Q` save and restore the *font*, not just the text state: selecting a
-    /// font, saving, selecting a second font, restoring, then showing text must
-    /// use the first font's widths (the font is part of the graphics state).
+    /// `q`/`Q` save and restore the *font*, not just the text state: selecting
+    /// a font, saving, selecting a second font, restoring, then showing text
+    /// must use the first font's widths (the font is part of the graphics
+    /// state).
     #[test]
     fn q_restore_brings_back_the_selected_font() {
         let mut pdf = DocBuilder::with_version("1.5");

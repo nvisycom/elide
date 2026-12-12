@@ -55,9 +55,11 @@ impl Selected {
     /// This kind's discriminant byte, unique across all kinds.
     pub(crate) const TAG: u8 = 9;
 
-    /// A pick of `operator`, whose output leaks as `leak_profile`, chosen by the
-    /// rule `matched_by`, with no policy attribution. Attach one with
-    /// [`with_attribution`](Self::with_attribution).
+    /// A pick of `operator`, whose output leaks as `leak_profile`, chosen by
+    /// the rule `matched_by`, with no policy attribution. Attach one with
+    /// [`with_attribution`].
+    ///
+    /// [`with_attribution`]: Self::with_attribution
     pub fn new(operator: ComponentId, leak_profile: LeakProfile, matched_by: RuleMatch) -> Self {
         Self {
             operator,
@@ -67,7 +69,8 @@ impl Selected {
         }
     }
 
-    /// Attach the author-supplied policy [`Attribution`] the matched rule carried.
+    /// Attach the author-supplied policy [`Attribution`] the matched rule
+    /// carried.
     #[must_use]
     pub fn with_attribution(mut self, attribution: impl Into<Attribution>) -> Self {
         self.attribution = Some(attribution.into());
@@ -91,9 +94,9 @@ impl Selected {
 /// read from the decision itself, see [`AuditLog::applied_selection`]. Its own
 /// leak profile is the treatment that ran, which can leak less than the
 /// decision's when the operator has a fallback. [`AuditLog::verify`] checks
-/// that the link names an earlier selection event on the same trail.
-/// `location` is where the operator wrote: the entity's location, with a mark
-/// resolved to the span it covers.
+/// that the link names an earlier selection event on the same trail. `location`
+/// is where the operator wrote: the entity's location, with a mark resolved to
+/// the span it covers.
 ///
 /// [`AuditLog::applied_selection`]: crate::audit::AuditLog::applied_selection
 /// [`AuditLog::verify`]: crate::audit::AuditLog::verify

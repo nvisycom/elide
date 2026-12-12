@@ -8,17 +8,15 @@
 //! Two paths:
 //!
 //! - **Structured labels** (IBAN, payment cards, dates, IPs, …)
-//!   pattern-preserve the original string: same length, same
-//!   character-class layout, randomised digits and letters.
-//!   See [`pattern::pattern_preserve`].
-//! - **Free-form labels** (names, addresses, organisations, …)
-//!   emit a fresh locale-aware fake whose length doesn't need to
-//!   match. These go through per-category submodules (one per canonical
-//!   label category).
+//!   pattern-preserve the original string: same length, same character-class
+//!   layout, randomised digits and letters. See [`pattern::pattern_preserve`].
+//! - **Free-form labels** (names, addresses, organisations, …) emit a fresh
+//!   locale-aware fake whose length doesn't need to match. These go through
+//!   per-category submodules (one per canonical label category).
 //!
-//! Some free-form generators read the [`Original`] to stay plausible in context:
-//! an age keeps its life-stage band, a monetary amount its magnitude, a numeric
-//! id its width.
+//! Some free-form generators read the [`Original`] to stay plausible in
+//! context: an age keeps its life-stage band, a monetary amount its magnitude,
+//! a numeric id its width.
 
 mod contact;
 mod credentials;
@@ -57,16 +55,15 @@ impl<'a> Context<'a> {
         }
     }
 
-    /// Generate a fake replacement string for this context, using
-    /// `rng` as the entropy source. Returns `None` when the entity
-    /// label isn't covered.
+    /// Generate a fake replacement string for this context, using `rng` as the
+    /// entropy source. Returns `None` when the entity label isn't covered.
     ///
     /// Two paths:
-    /// - **Structured** labels reshape the original string in place
-    ///   via [`pattern::pattern_preserve`]; they return `None` when
-    ///   `original` is empty since there's no pattern to copy.
-    /// - **Free-form** labels emit a fresh locale-aware fake whose
-    ///   length doesn't need to match `original`.
+    /// - **Structured** labels reshape the original string in place via
+    ///   [`pattern::pattern_preserve`]; they return `None` when `original` is
+    ///   empty since there's no pattern to copy.
+    /// - **Free-form** labels emit a fresh locale-aware fake whose length
+    ///   doesn't need to match `original`.
     pub(crate) fn generate<R: RngExt + ?Sized>(self, rng: &mut R) -> Option<String> {
         let l = self.locale;
         let preserve = |rng: &mut R| {
@@ -151,8 +148,8 @@ impl<'a> Context<'a> {
     }
 }
 
-/// Shared helper for labels that synthesise digit groups outside
-/// the fake-rs locale tables (bank account, IDs).
+/// Shared helper for labels that synthesise digit groups outside the fake-rs
+/// locale tables (bank account, IDs).
 pub(crate) fn digits<R: RngExt + ?Sized>(len: usize, rng: &mut R) -> String {
     let fmt = "#".repeat(len);
     number::NumberWithFormat(EN, fmt.as_str()).fake_with_rng(rng)

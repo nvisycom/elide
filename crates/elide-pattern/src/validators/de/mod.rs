@@ -1,10 +1,10 @@
 //! Post-match validators for German identifiers: tax, health, ID, VAT, and
 //! more.
 //!
-//! Registered under the [`ValidatorRegistry::builtin`] set with
-//! dotted names, `"de.bsnr"`, `"de.lanr"`, `"de.passport"`,
-//! `"de.id_card"`, `"de.health_insurance"`, `"de.social_security"`,
-//! `"de.tax_id"`, `"de.vat_id"`, `"de.plz"`.
+//! Registered under the [`ValidatorRegistry::builtin`] set with dotted names,
+//! `"de.bsnr"`, `"de.lanr"`, `"de.passport"`, `"de.id_card"`,
+//! `"de.health_insurance"`, `"de.social_security"`, `"de.tax_id"`,
+//! `"de.vat_id"`, `"de.plz"`.
 //!
 //! [`ValidatorRegistry::builtin`]: super::ValidatorRegistry::builtin
 

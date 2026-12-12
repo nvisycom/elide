@@ -1,12 +1,12 @@
 //! Format identity: what kind of thing a registered codec is.
 //!
-//! - [`FormatId`]: stable string identifier (e.g. `"elide.text.txt"`).
-//!   Open namespace, no central enum.
-//! - [`Format`]: descriptor the `FormatRegistry` indexes by id /
-//!   extension / content type. Bundles a [`FormatId`], its lookup keys
-//!   (extensions and content types), and a loader that decodes bytes into
-//!   a [`Document`] — an ordered set of parts, each of its own modality,
-//!   since one format may produce several (a container spans modalities).
+//! - [`FormatId`]: stable string identifier (e.g. `"elide.text.txt"`). Open
+//!   namespace, no central enum.
+//! - [`Format`]: descriptor the `FormatRegistry` indexes by id / extension /
+//!   content type. Bundles a [`FormatId`], its lookup keys (extensions and
+//!   content types), and a loader that decodes bytes into a [`Document`] — an
+//!   ordered set of parts, each of its own modality, since one format may
+//!   produce several (a container spans modalities).
 
 use std::borrow::Cow;
 use std::fmt;
@@ -25,9 +25,9 @@ use crate::content::{Charset, ContentData};
 /// Open string namespace: downstream crates ship their own formats by
 /// registering a [`Format`] with a unique [`FormatId`].
 ///
-/// Convention: dot-separated namespace. Built-in formats use the
-/// `elide.` prefix (e.g. `"elide.text.txt"`). Third-party formats use
-/// their own (e.g. `"acme.parquet.v2"`).
+/// Convention: dot-separated namespace. Built-in formats use the `elide.`
+/// prefix (e.g. `"elide.text.txt"`). Third-party formats use their own (e.g.
+/// `"acme.parquet.v2"`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FormatId(&'static str);
 
@@ -63,13 +63,13 @@ impl AsRef<str> for FormatId {
 
 /// The descriptor of one codec format: its id, lookup keys, and loader.
 ///
-/// Indexed by `FormatRegistry` under its [`FormatId`], every extension
-/// in `extensions`, and every MIME in `content_types`.
+/// Indexed by `FormatRegistry` under its [`FormatId`], every extension in
+/// `extensions`, and every MIME in `content_types`.
 ///
 /// Construct via [`Format::new`] (a leaf format from its [`Loader`]) or
 /// [`Format::with_document_loader`] (a multi-part format from its
-/// [`DocumentLoader`]); read the parts via the accessor methods. The fields
-/// are crate-private so a constructor stays the only path that produces a
+/// [`DocumentLoader`]); read the parts via the accessor methods. The fields are
+/// crate-private so a constructor stays the only path that produces a
 /// [`Format`], and every format decodes into a [`Document`].
 #[derive(Clone)]
 pub struct Format {
@@ -84,9 +84,9 @@ impl Format {
     ///
     /// The stream it decodes becomes the single part of a leaf [`Document`].
     ///
-    /// Extensions and content types default to empty; chain
-    /// [`with_extensions`] / [`with_content_types`] to declare the lookup
-    /// keys the `FormatRegistry` indexes this format under.
+    /// Extensions and content types default to empty; chain [`with_extensions`]
+    /// / [`with_content_types`] to declare the lookup keys the `FormatRegistry`
+    /// indexes this format under.
     ///
     /// [`with_extensions`]: Self::with_extensions
     /// [`with_content_types`]: Self::with_content_types
@@ -154,8 +154,8 @@ impl Format {
         &self.extensions
     }
 
-    /// MIME content types that resolve to this format, as declared.
-    /// The registry matches them by essence, ignoring case.
+    /// MIME content types that resolve to this format, as declared. The
+    /// registry matches them by essence, ignoring case.
     pub fn content_types(&self) -> &[Cow<'static, str>] {
         &self.content_types
     }
@@ -165,9 +165,9 @@ impl Format {
     ///
     /// The format's loader decodes the bytes, and `policy` is recorded on the
     /// document so every document embedded in it is decoded under the same one
-    /// ([`Document::hidden_content_policy`]), as is the digest of the bytes
-    /// and that policy ([`Document::source`]). Equivalent to resolving the
-    /// format yourself and calling `FormatRegistry::decode`.
+    /// ([`Document::hidden_content_policy`]), as is the digest of the bytes and
+    /// that policy ([`Document::source`]). Equivalent to resolving the format
+    /// yourself and calling `FormatRegistry::decode`.
     ///
     /// # Errors
     ///
@@ -184,11 +184,11 @@ impl Format {
     }
 }
 
-/// The digest of what a document is decoded from: its `bytes`, the `policy`
-/// its hidden content is handled under, and for text the `charset` it was
-/// read in, as the same bytes decode to another document under another
-/// policy, or read in another charset (one a content type declares). A
-/// document that is not text digests its bytes and policy only.
+/// The digest of what a document is decoded from: its `bytes`, the `policy` its
+/// hidden content is handled under, and for text the `charset` it was read in,
+/// as the same bytes decode to another document under another policy, or read
+/// in another charset (one a content type declares). A document that is not
+/// text digests its bytes and policy only.
 fn source(bytes: &[u8], policy: HiddenContentPolicy, charset: Option<&Charset>) -> AuditHash {
     let fields = [
         bytes,
@@ -216,8 +216,8 @@ impl fmt::Debug for Format {
 mod tests {
     use super::*;
 
-    /// A document that is not text digests its bytes and policy only; text
-    /// adds its charset.
+    /// A document that is not text digests its bytes and policy only; text adds
+    /// its charset.
     #[test]
     fn only_text_adds_its_charset_to_its_source() {
         let content = b"x";

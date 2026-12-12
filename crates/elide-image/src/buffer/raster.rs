@@ -10,16 +10,17 @@ use crate::primitive::{BoundingBox, Color, Dimensions, Point};
 
 /// A decoded image plus the format it encodes to: the pixel-level working type.
 ///
-/// Where [`ImageBuffer`](super::ImageBuffer) is an *opened source document*
-/// (this image plus its original container and metadata), a `RasterImage` is
-/// just the pixels — no source bytes, no metadata. Every pixel operation lives
-/// here: [`crop`], [`redact`], and [`encode`] to container bytes. A crop is
-/// itself a `RasterImage` (a smaller image with no source of its own), so it
-/// encodes through the same [`encode`] path rather than a special case.
+/// Where [`ImageBuffer`] is an *opened source document* (this image plus its
+/// original container and metadata), a `RasterImage` is just the pixels — no
+/// source bytes, no metadata. Every pixel operation lives here: [`crop`],
+/// [`redact`], and [`encode`] to container bytes. A crop is itself a
+/// `RasterImage` (a smaller image with no source of its own), so it encodes
+/// through the same [`encode`] path rather than a special case.
 ///
 /// [`crop`]: Self::crop
 /// [`redact`]: Self::redact
 /// [`encode`]: Self::encode
+/// [`ImageBuffer`]: super::ImageBuffer
 #[derive(Debug, Clone)]
 pub struct RasterImage {
     inner: DynamicImage,
@@ -63,29 +64,36 @@ impl RasterImage {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if the encoder rejects the image.
+    /// [`ErrorKind::Processing`] if the encoder rejects the image.
+    ///
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub fn encode(&self) -> Result<Bytes> {
         self.encode_as(self.format)
     }
 
-    /// Encode the current pixels to container bytes in `format`, a transcode for
-    /// a caller that needs a specific container regardless of the source format
-    /// (a vision model that accepts only PNG/JPEG, given a TIFF).
+    /// Encode the current pixels to container bytes in `format`, a transcode
+    /// for a caller that needs a specific container regardless of the source
+    /// format (a vision model that accepts only PNG/JPEG, given a TIFF).
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if the encoder rejects the image.
+    /// [`ErrorKind::Processing`] if the encoder rejects the image.
+    ///
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub fn encode_as(&self, format: ImageFormat) -> Result<Bytes> {
         self.encode_bytes(format)
     }
 
-    /// The current pixels as raw container bytes in this image's format, for the
-    /// [`ImageBuffer`](super::ImageBuffer) metadata path that lays EXIF over the
-    /// re-encoded image.
+    /// The current pixels as raw container bytes in this image's format, for
+    /// the [`ImageBuffer`] metadata path that lays EXIF over the re-encoded
+    /// image.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if the encoder rejects the image.
+    /// [`ErrorKind::Processing`] if the encoder rejects the image.
+    ///
+    /// [`ImageBuffer`]: super::ImageBuffer
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub(super) fn encode_raw(&self) -> Result<Bytes> {
         self.encode_bytes(self.format)
     }
@@ -135,14 +143,15 @@ impl RasterImage {
         true
     }
 
-    /// `region` clamped to the image bounds, or `None` when the overlap is empty.
+    /// `region` clamped to the image bounds, or `None` when the overlap is
+    /// empty.
     ///
     /// A caller can hand in a region that runs past the edges or lies wholly
     /// outside. `image`'s `crop_imm` silently clips such a region, so a
     /// wholly-outside region would collapse to a zero-sized crop, and a partly
-    /// outside one would act on fewer pixels than the caller named. Resolving the
-    /// intersection here makes both cases explicit: a real overlap is clamped to
-    /// exactly the in-bounds pixels, and no overlap is `None`.
+    /// outside one would act on fewer pixels than the caller named. Resolving
+    /// the intersection here makes both cases explicit: a real overlap is
+    /// clamped to exactly the in-bounds pixels, and no overlap is `None`.
     fn clamp(&self, region: BoundingBox<u32>) -> Option<BoundingBox<u32>> {
         let (w, h) = self.inner.dimensions();
         let x = region.left().min(w);

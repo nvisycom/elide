@@ -18,26 +18,26 @@ pub(crate) struct GlyphRect {
     /// The glyph's box in default user space, bottom-left origin, as drawn,
     /// before any clip.
     pub(crate) extent: DeviceRect,
-    /// What the clip in effect where the glyph is drawn leaves of what is
-    /// drawn there: it stays on the page however the glyph moves.
+    /// What the clip in effect where the glyph is drawn leaves of what is drawn
+    /// there: it stays on the page however the glyph moves.
     pub(crate) clip: Clip,
     /// The glyph's own space where it is drawn, to default user space: text
     /// space raised by the text rise (9.4.4), then the text matrix and CTM,
-    /// and, for a tiled copy, the tile's placement. The glyph is drawn from
-    /// its origin.
+    /// and, for a tiled copy, the tile's placement. The glyph is drawn from its
+    /// origin.
     pub(crate) transform: Matrix,
 }
 
 impl GlyphRect {
-    /// The part of the glyph's box its clip shows, or `None` when it hides
-    /// all of it.
+    /// The part of the glyph's box its clip shows, or `None` when it hides all
+    /// of it.
     pub(crate) fn visible(&self) -> Option<DeviceRect> {
         self.clip.shows(self.extent)
     }
 
-    /// The glyph moved `advance` along its line in text space: its box moved
-    /// by where its transform takes that move, and its transform with it,
-    /// under the same clip.
+    /// The glyph moved `advance` along its line in text space: its box moved by
+    /// where its transform takes that move, and its transform with it, under
+    /// the same clip.
     pub(crate) fn moved(&self, advance: f64) -> Self {
         Self {
             chars: self.chars.clone(),
@@ -50,8 +50,8 @@ impl GlyphRect {
     }
 }
 
-/// What a clip leaves of what is drawn under it: everything, what falls in
-/// a box (the clip's device-space bounds), or nothing.
+/// What a clip leaves of what is drawn under it: everything, what falls in a
+/// box (the clip's device-space bounds), or nothing.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(crate) enum Clip {
     #[default]
@@ -91,8 +91,9 @@ impl DeviceRect {
         }
     }
 
-    /// The axis-aligned bounds of four device-space corners (a glyph quad mapped
-    /// through a possibly-rotated matrix is not axis-aligned; take its extent).
+    /// The axis-aligned bounds of four device-space corners (a glyph quad
+    /// mapped through a possibly-rotated matrix is not axis-aligned; take its
+    /// extent).
     pub(crate) fn of_corners(corners: [Point; 4]) -> Self {
         let xs = corners.map(|corner| corner.x);
         let ys = corners.map(|corner| corner.y);
@@ -104,15 +105,15 @@ impl DeviceRect {
         }
     }
 
-    /// The part of the box `other` also covers, or `None` when they share
-    /// no area; boxes that only touch share none.
+    /// The part of the box `other` also covers, or `None` when they share no
+    /// area; boxes that only touch share none.
     pub(crate) fn intersection(self, other: Self) -> Option<Self> {
         let out = self.clamped(other);
         (out.min_x < out.max_x && out.min_y < out.max_y).then_some(out)
     }
 
-    /// The box clamped to `other`'s bounds, empty or inverted where they
-    /// share none.
+    /// The box clamped to `other`'s bounds, empty or inverted where they share
+    /// none.
     fn clamped(self, other: Self) -> Self {
         Self {
             min_x: self.min_x.max(other.min_x),
@@ -168,7 +169,8 @@ impl DeviceRect {
         )
     }
 
-    /// The union covering both boxes, for merging a line's glyphs into one rect.
+    /// The union covering both boxes, for merging a line's glyphs into one
+    /// rect.
     pub(crate) fn union(self, other: Self) -> Self {
         Self {
             min_x: self.min_x.min(other.min_x),
@@ -183,10 +185,12 @@ impl DeviceRect {
 /// device-space [`DeviceRect`] into a page-normalized [`UnitBoundingBox`].
 ///
 /// The walker's device coordinates are in unrotated PDF user space (bottom-left
-/// origin). A viewer displays the page's `CropBox` region, rotated
-/// by [`rotate`](Self::rotate) degrees, so normalization must (1) place the crop
-/// origin at zero, (2) divide by the crop size, (3) apply the rotation, and
-/// (4) flip Y to the top-left origin a renderer uses.
+/// origin). A viewer displays the page's `CropBox` region, rotated by
+/// [`rotate`] degrees, so normalization must (1) place the crop origin at zero,
+/// (2) divide by the crop size, (3) apply the rotation, and (4) flip Y to the
+/// top-left origin a renderer uses.
+///
+/// [`rotate`]: Self::rotate
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PageFrame {
     /// CropBox lower-left corner in user space (fallback: MediaBox).
@@ -200,8 +204,8 @@ pub(crate) struct PageFrame {
 }
 
 impl PageFrame {
-    /// The frame of a page with no readable box: the unit square, unrotated,
-    /// so geometry on it stays unnormalized rather than failing.
+    /// The frame of a page with no readable box: the unit square, unrotated, so
+    /// geometry on it stays unnormalized rather than failing.
     pub(crate) const UNIT: Self = Self {
         crop_x0: 0.0,
         crop_y0: 0.0,
@@ -293,8 +297,8 @@ impl PageBoxes {
     }
 }
 
-/// Read a page's boxes, rotation, and user unit, or `None` when the page has
-/// no readable box.
+/// Read a page's boxes, rotation, and user unit, or `None` when the page has no
+/// readable box.
 ///
 /// The visible box is the `/CropBox` clipped to the `/MediaBox`, either one
 /// alone when the other is missing (or they do not overlap). The boxes and
@@ -355,8 +359,7 @@ pub(crate) fn normalize_rect([x0, y0, x1, y1]: [f64; 4]) -> [f64; 4] {
     [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]
 }
 
-/// The overlap of two normalized rectangles, or `None` when they share no
-/// area.
+/// The overlap of two normalized rectangles, or `None` when they share no area.
 fn intersect(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
     DeviceRect::of_array(a)
         .intersection(DeviceRect::of_array(b))
@@ -376,8 +379,8 @@ fn inherited_rect(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<[f64;
     doc.inherited(page_id, key, |value| doc.resolve_numbers(value))
 }
 
-/// A page's glyph boxes in default user space and the frame that places them
-/// on the page as displayed: what a detected span's rectangles and a reviewer's
+/// A page's glyph boxes in default user space and the frame that places them on
+/// the page as displayed: what a detected span's rectangles and a reviewer's
 /// mark are resolved against, whichever reader produced the glyphs.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PageGeometry<'a> {
@@ -386,9 +389,8 @@ pub(crate) struct PageGeometry<'a> {
 }
 
 impl<'a> PageGeometry<'a> {
-    /// The page-normalized rectangles covering the characters `chars`, one
-    /// per line: the boxes of the glyphs that drew them, merged along each
-    /// line.
+    /// The page-normalized rectangles covering the characters `chars`, one per
+    /// line: the boxes of the glyphs that drew them, merged along each line.
     pub(crate) fn rects_for(&self, chars: Range<usize>) -> Vec<UnitBoundingBox> {
         self.lines_for(chars)
             .into_iter()
@@ -397,7 +399,9 @@ impl<'a> PageGeometry<'a> {
     }
 
     /// The device-space rectangles covering the characters `chars`, one per
-    /// line, as [`rects_for`](Self::rects_for) gives them normalized.
+    /// line, as [`rects_for`] gives them normalized.
+    ///
+    /// [`rects_for`]: Self::rects_for
     pub(crate) fn lines_for(&self, chars: Range<usize>) -> Vec<DeviceRect> {
         self.lines_for_each(&[((), chars)])
             .into_iter()
@@ -406,16 +410,17 @@ impl<'a> PageGeometry<'a> {
     }
 
     /// The device-space rectangles covering each of `spans`, with its tag, one
-    /// per line of each drawing of it, in the order of `spans`:
-    /// [`lines_for`](Self::lines_for) for many spans at once, in one pass over
-    /// the glyphs. `spans` are sorted and disjoint; a glyph in two of them
-    /// boxes the first. A drawing places its glyphs in character order under
-    /// one clip, so a glyph no later than the one before, or under another
-    /// clip, starts another drawing, as each tile of a pattern and each
-    /// region painting it is: its box never joins the last one's. A clip is
-    /// a box, so the bounds of glyphs within one stay within it; bounds
-    /// joined across two clips could cover what each hides, such as the gap
-    /// between two regions a pattern paints.
+    /// per line of each drawing of it, in the order of `spans`: [`lines_for`]
+    /// for many spans at once, in one pass over the glyphs. `spans` are sorted
+    /// and disjoint; a glyph in two of them boxes the first. A drawing places
+    /// its glyphs in character order under one clip, so a glyph no later than
+    /// the one before, or under another clip, starts another drawing, as each
+    /// tile of a pattern and each region painting it is: its box never joins
+    /// the last one's. A clip is a box, so the bounds of glyphs within one stay
+    /// within it; bounds joined across two clips could cover what each hides,
+    /// such as the gap between two regions a pattern paints.
+    ///
+    /// [`lines_for`]: Self::lines_for
     pub(crate) fn lines_for_each<T: Copy>(
         &self,
         spans: &[(T, Range<usize>)],
@@ -546,7 +551,8 @@ mod tests {
     }
 
     /// A 90° page rotation maps the unrotated unit square into the displayed
-    /// frame: a point at unrotated (x, y) lands at (y, 1 - x) before the Y-flip.
+    /// frame: a point at unrotated (x, y) lands at (y, 1 - x) before the
+    /// Y-flip.
     #[test]
     fn normalize_rotates_90() {
         let frame = PageFrame {
@@ -702,8 +708,8 @@ mod tests {
         assert_eq!(page_frame(&doc, page).unwrap().rotate, 90);
     }
 
-    /// A box overlapping a clip keeps its overlap; one only touching its
-    /// edge does not; one of no width on the clip is kept.
+    /// A box overlapping a clip keeps its overlap; one only touching its edge
+    /// does not; one of no width on the clip is kept.
     #[test]
     fn within_needs_overlap_along_each_extent() {
         let rect = |min_x, min_y, max_x, max_y| DeviceRect {

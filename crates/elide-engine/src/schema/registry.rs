@@ -5,9 +5,10 @@
 //! [`Modality::NAME`]), and deserialization is not object-safe, so the concrete
 //! type is recovered from a parser registered here per modality name. The seed
 //! visitors that drive the buffered `{ parts: [..] }` traversal live in
-//! [`serde`](super::serde); this module owns the parsers they route through.
+//! [`serde`]; this module owns the parsers they route through.
 //!
 //! [`Modality::NAME`]: elide_core::modality::Modality::NAME
+//! [`serde`]: super::serde
 
 use std::any::TypeId;
 use std::collections::HashMap;
@@ -44,9 +45,9 @@ pub(super) type Parser<T> =
     fn(&mut dyn erased_serde::Deserializer<'_>) -> Result<T, erased_serde::Error>;
 
 /// What a registered modality contributes to reconstruction: how to parse its
-/// entities, its review edits, and its artifact, and the modality's
-/// [`TypeId`], which the artifact set stores for the apply path. With the
-/// `schema` feature, also how to describe its parts.
+/// entities, its review edits, and its artifact, and the modality's [`TypeId`],
+/// which the artifact set stores for the apply path. With the `schema` feature,
+/// also how to describe its parts.
 #[derive(Clone, Copy)]
 pub(super) struct ModalityEntry {
     pub(super) parse_entities: Parser<Box<dyn EntityGroup>>,
@@ -65,14 +66,14 @@ pub(super) struct ModalityEntry {
 /// A report's wire form tags each group with its modality name but not the
 /// concrete type, and deserialization is not object-safe, so a bare
 /// `Report: Deserialize` is impossible. Register the modalities the report may
-/// contain with [`with_modality`], keep the report's [digest](Report::digest)
-/// when it is written, then [`read`] it against that digest. The modalities
-/// registered here need only cross the wire, as a [`SerdeModality`]; they need
-/// no pipeline, so a review layer can rebuild a report to show without the
-/// engine that produced it. Build one with [`new`](Self::new) or
-/// [`builtin`](Self::builtin), or use the one an [`Orchestrator`] keeps for its
-/// registered modalities ([`Orchestrator::schema`]). With the `schema`
-/// feature, [`json_schema`](Self::json_schema) describes what it reads.
+/// contain with [`with_modality`], keep the report's [digest] when it is
+/// written, then [`read`] it against that digest. The modalities registered
+/// here need only cross the wire, as a [`SerdeModality`]; they need no
+/// pipeline, so a review layer can rebuild a report to show without the engine
+/// that produced it. Build one with [`new`] or [`builtin`], or use the one an
+/// [`Orchestrator`] keeps for its registered modalities
+/// ([`Orchestrator::schema`]). With the `schema` feature, [`json_schema`]
+/// describes what it reads.
 ///
 /// ```
 /// use elide_core::audit::AuditHash;
@@ -98,6 +99,10 @@ pub(super) struct ModalityEntry {
 /// [`read`]: Self::read
 /// [`Orchestrator`]: crate::Orchestrator
 /// [`Orchestrator::schema`]: crate::Orchestrator::schema
+/// [digest]: Report::digest
+/// [`new`]: Self::new
+/// [`builtin`]: Self::builtin
+/// [`json_schema`]: Self::json_schema
 #[derive(Default)]
 pub struct Schema {
     entries: HashMap<&'static str, ModalityEntry>,
@@ -110,8 +115,8 @@ impl Schema {
         Self::default()
     }
 
-    /// A schema with every built-in modality compiled in registered: text
-    /// and metadata, and image, audio, and tabular with their features.
+    /// A schema with every built-in modality compiled in registered: text and
+    /// metadata, and image, audio, and tabular with their features.
     #[must_use]
     pub fn builtin() -> Self {
         let schema = Self::new()
@@ -131,8 +136,9 @@ impl Schema {
     ///
     /// # Panics
     ///
-    /// When another modality is registered under `M`'s
-    /// [name](elide_core::modality::Modality::NAME).
+    /// When another modality is registered under `M`'s [name].
+    ///
+    /// [name]: elide_core::modality::Modality::NAME
     #[must_use]
     pub fn with_modality<M>(mut self) -> Self
     where
@@ -146,10 +152,11 @@ impl Schema {
     ///
     /// # Panics
     ///
-    /// When another modality type is registered under `M`'s
-    /// [name](elide_core::modality::Modality::NAME): a report names each
-    /// part's modality by it, so one name for two would read either as the
-    /// other.
+    /// When another modality type is registered under `M`'s [name]: a report
+    /// names each part's modality by it, so one name for two would read either
+    /// as the other.
+    ///
+    /// [name]: elide_core::modality::Modality::NAME
     pub(crate) fn register<M>(&mut self)
     where
         M: SerdeModality,
@@ -209,8 +216,8 @@ impl Schema {
     ///
     /// Each entity's trail verifies on its own, but whoever carries a report
     /// can still rewrite an entity whole, cut a trail back to an earlier event,
-    /// change a label or location beside its trail, or drop an entity; a
-    /// review can lose an edit on the way, and an artifact set can change what
+    /// change a label or location beside its trail, or drop an entity; a review
+    /// can lose an edit on the way, and an artifact set can change what
     /// re-analysis reads. The digest catches each of these, as long as it is
     /// kept where the carrier cannot change it: on the side that wrote the
     /// value, in a write-once store, or signed with a key the deployment holds.
@@ -227,8 +234,8 @@ impl Schema {
     ///
     /// [`MalformedInput`] if the payload is malformed: a part carries entities
     /// or edits under an unregistered modality, a trail does not verify, or an
-    /// entity says what its trail does not; [`Integrity`] if the value's
-    /// digest is not `expected`.
+    /// entity says what its trail does not; [`Integrity`] if the value's digest
+    /// is not `expected`.
     ///
     /// [`analyze`]: crate::Orchestrator::analyze
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
@@ -254,13 +261,15 @@ impl Schema {
     ///
     /// A report's trails still verify, and each entity must still agree with
     /// its trail, but nothing catches a trail cut back to an earlier event, an
-    /// entity or edit dropped, or an artifact altered. For a value only shown, or one that
-    /// never left the side that reads it; read one that crossed to where its
-    /// carrier could change it with [`read`](Self::read).
+    /// entity or edit dropped, or an artifact altered. For a value only shown,
+    /// or one that never left the side that reads it; read one that crossed to
+    /// where its carrier could change it with [`read`].
     ///
     /// # Errors
     ///
-    /// As [`read`](Self::read), less the digest.
+    /// As [`read`], less the digest.
+    ///
+    /// [`read`]: Self::read
     pub fn read_unchecked<'de, T, D>(&self, deserializer: D) -> Result<T>
     where
         T: Stored,
@@ -269,9 +278,9 @@ impl Schema {
         T::parse(self, deserializer)
     }
 
-    /// The [`DeserializeSeed`] that reads a [`Stored`] value under this
-    /// schema, without checking its digest: how a hand-written visitor reads
-    /// a nested value (an audit's report) in place, in one pass.
+    /// The [`DeserializeSeed`] that reads a [`Stored`] value under this schema,
+    /// without checking its digest: how a hand-written visitor reads a nested
+    /// value (an audit's report) in place, in one pass.
     #[must_use]
     pub fn seed<T: Stored>(&self) -> StoredSeed<'_, T> {
         StoredSeed::new(self)
@@ -280,10 +289,9 @@ impl Schema {
     /// The JSON schema of a [`StoredSchema`] value this schema reads: an arm
     /// for each part of a registered modality, and none for any other.
     ///
-    /// The [`JsonSchema`](schemars::JsonSchema) impls describe what a
-    /// [`builtin`](Self::builtin) schema reads. A deployment that registers
-    /// a modality of its own, or not every built-in one, describes what it
-    /// accepts with this instead.
+    /// The [`JsonSchema`] impls describe what a [`builtin`] schema reads. A
+    /// deployment that registers a modality of its own, or not every built-in
+    /// one, describes what it accepts with this instead.
     ///
     /// ```
     /// use elide_core::modality::text::Text;
@@ -296,6 +304,9 @@ impl Schema {
     /// let mapping = &json.as_value()["properties"]["parts"]["items"]["discriminator"]["mapping"];
     /// assert_eq!(mapping.as_object().unwrap().len(), 1);
     /// ```
+    ///
+    /// [`JsonSchema`]: schemars::JsonSchema
+    /// [`builtin`]: Self::builtin
     #[cfg(feature = "schema")]
     #[cfg_attr(docsrs, doc(cfg(feature = "schema")))]
     #[must_use]
@@ -305,7 +316,9 @@ impl Schema {
 }
 
 /// Run `seed` over `deserializer`, a malformed payload an error of kind
-/// [`MalformedInput`](elide_core::ErrorKind::MalformedInput).
+/// [`MalformedInput`].
+///
+/// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
 fn parse<'de, S, D>(seed: S, deserializer: D) -> Result<S::Value>
 where
     S: DeserializeSeed<'de>,

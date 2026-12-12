@@ -1,9 +1,9 @@
 //! The asserted-language locale filter. A German VAT id (`de-vat-id`,
-//! `languages = ["de"]`, checksum-validated) is detected on its own shape.
-//! When the caller *asserts* a contradicting document language, the
-//! German-scoped pattern is suppressed. With no asserted language (the
-//! unreliable-detection case), nothing is filtered and the value is detected
-//! normally, a detected language never suppresses a match.
+//! `languages = ["de"]`, checksum-validated) is detected on its own shape. When
+//! the caller *asserts* a contradicting document language, the German-scoped
+//! pattern is suppressed. With no asserted language (the unreliable-detection
+//! case), nothing is filtered and the value is detected normally, a detected
+//! language never suppresses a match.
 
 use elide::Result;
 use elide::entity::builtins;

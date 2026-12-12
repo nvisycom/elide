@@ -8,8 +8,8 @@
 //! - [`UnitBoundingBox`], a `0.0..=1.0` normalized box locating an entity on a
 //!   rendered medium (a PDF page, an image) independently of its pixel size;
 //!
-//! Each wraps a well-validated representation so an invalid value cannot
-//! be constructed and downstream code never has to re-check.
+//! Each wraps a well-validated representation so an invalid value cannot be
+//! constructed and downstream code never has to re-check.
 //!
 //! Modality-specific recognition artifacts live with their modality: a
 //! `Transcription` in the audio crate, a `Layout` in the image crate.

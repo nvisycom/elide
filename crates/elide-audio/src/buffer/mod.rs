@@ -16,13 +16,14 @@ use crate::primitive::TimeSpan;
 /// An audio clip to decode, strip, and redact: the crate's single entry point.
 ///
 /// Unlike a decoded raster image, an `AudioBuffer` retains the **encoded**
-/// bytes and its format, and decodes to samples only on [`encode`](Self::encode).
-/// This is inherent to audio: WAV must re-encode at its original sample format
-/// and bit depth, and MP3 derives its re-encode bitrate from the original byte
-/// length, so both need the source bytes at encode time. Redactions accumulate
-/// on the clip and apply in one decode → mutate → re-encode pass when
-/// [`encode`](Self::encode) runs; a clip with no staged redaction encodes to
-/// its source bytes untouched.
+/// bytes and its format, and decodes to samples only on [`encode`]. This is
+/// inherent to audio: WAV must re-encode at its original sample format and bit
+/// depth, and MP3 derives its re-encode bitrate from the original byte length,
+/// so both need the source bytes at encode time. Redactions accumulate on the
+/// clip and apply in one decode → mutate → re-encode pass when [`encode`] runs;
+/// a clip with no staged redaction encodes to its source bytes untouched.
+///
+/// [`encode`]: Self::encode
 #[derive(Debug, Clone)]
 pub struct AudioBuffer {
     source: Bytes,
@@ -38,15 +39,19 @@ impl AudioBuffer {
     /// The encoded clip is retained, so it re-encodes without a round trip
     /// through samples.
     ///
-    /// The format is not detected here — the ingestion registry already resolved
-    /// it (from the extension, content type, or a magic-byte sniff) and routes
-    /// to the matching codec. This validates the bytes against that format.
+    /// The format is not detected here — the ingestion registry already
+    /// resolved it (from the extension, content type, or a magic-byte sniff)
+    /// and routes to the matching codec. This validates the bytes against that
+    /// format.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::CapabilityUnavailable`](elide_core::ErrorKind::CapabilityUnavailable) if this build has no codec for
-    /// `format`, or [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes do not decode as
+    /// [`ErrorKind::CapabilityUnavailable`] if this build has no codec for
+    /// `format`, or [`ErrorKind::MalformedInput`] if the bytes do not decode as
     /// it.
+    ///
+    /// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn open(bytes: &[u8], format: AudioFormat) -> Result<Self> {
         if !format.can_decode() {
             return Err(Error::capability_unavailable(format!(
@@ -59,8 +64,10 @@ impl AudioBuffer {
     }
 
     /// Validate that `source` decodes as `format`. Only ever called after
-    /// [`can_decode`](AudioFormat::can_decode) confirmed the codec, so the arm
-    /// for a format without its codec is unreachable.
+    /// [`can_decode`] confirmed the codec, so the arm for a format without its
+    /// codec is unreachable.
+    ///
+    /// [`can_decode`]: AudioFormat::can_decode
     fn validate(source: &Bytes, format: AudioFormat) -> Result<()> {
         match format {
             AudioFormat::Wav => {
@@ -114,13 +121,16 @@ impl AudioBuffer {
 
     /// The clip's duration in milliseconds.
     ///
-    /// Read from the source container: the accumulated redactions do not
-    /// affect it until [`encode`](Self::encode) produces new bytes.
+    /// Read from the source container: the accumulated redactions do not affect
+    /// it until [`encode`] produces new bytes.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the duration cannot be determined from
+    /// [`ErrorKind::MalformedInput`] if the duration cannot be determined from
     /// the container.
+    ///
+    /// [`encode`]: Self::encode
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn duration_ms(&self) -> Result<u64> {
         // `open` only ever wraps a format whose codec is built, so the arm for a
         // format this build cannot decode is unreachable on a real buffer.
@@ -155,7 +165,9 @@ impl AudioBuffer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a tag block overruns the container.
+    /// [`ErrorKind::MalformedInput`] if a tag block overruns the container.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn strip_metadata(&mut self) -> Result<StrippedTags> {
         let untagged = Self::strip(&self.source, self.format)?;
         let stripped = StrippedTags {
@@ -168,12 +180,15 @@ impl AudioBuffer {
         Ok(stripped)
     }
 
-    /// Whether the `format` clip `bytes` carries a tag block
-    /// [`strip_metadata`](Self::strip_metadata) would remove.
+    /// Whether the `format` clip `bytes` carries a tag block [`strip_metadata`]
+    /// would remove.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a tag block overruns the container.
+    /// [`ErrorKind::MalformedInput`] if a tag block overruns the container.
+    ///
+    /// [`strip_metadata`]: Self::strip_metadata
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn carries_metadata(bytes: &[u8], format: AudioFormat) -> Result<bool> {
         let untagged = Self::strip(bytes, format)?;
         Ok(untagged.tags + untagged.padding > 0)
@@ -209,16 +224,19 @@ impl AudioBuffer {
 
     /// Stage a batch of redactions, appended to any already accumulated.
     ///
-    /// They apply together on the next [`encode`](Self::encode); staging does
-    /// not decode the clip.
+    /// They apply together on the next [`encode`]; staging does not decode the
+    /// clip.
+    ///
+    /// [`encode`]: Self::encode
     pub fn redact_batch(&mut self, redactions: Redactions<Audio>) {
         for (location, replacement) in redactions {
             self.redactions.push(location, replacement);
         }
     }
 
-    /// Stage a single time-span redaction, a convenience over
-    /// [`redact_batch`](Self::redact_batch).
+    /// Stage a single time-span redaction, a convenience over [`redact_batch`].
+    ///
+    /// [`redact_batch`]: Self::redact_batch
     pub fn redact(&mut self, span: TimeSpan, replacement: &AudioReplacement) {
         self.redactions.push(AudioLocation::new(span), *replacement);
     }
@@ -232,8 +250,11 @@ impl AudioBuffer {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if decoding fails, or
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if re-encoding fails.
+    /// [`ErrorKind::MalformedInput`] if decoding fails, or
+    /// [`ErrorKind::Processing`] if re-encoding fails.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub fn encode(&self) -> Result<Bytes> {
         if self.redactions.is_empty() {
             return Ok(self.source.clone());
@@ -264,8 +285,8 @@ impl AudioBuffer {
     }
 }
 
-/// A clip with its tag blocks removed: the remaining bytes, how many tag
-/// blocks were removed, and how many padding chunks.
+/// A clip with its tag blocks removed: the remaining bytes, how many tag blocks
+/// were removed, and how many padding chunks.
 #[derive(Debug)]
 pub(crate) struct Untagged {
     pub(crate) bytes: Vec<u8>,

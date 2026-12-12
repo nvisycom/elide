@@ -22,8 +22,8 @@ pub(super) fn is_remote(value: &str) -> bool {
     reaches_server(&decoded(value, CharacterReferences::Html))
 }
 
-/// Whether the URL `decoded`, its character references already decoded,
-/// reaches a server.
+/// Whether the URL `decoded`, its character references already decoded, reaches
+/// a server.
 pub(super) fn reaches_server(decoded: &str) -> bool {
     let url = scheme_of(decoded).replace('\\', "/");
     REMOTE_SCHEMES.iter().any(|scheme| url.starts_with(scheme))
@@ -31,27 +31,27 @@ pub(super) fn reaches_server(decoded: &str) -> bool {
 
 /// Whether a candidate of the `srcset` `decoded` reaches a server.
 ///
-/// It is split once decoded, since a reference can stand for the comma or
-/// space between candidates, and every word of it is checked: a descriptor is
-/// never a remote URL, so nothing is missed by not telling one from a URL.
+/// It is split once decoded, since a reference can stand for the comma or space
+/// between candidates, and every word of it is checked: a descriptor is never a
+/// remote URL, so nothing is missed by not telling one from a URL.
 pub(super) fn srcset_reaches_server(decoded: &str) -> bool {
     decoded
         .split(|c: char| c == ',' || c.is_ascii_whitespace())
         .any(reaches_server)
 }
 
-/// The CSS functions whose arguments a browser may load: `url()`, `src()`,
-/// and `image-set()` (with its `-webkit-` form), whose strings are URLs too.
+/// The CSS functions whose arguments a browser may load: `url()`, `src()`, and
+/// `image-set()` (with its `-webkit-` form), whose strings are URLs too.
 const CSS_LOADING_FUNCTIONS: &[&str] = &["url(", "src(", "image-set("];
 
 /// Whether the CSS `css` loads anything from a server, through a loading
 /// function or an `@import`.
 ///
-/// `css` is the text CSS reads: the caller decodes the character references
-/// of a style attribute or a foreign style sheet, and leaves those of an HTML
+/// `css` is the text CSS reads: the caller decodes the character references of
+/// a style attribute or a foreign style sheet, and leaves those of an HTML
 /// `<style>`, which a browser reads as written. CSS escapes and comments are
-/// read here, both ways round and not at all, since a comment marker may
-/// stand inside a string: a load any reading finds counts.
+/// read here, both ways round and not at all, since a comment marker may stand
+/// inside a string: a load any reading finds counts.
 pub(super) fn css_loads_remote(css: &str) -> bool {
     let decoded = css_unescaped(css);
     [
@@ -65,8 +65,8 @@ pub(super) fn css_loads_remote(css: &str) -> bool {
     .any(|css| css_reaches_server(&css.to_ascii_lowercase()))
 }
 
-/// Whether the CSS `css`, read as written and lowercased, names a remote URL
-/// in a loading function or an `@import`.
+/// Whether the CSS `css`, read as written and lowercased, names a remote URL in
+/// a loading function or an `@import`.
 fn css_reaches_server(css: &str) -> bool {
     let arguments = CSS_LOADING_FUNCTIONS.iter().flat_map(|function| {
         css.split(function).skip(1).flat_map(|rest| {
@@ -82,8 +82,8 @@ fn css_reaches_server(css: &str) -> bool {
     arguments.chain(imports).any(reaches_server)
 }
 
-/// The arguments at the start of `rest`, just past a function's `(`: up to
-/// the `)` that closes it, past nested functions and strings, or to the end.
+/// The arguments at the start of `rest`, just past a function's `(`: up to the
+/// `)` that closes it, past nested functions and strings, or to the end.
 fn css_arguments(rest: &str) -> &str {
     let mut depth = 0usize;
     let mut quote = None;
@@ -110,9 +110,8 @@ fn css_arguments(rest: &str) -> &str {
 }
 
 /// The CSS `css` with its escapes read: a backslash and up to six hex digits
-/// (and one whitespace after) stand for that code point, a backslash before
-/// a line break continues the line, and before any other character stands
-/// for it.
+/// (and one whitespace after) stand for that code point, a backslash before a
+/// line break continues the line, and before any other character stands for it.
 fn css_unescaped(css: &str) -> String {
     let mut out = String::with_capacity(css.len());
     let mut chars = css.chars().peekable();

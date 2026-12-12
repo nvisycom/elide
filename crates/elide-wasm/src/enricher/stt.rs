@@ -1,9 +1,11 @@
 //! The STT enricher building block: speech-to-text in JavaScript.
 //!
-//! `elide-audio` ships the STT contract but no engine; the browser supplies one.
-//! [`Enricher::stt`](super::Enricher::stt) takes a [`Backend`] whose callback is
+//! `elide-audio` ships the STT contract but no engine; the browser supplies
+//! one. [`Enricher::stt`] takes a [`Backend`] whose callback is
 //! `(audio) => Promise<Segment[]>` and builds an [`SttEnricher`] over it, so a
 //! text recognizer can scan the transcript and matched time spans are silenced.
+//!
+//! [`Enricher::stt`]: super::Enricher::stt
 
 use elide::audit::recognition::ModelId;
 use elide::backend::Backend as BackendTrait;
@@ -17,8 +19,7 @@ use wasm_bindgen::JsValue;
 
 use crate::backend::{Backend, Composed, JsCallback};
 
-/// The component's name, and the model every response of the callback
-/// names.
+/// The component's name, and the model every response of the callback names.
 const NAME: &str = "js-callback-stt";
 
 /// One transcript segment the JS callback returns.
@@ -71,7 +72,8 @@ impl BackendTrait for JsSttBackend {
     }
 }
 
-/// Build an STT enricher whose transcription is `backend`'s JavaScript callback.
+/// Build an STT enricher whose transcription is `backend`'s JavaScript
+/// callback.
 pub(super) fn build_stt(backend: Backend) -> SttEnricher<Composed<JsSttBackend>> {
     SttEnricher::new(backend.build(&JsSttBackend)).with_name(NAME)
 }

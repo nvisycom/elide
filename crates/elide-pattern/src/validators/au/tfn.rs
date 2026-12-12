@@ -1,8 +1,8 @@
 //! Australian Tax File Number (TFN) validator.
 //!
-//! 9 digits issued by the Australian Taxation Office. Algorithm:
-//! weighted sum with `[1, 4, 3, 7, 5, 8, 6, 9, 10]` over all 9
-//! digits must be divisible by 11.
+//! 9 digits issued by the Australian Taxation Office. Algorithm: weighted sum
+//! with `[1, 4, 3, 7, 5, 8, 6, 9, 10]` over all 9 digits must be divisible
+//! by 11.
 
 const WEIGHTS: [u32; 9] = [1, 4, 3, 7, 5, 8, 6, 9, 10];
 

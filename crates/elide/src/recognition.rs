@@ -1,10 +1,9 @@
 //! Recognition: the [`Recognizer`] contract and its implementations.
 //!
-//! Re-exports the core recognition vocabulary from
-//! [`elide_core::recognition`], and nests each shipped recognizer crate
-//! behind a feature: [`pattern`], [`ner`], [`llm`]. Pre-recognition
-//! passes (language detection, transcription, OCR) are [`Enricher`]s and
-//! live in the [`enrichment`] module.
+//! Re-exports the core recognition vocabulary from [`elide_core::recognition`],
+//! and nests each shipped recognizer crate behind a feature: [`pattern`],
+//! [`ner`], [`llm`]. Pre-recognition passes (language detection, transcription,
+//! OCR) are [`Enricher`]s and live in the [`enrichment`] module.
 //!
 //! [`Recognizer`]: elide_core::recognition::Recognizer
 //! [`Enricher`]: elide_core::enrichment::Enricher
@@ -29,15 +28,15 @@ pub use elide_core::recognition::{
 ///   (logged), so one failing recognizer degrades coverage instead of aborting
 ///   the analysis — the opposite of the engine's fail-fast default, opted into
 ///   per recognizer.
-/// - [`Chunked`] windows an over-long text with a [`Chunking`]
-///   strategy so a length-limited recognizer sees all of it, rebasing the
-///   per-window findings back onto the full text. [`WordWindows`] is the
-///   default strategy; [`CharWindows`] bounds by character count (a tighter
-///   proxy for a token limit — [`CharWindows::for_gliner`] is the conservative
-///   512-token setting).
-/// - [`Escalating`] runs a cheap baseline recognizer always and a
-///   costly one (a hosted LLM/VLM, say) only on the subjects a [`Decider`] —
-///   e.g. [`WeakBaseline`] — picks from what the baseline found.
+/// - [`Chunked`] windows an over-long text with a [`Chunking`] strategy so a
+///   length-limited recognizer sees all of it, rebasing the per-window findings
+///   back onto the full text. [`WordWindows`] is the default strategy;
+///   [`CharWindows`] bounds by character count (a tighter proxy for a token
+///   limit — [`CharWindows::for_gliner`] is the conservative 512-token
+///   setting).
+/// - [`Escalating`] runs a cheap baseline recognizer always and a costly one (a
+///   hosted LLM/VLM, say) only on the subjects a [`Decider`] — e.g.
+///   [`WeakBaseline`] — picks from what the baseline found.
 /// - [`Calibrated`] scales the inner recognizer's confidence by a
 ///   [`Calibration`] (a multiplier for it, and per label), so its scores
 ///   compare fairly with the others' before the layers reconcile them.
@@ -72,8 +71,7 @@ pub mod llm {
     #[doc(inline)]
     pub use elide_llm::*;
 }
-/// Model-based named-entity recognition: detect entities and their
-/// language.
+/// Model-based named-entity recognition: detect entities and their language.
 #[cfg(feature = "ner")]
 #[cfg_attr(docsrs, doc(cfg(feature = "ner")))]
 pub mod ner {

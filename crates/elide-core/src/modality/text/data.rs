@@ -8,12 +8,12 @@ use crate::modality::ModalityData;
 
 /// A run of text a recognizer reads, the text modality's data.
 ///
-/// Either the payload a text recognizer inspects, or the value sliced out
-/// at an entity's location for an operator.
+/// Either the payload a text recognizer inspects, or the value sliced out at an
+/// entity's location for an operator.
 ///
 /// Held as a [`HipStr`] so short values inline and longer ones share a
-/// refcounted buffer, making cheap clones when one payload is passed to
-/// several recognizers.
+/// refcounted buffer, making cheap clones when one payload is passed to several
+/// recognizers.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]

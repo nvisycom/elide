@@ -1,5 +1,7 @@
-//! The HTTP client a [`RigBackend`](super::RigBackend) sends through: reqwest
-//! with exponential-backoff retry and tracing middleware.
+//! The HTTP client a [`RigBackend`] sends through: reqwest with
+//! exponential-backoff retry and tracing middleware.
+//!
+//! [`RigBackend`]: super::RigBackend
 
 use std::time::Duration;
 
@@ -25,8 +27,8 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
 ///
 /// # Errors
 ///
-/// A configuration error when the underlying `reqwest::Client` cannot be
-/// built (e.g. TLS backend initialisation failure).
+/// A configuration error when the underlying `reqwest::Client` cannot be built
+/// (e.g. TLS backend initialisation failure).
 pub(super) fn http_client(max_retries: u32) -> Result<ReqwestMiddlewareClient> {
     tracing::debug!(target: TARGET, max_retries, "building HTTP client");
     let client = Client::builder()

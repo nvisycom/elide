@@ -50,12 +50,11 @@ impl TextRecognizable for Audio {
 
     /// Resolve a transcript byte `range` to the audio time it was spoken in.
     ///
-    /// Unlike the byte-based text modalities, audio's location is a time
-    /// span, so `locate` resolves `range` immediately against the
-    /// [`Transcription`]'s word timings rather than deferring to a lift.
-    /// Returns `None` when the range resolves to nothing (an empty transcript,
-    /// or out of bounds), there is no time span to address, so the caller
-    /// drops the match.
+    /// Unlike the byte-based text modalities, audio's location is a time span,
+    /// so `locate` resolves `range` immediately against the [`Transcription`]'s
+    /// word timings rather than deferring to a lift. Returns `None` when the
+    /// range resolves to nothing (an empty transcript, or out of bounds), there
+    /// is no time span to address, so the caller drops the match.
     fn locate(
         range: Range<usize>,
         _data: &AudioData,

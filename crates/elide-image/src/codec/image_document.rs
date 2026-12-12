@@ -1,5 +1,5 @@
-//! [`ImageDocument`]: a decoded image, its pixel and `#exif` streams encoded
-//! as one image, then its metadata checked.
+//! [`ImageDocument`]: a decoded image, its pixel and `#exif` streams encoded as
+//! one image, then its metadata checked.
 
 use std::iter;
 
@@ -16,14 +16,16 @@ use crate::exif::Source;
 use crate::modality::{Image, ImageFormat};
 
 /// A decoded image: its pixel stream and, when metadata is treated as content,
-/// its `#exif` stream, both over one buffer. [`encode`](Native::encode) encodes
-/// that buffer, which carries both the pixel redactions and the field edits, as
-/// one image.
+/// its `#exif` stream, both over one buffer. [`encode`] encodes that buffer,
+/// which carries both the pixel redactions and the field edits, as one image.
 ///
-/// The decode already decided the metadata: under
-/// [`KeepOnlyEssential`](Disposition::KeepOnlyEssential) the buffer's source was
-/// stripped, and under [`ScanAsContent`](Disposition::ScanAsContent) the
-/// `#exif` stream edits the fields detection picked.
+/// The decode already decided the metadata: under [`KeepOnlyEssential`] the
+/// buffer's source was stripped, and under [`ScanAsContent`] the `#exif` stream
+/// edits the fields detection picked.
+///
+/// [`encode`]: Native::encode
+/// [`KeepOnlyEssential`]: Disposition::KeepOnlyEssential
+/// [`ScanAsContent`]: Disposition::ScanAsContent
 pub(super) struct ImageDocument {
     /// The pixels.
     pub(super) pixels: PixelStream,

@@ -1,7 +1,7 @@
 //! XML entity references (`&amp;`, `&lt;`, `&gt;`) round-trip verbatim, and a
-//! detectable value that sits beside them is still redacted. The handler
-//! slices raw on-the-wire bytes, so entities outside a redacted span are
-//! spliced back unchanged.
+//! detectable value that sits beside them is still redacted. The handler slices
+//! raw on-the-wire bytes, so entities outside a redacted span are spliced back
+//! unchanged.
 
 use elide::Result;
 use elide::entity::builtins;

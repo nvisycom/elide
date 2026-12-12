@@ -1,15 +1,15 @@
-//! Terminal control sequences in plain text: what a terminal obeys rather
-//! than shows.
+//! Terminal control sequences in plain text: what a terminal obeys rather than
+//! shows.
 //!
 //! A terminal printing text acts on its control characters and escape
 //! sequences: it moves the cursor, erases, recolours, conceals, retitles the
-//! window. What a person sees is then not the text detection reads: a
-//! sequence inside a name (`Ja\e[mne`) shows as `Jane` but splits it for
-//! detection, and a cursor move or a concealing style hides what was printed.
-//! [`strip`] removes every such sequence and character, so what ships is the
-//! text as both read it.
+//! window. What a person sees is then not the text detection reads: a sequence
+//! inside a name (`Ja\e[mne`) shows as `Jane` but splits it for detection, and
+//! a cursor move or a concealing style hides what was printed. [`strip_owned`]
+//! and [`strip_mapped`] remove every such sequence and character, so what ships
+//! is the text as both read it.
 //!
-//! A terminal's own parser decides what a sequence takes: [`strip`] reads the
+//! A terminal's own parser decides what a sequence takes: stripping reads the
 //! text with [`anstream`]'s, the VT500 state machine terminals follow, and
 //! keeps what it prints. Removed:
 //!
@@ -17,9 +17,9 @@
 //!   (`ESC ]` OSC, `ESC P` DCS, `ESC X` SOS, `ESC ^` PM, `ESC _` APC), or any
 //!   other escape, read as a terminal reads it: a control inside one takes
 //!   effect, CAN or SUB cancels it, and an `ESC` starts the next;
-//! - every other C0 control but tab, line feed, form feed, and carriage
-//!   return, which a terminal shows as space and line breaks; DEL; and each C1
-//!   control (U+0080–U+009F).
+//! - every other C0 control but tab, line feed, form feed, and carriage return,
+//!   which a terminal shows as space and line breaks; DEL; and each C1 control
+//!   (U+0080–U+009F).
 //!
 //! Each run of removed characters counts once.
 //!
@@ -38,8 +38,8 @@ use anstream::adapter::strip_str;
 #[cfg(feature = "txt")]
 use elide_codec::extract::{OffsetMap, OffsetRun};
 
-/// What stayed once terminal control sequences were stripped, and how many
-/// runs of them went.
+/// What stayed once terminal control sequences were stripped, and how many runs
+/// of them went.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Stripped<T> {
     /// What stayed: a text, or a handler over one.
@@ -48,9 +48,8 @@ pub(crate) struct Stripped<T> {
     pub(crate) removed: usize,
 }
 
-/// A text stripped of its terminal control sequences, and the map from it
-/// back onto the text as it was: each kept stretch one-for-one onto where it
-/// was.
+/// A text stripped of its terminal control sequences, and the map from it back
+/// onto the text as it was: each kept stretch one-for-one onto where it was.
 #[cfg(feature = "txt")]
 pub(crate) struct Mapped {
     /// The text kept.
@@ -75,8 +74,8 @@ pub(crate) fn strip(text: &str) -> Stripped<Cow<'_, str>> {
     }
 }
 
-/// [`strip`] over an owned `text`, handed back unchanged when it holds no
-/// control.
+/// `text` without its terminal control sequences and control characters; handed
+/// back unchanged when it holds none.
 #[cfg(feature = "csv")]
 pub(crate) fn strip_owned(text: String) -> Stripped<String> {
     match kept(&text) {
@@ -91,8 +90,8 @@ pub(crate) fn strip_owned(text: String) -> Stripped<String> {
     }
 }
 
-/// [`strip`] over an owned `text`, with the map from what stayed back onto
-/// it.
+/// `text` without its terminal control sequences and control characters, with
+/// the map from what stayed back onto it.
 #[cfg(feature = "txt")]
 pub(crate) fn strip_mapped(text: String) -> Stripped<Mapped> {
     match kept(&text) {
@@ -181,8 +180,8 @@ impl Kept {
     }
 }
 
-/// What of `text` a terminal prints, read line by line; `None` when it
-/// holds no control, so all of it is kept.
+/// What of `text` a terminal prints, read line by line; `None` when it holds no
+/// control, so all of it is kept.
 fn kept(text: &str) -> Option<Kept> {
     if !text.chars().any(is_control) {
         return None;
@@ -219,8 +218,8 @@ fn kept(text: &str) -> Option<Kept> {
     Some(Kept { ranges, removed })
 }
 
-/// Whether `c` is a control a terminal obeys: a C0 control but tab, line
-/// feed, form feed, and carriage return, DEL, or a C1 control.
+/// Whether `c` is a control a terminal obeys: a C0 control but tab, line feed,
+/// form feed, and carriage return, DEL, or a C1 control.
 fn is_control(c: char) -> bool {
     c.is_control() && !matches!(c, '\t' | '\n' | '\x0c' | '\r')
 }
@@ -263,8 +262,8 @@ mod tests {
         assert_eq!(stripped("\u{1b}[?25l"), (String::new(), 1));
     }
 
-    /// A control inside a sequence takes effect and the sequence reads on;
-    /// CAN cancels it, an `ESC` starts the next, and a line break ends it.
+    /// A control inside a sequence takes effect and the sequence reads on; CAN
+    /// cancels it, an `ESC` starts the next, and a line break ends it.
     #[test]
     fn controls_inside_a_sequence_act() {
         assert_eq!(stripped("Ja\u{1b}[\0mne"), ("Jane".into(), 1));
@@ -308,8 +307,8 @@ mod tests {
         assert_eq!(stripped("Jane\u{1b}\u{1b}[m"), ("Jane".into(), 1));
     }
 
-    /// A C1 control goes alone: a terminal reading UTF-8 starts no sequence
-    /// at one, and Windows-1252 text misread leaves them for letters.
+    /// A C1 control goes alone: a terminal reading UTF-8 starts no sequence at
+    /// one, and Windows-1252 text misread leaves them for letters.
     #[test]
     fn c1_controls_go_alone() {
         assert_eq!(stripped("Ja\u{85}ne"), ("Jane".into(), 1));
@@ -328,8 +327,8 @@ mod tests {
         );
     }
 
-    /// What stayed maps back onto where it was, the sequences between
-    /// mapping onto nothing.
+    /// What stayed maps back onto where it was, the sequences between mapping
+    /// onto nothing.
     #[cfg(feature = "txt")]
     #[test]
     fn what_stays_maps_onto_where_it_was() {

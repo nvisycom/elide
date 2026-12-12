@@ -25,10 +25,9 @@ pub(crate) trait EditGroup: ErasedGroup {
     /// An empty entity group of this modality, for a part the report does not
     /// hold yet, which an include creates.
     fn empty_entities(&self) -> Box<dyn EntityGroup>;
-    /// The part's `entities` with every edit applied in order, each made by
-    /// the `reviewer` and checked against their policy as the edits before it
-    /// left them. `entities` is left as it is, so a refused edit changes
-    /// nothing.
+    /// The part's `entities` with every edit applied in order, each made by the
+    /// `reviewer` and checked against their policy as the edits before it left
+    /// them. `entities` is left as it is, so a refused edit changes nothing.
     fn apply(
         &self,
         part: &PartId,
@@ -162,13 +161,13 @@ impl PartReview<'_> {
 /// overlap cluster with what it touches, before the edit or after.
 ///
 /// An include or a confirmation only adds to what is hidden, so it narrows
-/// nothing. A relocation can narrow even into a region containing the old
-/// one, as a rule may choose its operator by where an entity sits. Entities
-/// that overlap, directly or through others, are redacted as one span under
-/// the safest operator among them, so an edit to one can leave the rest of
-/// its cluster under a leakier operator, or none: they are narrowed too. An
-/// entity already suppressed is not redacted, so no edit narrows it, nor
-/// links a cluster.
+/// nothing. A relocation can narrow even into a region containing the old one,
+/// as a rule may choose its operator by where an entity sits. Entities that
+/// overlap, directly or through others, are redacted as one span under the
+/// safest operator among them, so an edit to one can leave the rest of its
+/// cluster under a leakier operator, or none: they are narrowed too. An entity
+/// already suppressed is not redacted, so no edit narrows it, nor links a
+/// cluster.
 fn narrowed<M: Modality>(
     entities: &[Entity<M>],
     targets: &[usize],

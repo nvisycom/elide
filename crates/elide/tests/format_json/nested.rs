@@ -1,6 +1,6 @@
-//! Nested objects and arrays: PII is found and redacted at any depth and
-//! inside array elements (object values and bare string array items alike),
-//! while the container structure survives.
+//! Nested objects and arrays: PII is found and redacted at any depth and inside
+//! array elements (object values and bare string array items alike), while the
+//! container structure survives.
 
 use elide::Result;
 use elide::entity::builtins;

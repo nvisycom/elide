@@ -11,9 +11,9 @@
 //! compliance profile selects the relevant categories or tags itself rather
 //! than the catalog carrying regulation-citation tags.
 //!
-//! Every label's id is its constant's identifier, lowercased
-//! (`PHONE_NUMBER` → `"phone_number"`); the display `name` is the
-//! GLiNER-style natural-language phrase.
+//! Every label's id is its constant's identifier, lowercased (`PHONE_NUMBER` →
+//! `"phone_number"`); the display `name` is the GLiNER-style natural-language
+//! phrase.
 //!
 //! The constants and their `BUILT_INS` index are generated together from one
 //! `labels!` table, grouped by category, so the index can never drift from the
@@ -30,8 +30,9 @@ use super::Label;
 /// `LazyLock<Label>` constant per entry *and* the `BUILT_INS` slice indexing
 /// them all, so the two can never fall out of sync.
 ///
-/// Each entry is `NAME @ category = "display name"[ : "description"], [tags…];`.
-/// The `@ category` is the label's coarse group; the optional `: "description"`
+/// Each entry is
+/// `NAME @ category = "display name"[ : "description"], [tags…];`. The
+/// `@ category` is the label's coarse group; the optional `: "description"`
 /// makes it a rich label (a description for description-capable backends);
 /// `[tags…]` are cross-cutting sensitivity markers (`pii`, `phi`, …), the
 /// category excluded. The id is the constant's identifier lowercased

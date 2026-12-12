@@ -13,10 +13,11 @@ use elide_core::primitive::Confidence;
 /// associative and commutative for the result not to depend on the members'
 /// order (both shipped scorings are).
 ///
-/// A scoring is a [`Component`]: its [`id`](Component::id) is recorded on the
-/// fusion event, and names the [`FuseLayer`] it runs in.
+/// A scoring is a [`Component`]: its [`id`] is recorded on the fusion event,
+/// and names the [`FuseLayer`] it runs in.
 ///
 /// [`FuseLayer`]: super::FuseLayer
+/// [`id`]: Component::id
 pub trait Scoring: Component + Send + Sync {
     /// Combine two confidences into the merged score.
     fn score(&self, a: Confidence, b: Confidence) -> Confidence;
@@ -46,8 +47,8 @@ impl Scoring for MaxConfidence {
 /// their scores are calibrated probabilities; correlated detectors (two regexes
 /// for the same pattern) inflate the score. Per-recognizer reliability is *not*
 /// a fusion concern, scale individual recognizers' scores beforehand with a
-/// [`Calibrated`]. Associative, so it composes consistently across a cluster
-/// of three or more.
+/// [`Calibrated`]. Associative, so it composes consistently across a cluster of
+/// three or more.
 ///
 /// [`Calibrated`]: crate::decorator::calibrated::Calibrated
 #[derive(Debug, Clone, Copy, Default, Component)]

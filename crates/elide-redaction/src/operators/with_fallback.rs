@@ -1,23 +1,23 @@
-//! [`TryOperator`] and [`WithFallback`]: an operator that may decline a
-//! value, plus a wrapper that runs another operator when it does.
+//! [`TryOperator`] and [`WithFallback`]: an operator that may decline a value,
+//! plus a wrapper that runs another operator when it does.
 //!
-//! Some operators only apply to values of a certain *shape*, [`Clamp`]
-//! reshapes numbers, [`GeneralizeDate`] reshapes dates. When the value isn't
-//! that shape (a non-numeric age, a free-text date), the operator hasn't
-//! *failed*; it simply doesn't apply, and something else should decide
-//! what happens to that value.
+//! Some operators only apply to values of a certain *shape*, [`Clamp`] reshapes
+//! numbers, [`GeneralizeDate`] reshapes dates. When the value isn't that shape
+//! (a non-numeric age, a free-text date), the operator hasn't *failed*; it
+//! simply doesn't apply, and something else should decide what happens to that
+//! value.
 //!
-//! A raw "try the next operator when this one errors" chain can't express
-//! this: it can't tell "not applicable" (a routing decision) from a *hard*
-//! error, a key fetch timed out, encryption failed, that must abort the
-//! redaction rather than be silently swallowed into a weaker treatment.
-//! So the two are kept distinct:
+//! A raw "try the next operator when this one errors" chain can't express this:
+//! it can't tell "not applicable" (a routing decision) from a *hard* error, a
+//! key fetch timed out, encryption failed, that must abort the redaction rather
+//! than be silently swallowed into a weaker treatment. So the two are kept
+//! distinct:
 //!
-//! - [`TryOperator`] refines [`Operator`] with [`try_anonymize`], which
-//!   returns [`Attempt::Declined`] for "not applicable", separate from `Err`.
-//! - [`WithFallback`] wraps a [`TryOperator`] and any [`Operator`],
-//!   including a caller's own, running the fallback exactly when the
-//!   primary declines. A genuine `Err` from either side still propagates.
+//! - [`TryOperator`] refines [`Operator`] with [`try_anonymize`], which returns
+//!   [`Attempt::Declined`] for "not applicable", separate from `Err`.
+//! - [`WithFallback`] wraps a [`TryOperator`] and any [`Operator`], including a
+//!   caller's own, running the fallback exactly when the primary declines. A
+//!   genuine `Err` from either side still propagates.
 //!
 //! [`try_anonymize`]: TryOperator::try_anonymize
 //! [`Clamp`]: super::Clamp
@@ -40,16 +40,16 @@ pub enum Attempt<R> {
 
 /// An [`Operator`] that may decline to apply to a given value.
 ///
-/// The refinement for operators like [`Clamp`] and [`GeneralizeDate`] that
-/// only reshape values of a particular shape. [`try_anonymize`] returns
-/// [`Attempt::Applied`] when it applied, [`Attempt::Declined`] when the
-/// value wasn't its shape, a distinct, first-class outcome, and `Err` only
-/// for a genuine failure.
+/// The refinement for operators like [`Clamp`] and [`GeneralizeDate`] that only
+/// reshape values of a particular shape. [`try_anonymize`] returns
+/// [`Attempt::Applied`] when it applied, [`Attempt::Declined`] when the value
+/// wasn't its shape, a distinct, first-class outcome, and `Err` only for a
+/// genuine failure.
 ///
-/// It is a supertrait of [`Operator`]: a `TryOperator` *is* an operator.
-/// Its [`Operator::anonymize`] is the "used on its own" behaviour (these
-/// operators erase a declined value, the safe default); wrap it in
-/// [`WithFallback`] to choose a different treatment for declined values.
+/// It is a supertrait of [`Operator`]: a `TryOperator` *is* an operator. Its
+/// [`Operator::anonymize`] is the "used on its own" behaviour (these operators
+/// erase a declined value, the safe default); wrap it in [`WithFallback`] to
+/// choose a different treatment for declined values.
 ///
 /// [`try_anonymize`]: TryOperator::try_anonymize
 /// [`Clamp`]: super::Clamp
@@ -59,8 +59,7 @@ pub trait TryOperator<M: Modality>: Operator<M> {
     /// when this operator doesn't apply to `data`.
     ///
     /// [`Attempt::Declined`] means "not my shape", defer to a fallback. It is
-    /// never used for a real failure; that is an `Err`, which aborts the
-    /// batch.
+    /// never used for a real failure; that is an `Err`, which aborts the batch.
     fn try_anonymize(
         &self,
         entity: &Entity<M>,
@@ -70,11 +69,11 @@ pub trait TryOperator<M: Modality>: Operator<M> {
 
 /// Runs a [`TryOperator`], falling back to another [`Operator`] if it declines.
 ///
-/// Runs `primary` first. When it produces a replacement, that is the
-/// result. When it *declines* (`try_anonymize` returns [`Attempt::Declined`], the
-/// value wasn't the primary's shape), `fallback` runs instead. The
-/// fallback is any [`Operator`], so a caller composes their own treatment
-/// for the leftover values:
+/// Runs `primary` first. When it produces a replacement, that is the result.
+/// When it *declines* (`try_anonymize` returns [`Attempt::Declined`], the value
+/// wasn't the primary's shape), `fallback` runs instead. The fallback is any
+/// [`Operator`], so a caller composes their own treatment for the leftover
+/// values:
 ///
 /// ```
 /// # use elide_redaction::operators::{Clamp, Remove, WithFallback};
@@ -83,8 +82,8 @@ pub trait TryOperator<M: Modality>: Operator<M> {
 /// # let _ = op;
 /// ```
 ///
-/// A hard error from either operator still propagates, only the primary's
-/// "not applicable" is caught here.
+/// A hard error from either operator still propagates, only the primary's "not
+/// applicable" is caught here.
 #[derive(Debug, Clone)]
 pub struct WithFallback<P, F> {
     primary: P,
@@ -133,8 +132,8 @@ where
 /// Build the composite operator id for a [`WithFallback`], naming both the
 /// primary and the fallback with their versions (e.g.
 /// `generalize_date@1.0.0-or-else-remove@1.0.0`). Folding in each operand's
-/// version keeps the audit trail exact: it records which build of *both*
-/// paths a value could have taken, not just their names.
+/// version keeps the audit trail exact: it records which build of *both* paths
+/// a value could have taken, not just their names.
 fn composite_id(primary: &ComponentId, fallback: &ComponentId) -> ComponentId {
     ComponentId::new(format!("{primary}-or-else-{fallback}"), "1.0.0")
 }

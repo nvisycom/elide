@@ -10,13 +10,15 @@ use crate::Orchestrator;
 use crate::part_id::PartId;
 use crate::pipeline::BoxFuture;
 
-/// A recursive walk of a document's part tree, driving a [`PartVisitor`] at each
-/// leaf.
+/// A recursive walk of a document's part tree, driving a [`PartVisitor`] at
+/// each leaf.
 ///
 /// Bundles the two things constant across the recursion — the `orchestrator`
-/// (for decoding blobs) and the `visitor` (the per-phase leaf behavior)
-/// — so [`parts`](Self::parts) recurses on `self` with only the document and
-/// its prefix as its moving cursor.
+/// (for decoding blobs) and the `visitor` (the per-phase leaf behavior) — so
+/// [`parts`] recurses on `self` with only the document and its prefix as its
+/// moving cursor.
+///
+/// [`parts`]: Self::parts
 pub(crate) struct Walk<'a, V: PartVisitor> {
     orchestrator: &'a Orchestrator,
     visitor: &'a mut V,
@@ -34,18 +36,19 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
     /// Walk `document`'s part tree under `prefix`, driving the visitor at each
     /// leaf.
     ///
-    /// Streams of a level are collected and handed to
-    /// [`visit_streams`](PartVisitor::visit_streams) together; blobs are
-    /// decoded (through the orchestrator's registry) into their own child
-    /// documents and recursed (post-order), each child then offered to
-    /// [`fold_child`](PartVisitor::fold_child). Returns whether anything in this
-    /// subtree changed the document, threaded up so a parent folds a child back
-    /// only when its recursion changed it.
+    /// Streams of a level are collected and handed to [`visit_streams`]
+    /// together; blobs are decoded (through the orchestrator's registry) into
+    /// their own child documents and recursed (post-order), each child then
+    /// offered to [`fold_child`]. Returns whether anything in this subtree
+    /// changed the document, threaded up so a parent folds a child back only
+    /// when its recursion changed it.
     ///
     /// A blob whose path is deeper than [`MAX_CONTAINER_DEPTH`] is a hard
-    /// error. A blob no codec
-    /// can read is offered to the visitor as [`Child::Unredactable`]; any other
-    /// decode failure is a hard error.
+    /// error. A blob no codec can read is offered to the visitor as
+    /// [`Child::Unredactable`]; any other decode failure is a hard error.
+    ///
+    /// [`visit_streams`]: PartVisitor::visit_streams
+    /// [`fold_child`]: PartVisitor::fold_child
     pub(crate) fn parts<'s>(
         &'s mut self,
         document: &'s mut Document,
@@ -169,9 +172,9 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
 /// document whose own format refuses it (an office package with a part or
 /// vocabulary nobody reviewed) is an error to its caller, while the same
 /// document embedded in another is unreadable content of its parent, stripped
-/// and recorded as [`HiddenContent::Unreadable`] so the parent still redacts.
-/// A resource limit is different: a decompression bomb nested anywhere fails
-/// the whole document rather than be quietly dropped.
+/// and recorded as [`HiddenContent::Unreadable`] so the parent still redacts. A
+/// resource limit is different: a decompression bomb nested anywhere fails the
+/// whole document rather than be quietly dropped.
 fn is_undecodable(error: &Error) -> bool {
     matches!(
         error.kind(),

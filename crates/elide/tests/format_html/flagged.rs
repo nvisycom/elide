@@ -1,5 +1,6 @@
 //! Flagged HTML hidden content through the public facade: a `<meta>` field and
-//! a comment under the dispositions, and the review edits, that decide its fate.
+//! a comment under the dispositions, and the review edits, that decide its
+//! fate.
 
 use std::ops::Range;
 
@@ -73,8 +74,8 @@ async fn redact(raw: &str, policy: HiddenContentPolicy, scope: Scope) -> String 
     Run::analyze(raw, policy, scope).await.redact().await
 }
 
-/// A scanned `<meta>` field is text recognizers read, so a declared catalog does
-/// not erase it without a finding.
+/// A scanned `<meta>` field is text recognizers read, so a declared catalog
+/// does not erase it without a finding.
 #[tokio::test]
 async fn scan_as_content_keeps_a_meta_field_nothing_detects() {
     let raw =

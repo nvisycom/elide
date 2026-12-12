@@ -1,12 +1,11 @@
-//! Per-modality pipeline and its type-erased form, used by the
-//! [`Orchestrator`] to drive a document's streams across two phases
-//! (analyze, then apply).
+//! Per-modality pipeline and its type-erased form, used by the [`Orchestrator`]
+//! to drive a document's streams across two phases (analyze, then apply).
 //!
 //! [`ModalityPipeline`] is the concrete typed pipeline (an [`Analyzer`] + an
 //! [`Anonymizer`]); [`erased`] boxes it behind [`ErasedPipeline`] so the
-//! orchestrator can store one per modality and match a stream to it
-//! without naming the modality, and runs [`flagged`] beside the analyzer to
-//! make entities of the hidden content a format labels; [`metadata`] holds the
+//! orchestrator can store one per modality and match a stream to it without
+//! naming the modality, and runs [`flagged`] beside the analyzer to make
+//! entities of the hidden content a format labels; [`metadata`] holds the
 //! built-in metadata pipeline.
 //!
 //! [`Orchestrator`]: super::Orchestrator

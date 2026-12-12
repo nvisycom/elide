@@ -18,8 +18,8 @@ shipped_pattern!(
     fn organisationsnummer from "../../../assets/patterns/se/finance/organisationsnummer.toml"
 );
 shipped_pattern!(
-    /// Postnummer, 5-digit postal code in `XXX XX` rendering
-    /// (Postnord standard).
+    /// Postnummer, 5-digit postal code in `XXX XX` rendering (Postnord
+    /// standard).
     fn postnummer from "../../../assets/patterns/se/contact/postnummer.toml"
 );
 

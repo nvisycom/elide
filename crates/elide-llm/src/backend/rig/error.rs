@@ -103,8 +103,8 @@ impl Fault {
         }
     }
 
-    /// A JSON parse failure: its category and position, not the message,
-    /// which quotes the value it failed on.
+    /// A JSON parse failure: its category and position, not the message, which
+    /// quotes the value it failed on.
     fn json(error: &serde_json::Error) -> Self {
         let category = match error.classify() {
             Category::Io => "an I/O error",
@@ -152,8 +152,8 @@ fn body_code(body: &str) -> Option<String> {
 }
 
 /// `code` when it is a short identifier (`rate_limit_exceeded`,
-/// `ThrottlingException`), never free text: a provider may fill its code
-/// from the reply body, which echoes the document.
+/// `ThrottlingException`), never free text: a provider may fill its code from
+/// the reply body, which echoes the document.
 fn identifier(code: &str) -> Option<String> {
     let is_identifier = !code.is_empty()
         && code.len() <= 64
@@ -163,9 +163,9 @@ fn identifier(code: &str) -> Option<String> {
     is_identifier.then(|| code.to_owned())
 }
 
-/// The kind of the first I/O error in `err`'s source chain (`connection
-/// refused`, `timed out`). The client's own message is not kept: it names the
-/// request URL, which can carry credentials.
+/// The kind of the first I/O error in `err`'s source chain
+/// (`connection refused`, `timed out`). The client's own message is not kept:
+/// it names the request URL, which can carry credentials.
 fn io_kind(err: &(dyn StdError + 'static)) -> Option<io::ErrorKind> {
     let mut next = Some(err);
     while let Some(err) = next {
@@ -193,8 +193,8 @@ fn http(err: &HttpClientError) -> Error {
 
 /// The transport fault for an HTTP client failure. A failed status keeps the
 /// status, not the body; a client failure keeps the kind of its I/O cause, not
-/// its message; protocol messages name no content and are kept. A failure of
-/// a kind rig adds later is a client failure, its message unkept.
+/// its message; protocol messages name no content and are kept. A failure of a
+/// kind rig adds later is a client failure, its message unkept.
 fn transport(err: &HttpClientError) -> Fault {
     match err {
         HttpClientError::InvalidStatusCodeWithDetails { status, .. } => {

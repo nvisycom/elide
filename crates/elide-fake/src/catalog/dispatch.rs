@@ -1,14 +1,13 @@
 //! Locale-dispatch macro for fake-rs fakers.
 //!
-//! Each `fake` locale (`EN`, `FR_FR`, …) implements a different set
-//! of `*GenFn` trait gates per faker, so a generic function bounded
-//! on [`fake::locales::Data`] can't reach every faker. The
-//! [`fan_locale!`] macro fans a single faker constructor across all
-//! 14 [`Locale`] variants at the call site.
+//! Each `fake` locale (`EN`, `FR_FR`, …) implements a different set of `*GenFn`
+//! trait gates per faker, so a generic function bounded on
+//! [`fake::locales::Data`] can't reach every faker. The [`fan_locale!`] macro
+//! fans a single faker constructor across all 14 [`Locale`] variants at the
+//! call site.
 //!
-//! The macro is self-contained, it imports `fake::Fake` and every
-//! locale constant it needs into the expansion's scope, so callers
-//! don't have to.
+//! The macro is self-contained, it imports `fake::Fake` and every locale
+//! constant it needs into the expansion's scope, so callers don't have to.
 //!
 //! [`Locale`]: crate::locale::Locale
 

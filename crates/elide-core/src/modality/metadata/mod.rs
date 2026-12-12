@@ -1,10 +1,11 @@
-//! [`Metadata`] modality: a document's named out-of-band fields, addressed by key.
+//! [`Metadata`] modality: a document's named out-of-band fields, addressed by
+//! key.
 //!
 //! Formats carry metadata separate from their content: a photo's EXIF tags, a
 //! file's inode timestamps and provenance attributes, a Word document's core
 //! properties. Each such field is a `key -> value` pair that can name a person,
-//! place, device, or time just as content can, so a field is a redaction subject
-//! in its own right.
+//! place, device, or time just as content can, so a field is a redaction
+//! subject in its own right.
 //!
 //! All metadata fields share one shape, a keyed text value ([`MetadataData`]),
 //! so they are one modality, [`Metadata`]. A value is text and is recognized

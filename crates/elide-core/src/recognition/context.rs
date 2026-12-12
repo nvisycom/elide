@@ -50,9 +50,9 @@ impl<'a> Context<'a> {
         self.scope
     }
 
-    /// Caller-asserted document-level classification tags for this
-    /// analysis (e.g. `"medical"`). Distinct from the entity types to emit,
-    /// those are [`target_labels`].
+    /// Caller-asserted document-level classification tags for this analysis
+    /// (e.g. `"medical"`). Distinct from the entity types to emit, those are
+    /// [`target_labels`].
     ///
     /// [`target_labels`]: Self::target_labels
     #[must_use]
@@ -82,10 +82,10 @@ impl<'a> Context<'a> {
         self.scope.catalog.refs().collect()
     }
 
-    /// The entity types to emit, as full [`Label`]s, so a prompt or backend
-    /// can render each label's localized display name and description in the
-    /// call's primary language (English fallback) while still keying on the
-    /// stable id. The catalog's labels, cloned.
+    /// The entity types to emit, as full [`Label`]s, so a prompt or backend can
+    /// render each label's localized display name and description in the call's
+    /// primary language (English fallback) while still keying on the stable id.
+    /// The catalog's labels, cloned.
     #[must_use]
     pub fn target_label_defs(&self) -> Vec<Label> {
         self.scope.catalog.iter().cloned().collect()
@@ -107,15 +107,15 @@ impl<'a> Context<'a> {
         Languages::new(self.scope.languages(), subject.detected_languages())
     }
 
-    /// Whether a recognizer rule scoped to `allowed` countries should run
-    /// for this call.
+    /// Whether a recognizer rule scoped to `allowed` countries should run for
+    /// this call.
     ///
-    /// - An empty `allowed` list means the rule is jurisdiction-agnostic
-    ///   and always runs.
-    /// - When `allowed` is non-empty and the scope asserts countries, the
-    ///   rule runs when any asserted country is in `allowed`.
-    /// - When the scope asserts no countries, the rule still runs: we
-    ///   can't disprove applicability without an assertion.
+    /// - An empty `allowed` list means the rule is jurisdiction-agnostic and
+    ///   always runs.
+    /// - When `allowed` is non-empty and the scope asserts countries, the rule
+    ///   runs when any asserted country is in `allowed`.
+    /// - When the scope asserts no countries, the rule still runs: we can't
+    ///   disprove applicability without an assertion.
     #[must_use]
     pub fn applies_to_country(&self, allowed: &[CountryCode]) -> bool {
         if allowed.is_empty() || self.scope.countries.is_empty() {

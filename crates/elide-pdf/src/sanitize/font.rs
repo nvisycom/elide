@@ -1,6 +1,6 @@
-//! Fonts as the rebuild copies them: a Type3 font's glyph procedures
-//! rebuilt as content, and a simple font's glyphs and widths pinned, so
-//! every viewer selects and places them as the reader does.
+//! Fonts as the rebuild copies them: a Type3 font's glyph procedures rebuilt as
+//! content, and a simple font's glyphs and widths pinned, so every viewer
+//! selects and places them as the reader does.
 
 use std::iter;
 
@@ -17,11 +17,14 @@ use crate::pdf::writer::compressed;
 
 impl<'a> Builder<'a> {
     /// A font, a Type3 font's glyph procedures rebuilt as content with names
-    /// resolved in its own resources, else in `at`'s scope. A simple font
-    /// is given what the reader takes from its face or program: a standard
-    /// face's glyphs and widths ([`pin`](Self::pin)), or what the program it
-    /// embeds gives ([`pin_program`](Self::pin_program)), so every viewer
-    /// selects and places its glyphs as the reader does.
+    /// resolved in its own resources, else in `at`'s scope. A simple font is
+    /// given what the reader takes from its face or program: a standard face's
+    /// glyphs and widths ([`pin`]), or what the program it embeds gives
+    /// ([`pin_program`]), so every viewer selects and places its glyphs as the
+    /// reader does.
+    ///
+    /// [`pin`]: Self::pin
+    /// [`pin_program`]: Self::pin_program
     pub(super) fn font<'s>(&mut self, dict: &'s Dictionary, at: At<'_, 's>) -> Result<Object>
     where
         'a: 's,
@@ -67,13 +70,16 @@ impl<'a> Builder<'a> {
     }
 
     /// Rebuild the Type3 font `dict`'s glyph procedures, copied as `out`, as
-    /// content with names resolved in its own resources, else in `at`'s
-    /// scope. The procedures share one resource dictionary, so the names
-    /// they are rebuilt with are given across all of them.
+    /// content with names resolved in its own resources, else in `at`'s scope.
+    /// The procedures share one resource dictionary, so the names they are
+    /// rebuilt with are given across all of them.
     ///
     /// # Errors
     ///
-    /// As [`content`](Self::content) and [`charge`](Self::charge).
+    /// As [`content`] and [`charge`].
+    ///
+    /// [`content`]: Self::content
+    /// [`charge`]: Self::charge
     fn glyph_procedures<'s>(
         &mut self,
         dict: &'s Dictionary,
@@ -116,16 +122,19 @@ impl<'a> Builder<'a> {
     }
 
     /// Pin the glyphs of `font`, which names the standard face `standard` and
-    /// embeds no program, copied as `out`: an explicit `/Encoding` naming
-    /// every code's glyph (`.notdef` for none), and a descriptor of its own
-    /// whose flags make every reader take that encoding as it is (a TrueType
-    /// font without one is given one). Every viewer then selects the glyphs
-    /// the reader does, where without them each supplies its own. The descriptor is the font's own because its flags depend on
-    /// the font: another font sharing the source's keeps a copy of its own.
+    /// embeds no program, copied as `out`: an explicit `/Encoding` naming every
+    /// code's glyph (`.notdef` for none), and a descriptor of its own whose
+    /// flags make every reader take that encoding as it is (a TrueType font
+    /// without one is given one). Every viewer then selects the glyphs the
+    /// reader does, where without them each supplies its own. The descriptor is
+    /// the font's own because its flags depend on the font: another font
+    /// sharing the source's keeps a copy of its own.
     ///
     /// # Errors
     ///
     /// [`ErrorKind::ResourceLimit`] if what it writes is past the copy budget.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn pin<'s>(
         &mut self,
         standard: Standard,
@@ -170,17 +179,19 @@ impl<'a> Builder<'a> {
 
     /// Pin what the program the simple `font` embeds gives, copied as `out`:
     /// its widths, when the font gives none of its own, and, where a Type1
-    /// font's encoding leaves codes to the program's built-in one, every
-    /// code's glyph name as an explicit `/Encoding` (`.notdef` for none). The
-    /// reader then reads the font as it is written, and never the program.
+    /// font's encoding leaves codes to the program's built-in one, every code's
+    /// glyph name as an explicit `/Encoding` (`.notdef` for none). The reader
+    /// then reads the font as it is written, and never the program.
     ///
     /// The program is decoded within the copy budget, and charged to it, for
     /// each font that needs it: fonts sharing one program each read it.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`] if the program, or what is written, is
-    /// past the copy budget.
+    /// [`ErrorKind::ResourceLimit`] if the program, or what is written, is past
+    /// the copy budget.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn pin_program(&mut self, font: &Dictionary, out: &mut Dictionary) -> Result<()> {
         let source = self.source;
         if !Program::needed(source, font) {
@@ -201,12 +212,14 @@ impl<'a> Builder<'a> {
         Ok(())
     }
 
-    /// Pin `names`, one glyph name for each code (`.notdef` for none), as
-    /// the explicit `/Encoding` of the font copied as `out`.
+    /// Pin `names`, one glyph name for each code (`.notdef` for none), as the
+    /// explicit `/Encoding` of the font copied as `out`.
     ///
     /// # Errors
     ///
     /// [`ErrorKind::ResourceLimit`] if it is past the copy budget.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn differences<'n>(
         &mut self,
         names: impl Iterator<Item = Option<&'n str>> + Clone,
@@ -230,6 +243,8 @@ impl<'a> Builder<'a> {
     /// # Errors
     ///
     /// [`ErrorKind::ResourceLimit`] if they are past the copy budget.
+    ///
+    /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
     fn widths(&mut self, widths: &[f64; 256], out: &mut Dictionary) -> Result<()> {
         self.charge((widths.len() + 2) * VALUE_COST)?;
         out.set("FirstChar", 0);

@@ -1,6 +1,5 @@
-//! JSON: the handler that streams a document's keys, string values, and
-//! scalars as text and splices redactions back at their exact source
-//! positions.
+//! JSON: the handler that streams a document's keys, string values, and scalars
+//! as text and splices redactions back at their exact source positions.
 //!
 //! [`Stream<Text>`] is the capability surface; replacements written during
 //! redaction use [`TextReplacement`].

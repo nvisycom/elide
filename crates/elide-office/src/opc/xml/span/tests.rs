@@ -15,8 +15,8 @@ fn an_attribute_span_reads_literal_whitespace_as_a_space() {
     assert_eq!(offsets.raw_ranges(5..8), vec![(start + 5)..(start + 8)]);
 }
 
-/// A literal CR-LF pair reads as one space, as `attribute_value` reads
-/// it, and that space lifts back to both bytes.
+/// A literal CR-LF pair reads as one space, as `attribute_value` reads it, and
+/// that space lifts back to both bytes.
 #[test]
 fn an_attribute_span_reads_a_crlf_pair_as_one_space() {
     let raw = "<a v=\"Jane\r\nRoe&amp;\r\r\nx\"/>";
@@ -34,8 +34,8 @@ fn an_attribute_span_reads_a_crlf_pair_as_one_space() {
     assert_eq!(offsets.raw_ranges(9..12), vec![(start + 14)..(start + 18)]);
 }
 
-/// A text span with an HTML entity does not decode, whatever quick-xml
-/// features the build unifies: XML defines no `&eacute;`.
+/// A text span with an HTML entity does not decode, whatever quick-xml features
+/// the build unifies: XML defines no `&eacute;`.
 #[test]
 fn a_text_span_with_an_html_entity_is_unreadable() {
     let raw = "<a>Jos&eacute;</a>";
@@ -79,8 +79,7 @@ fn a_leading_bom_shifts_text_spans_onto_the_original_bytes() {
     assert_eq!(&raw[spans[0].range.clone()], "alice@example.com");
 }
 
-/// The text and passage of each span of `raw`, separators as their
-/// character.
+/// The text and passage of each span of `raw`, separators as their character.
 fn passages(raw: &str) -> Vec<(String, Passage)> {
     text_spans(raw)
         .unwrap()
@@ -207,8 +206,8 @@ fn whitespace_between_runs_is_not_text() {
     );
 }
 
-/// Where `raw` needs [`PRESERVE_SPACE`] for `text` written as the text
-/// of its first `x`.
+/// Where `raw` needs [`PRESERVE_SPACE`] for `text` written as the text of its
+/// first `x`.
 fn preserve_space_at(raw: &str, text: &str) -> Option<usize> {
     let start = raw.find("x<").unwrap();
     CollapsingRuns::read(raw)
@@ -232,8 +231,8 @@ fn preserve_space_is_left_alone_where_it_is_said_or_not_needed() {
     assert_eq!(preserve_space_at(drawing, " x"), None);
 }
 
-/// A prefix is resolved where the element is written: a nested
-/// redeclaration decides, not the first declaration in the part.
+/// A prefix is resolved where the element is written: a nested redeclaration
+/// decides, not the first declaration in the part.
 #[test]
 fn preserve_space_resolves_a_redeclared_prefix() {
     let elsewhere = r#"<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:r><w:t xmlns:w="urn:vendor">x</w:t></w:r></w:p>"#;
@@ -304,8 +303,7 @@ fn relationship_target_ignores_a_target_substring_inside_another_value() {
     assert_eq!(&raw[spans[0].range.clone()], "mailto:real@example.com");
 }
 
-/// A strict external hyperlink's target is surfaced as a transitional
-/// one's.
+/// A strict external hyperlink's target is surfaced as a transitional one's.
 #[test]
 fn a_strict_hyperlink_target_is_surfaced() {
     let raw = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink" Target="mailto:jane@example.com" TargetMode="External"/></Relationships>"#;
@@ -317,8 +315,8 @@ fn a_strict_hyperlink_target_is_surfaced() {
     );
 }
 
-/// A hyperlink's type and mode are read as XML reads them, references
-/// decoded, and a qualified attribute does not shadow the unqualified one.
+/// A hyperlink's type and mode are read as XML reads them, references decoded,
+/// and a qualified attribute does not shadow the unqualified one.
 #[test]
 fn a_hyperlink_target_is_surfaced_however_its_type_is_spelled() {
     for attributes in [
@@ -338,8 +336,8 @@ fn a_hyperlink_target_is_surfaced_however_its_type_is_spelled() {
     }
 }
 
-/// What is surfaced is what the package reads: a relationship nested
-/// below the root's entries, or in another namespace, is not one.
+/// What is surfaced is what the package reads: a relationship nested below the
+/// root's entries, or in another namespace, is not one.
 #[test]
 fn a_relationship_the_package_does_not_read_is_not_surfaced() {
     let raw = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships" xmlns:v="urn:vendor"><v:x><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="mailto:a@example.com" TargetMode="External"/></v:x><v:Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="mailto:b@example.com" TargetMode="External"/></Relationships>"#;

@@ -1,19 +1,18 @@
 //! The common imports for assembling a detection and redaction pipeline.
 //!
-//! A `use elide::prelude::*;` brings the engines ([`Analyzer`],
-//! [`Anonymizer`], [`Deanonymizer`], [`Orchestrator`], and the
-//! [`FormatRegistry`] that decodes a [`Document`] under a [`HiddenContentPolicy`]
-//! and its [`Disposition`]s),
-//! the error types, the [`Recognizer`]/[`Operator`]/[`Modality`] contracts
-//! and the [`Scope`] they run against, the reconciliation [`Layer`]s with
-//! their usual strategies, and the common vocabulary, the modality markers
-//! (`Text`, `Metadata`, and the feature-gated `Image`/`Audio`/`Tabular`), `Entity`,
+//! A `use elide::prelude::*;` brings the engines ([`Analyzer`], [`Anonymizer`],
+//! [`Deanonymizer`], [`Orchestrator`], and the [`FormatRegistry`] that decodes
+//! a [`Document`] under a [`HiddenContentPolicy`] and its [`Disposition`]s),
+//! the error types, the [`Recognizer`]/[`Operator`]/[`Modality`] contracts and
+//! the [`Scope`] they run against, the reconciliation [`Layer`]s with their
+//! usual strategies, and the common vocabulary, the modality markers (`Text`,
+//! `Metadata`, and the feature-gated `Image`/`Audio`/`Tabular`), `Entity`,
 //! `LabelRef`, `LabelCatalog`, the [`builtins`] label set,
-//! `Confidence`/`ConfidenceThreshold`,
-//! and `LanguageClaim`/`LanguageTag`. The [`operators`] module comes along too, so
-//! `prelude::operators::*` reaches the concrete operators without the longer
-//! path. The concrete recognizers and backends are left out, they vary per
-//! use case and a few names collide, so import those from [`recognition`].
+//! `Confidence`/`ConfidenceThreshold`, and `LanguageClaim`/`LanguageTag`. The
+//! [`operators`] module comes along too, so `prelude::operators::*` reaches the
+//! concrete operators without the longer path. The concrete recognizers and
+//! backends are left out, they vary per use case and a few names collide, so
+//! import those from [`recognition`].
 //!
 //! [`Analyzer`]: crate::detection::Analyzer
 //! [`Anonymizer`]: crate::redaction::Anonymizer

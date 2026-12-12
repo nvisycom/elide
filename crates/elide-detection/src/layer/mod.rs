@@ -7,18 +7,18 @@
 //!
 //! 1. [`overlap`], decide what happens to overlapping entities: cluster them
 //!    ([`GroupPredicate`]), fuse each cluster of the same finding
-//!    ([`FuseLayer`]), and arbitrate cross-label pairs ([`Reconciler`]):
-//!    keep, contest, or resolve.
+//!    ([`FuseLayer`]), and arbitrate cross-label pairs ([`Reconciler`]): keep,
+//!    contest, or resolve.
 //! 2. [`filter`], drop entities below a confidence threshold.
 //!
 //! A recognizer whose scores run differently from the others' is calibrated
 //! before any layer, by wrapping it in a [`Calibrated`].
 //!
-//! Each stage implements [`Layer`], a middleware over the rest of the stack:
-//! it records its decisions in a [`LayerOutput`], hands them to [`Next`],
-//! which runs the layers after it on what it kept, and returns the
-//! [`Outcome`] that comes back. Stages are pure and synchronous, reached
-//! through their submodules (e.g. [`overlap::ReconcileLayer`]).
+//! Each stage implements [`Layer`], a middleware over the rest of the stack: it
+//! records its decisions in a [`LayerOutput`], hands them to [`Next`], which
+//! runs the layers after it on what it kept, and returns the [`Outcome`] that
+//! comes back. Stages are pure and synchronous, reached through their
+//! submodules (e.g. [`overlap::ReconcileLayer`]).
 //!
 //! [`Analyzer`]: crate::Analyzer
 //! [`GroupPredicate`]: overlap::group::GroupPredicate
@@ -42,9 +42,9 @@ pub use self::chain::{Next, Outcome};
 /// What one [`Layer`] decided per entity: kept, rejected, or superseded.
 ///
 /// A layer records each decision with [`keep`], [`reject`], or [`supersede`],
-/// and hands the output to [`Next::run`], which threads the kept entities
-/// into the next layer and records a [`Dropped`] event naming the layer on
-/// each of the rest.
+/// and hands the output to [`Next::run`], which threads the kept entities into
+/// the next layer and records a [`Dropped`] event naming the layer on each of
+/// the rest.
 ///
 /// [`Dropped`]: elide_core::audit::detection::Dropped
 /// [`keep`]: Self::keep
@@ -54,8 +54,8 @@ pub use self::chain::{Next, Outcome};
 pub struct LayerOutput<M: Modality> {
     /// Entities that survived the layer.
     pub(crate) kept: Vec<Entity<M>>,
-    /// Entities the layer removed, each with the entity that took its place,
-    /// if any.
+    /// Entities the layer removed, each with the entity that took its place, if
+    /// any.
     pub(crate) dropped: Vec<(Entity<M>, Option<Uuid>)>,
 }
 
@@ -116,20 +116,19 @@ impl<M: Modality> From<Vec<Entity<M>>> for LayerOutput<M> {
 ///
 /// A layer takes the working set of entities and decides each one's fate in a
 /// [`LayerOutput`], then hands it to [`Next::run`], which runs the rest of the
-/// stack on what it kept and returns their [`Outcome`]; a layer that only
-/// acts on that outcome passes the entities on as they are. Stages are
-/// **pure and synchronous**, they operate over a `Vec<Entity<M>>` in memory
-/// with no I/O, so unlike recognition there is no async here. They see the
-/// request's [`Context`], as recognizers do.
+/// stack on what it kept and returns their [`Outcome`]; a layer that only acts
+/// on that outcome passes the entities on as they are. Stages are **pure and
+/// synchronous**, they operate over a `Vec<Entity<M>>` in memory with no I/O,
+/// so unlike recognition there is no async here. They see the request's
+/// [`Context`], as recognizers do.
 ///
 /// Concrete layers: [`FuseLayer`] (fuse each cluster of the same finding),
 /// [`ReconcileLayer`] (keep, contest, or resolve each overlapping pair),
-/// [`ThresholdLayer`] (drop by confidence), [`Discard`] (leave drops out of
-/// the analysis), and [`CatalogFilter`] (drop what the request did not ask
-/// for), which the analyzer runs innermost, after every other.
+/// [`ThresholdLayer`] (drop by confidence), [`Discard`] (leave drops out of the
+/// analysis), and [`CatalogFilter`] (drop what the request did not ask for),
+/// which the analyzer runs innermost, after every other.
 ///
-/// A layer is a [`Component`]: its [`id`](Component::id) names it on
-/// everything it drops.
+/// A layer is a [`Component`]: its [`id`] names it on everything it drops.
 ///
 /// ```ignore
 /// impl<M: Modality> Layer<M> for MinLength {
@@ -148,9 +147,10 @@ impl<M: Modality> From<Vec<Entity<M>>> for LayerOutput<M> {
 /// [`ThresholdLayer`]: filter::ThresholdLayer
 /// [`CatalogFilter`]: filter::CatalogFilter
 /// [`Discard`]: filter::Discard
+/// [`id`]: Component::id
 pub trait Layer<M: Modality>: Component + Send + Sync {
-    /// Decide the fate of each of `entities` in the request `ctx`, and run
-    /// the layers after it, `next`, on what it keeps.
+    /// Decide the fate of each of `entities` in the request `ctx`, and run the
+    /// layers after it, `next`, on what it keeps.
     fn apply(&self, entities: Vec<Entity<M>>, ctx: &Context<'_>, next: Next<'_, M>) -> Outcome<M>;
 }
 

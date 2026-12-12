@@ -4,17 +4,19 @@
 //! on the clusters:
 //!
 //! - [`FuseLayer`] fuses each cluster into one entity, over the union of its
-//!   spans, pooling confidence with a [`Scoring`](scoring::Scoring): the same
-//!   finding reported more than once (by default, [`SameLabel`](group::SameLabel)
-//!   overlaps).
+//!   spans, pooling confidence with a [`Scoring`][scoring::Scoring]: the same
+//!   finding reported more than once (by default, [`SameLabel`] overlaps).
 //! - [`ReconcileLayer`] arbitrates each pair in a cluster with a
 //!   [`Reconciler`]: keep both, contest, or resolve to a winner (by default,
 //!   [`CrossLabel`] overlaps).
 //!
 //! The [`Reconciler`]s, [`Structural`], [`Exclusive`], [`Permissive`], sit here
-//! at the root. The customization traits live in topic modules: [`group`] (which
-//! entities cluster), [`scoring`] (how fusion pools confidences), and
+//! at the root. The customization traits live in topic modules: [`group`]
+//! (which entities cluster), [`scoring`] (how fusion pools confidences), and
 //! [`tiebreaker`] (how a conflict picks a winner).
+//!
+//! [`SameLabel`]: group::SameLabel
+//! [scoring::Scoring]: scoring::Scoring
 
 pub mod group;
 pub mod scoring;
@@ -91,9 +93,9 @@ where
 /// It clusters overlapping entities, then disposes of each pair with a
 /// [`Reconciler`] (keep both, contest, or resolve to a winner).
 ///
-/// Generic over the grouping `G` (by default [`CrossLabel`]: different
-/// labels, overlapping) and the reconciler `R`; see the [module docs]. Each
-/// loser is dropped in its winner's favor. The layer is identified by its
+/// Generic over the grouping `G` (by default [`CrossLabel`]: different labels,
+/// overlapping) and the reconciler `R`; see the [module docs]. Each loser is
+/// dropped in its winner's favor. The layer is identified by its
 /// [`Reconciler`].
 ///
 /// [module docs]: self
@@ -105,8 +107,8 @@ pub struct ReconcileLayer<G = CrossLabel, R = Structural> {
 }
 
 impl<R> ReconcileLayer<CrossLabel, R> {
-    /// A reconcile layer over cross-label overlaps, disposing of each pair
-    /// with `reconciler` (typically a [`Structural`]).
+    /// A reconcile layer over cross-label overlaps, disposing of each pair with
+    /// `reconciler` (typically a [`Structural`]).
     pub fn new(reconciler: R) -> Self {
         Self {
             group: CrossLabel,

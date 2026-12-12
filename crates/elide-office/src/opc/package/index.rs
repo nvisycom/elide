@@ -27,8 +27,7 @@ pub(crate) struct RelsPart {
 /// What reaches a part through the package's relationships.
 #[derive(Default)]
 struct Incoming {
-    /// The relationships that target the part, as far as they decide its
-    /// kind.
+    /// The relationships that target the part, as far as they decide its kind.
     reached: Reached,
     /// Whether the source of one of them has comments.
     from_commented: bool,
@@ -51,9 +50,11 @@ impl Index {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the package, its content-types
+    /// [`ErrorKind::MalformedInput`] if the package, its content-types
     /// manifest, or a relationships part cannot be read, or a size cap is
     /// exceeded.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn read(document: &[u8]) -> Result<Self> {
         let parts = archive::read(
             document,
@@ -85,9 +86,9 @@ impl Index {
 
     /// What reaches each part a relationship targets.
     ///
-    /// Only parts the package holds get an entry: a target it lacks is no
-    /// part to classify, and keyed anyway it would grow the index past what
-    /// the archive's size caps bound.
+    /// Only parts the package holds get an entry: a target it lacks is no part
+    /// to classify, and keyed anyway it would grow the index past what the
+    /// archive's size caps bound.
     fn read_incoming(&self) -> HashMap<PartPath, Incoming> {
         let present: HashSet<&PartPath> = self.parts.iter().map(|part| &part.path).collect();
         let mut incoming: HashMap<PartPath, Incoming> = HashMap::new();
@@ -127,8 +128,8 @@ impl Index {
         self.content_types.of(part)
     }
 
-    /// Whether `part` holds XML: its content type is an XML type, or the
-    /// legacy VML drawing type (XML that predates the `+xml` naming).
+    /// Whether `part` holds XML: its content type is an XML type, or the legacy
+    /// VML drawing type (XML that predates the `+xml` naming).
     pub(crate) fn is_xml(&self, part: &PartPath) -> bool {
         !part.is_content_types() && self.content_type(part).is_some_and(ContentType::is_xml)
     }
@@ -137,9 +138,8 @@ impl Index {
     ///
     /// The content type decides, with the relationship that reaches the part
     /// where the content type cannot (the thumbnail, an imported chunk). A
-    /// legacy VML drawing of a part that has comments holds that part's
-    /// comment shapes, the comment text mirrored as drawn boxes, so it is
-    /// comments too.
+    /// legacy VML drawing of a part that has comments holds that part's comment
+    /// shapes, the comment text mirrored as drawn boxes, so it is comments too.
     pub(crate) fn kind(&self, part: &PartPath) -> PartKind {
         let incoming = self.incoming.get(part);
         let content_type = self.content_type(part);

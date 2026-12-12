@@ -1,7 +1,7 @@
 //! End-to-end TXT codec round-trip: decode → analyze → anonymize → encode.
 //!
-//! The shipped patterns detect the PII spread and the anonymizer rewrites
-//! it, while the surrounding prose passes through unchanged.
+//! The shipped patterns detect the PII spread and the anonymizer rewrites it,
+//! while the surrounding prose passes through unchanged.
 
 use std::assert_matches;
 

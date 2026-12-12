@@ -34,15 +34,15 @@ use self::traversal::{Analyze, Read, Redact, Walk};
 
 /// Drives detection and redaction across a document, part by part.
 ///
-/// Covers a [`Document`]'s own content and its cross-modality container
-/// parts. Built with one [`with_modality`] call per modality the caller wants
+/// Covers a [`Document`]'s own content and its cross-modality container parts.
+/// Built with one [`with_modality`] call per modality the caller wants
 /// redacted, plus a [`with_registry`] for the codec that decodes container
 /// parts. Then run over a document the registry decoded with [`analyze`] +
 /// [`anonymize_with`] (or the [`anonymize`] shorthand), one report per
 /// document. The document's modality is never named at the call site: the
-/// document and every container part are offered to each registered
-/// pipeline until one matches, so the orchestrator works the same whatever a
-/// document turns out to be.
+/// document and every container part are offered to each registered pipeline
+/// until one matches, so the orchestrator works the same whatever a document
+/// turns out to be.
 ///
 /// Holds the [`FormatRegistry`] used to decode each container part and an
 /// erased pipeline per modality, keyed by the modality's [`TypeId`].
@@ -54,9 +54,9 @@ use self::traversal::{Analyze, Read, Redact, Walk};
 /// collaboration, each comment, author, and tracked deletion a format labels is
 /// an entity too, so every orchestrator also drives text, with no recognizers
 /// until [`with_analyzer`] or [`with_modality`] sets some. Every pipeline's
-/// anonymizer ends in a rule erasing flagged hidden content its own rules do not
-/// cover, so a flagged item is redacted unless a caller rule (a [`Keep`], say)
-/// matches it first.
+/// anonymizer ends in a rule erasing flagged hidden content its own rules do
+/// not cover, so a flagged item is redacted unless a caller rule (a [`Keep`],
+/// say) matches it first.
 ///
 /// [`with_modality`]: Orchestrator::with_modality
 /// [`with_registry`]: Orchestrator::with_registry
@@ -71,9 +71,8 @@ use self::traversal::{Analyze, Read, Redact, Walk};
 pub struct Orchestrator {
     registry: FormatRegistry,
     pipelines: HashMap<TypeId, Box<dyn ErasedPipeline>>,
-    /// Rebuilds a serialized [`Report`] or [`Artifacts`], registered
-    /// alongside each pipeline so it covers exactly the orchestrator's
-    /// modalities.
+    /// Rebuilds a serialized [`Report`] or [`Artifacts`], registered alongside
+    /// each pipeline so it covers exactly the orchestrator's modalities.
     schema: Schema,
     scope: Scope,
     review_policy: Arc<dyn ReviewPolicy>,
@@ -98,10 +97,11 @@ impl Default for Orchestrator {
 }
 
 impl Orchestrator {
-    /// A new orchestrator: only the built-in [`Metadata`] pipeline and a [`Text`]
-    /// pipeline that detects nothing and erases only flagged hidden content, an
-    /// empty [`Scope`], and an empty [`FormatRegistry`] (so container parts do
-    /// not decode until one is supplied via [`with_registry`]).
+    /// A new orchestrator: only the built-in [`Metadata`] pipeline and a
+    /// [`Text`] pipeline that detects nothing and erases only flagged hidden
+    /// content, an empty [`Scope`], and an empty [`FormatRegistry`] (so
+    /// container parts do not decode until one is supplied via
+    /// [`with_registry`]).
     ///
     /// [`with_registry`]: Self::with_registry
     /// [`Text`]: elide_core::modality::text::Text
@@ -140,13 +140,15 @@ impl Orchestrator {
     }
 
     /// Set the [`ReviewPolicy`] that decides which edits [`review`] accepts:
-    /// the standard [`Protect`](review::Protect) and [`RequireReason`](review::RequireReason),
-    /// combined with [`and`](ReviewPolicy::and), or a policy of the
-    /// deployment's own.
+    /// the standard [`Protect`] and [`RequireReason`], combined with [`and`],
+    /// or a policy of the deployment's own.
     ///
     /// The default accepts every edit.
     ///
     /// [`review`]: Self::review
+    /// [`Protect`]: review::Protect
+    /// [`RequireReason`]: review::RequireReason
+    /// [`and`]: ReviewPolicy::and
     #[must_use]
     pub fn with_review_policy(mut self, policy: impl ReviewPolicy + 'static) -> Self {
         self.review_policy = Arc::new(policy);
@@ -167,12 +169,12 @@ impl Orchestrator {
     ///
     /// # Panics
     ///
-    /// When another modality is registered under `M`'s
-    /// [name](elide_core::modality::Modality::NAME).
+    /// When another modality is registered under `M`'s [name].
     ///
     /// [`with_analyzer`]: Self::with_analyzer
     /// [`with_anonymizer`]: Self::with_anonymizer
     /// [`Metadata`]: elide_core::modality::metadata::Metadata
+    /// [name]: elide_core::modality::Modality::NAME
     #[must_use]
     pub fn with_modality<M>(mut self, analyzer: Analyzer<M>, anonymizer: Anonymizer<M>) -> Self
     where
@@ -200,11 +202,11 @@ impl Orchestrator {
     ///
     /// # Panics
     ///
-    /// When another modality is registered under `M`'s
-    /// [name](elide_core::modality::Modality::NAME).
+    /// When another modality is registered under `M`'s [name].
     ///
     /// [`analyze`]: Self::analyze
     /// [`with_modality`]: Self::with_modality
+    /// [name]: elide_core::modality::Modality::NAME
     #[must_use]
     pub fn with_analyzer<M>(mut self, analyzer: Analyzer<M>) -> Self
     where
@@ -224,13 +226,14 @@ impl Orchestrator {
     /// analyzer kept; otherwise a new pipeline is created with a no-op
     /// [`Analyzer::new`] as the detection half.
     ///
-    /// For a modality whose entities are supplied out-of-band (a rebuilt report)
-    /// and only redacted: there is no need to fabricate an analyzer.
+    /// For a modality whose entities are supplied out-of-band (a rebuilt
+    /// report) and only redacted: there is no need to fabricate an analyzer.
     ///
     /// # Panics
     ///
-    /// When another modality is registered under `M`'s
-    /// [name](elide_core::modality::Modality::NAME).
+    /// When another modality is registered under `M`'s [name].
+    ///
+    /// [name]: elide_core::modality::Modality::NAME
     #[must_use]
     pub fn with_anonymizer<M>(mut self, anonymizer: Anonymizer<M>) -> Self
     where
@@ -265,8 +268,8 @@ impl Orchestrator {
         self.schema.register::<M>();
     }
 
-    /// The registered pipelines, for the part-walk phases to classify and
-    /// drive streams.
+    /// The registered pipelines, for the part-walk phases to classify and drive
+    /// streams.
     pub(crate) fn pipelines(&self) -> impl Iterator<Item = &dyn ErasedPipeline> {
         self.pipelines.values().map(Box::as_ref)
     }
@@ -288,23 +291,21 @@ impl Orchestrator {
 
     /// Detect the entities of `document`, without redacting them.
     ///
-    /// Covers the document's own content *and* every container part
-    /// whose modality has a registered pipeline. Returns an
-    /// [`AnalyzedDocument`]: its [`report`] to hand to [`anonymize_with`], and
-    /// the [`artifacts`] (the OCR/transcript enrichment) to persist across a
-    /// review gap and pass to [`re_analyze`], which reuses them instead of
-    /// re-enriching.
+    /// Covers the document's own content *and* every container part whose
+    /// modality has a registered pipeline. Returns an [`AnalyzedDocument`]: its
+    /// [`report`] to hand to [`anonymize_with`], and the [`artifacts`] (the
+    /// OCR/transcript enrichment) to persist across a review gap and pass to
+    /// [`re_analyze`], which reuses them instead of re-enriching.
     ///
-    /// The report carries the document's [source](Document::source), so it
-    /// applies to that document alone. The document's own content is the
-    /// [root](PartId::root) part, and each container
-    /// part is keyed by its path beneath it. The document, and each part, is
-    /// offered to every pipeline until one matches its modality; that pipeline
-    /// analyzes it. A document or part with no matching pipeline (or that no
-    /// codec can decode) passes through untouched.
+    /// The report carries the document's [source], so it applies to that
+    /// document alone. The document's own content is the [root] part, and each
+    /// container part is keyed by its path beneath it. The document, and each
+    /// part, is offered to every pipeline until one matches its modality; that
+    /// pipeline analyzes it. A document or part with no matching pipeline (or
+    /// that no codec can decode) passes through untouched.
     ///
     /// Read a part with [`Report::parts`] keyed by its [`PartId`], and change
-    /// what it says with a [`Review`] applied by [`review`](Self::review)
+    /// what it says with a [`Review`] applied by [`review`][Self::review]
     /// before applying.
     ///
     /// [`with_scope`]: Self::with_scope
@@ -312,6 +313,9 @@ impl Orchestrator {
     /// [`re_analyze`]: Self::re_analyze
     /// [`report`]: AnalyzedDocument::report
     /// [`artifacts`]: AnalyzedDocument::artifacts
+    /// [source]: Document::source
+    /// [root]: PartId::root
+    /// [Self::review]: Self::review
     pub async fn analyze(&self, document: &mut Document) -> Result<AnalyzedDocument> {
         // A first pass is a re-run seeded with nothing, so every part enriches
         // from scratch. Sharing the driver keeps the two entry points from
@@ -324,21 +328,25 @@ impl Orchestrator {
     ///
     /// Each group's recognition is seeded with the artifact from `prior`, so
     /// the OCR/transcript is reused rather than recomputed. The re-run
-    /// counterpart to [`analyze`](Self::analyze), for detection separated in
-    /// time from a first pass: after the review gap, re-run recognition (with
-    /// another recognizer, say) without paying for OCR/STT again.
+    /// counterpart to [`analyze`], for detection separated in time from a first
+    /// pass: after the review gap, re-run recognition (with another recognizer,
+    /// say) without paying for OCR/STT again.
     ///
     /// A group `prior` has no artifact for, a part it never analyzed, re-runs
     /// from an empty (default) artifact, i.e. it re-enriches. The report
-    /// [lists](crate::report::Analyzed::enrichers) this orchestrator's
-    /// enrichers for each modality either way, what `prior` restored taken as
-    /// theirs, unless the scope's catalog is empty and nothing ran.
+    /// [lists] this orchestrator's enrichers for each modality either way, what
+    /// `prior` restored taken as theirs, unless the scope's catalog is empty
+    /// and nothing ran.
     ///
     /// # Errors
     ///
-    /// [`Mismatch`](elide_core::ErrorKind::Mismatch) when `prior` was produced
-    /// from another document (another [source](Document::source)): its
-    /// content would be read as this one's.
+    /// [`Mismatch`] when `prior` was produced from another document (another
+    /// [source]): its content would be read as this one's.
+    ///
+    /// [`analyze`]: Self::analyze
+    /// [lists]: crate::report::Analyzed::enrichers
+    /// [`Mismatch`]: elide_core::ErrorKind::Mismatch
+    /// [source]: Document::source
     pub async fn re_analyze(
         &self,
         document: &mut Document,
@@ -352,13 +360,16 @@ impl Orchestrator {
         self.drive(document, Some(prior)).await
     }
 
-    /// The shared analyze driver behind [`analyze`](Self::analyze) and
-    /// [`re_analyze`](Self::re_analyze): drive the document's own content and
-    /// every container part through the matching pipeline, each seeded with its
-    /// prior enrichment from `prior` (none on a first pass, so every group
-    /// enriches from scratch). The seeded artifact is downcast against the
-    /// group's modality by the erased pipeline, so a `prior` entry for a
-    /// different modality is no seed and that group re-enriches.
+    /// The shared analyze driver behind [`analyze`] and [`re_analyze`]: drive
+    /// the document's own content and every container part through the matching
+    /// pipeline, each seeded with its prior enrichment from `prior` (none on a
+    /// first pass, so every group enriches from scratch). The seeded artifact
+    /// is downcast against the group's modality by the erased pipeline, so a
+    /// `prior` entry for a different modality is no seed and that group
+    /// re-enriches.
+    ///
+    /// [`analyze`]: Self::analyze
+    /// [`re_analyze`]: Self::re_analyze
     async fn drive(
         &self,
         document: &mut Document,
@@ -397,9 +408,9 @@ impl Orchestrator {
     /// back up the document's part tree; re-encode the document
     /// (`document.encode()`) to serialize the result.
     ///
-    /// A stream is redacted in place through the pipeline for its modality;
-    /// a blob is decoded into its own child document, redacted the same
-    /// way, re-encoded, and folded back into its parent via its `replace_blob`. A
+    /// A stream is redacted in place through the pipeline for its modality; a
+    /// blob is decoded into its own child document, redacted the same way,
+    /// re-encoded, and folded back into its parent via its `replace_blob`. A
     /// document's own `encode` then writes it out post-order, so a nested
     /// document re-encodes (carrying its *own* redaction) before the level
     /// above writes it.
@@ -412,13 +423,14 @@ impl Orchestrator {
     /// # Errors
     ///
     /// [`Mismatch`] when the report was made from another document (another
-    /// [source](Document::source)); [`MalformedInput`] when a report part with
-    /// entities cannot be applied: no pipeline is registered for its modality,
-    /// its stream is of another modality, or it names no part of `document`.
-    /// The document may already be partly redacted then; do not encode it.
+    /// [source]); [`MalformedInput`] when a report part with entities cannot be
+    /// applied: no pipeline is registered for its modality, its stream is of
+    /// another modality, or it names no part of `document`. The document may
+    /// already be partly redacted then; do not encode it.
     ///
     /// [`Mismatch`]: elide_core::ErrorKind::Mismatch
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    /// [source]: Document::source
     pub async fn anonymize_with(
         &self,
         document: &mut Document,
@@ -464,25 +476,27 @@ impl Orchestrator {
     /// carries what was decided and why, never who decided it, so it cannot
     /// speak for anyone else. A certificate shows `by` as given, so a
     /// deployment that hands certificates out passes an identifier it is
-    /// willing to show (a role, a pseudonymous id), not an email. Each edit is recorded on the entities it touches,
-    /// naming `by` and the edit's reason, and sets what it changes: an include
-    /// adds an entity, started by an `Included` event, a relabel or relocation
-    /// changes the entity's label or location, and a suppression or a
-    /// confirmation decides whether it is redacted, each as a `Manual` event.
-    /// Edits apply in order, each checked against the policy as the edits
-    /// before it left the part. The review applies whole or not at all: a
-    /// refused edit leaves the report as it was.
+    /// willing to show (a role, a pseudonymous id), not an email. Each edit is
+    /// recorded on the entities it touches, naming `by` and the edit's reason,
+    /// and sets what it changes: an include adds an entity, started by an
+    /// `Included` event, a relabel or relocation changes the entity's label or
+    /// location, and a suppression or a confirmation decides whether it is
+    /// redacted, each as a `Manual` event. Edits apply in order, each checked
+    /// against the policy as the edits before it left the part. The review
+    /// applies whole or not at all: a refused edit leaves the report as it was.
     ///
     /// # Errors
     ///
-    /// [`Mismatch`](elide_core::ErrorKind::Mismatch) when the review was made
-    /// against another report, or an earlier version of this one;
-    /// [`NotFound`](elide_core::ErrorKind::NotFound) when an edit names an
-    /// entity its part does not hold, or a part the report holds as another
-    /// modality; [`MalformedInput`](elide_core::ErrorKind::MalformedInput) when
-    /// `by` is blank or an include reuses an entity id;
-    /// [`Refused`](elide_core::ErrorKind::Refused) when the policy refuses an
-    /// edit.
+    /// [`Mismatch`] when the review was made against another report, or an
+    /// earlier version of this one; [`NotFound`] when an edit names an entity
+    /// its part does not hold, or a part the report holds as another modality;
+    /// [`MalformedInput`] when `by` is blank or an include reuses an entity id;
+    /// [`Refused`] when the policy refuses an edit.
+    ///
+    /// [`Mismatch`]: elide_core::ErrorKind::Mismatch
+    /// [`NotFound`]: elide_core::ErrorKind::NotFound
+    /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    /// [`Refused`]: elide_core::ErrorKind::Refused
     pub fn review(&self, report: &mut Report, review: &Review, by: &str) -> Result<()> {
         let reviewer = Reviewer {
             policy: self.review_policy.as_ref(),
@@ -506,13 +520,13 @@ impl Orchestrator {
     ///
     /// # Errors
     ///
-    /// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) when a part's
-    /// entities are not of the modality the report keys it under (a hand-built
-    /// or deserialized report).
+    /// [`MalformedInput`] when a part's entities are not of the modality the
+    /// report keys it under (a hand-built or deserialized report).
     ///
     /// [`anonymize_with`]: Self::anonymize_with
     /// [`with_scope`]: Self::with_scope
     /// [`Anonymizer::pick`]: elide_redaction::Anonymizer::pick
+    /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn pick(&self, report: &mut Report) -> Result<()> {
         for entities in report.parts.values_mut() {
             if let Some(pipeline) = self.pipelines.get(&entities.modality()) {
@@ -528,15 +542,14 @@ impl Orchestrator {
     ///
     /// The random-access counterpart to the redaction walk: a review layer
     /// reads what an entity covers (its matched text, its cell) from the
-    /// document it was detected in, before [`anonymize_with`] changes it.
-    /// Parts inside embedded files are reached the way [`analyze`] reached
-    /// them; an embedding holding no part to read is not decoded.
+    /// document it was detected in, before [`anonymize_with`] changes it. Parts
+    /// inside embedded files are reached the way [`analyze`] reached them; an
+    /// embedding holding no part to read is not decoded.
     ///
     /// A location fails on its own, so one unreadable location costs only its
-    /// own read: [`NotFound`](elide_core::ErrorKind::NotFound) when its part is
-    /// not in `document`, and [`MalformedInput`](elide_core::ErrorKind::MalformedInput)
-    /// when the part is not of modality `M` or the location addresses nothing
-    /// in it.
+    /// own read: [`NotFound`] when its part is not in `document`, and
+    /// [`MalformedInput`] when the part is not of modality `M` or the location
+    /// addresses nothing in it.
     ///
     /// # Errors
     ///
@@ -545,6 +558,8 @@ impl Orchestrator {
     ///
     /// [`analyze`]: Self::analyze
     /// [`anonymize_with`]: Self::anonymize_with
+    /// [`NotFound`]: elide_core::ErrorKind::NotFound
+    /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub async fn read<M: Modality>(
         &self,
         document: &mut Document,
@@ -560,12 +575,12 @@ impl Orchestrator {
     /// Detect and redact `document` in one call, with no review.
     ///
     /// Convenience: [`analyze`] then [`anonymize_with`] with no editing step.
-    /// Returns the [`AppliedReport`], whose entities carry the full audit
-    /// trail (recognition through redaction).
+    /// Returns the [`AppliedReport`], whose entities carry the full audit trail
+    /// (recognition through redaction).
     ///
     /// Use the two phases directly when you need to inspect or edit the
-    /// detected entities (drop a false positive, retag) between detection
-    /// and redaction.
+    /// detected entities (drop a false positive, retag) between detection and
+    /// redaction.
     ///
     /// [`analyze`]: Self::analyze
     /// [`anonymize_with`]: Self::anonymize_with
@@ -574,20 +589,21 @@ impl Orchestrator {
         self.anonymize_with(document, analyzed.report).await
     }
 
-    /// The [`Schema`] for this orchestrator's modalities, to
-    /// rebuild a serialized [`Report`], [`Review`], or [`Artifacts`] against
-    /// exactly the modalities it registers pipelines for.
+    /// The [`Schema`] for this orchestrator's modalities, to rebuild a
+    /// serialized [`Report`], [`Review`], or [`Artifacts`] against exactly the
+    /// modalities it registers pipelines for.
     ///
     /// The round trip for a review layer: [`analyze`], store the report and
-    /// keep its [digest](Report::digest), read it back against that digest,
-    /// [`review`] it with the reviewer's [`Review`], and [`anonymize_with`] it.
-    /// Persist the [`artifacts`] the same way to hand to [`re_analyze`].
+    /// keep its [digest], read it back against that digest, [`review`] it with
+    /// the reviewer's [`Review`], and [`anonymize_with`] it. Persist the
+    /// [`artifacts`] the same way to hand to [`re_analyze`].
     ///
     /// [`analyze`]: Self::analyze
     /// [`review`]: Self::review
     /// [`anonymize_with`]: Self::anonymize_with
     /// [`re_analyze`]: Self::re_analyze
     /// [`artifacts`]: AnalyzedDocument::artifacts
+    /// [digest]: Report::digest
     #[must_use]
     pub fn schema(&self) -> &Schema {
         &self.schema

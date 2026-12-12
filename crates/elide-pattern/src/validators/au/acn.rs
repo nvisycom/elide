@@ -1,8 +1,7 @@
 //! Australian Company Number (ACN) validator.
 //!
-//! 9 digits issued by ASIC. Algorithm: weighted sum of the first
-//! 8 digits with `[8, 7, 6, 5, 4, 3, 2, 1]`; check digit equals
-//! `(10 - sum mod 10) mod 10`.
+//! 9 digits issued by ASIC. Algorithm: weighted sum of the first 8 digits with
+//! `[8, 7, 6, 5, 4, 3, 2, 1]`; check digit equals `(10 - sum mod 10) mod 10`.
 
 const WEIGHTS: [u32; 8] = [8, 7, 6, 5, 4, 3, 2, 1];
 

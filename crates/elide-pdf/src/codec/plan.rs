@@ -1,5 +1,5 @@
-//! [`Plan`]: everything an encode writes into a decoded document,
-//! applied in one pass over one copy of it and saved once.
+//! [`Plan`]: everything an encode writes into a decoded document, applied in
+//! one pass over one copy of it and saved once.
 
 use elide_core::Result;
 
@@ -19,8 +19,8 @@ pub(super) struct Plan {
     pub(super) images: Vec<ImageReplacement>,
     /// Embedded images no codec could read, removed.
     pub(super) removed_images: Vec<ImageId>,
-    /// Pages redacted from their render, each replaced by it with the
-    /// regions the image pipeline redacted painted over.
+    /// Pages redacted from their render, each replaced by it with the regions
+    /// the image pipeline redacted painted over.
     #[cfg(feature = "render")]
     pub(super) scanned: Vec<ScannedPage>,
     /// The scale the rendered pages were rendered at.
@@ -48,18 +48,20 @@ impl Plan {
     }
 
     /// `pdf` with the redaction applied: the glyphs of the detected text
-    /// deleted (located through `blocks`, its [`Text`](crate::content::text::Text)),
-    /// the redacted images and rendered pages written back, the unreadable
-    /// images removed, and the attachments replaced or dropped.
+    /// deleted (located through `blocks`, its [`Text`]), the redacted images
+    /// and rendered pages written back, the unreadable images removed, and the
+    /// attachments replaced or dropped.
     ///
     /// # Errors
     ///
-    /// As each redaction:
-    /// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a
-    /// replacement or removal names nothing in the document, or a detected
-    /// glyph cannot be found;
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
-    /// content stream cannot be rewritten or the document cannot be saved.
+    /// As each redaction: [`ErrorKind::Redaction`] if a replacement or removal
+    /// names nothing in the document, or a detected glyph cannot be found;
+    /// [`ErrorKind::MalformedInput`] if a content stream cannot be rewritten or
+    /// the document cannot be saved.
+    ///
+    /// [`Text`]: crate::content::text::Text
+    /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(super) fn apply(&self, pdf: &Pdf, blocks: &[TextBlock]) -> Result<Pdf> {
         let mut edit = pdf.edit();
         edit.redact(TextRedaction {

@@ -6,9 +6,8 @@ use super::super::luhn::luhn;
 
 /// Return `true` if `value` is a valid 10-digit US NPI.
 ///
-/// The CMS algorithm prepends the constant `"80840"` to the
-/// 10-digit identifier and runs the standard Luhn checksum on
-/// the resulting 15-digit string.
+/// The CMS algorithm prepends the constant `"80840"` to the 10-digit identifier
+/// and runs the standard Luhn checksum on the resulting 15-digit string.
 ///
 /// Whitespace and `-` separators are stripped before validation.
 pub fn npi(value: &str) -> bool {

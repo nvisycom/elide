@@ -1,5 +1,5 @@
-//! The [`Sha2Hash`] operator: replace the matched value with a one-way
-//! SHA-2 hash.
+//! The [`Sha2Hash`] operator: replace the matched value with a one-way SHA-2
+//! hash.
 
 use bytes::Bytes;
 use elide_core::entity::Entity;

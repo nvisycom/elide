@@ -25,8 +25,10 @@ use crate::buffer::Untagged;
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a tag block's declared size overruns the
+/// [`ErrorKind::MalformedInput`] if a tag block's declared size overruns the
 /// file.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 #[cfg(feature = "mp3")]
 pub(crate) fn strip_mp3(bytes: &[u8]) -> Result<Untagged> {
     let mut tags = 0;
@@ -73,11 +75,11 @@ const LAME_EXTENSION_LEN: usize = 36;
 /// Blank the encoder version a LAME tag records in an MP3's first frame,
 /// returning whether there was one to blank.
 ///
-/// The Xing/Info frame opening an MP3 is a silent frame that holds what a player
-/// needs (the frame count and seek table, the encoder delay and padding for
-/// gapless playback) and, in its LAME extension, the encoder's name and version
-/// (`LAME3.100`, `Lavc58.91`). Decoders read the delay and padding only when
-/// the name is a known encoder, so the four-byte family stays and only the
+/// The Xing/Info frame opening an MP3 is a silent frame that holds what a
+/// player needs (the frame count and seek table, the encoder delay and padding
+/// for gapless playback) and, in its LAME extension, the encoder's name and
+/// version (`LAME3.100`, `Lavc58.91`). Decoders read the delay and padding only
+/// when the name is a known encoder, so the four-byte family stays and only the
 /// version that fingerprints the tool chain is blanked. The tag's CRC is then
 /// recomputed, so a decoder still trusts the rest of the tag.
 #[cfg(feature = "mp3")]
@@ -270,8 +272,10 @@ const WAV_PADDING_CHUNKS: [&[u8; 4]; 3] = [b"JUNK", b"PAD ", b"FLLR"];
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes are not a RIFF `WAVE` file or a
+/// [`ErrorKind::MalformedInput`] if the bytes are not a RIFF `WAVE` file or a
 /// chunk overruns it.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 #[cfg(feature = "wav")]
 pub(crate) fn strip_wav(bytes: &[u8]) -> Result<Untagged> {
     if bytes.len() < 12 || !bytes.starts_with(b"RIFF") || &bytes[8..12] != b"WAVE" {

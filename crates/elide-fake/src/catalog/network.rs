@@ -39,9 +39,9 @@ pub(super) fn device_id<R: RngExt + ?Sized>(rng: &mut R) -> String {
     Builder::from_random_bytes(bytes).into_uuid().to_string()
 }
 
-/// Strip characters that aren't valid in a DNS label
-/// (RFC 1035: ASCII letters, digits, and hyphens), and trim leading
-/// or trailing hyphens. Returns lowercase output.
+/// Strip characters that aren't valid in a DNS label (RFC 1035: ASCII letters,
+/// digits, and hyphens), and trim leading or trailing hyphens. Returns
+/// lowercase output.
 fn sanitise_hostname_label(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {

@@ -1,11 +1,11 @@
-//! What is read from a CMap's own bytes, past what hayro-cmap and lopdf read
-//! of it: its codespace, and how many codes it maps.
+//! What is read from a CMap's own bytes, past what hayro-cmap and lopdf read of
+//! it: its codespace, and how many codes it maps.
 //!
 //! A CMap's codespace (9.7.6.2) says which byte sequences are codes, and how
-//! long each is, so a composite font's string splits into its codes whether
-//! or not the CMap maps each one to a CID. hayro-cmap reads a CMap's mappings
-//! but keeps its codespace to itself, so the ranges of a CMap a font embeds
-//! are read here from the same bytes. A predefined CMap (one named, or one an
+//! long each is, so a composite font's string splits into its codes whether or
+//! not the CMap maps each one to a CID. hayro-cmap reads a CMap's mappings but
+//! keeps its codespace to itself, so the ranges of a CMap a font embeds are
+//! read here from the same bytes. A predefined CMap (one named, or one an
 //! embedded CMap names by `usecmap`) maps every code of its codespace, so its
 //! mappings split codes alone.
 //!
@@ -31,8 +31,8 @@ impl Codespace {
     }
 
     /// The codespace the CMap `data` declares, read past its comments and
-    /// strings, or `None` when it declares more than [`MAX_RANGES`] ranges,
-    /// so no code is split by part of its codespace.
+    /// strings, or `None` when it declares more than [`MAX_RANGES`] ranges, so
+    /// no code is split by part of its codespace.
     pub(crate) fn read(data: &[u8]) -> Option<Self> {
         let mut ranges = Vec::new();
         let mut in_section = false;
@@ -61,8 +61,8 @@ impl Codespace {
         Some(Self { ranges })
     }
 
-    /// The length of the code `bytes` begins with: the shortest that falls
-    /// in a range, each byte between that range's bounds for it.
+    /// The length of the code `bytes` begins with: the shortest that falls in a
+    /// range, each byte between that range's bounds for it.
     pub(crate) fn code_len(&self, bytes: &[u8]) -> Option<usize> {
         (1..=4).find(|&len| {
             let Some(code) = bytes.get(..len) else {
@@ -79,11 +79,11 @@ impl Codespace {
     }
 }
 
-/// How many codes the CMap `data` maps, at least: one for each `bfchar`
-/// entry (a pair of hex strings), and the codes each `bfrange` entry spans
-/// (a `<lo> <hi>` pair of hex strings of one length opening it); `None` when
-/// a `bfrange` holds a hex string that can't be read as one, so its entries
-/// can't be told apart to count.
+/// How many codes the CMap `data` maps, at least: one for each `bfchar` entry
+/// (a pair of hex strings), and the codes each `bfrange` entry spans (a
+/// `<lo> <hi>` pair of hex strings of one length opening it); `None` when a
+/// `bfrange` holds a hex string that can't be read as one, so its entries can't
+/// be told apart to count.
 pub(crate) fn mapped_codes(data: &[u8]) -> Option<u64> {
     // Each `bfrange` entry's tokens: a hex string's bytes, or `None` for an
     // array of destinations.
@@ -126,8 +126,8 @@ pub(crate) fn mapped_codes(data: &[u8]) -> Option<u64> {
     Some(count.saturating_add(char_strings / 2))
 }
 
-/// A token of a CMap, as far as it is read: a keyword, a hex string's bytes,
-/// a hex string holding more than hex digits, an array, or anything else.
+/// A token of a CMap, as far as it is read: a keyword, a hex string's bytes, a
+/// hex string holding more than hex digits, an array, or anything else.
 enum Token<'a> {
     Keyword(&'a [u8]),
     Hex(Vec<u8>),
@@ -157,8 +157,8 @@ impl<'a> Tokens<'a> {
     }
 
     /// Move past the array whose `[` was just read. Its contents are tokens
-    /// too, so a `]` in a comment or a string inside it does not end it;
-    /// nested arrays are counted rather than recursed into.
+    /// too, so a `]` in a comment or a string inside it does not end it; nested
+    /// arrays are counted rather than recursed into.
     fn past_array(&mut self) {
         let mut depth = 1usize;
         while depth > 0 {
@@ -180,8 +180,8 @@ impl<'a> Tokens<'a> {
         }
     }
 
-    /// The index past the literal string opening at `start`: its balancing
-    /// `)`, past escaped bytes and nested parentheses.
+    /// The index past the literal string opening at `start`: its balancing `)`,
+    /// past escaped bytes and nested parentheses.
     fn past_string(&self, start: usize) -> usize {
         let mut depth = 0usize;
         let mut i = start;
@@ -277,8 +277,8 @@ fn hex(digits: &[u8]) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
-    /// A codespace of one- and two-byte codes splits each by its first byte;
-    /// a range in a comment or a string is none.
+    /// A codespace of one- and two-byte codes splits each by its first byte; a
+    /// range in a comment or a string is none.
     #[test]
     fn codes_split_by_their_range() {
         let space = Codespace::read(
@@ -292,8 +292,8 @@ mod tests {
         assert_eq!(space.code_len(&[0xFF, 0xFF]), None);
     }
 
-    /// A `]` in a comment or a string inside a `bfrange` array does not end
-    /// it, so no entry after the array is read from inside it or missed.
+    /// A `]` in a comment or a string inside a `bfrange` array does not end it,
+    /// so no entry after the array is read from inside it or missed.
     #[test]
     fn an_array_ends_at_its_own_bracket() {
         let data = b"2 beginbfrange\n<01> <02> [<0041> % ] <00> <FFFF>\n(]) <0042>]\n\
@@ -314,8 +314,7 @@ mod tests {
         );
     }
 
-    /// A codespace past the range limit is not read in part; one at it is
-    /// read.
+    /// A codespace past the range limit is not read in part; one at it is read.
     #[test]
     fn too_many_ranges_are_refused() {
         let ranges = "<00> <01>\n".repeat(MAX_RANGES + 1);

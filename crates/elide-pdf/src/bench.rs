@@ -41,8 +41,8 @@ pub fn parse(content: &[u8]) -> Result<usize> {
 }
 
 impl Opened {
-    /// Rebuild the document without its hidden content, as decoding does
-    /// before anything reads it.
+    /// Rebuild the document without its hidden content, as decoding does before
+    /// anything reads it.
     ///
     /// # Errors
     ///
@@ -144,8 +144,8 @@ impl TextLayer {
         self.len() == 0
     }
 
-    /// A detection of every word of at least `shortest` characters, a
-    /// redaction load shaped like real findings.
+    /// A detection of every word of at least `shortest` characters, a redaction
+    /// load shaped like real findings.
     pub fn words(&self, shortest: usize) -> Words {
         let mut detections = Vec::new();
         for block in &self.0 {

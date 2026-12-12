@@ -1,12 +1,11 @@
 //! Built-in [`Pattern`] rules, embedded at compile time.
 //!
-//! Accessors are grouped by region, `world::*` for universal
-//! patterns, `<country>::*` (e.g. `us::*`, `uk::*`) for
-//! country-specific ones. Each returns a fresh [`Pattern`] parsed
-//! from a TOML definition under
-//! `assets/patterns/<region>/<domain>/`. The parse happens on
-//! every call, rules are cheap to construct since
-//! [`PatternRecognizer::build`] does the heavy compilation.
+//! Accessors are grouped by region, `world::*` for universal patterns,
+//! `<country>::*` (e.g. `us::*`, `uk::*`) for country-specific ones. Each
+//! returns a fresh [`Pattern`] parsed from a TOML definition under
+//! `assets/patterns/<region>/<domain>/`. The parse happens on every call, rules
+//! are cheap to construct since [`PatternRecognizer::build`] does the heavy
+//! compilation.
 //!
 //! [`Pattern`]: crate::Pattern
 //! [`PatternRecognizer::build`]: crate::PatternRecognizer
@@ -31,12 +30,12 @@ pub mod world;
 
 use crate::Pattern;
 
-/// Helper used by every per-region sub-module to define a shipped
-/// pattern accessor.
+/// Helper used by every per-region sub-module to define a shipped pattern
+/// accessor.
 ///
-/// The `$path` is resolved with `include_str!` against the path
-/// of the file that *expands* the macro, so callers in sub-modules
-/// (e.g. `world.rs`) pass paths relative to themselves.
+/// The `$path` is resolved with `include_str!` against the path of the file
+/// that *expands* the macro, so callers in sub-modules (e.g. `world.rs`) pass
+/// paths relative to themselves.
 macro_rules! shipped_pattern {
     ($(#[$meta:meta])* fn $name:ident from $path:literal) => {
         $(#[$meta])*
@@ -50,8 +49,7 @@ macro_rules! shipped_pattern {
 
 use shipped_pattern;
 
-/// Every built-in pattern shipped by this crate, regardless of
-/// region.
+/// Every built-in pattern shipped by this crate, regardless of region.
 #[must_use]
 pub fn all() -> Vec<Pattern> {
     let mut out = world::all();

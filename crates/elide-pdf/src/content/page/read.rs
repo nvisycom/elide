@@ -1,6 +1,6 @@
-//! Rendering a PDF's pages as the images that replace them: each page
-//! redacted from its render, rendered fresh with the regions redacted on it
-//! painted over.
+//! Rendering a PDF's pages as the images that replace them: each page redacted
+//! from its render, rendered fresh with the regions redacted on it painted
+//! over.
 
 use std::collections::BTreeSet;
 
@@ -11,7 +11,9 @@ use crate::pdf::Pdf;
 use crate::pdf::render::each_page;
 
 /// The `scanned` pages rendered fresh at `scale`, each with the regions
-/// redacted on it painted over; see [`Repaint`](super::Repaint).
+/// redacted on it painted over; see [`Repaint`].
+///
+/// [`Repaint`]: super::Repaint
 pub(super) fn repaint(
     pdf: &Pdf,
     scanned: &[ScannedPage],

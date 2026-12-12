@@ -16,15 +16,14 @@ use super::Dpi;
 /// Whether to render a document's pages to images: never, auto, or always.
 ///
 /// [`Auto`] is the default: use the text layer where it can be placed (redact
-/// by deleting glyphs) and render the other pages, for OCR. [`Always`]
-/// replaces every page by a redacted image of it, detected on what it shows,
-/// whatever its text layer holds, so nothing drawn on a page survives
-/// underneath. [`Never`] renders no page: it deletes glyphs from the text
-/// layer, and leaves a page without one to the redaction of its embedded
-/// images.
+/// by deleting glyphs) and render the other pages, for OCR. [`Always`] replaces
+/// every page by a redacted image of it, detected on what it shows, whatever
+/// its text layer holds, so nothing drawn on a page survives underneath.
+/// [`Never`] renders no page: it deletes glyphs from the text layer, and leaves
+/// a page without one to the redaction of its embedded images.
 ///
-/// Serializes with an internal `kind` tag (`{"kind": "auto"}`, `{"kind":
-/// "always", "dpi": 300}`, `{"kind": "never"}`).
+/// Serializes with an internal `kind` tag (`{"kind": "auto"}`,
+/// `{"kind": "always", "dpi": 300}`, `{"kind": "never"}`).
 ///
 /// [`Auto`]: RasterMode::Auto
 /// [`Always`]: RasterMode::Always
@@ -48,12 +47,13 @@ use super::Dpi;
 )]
 pub enum RasterMode {
     /// Delete the detected glyphs from the text layer, and render each page
-    /// without one at [`Dpi::OCR`] for OCR, replacing it by its redacted
-    /// image where something on it is redacted. A page that draws text whose
-    /// glyphs can't be placed (in a font whose widths can't be known, or
-    /// written vertically) is rendered too, and always replaced; like every
-    /// page of [`Always`](Self::Always), it needs an image pipeline to read it.
-    /// The default.
+    /// without one at [`Dpi::OCR`] for OCR, replacing it by its redacted image
+    /// where something on it is redacted. A page that draws text whose glyphs
+    /// can't be placed (in a font whose widths can't be known, or written
+    /// vertically) is rendered too, and always replaced; like every page of
+    /// [`Always`], it needs an image pipeline to read it. The default.
+    ///
+    /// [`Always`]: Self::Always
     #[default]
     #[cfg_attr(
         feature = "schema",
@@ -69,11 +69,11 @@ pub enum RasterMode {
     Auto,
     /// Render every page at the given [`Dpi`], detect on what it shows (OCR),
     /// and replace it by its render with the detected regions painted over,
-    /// keeping no text layer: the strongest redaction, for documents whose
-    /// text layer is garbled or untrusted. The text layer is never read, so
-    /// one that differs from what the page shows can't hide a value. It needs
-    /// an image pipeline to detect on the renders: a page nothing read is
-    /// refused on encode rather than shipped unredacted.
+    /// keeping no text layer: the strongest redaction, for documents whose text
+    /// layer is garbled or untrusted. The text layer is never read, so one that
+    /// differs from what the page shows can't hide a value. It needs an image
+    /// pipeline to detect on the renders: a page nothing read is refused on
+    /// encode rather than shipped unredacted.
     Always {
         /// Resolution to render pages at; [`Dpi::OCR`] (300) is typical.
         #[cfg_attr(
@@ -91,8 +91,10 @@ pub enum RasterMode {
 impl RasterMode {
     /// Always render at [`Dpi::OCR`] (300), the usual resolution.
     ///
-    /// Sugar for [`always_at`](Self::always_at) at the default resolution; use
-    /// `always_at` to render at a different [`Dpi`].
+    /// Sugar for [`always_at`] at the default resolution; use `always_at` to
+    /// render at a different [`Dpi`].
+    ///
+    /// [`always_at`]: Self::always_at
     pub const fn always() -> Self {
         Self::always_at(Dpi::OCR)
     }

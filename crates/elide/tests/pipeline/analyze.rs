@@ -1,6 +1,6 @@
-//! End-to-end analyzer test: two recognizers find overlapping
-//! `PHONE_NUMBER`s; the analyzer fuses them, and a `ThresholdLayer` drops a
-//! low-confidence stray.
+//! End-to-end analyzer test: two recognizers find overlapping `PHONE_NUMBER`s;
+//! the analyzer fuses them, and a `ThresholdLayer` drops a low-confidence
+//! stray.
 
 use std::assert_matches;
 use std::ops::Range;
@@ -224,8 +224,8 @@ async fn each_recognizer_is_calibrated_on_its_own() {
 /// by the request catalog. This is the `IBAN`-covers-`GB29` case: the caller's
 /// catalog excludes `IBAN` but the recognizer still emits it, so reconciliation
 /// can use it to drop the loose `DRIVERS_LICENSE` prefix before the catalog
-/// restriction removes the `IBAN` itself. The drops tell that chain: the
-/// prefix lost to the `IBAN`, and the `IBAN` was not in the catalog.
+/// restriction removes the `IBAN` itself. The drops tell that chain: the prefix
+/// lost to the `IBAN`, and the `IBAN` was not in the catalog.
 #[tokio::test]
 async fn out_of_catalog_container_subsumes_then_is_culled() {
     // A validated IBAN (0.85) fully containing a loose driver's-license

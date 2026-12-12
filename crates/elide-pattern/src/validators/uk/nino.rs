@@ -1,18 +1,18 @@
 //! UK National Insurance Number prefix validator.
 //!
-//! Reserved-prefix exclusion lives here in the validator because
-//! Rust's `regex` crate does not support look-around.
+//! Reserved-prefix exclusion lives here in the validator because Rust's `regex`
+//! crate does not support look-around.
 
 /// Return `true` when `value`'s two-letter prefix is not a reserved NINO one.
 ///
 /// Reserved prefixes (case-insensitive):
 ///
 /// - Whole pair: `BG`, `GB`, `NK`, `KN`, `NT`, `TN`, `ZZ`.
-/// - First letter `O` (HMRC reserved; not blocked by the regex
-///   character class, which spans `j-p`).
+/// - First letter `O` (HMRC reserved; not blocked by the regex character class,
+///   which spans `j-p`).
 ///
-/// The check is structural only, it does not confirm the
-/// trailing suffix letter or any HMRC issuance state.
+/// The check is structural only, it does not confirm the trailing suffix letter
+/// or any HMRC issuance state.
 pub fn nino(value: &str) -> bool {
     let prefix: String = value
         .chars()

@@ -25,18 +25,19 @@ pub enum OnConflict {
 ///
 /// Reads the geometric relationship between the two locations rather than
 /// treating every overlap as a contest:
-/// - **Nesting**, one location strictly inside the other (a postal code
-///   within an address): a legitimate hierarchy → keep both, *unless* the
-///   contained entity is weaker than its container by at least `margin`
+/// - **Nesting**, one location strictly inside the other (a postal code within
+///   an address): a legitimate hierarchy → keep both, *unless* the contained
+///   entity is weaker than its container by at least `margin`
 ///   (`inner + margin <= outer`), a subsumed junk match that loses.
 /// - **Incidental overlap**, they overlap but their [intersection-over-union]
 ///   is below `threshold`: two distinct findings that merely touch → keep both.
 /// - **Near-coincident**, the same extent or an IoU at or above `threshold`:
 ///   two recognizers claiming substantially the same span with different
 ///   labels, a true conflict → resolved with the tiebreaker, or, after
-///   [`reviewing`](Structural::reviewing), contested for human review.
+///   [`reviewing`], contested for human review.
 ///
 /// [intersection-over-union]: elide_core::modality::Overlap::Crossing
+/// [`reviewing`]: Structural::reviewing
 #[derive(Debug, Clone, Copy, Component)]
 #[component(name = "structural")]
 pub struct Structural<T = HighestConfidence> {
@@ -115,8 +116,8 @@ impl<T> Structural<T> {
         self
     }
 
-    /// Surface true conflicts for the human edit step instead of
-    /// auto-resolving them.
+    /// Surface true conflicts for the human edit step instead of auto-resolving
+    /// them.
     #[must_use]
     pub fn reviewing(mut self) -> Self {
         self.on_conflict = OnConflict::Contest;
@@ -166,8 +167,8 @@ where
 }
 
 impl<T> Structural<T> {
-    /// Settle a true conflict per `on_conflict`: resolve with the tiebreaker, or
-    /// contest for review.
+    /// Settle a true conflict per `on_conflict`: resolve with the tiebreaker,
+    /// or contest for review.
     fn settle<M>(&self, a: &Entity<M>, b: &Entity<M>) -> Disposition
     where
         M: Modality,

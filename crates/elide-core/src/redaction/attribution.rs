@@ -17,8 +17,7 @@ use crate::audit::{AuditHash, AuditHasher};
 /// back to the policy that demanded it.
 ///
 /// The rationale takes one of two shapes, by how much structure the author has:
-/// a [`Freeform`](Attribution::Freeform) label or a formal
-/// [`Cited`](Attribution::Cited) authority. Start one with
+/// a [`Freeform`] label or a formal [`Cited`] authority. Start one with
 /// [`Attribution::freeform`] / [`Attribution::cited`], refine it with the
 /// shape's `with_*` builder, and let it convert into an `Attribution`:
 ///
@@ -31,6 +30,8 @@ use crate::audit::{AuditHash, AuditHasher};
 /// ```
 ///
 /// [`Selected`]: crate::audit::AuditKind::Selected
+/// [`Freeform`]: Attribution::Freeform
+/// [`Cited`]: Attribution::Cited
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
@@ -55,10 +56,11 @@ pub enum Attribution {
     Cited(CitedAttribution),
 }
 
-/// A [`Freeform`](Attribution::Freeform) rationale: a policy label, no
-/// citation.
+/// A [`Freeform`] rationale: a policy label, no citation.
 ///
 /// It may carry a human description too.
+///
+/// [`Freeform`]: Attribution::Freeform
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -79,8 +81,10 @@ pub struct FreeformAttribution {
 }
 
 impl FreeformAttribution {
-    /// A freeform attribution named `name`, with no description. Attach one with
-    /// [`with_description`](Self::with_description).
+    /// A freeform attribution named `name`, with no description. Attach one
+    /// with [`with_description`].
+    ///
+    /// [`with_description`]: Self::with_description
     pub fn new(name: impl Into<HipStr<'static>>) -> Self {
         Self {
             name: name.into(),
@@ -104,10 +108,11 @@ impl FreeformAttribution {
     }
 }
 
-/// A [`Cited`](Attribution::Cited) rationale: an authority and a citation in
-/// it.
+/// A [`Cited`] rationale: an authority and a citation in it.
 ///
 /// It may also carry a rationale for why the citation applies.
+///
+/// [`Cited`]: Attribution::Cited
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -133,7 +138,9 @@ pub struct CitedAttribution {
 
 impl CitedAttribution {
     /// A cited attribution: an `authority` and its `citation`, with no
-    /// rationale. Attach one with [`with_rationale`](Self::with_rationale).
+    /// rationale. Attach one with [`with_rationale`].
+    ///
+    /// [`with_rationale`]: Self::with_rationale
     pub fn new(
         authority: impl Into<HipStr<'static>>,
         citation: impl Into<HipStr<'static>>,
@@ -163,23 +170,29 @@ impl CitedAttribution {
 }
 
 impl Attribution {
-    /// Start a [`Freeform`](Attribution::Freeform) attribution named `name`.
+    /// Start a [`Freeform`] attribution named `name`.
     ///
     /// It returns a [`FreeformAttribution`] to refine (e.g.
-    /// [`with_description`](FreeformAttribution::with_description)) before it
-    /// [converts](From) into an `Attribution`. So
-    /// `Attribution::freeform("gdpr-art-17").with_description("right to
-    /// erasure")` reads naturally where an `Attribution` is expected.
+    /// [`with_description`]) before it [converts] into an `Attribution`. So
+    /// `Attribution::freeform("gdpr-art-17").with_description("right to erasure")`
+    /// reads naturally where an `Attribution` is expected.
+    ///
+    /// [`Freeform`]: Attribution::Freeform
+    /// [`with_description`]: FreeformAttribution::with_description
+    /// [converts]: From
     pub fn freeform(name: impl Into<HipStr<'static>>) -> FreeformAttribution {
         FreeformAttribution::new(name)
     }
 
-    /// Start a [`Cited`](Attribution::Cited) attribution from an `authority`.
+    /// Start a [`Cited`] attribution from an `authority`.
     ///
     /// The `citation` names the passage within it. Returns a
-    /// [`CitedAttribution`] to refine (e.g.
-    /// [`with_rationale`](CitedAttribution::with_rationale)) before it
-    /// [converts](From) into an `Attribution`.
+    /// [`CitedAttribution`] to refine (e.g. [`with_rationale`]) before it
+    /// [converts] into an `Attribution`.
+    ///
+    /// [`Cited`]: Attribution::Cited
+    /// [`with_rationale`]: CitedAttribution::with_rationale
+    /// [converts]: From
     pub fn cited(
         authority: impl Into<HipStr<'static>>,
         citation: impl Into<HipStr<'static>>,
@@ -220,7 +233,8 @@ impl From<CitedAttribution> for Attribution {
 }
 
 /// Fold an optional [`Attribution`] into `out`: a presence byte, then the
-/// attribution's own bytes if present. Shared by every payload that carries one.
+/// attribution's own bytes if present. Shared by every payload that carries
+/// one.
 pub(crate) fn hash_opt(out: &mut AuditHasher, attribution: Option<&Attribution>) {
     match attribution {
         Some(attribution) => {

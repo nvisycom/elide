@@ -19,8 +19,8 @@ use super::{DictionaryExt, DocumentExt};
 /// The keys a font descriptor holds an embedded program under (9.9).
 const FONT_FILES: [&[u8]; 3] = [b"FontFile", b"FontFile2", b"FontFile3"];
 
-/// The font descriptor of `font` (9.8), a composite font's on its
-/// descendant CIDFont.
+/// The font descriptor of `font` (9.8), a composite font's on its descendant
+/// CIDFont.
 pub(crate) fn descriptor<'a>(doc: &'a Document, font: &'a Dictionary) -> Option<&'a Dictionary> {
     let owner = if font.is_subtype(doc, b"Type0") {
         descendant(doc, font)?
@@ -30,8 +30,8 @@ pub(crate) fn descriptor<'a>(doc: &'a Document, font: &'a Dictionary) -> Option<
     owner.resolved_dict(doc, b"FontDescriptor")
 }
 
-/// The program `font`'s descriptor embeds: the stream under one of its
-/// font file keys (9.9).
+/// The program `font`'s descriptor embeds: the stream under one of its font
+/// file keys (9.9).
 pub(crate) fn font_file<'a>(doc: &'a Document, font: &'a Dictionary) -> Option<&'a Stream> {
     let descriptor = descriptor(doc, font)?;
     FONT_FILES
@@ -46,8 +46,8 @@ fn descendant<'a>(doc: &'a Document, font: &'a Dictionary) -> Option<&'a Diction
     doc.resolve_dict(fonts.first()?)
 }
 
-/// The font name `name` without a subset prefix: six upper-case letters and
-/// a `+` (9.6.4).
+/// The font name `name` without a subset prefix: six upper-case letters and a
+/// `+` (9.6.4).
 fn subset_free(name: &[u8]) -> &[u8] {
     match name.split_at_checked(7) {
         Some(([prefix @ .., b'+'], rest)) if prefix.iter().all(u8::is_ascii_uppercase) => rest,

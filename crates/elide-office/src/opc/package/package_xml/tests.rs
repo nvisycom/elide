@@ -5,8 +5,8 @@ const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?
 
 const RELS: &str = r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="t/styles" Target="styles.xml"/><Relationship Id="rId2" Type="t/link" Target="https://example.com" TargetMode="External"/></Relationships>"#;
 
-/// The entries of the manifest `xml`, each as its name and its attributes'
-/// keys and values.
+/// The entries of the manifest `xml`, each as its name and its attributes' keys
+/// and values.
 fn read(xml: &str) -> Vec<(&'static str, Vec<(&'static str, String)>)> {
     entries(xml, &CONTENT_TYPES)
         .unwrap()
@@ -83,8 +83,8 @@ fn an_allowlisted_part_is_a_fixed_point() {
     assert_eq!(allowlisted(&once, &CONTENT_TYPES), once);
 }
 
-/// A truncated part, one without a root, and one with a second root are
-/// refused rather than cut down.
+/// A truncated part, one without a root, and one with a second root are refused
+/// rather than cut down.
 #[test]
 fn a_part_that_is_not_one_whole_root_is_refused() {
     let truncated = r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/>"#;
@@ -100,8 +100,8 @@ fn a_part_that_is_not_one_whole_root_is_refused() {
     assert!(PackageMarkup(&CONTENT_TYPES).apply(twice).is_err());
 }
 
-/// A document type declaration is refused before the root and inside an
-/// entry being cut alike.
+/// A document type declaration is refused before the root and inside an entry
+/// being cut alike.
 #[test]
 fn a_document_type_is_refused() {
     let declared = r#"<!DOCTYPE Types [<!ENTITY x "Jane">]><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>"#;
@@ -121,8 +121,8 @@ fn a_foreign_root_is_refused() {
     assert!(PackageMarkup(&CONTENT_TYPES).apply(raw).is_err());
 }
 
-/// The readers take only what the allowlist keeps: a foreign or nested
-/// entry and a qualified attribute are not read.
+/// The readers take only what the allowlist keeps: a foreign or nested entry
+/// and a qualified attribute are not read.
 #[test]
 fn the_readers_take_only_what_the_allowlist_keeps() {
     let manifest = r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types" xmlns:v="urn:vendor"><Default Extension="xml" ContentType="application/xml"/><v:Override PartName="/word/vendor.xml" ContentType="application/vnd.vendor"/><v:x><Override PartName="/word/nested.xml" ContentType="application/vnd.vendor"/></v:x><Override PartName="/word/document.xml" v:ContentType="application/vnd.vendor"/></Types>"#;

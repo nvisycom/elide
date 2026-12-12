@@ -1,14 +1,14 @@
 //! Parsing a worksheet part into cells, each carrying the byte spans a
 //! redaction needs.
 //!
-//! A cell is `<c r="A1" t="..">…</c>`. Three kinds hold user text: `t="s"` names
-//! a shared string by the index in its `<v>`, `t="inlineStr"` carries the text
-//! directly in `<is>…<t>..</t></is>` (across one or more rich-text runs), and
-//! `t="str"` caches the string result of a formula in `<v>`. Every other cell
-//! (numbers, booleans, errors) holds no free text and is skipped. Row and column
-//! come from the `r` reference, or, when it is omitted, from the enclosing row
-//! and the preceding cell, so a sparse or reference-less sheet is placed
-//! correctly.
+//! A cell is `<c r="A1" t="..">…</c>`. Three kinds hold user text: `t="s"`
+//! names a shared string by the index in its `<v>`, `t="inlineStr"` carries the
+//! text directly in `<is>…<t>..</t></is>` (across one or more rich-text runs),
+//! and `t="str"` caches the string result of a formula in `<v>`. Every other
+//! cell (numbers, booleans, errors) holds no free text and is skipped. Row and
+//! column come from the `r` reference, or, when it is omitted, from the
+//! enclosing row and the preceding cell, so a sparse or reference-less sheet is
+//! placed correctly.
 
 use std::borrow::Cow;
 use std::fmt::Write as _;
@@ -52,7 +52,9 @@ pub(crate) enum CellValue {
 }
 
 impl CellValue {
-    /// The shared-string index of a [`Shared`](Self::Shared) value.
+    /// The shared-string index of a [`Shared`] value.
+    ///
+    /// [`Shared`]: Self::Shared
     pub(crate) fn shared_index(&self) -> Option<usize> {
         match self {
             Self::Shared(index) => Some(*index),
@@ -60,7 +62,9 @@ impl CellValue {
         }
     }
 
-    /// The text of an [`Inline`](Self::Inline) value.
+    /// The text of an [`Inline`] value.
+    ///
+    /// [`Inline`]: Self::Inline
     #[cfg(test)]
     fn inline_text(&self) -> Option<&str> {
         match self {
@@ -72,8 +76,8 @@ impl CellValue {
 
 /// The text-bearing cells of a worksheet part `raw`, in document order.
 ///
-/// quick-xml reports byte positions relative to the text after a leading BOM, so
-/// every recorded span is shifted back onto the original bytes.
+/// quick-xml reports byte positions relative to the text after a leading BOM,
+/// so every recorded span is shifted back onto the original bytes.
 pub(crate) fn parse_cells(raw: &str) -> Result<Vec<SheetCell>> {
     let mut reader = SpannedReader::new(raw);
     let mut cells = Vec::new();
@@ -175,7 +179,8 @@ struct OpenCell {
     cell_type: CellType,
     /// Byte offset where the `<c …>` element begins.
     start: usize,
-    /// Attributes other than `t`, verbatim (values `"`-escaped), for the rewrite.
+    /// Attributes other than `t`, verbatim (values `"`-escaped), for the
+    /// rewrite.
     attributes: String,
     /// Byte offset just past a `<t>` open, while inside it.
     text_open: Option<usize>,
@@ -184,8 +189,8 @@ struct OpenCell {
     text_runs: Vec<Range<usize>>,
     /// Byte offset just past a `<v>` open, while inside it.
     value_open: Option<usize>,
-    /// The inner byte range of a non-empty `<v>`: a shared-string index for
-    /// a `t="s"` cell, a cached string for a `t="str"` one.
+    /// The inner byte range of a non-empty `<v>`: a shared-string index for a
+    /// `t="s"` cell, a cached string for a `t="str"` one.
     value: Option<Range<usize>>,
 }
 
@@ -261,8 +266,8 @@ impl OpenCell {
         })
     }
 
-    /// Finish the cell at its `</c>` end offset, yielding a [`SheetCell`] when it
-    /// carries redactable text (a resolvable shared index, inline text, or a
+    /// Finish the cell at its `</c>` end offset, yielding a [`SheetCell`] when
+    /// it carries redactable text (a resolvable shared index, inline text, or a
     /// cached formula string).
     fn finish(self, raw: &str, end: usize) -> Result<Option<SheetCell>> {
         let value = match self.cell_type {

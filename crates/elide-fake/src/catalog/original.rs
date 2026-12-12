@@ -7,8 +7,11 @@ use std::str::FromStr;
 ///
 /// A thin wrapper over the source string so a generator can inspect it, a bare
 /// `&str` re-parsed at each call is easy to get subtly wrong. Free-form
-/// generators ignore it; structured ones read its shape ([`as_str`](Self::as_str)),
-/// and some (like age) parse a semantic value from it ([`number`](Self::number)).
+/// generators ignore it; structured ones read its shape ([`as_str`]), and some
+/// (like age) parse a semantic value from it ([`number`]).
+///
+/// [`as_str`]: Self::as_str
+/// [`number`]: Self::number
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Original<'a>(&'a str);
 
@@ -38,9 +41,9 @@ impl<'a> Original<'a> {
     /// order of magnitude, so a generator can preserve it. `None` when the
     /// source has no digits.
     ///
-    /// A trailing fractional group (the digits after the *last* `.` or `,`, when
-    /// that group is one or two digits, the shape of a decimal fraction) is
-    /// excluded, so `"$2,000,000.00"` and `"1.234,56 €"` both report `7`.
+    /// A trailing fractional group (the digits after the *last* `.` or `,`,
+    /// when that group is one or two digits, the shape of a decimal fraction)
+    /// is excluded, so `"$2,000,000.00"` and `"1.234,56 €"` both report `7`.
     /// Leading zeros are counted, since an id's width is meaningful even when
     /// zero-padded.
     pub(crate) fn digit_magnitude(&self) -> Option<u32> {
@@ -50,8 +53,8 @@ impl<'a> Original<'a> {
     }
 
     /// Whether the whole-number part is all zeros (`"0"`, `"0.50"`, `"$0.00"`),
-    /// so a magnitude-preserving generator can emit a zero whole part rather than
-    /// inflating it to a nonzero digit.
+    /// so a magnitude-preserving generator can emit a zero whole part rather
+    /// than inflating it to a nonzero digit.
     pub(crate) fn whole_is_zero(&self) -> bool {
         all_zero(strip_fraction(self.0))
     }

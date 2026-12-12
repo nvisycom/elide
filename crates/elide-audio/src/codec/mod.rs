@@ -1,17 +1,17 @@
 //! Codec adapters for audio: the WAV and MP3 formats on the codec contract.
 //!
-//! Each format decodes into a one-stream [`Document`](elide_codec::Document):
-//! the clip, streamed as one chunk and redacted by editing decoded samples, with
-//! its tags stripped at decode under the hidden-content policy.
+//! Each format decodes into a one-stream [`Document`]: the clip, streamed as
+//! one chunk and redacted by editing decoded samples, with its tags stripped at
+//! decode under the hidden-content policy.
 //!
 //! Each format wraps this crate's [`AudioBuffer`] engine, which holds the
 //! encoded bytes and decodes to samples only when a redaction is applied on
 //! encode. The shared body is `AudioDocumentLoader` (`audio_loader`), the
 //! `AudioStream` (`audio_stream`), and `AudioDocument` (`audio_document`); the
-//! `impl_audio_handler!` macro stamps out each format's
-//! id and lookup keys.
+//! `impl_audio_handler!` macro stamps out each format's id and lookup keys.
 //!
 //! [`AudioBuffer`]: crate::AudioBuffer
+//! [`Document`]: elide_codec::Document
 
 mod macros;
 

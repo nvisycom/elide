@@ -1,8 +1,7 @@
-//! The text a glyph name stands for, by the Adobe Glyph List specification:
-//! for ZapfDingbats its entry in that face's list
-//! (`assets/agl/zapfdingbats.txt`), else its entry in the Adobe Glyph List
-//! (`assets/agl/glyphlist.txt`), else the code points a `uniXXXX` or `uXXXX`
-//! name spells.
+//! The text a glyph name stands for, by the Adobe Glyph List specification: for
+//! ZapfDingbats its entry in that face's list (`assets/agl/zapfdingbats.txt`),
+//! else its entry in the Adobe Glyph List (`assets/agl/glyphlist.txt`), else
+//! the code points a `uniXXXX` or `uXXXX` name spells.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -31,9 +30,9 @@ fn parse(list: &'static str) -> HashMap<&'static str, String> {
 }
 
 /// The text the glyph `name` stands for, `dingbats` when it names a glyph of
-/// ZapfDingbats; `None` when the name spells none. A suffix after the first
-/// `.` is dropped, and each `_`-joined component maps on its own: a name
-/// with a component that spells nothing spells none.
+/// ZapfDingbats; `None` when the name spells none. A suffix after the first `.`
+/// is dropped, and each `_`-joined component maps on its own: a name with a
+/// component that spells nothing spells none.
 pub(crate) fn text(name: &str, dingbats: bool) -> Option<String> {
     let base = name.split('.').next().unwrap_or_default();
     base.split('_')
@@ -42,9 +41,9 @@ pub(crate) fn text(name: &str, dingbats: bool) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
-/// The text of one name component: its ZapfDingbats entry when `dingbats`,
-/// else its AGL entry, else the code points a `uni` name spells in groups of
-/// four upper-case hex digits, or a `u` name in four to six.
+/// The text of one name component: its ZapfDingbats entry when `dingbats`, else
+/// its AGL entry, else the code points a `uni` name spells in groups of four
+/// upper-case hex digits, or a `u` name in four to six.
 fn component_text(component: &str, dingbats: bool) -> Option<String> {
     let dingbat = dingbats.then(|| DINGBATS.get(component)).flatten();
     if let Some(text) = dingbat.or_else(|| AGL.get(component)) {
@@ -90,8 +89,8 @@ mod tests {
         assert_eq!(DINGBATS.len(), 201);
     }
 
-    /// Names map by the list, by `uni` and `u` spellings, with suffixes
-    /// dropped and ligature components joined.
+    /// Names map by the list, by `uni` and `u` spellings, with suffixes dropped
+    /// and ligature components joined.
     #[test]
     fn names_map_to_text() {
         assert_eq!(text("eacute", false).as_deref(), Some("é"));

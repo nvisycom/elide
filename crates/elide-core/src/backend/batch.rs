@@ -1,5 +1,5 @@
-//! Batch calls whose answers line up with their requests: [`BackendBatchExt`], and
-//! [`BatchSplit`] / [`BatchMerge`] for a batch served in parts.
+//! Batch calls whose answers line up with their requests: [`BackendBatchExt`],
+//! and [`BatchSplit`] / [`BatchMerge`] for a batch served in parts.
 
 use std::vec;
 
@@ -10,8 +10,10 @@ use crate::{Error, Result};
 ///
 /// `call_batch` promises `responses[i]` answers `requests[i]`, but a provider
 /// reply is a plain list, so nothing holds a backend to it. Every caller that
-/// pairs responses with requests calls [`call_aligned`](Self::call_aligned)
-/// instead, so the check is made in one place. Implemented for every backend.
+/// pairs responses with requests calls [`call_aligned`] instead, so the check
+/// is made in one place. Implemented for every backend.
+///
+/// [`call_aligned`]: Self::call_aligned
 pub trait BackendBatchExt: Backend {
     /// Call the backend with a batch of `requests`, returning one response per
     /// request in the same order.
@@ -42,9 +44,9 @@ impl<B: Backend> BackendBatchExt for B {
 
 /// A batch split into parts by a key, each part served by its own call.
 ///
-/// Parts come in the order their key first appears, and each keeps its
-/// requests in their original relative order. A [`BatchMerge`] puts the parts'
-/// answers back in request order.
+/// Parts come in the order their key first appears, and each keeps its requests
+/// in their original relative order. A [`BatchMerge`] puts the parts' answers
+/// back in request order.
 pub struct BatchSplit<K, Q> {
     len: usize,
     parts: Vec<(K, BatchPart<Q>)>,
@@ -114,7 +116,9 @@ impl<R> BatchMerge<R> {
     ///
     /// # Errors
     ///
-    /// The error [`call_aligned`](BackendBatchExt::call_aligned) returns.
+    /// The error [`call_aligned`] returns.
+    ///
+    /// [`call_aligned`]: BackendBatchExt::call_aligned
     pub async fn call<B>(&mut self, backend: &B, part: BatchPart<B::Request>) -> Result<()>
     where
         B: Backend<Response = R>,
@@ -130,7 +134,9 @@ impl<R> BatchMerge<R> {
     ///
     /// # Panics
     ///
-    /// Panics if a part was not [`call`](Self::call)ed.
+    /// Panics if a part was not [`call`]ed.
+    ///
+    /// [`call`]: Self::call
     #[must_use]
     pub fn finish(self) -> Vec<R> {
         self.slots

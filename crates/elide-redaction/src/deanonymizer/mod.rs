@@ -29,9 +29,9 @@ use self::registry::ReversibleRegistry;
 /// It picks a reversible operator per entity.
 ///
 /// Selection is an ordered list of rules tried top to bottom, first match
-/// winning: bind an operator to a label with [`with_label`], or as a
-/// catch-all with [`with_fallback`]. [`deanonymize`] resolves and runs the
-/// operators, writing the recovered originals back into the target.
+/// winning: bind an operator to a label with [`with_label`], or as a catch-all
+/// with [`with_fallback`]. [`deanonymize`] resolves and runs the operators,
+/// writing the recovered originals back into the target.
 ///
 /// Pairs with [`Anonymizer`]: encrypt under a label on the way in, decrypt
 /// under the same label on the way out.

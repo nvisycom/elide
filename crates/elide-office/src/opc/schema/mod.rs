@@ -1,20 +1,21 @@
 //! [`rebuild`]: write an OOXML part from what its schema allows.
 //!
 //! The allowlist is generated from the ISO/IEC 29500-4 transitional schemas
-//! (ECMA-376 Part 4) and the [MS-DOCX], [MS-ODRAWXML], [MS-XLSX], and
-//! [MS-PPTX] extension schemas by `scripts/office/gen-ooxml-schema.py` into
-//! [`table`]: each element type, the child elements it allows (each with its
-//! own type), the attributes it declares, and whether it holds text. A part's content type names the root element it
-//! must have ([`root`]), and from there each element is copied only if its
-//! parent's type allows it, keeping only the attributes its own type declares:
+//! (ECMA-376 Part 4) and the [MS-DOCX], [MS-ODRAWXML], [MS-XLSX], and [MS-PPTX]
+//! extension schemas by `scripts/office/gen-ooxml-schema.py` into [`table`]:
+//! each element type, the child elements it allows (each with its own type),
+//! the attributes it declares, and whether it holds text. A part's content type
+//! names the root element it must have ([`root`]), and from there each element
+//! is copied only if its parent's type allows it, keeping only the attributes
+//! its own type declares:
 //!
 //! - an element its parent does not allow goes with everything inside it, as
 //!   does one whose type holds nothing but a schema wildcard (an extension's
 //!   payload, `a:ext` and its kin); an `a:graphicData` keeps only the payload
 //!   its `uri` names (a picture, chart, diagram, locked canvas, table, or OLE
-//!   object), and an extension keeps the one payload its `uri` names when
-//!   that payload references a kept part (a slide's modern comments, a
-//!   SmartArt drawing), going whole otherwise;
+//!   object), and an extension keeps the one payload its `uri` names when that
+//!   payload references a kept part (a slide's modern comments, a SmartArt
+//!   drawing), going whole otherwise;
 //! - the attributes of a VML drawing's `<xml>` root go, but for its namespace
 //!   declarations;
 //! - an attribute its type does not declare goes; namespace declarations stay,
@@ -29,23 +30,25 @@
 //!   is written as the escaped text it stands for.
 //!
 //! Each removal is recorded: what the schema does not name as
-//! [`ApplicationData`](HiddenContent::ApplicationData), text no reader shows
-//! as [`Undisplayed`](HiddenContent::Undisplayed).
+//! [`ApplicationData`], text no reader shows as [`Undisplayed`].
 //!
-//! The rebuild cuts what it leaves out of the source rather than
-//! re-serializing what it keeps, so a kept element round-trips byte for byte,
-//! and rebuilding a rebuilt part changes nothing. Where a cut joins text into
-//! a `]]>`, which XML forbids in text, its `>` is written as `&gt;`.
+//! The rebuild cuts what it leaves out of the source rather than re-serializing
+//! what it keeps, so a kept element round-trips byte for byte, and rebuilding a
+//! rebuilt part changes nothing. Where a cut joins text into a `]]>`, which XML
+//! forbids in text, its `>` is written as `&gt;`.
 //!
 //! The schemas admit no `xml:space` on SpreadsheetML's strings, where Excel
 //! writes it, so the generator allows it on every element that holds text.
 //!
-//! A strict part is read against the transitional schema, its namespaces
-//! mapped onto the transitional ones.
+//! A strict part is read against the transitional schema, its namespaces mapped
+//! onto the transitional ones.
+//!
+//! [`ApplicationData`]: HiddenContent::ApplicationData
+//! [`Undisplayed`]: HiddenContent::Undisplayed
 
 /// A schema [`Type`] as the generated [`table`] writes it: its flags, `text`
-/// and `wildcard`, named when set, then its attributes as `(namespace,
-/// local)` and its children as `(namespace, local, type)`.
+/// and `wildcard`, named when set, then its attributes as `(namespace, local)`
+/// and its children as `(namespace, local, type)`.
 macro_rules! ty {
     (text wildcard $($rest:tt)*) => { ty!(@ true, true, $($rest)*) };
     (text $($rest:tt)*) => { ty!(@ true, false, $($rest)*) };
@@ -98,8 +101,8 @@ use crate::opc::{attribute_value, malformed_xml};
 pub(crate) struct Type {
     /// Whether the element holds text.
     text: bool,
-    /// Whether the type admits a schema wildcard, whose content is outside
-    /// the schema.
+    /// Whether the type admits a schema wildcard, whose content is outside the
+    /// schema.
     wildcard: bool,
     /// The attributes it declares, as (namespace index, local name), sorted.
     attributes: &'static [(u8, &'static str)],
@@ -233,8 +236,8 @@ pub(crate) enum Root {
 
 /// The root each content type names, as a table: each family's content types
 /// under its shared prefix, with the prefix stripped, then under `_` the
-/// content types named whole. Each entry maps the content types it lists to
-/// the root element's (namespace, local name).
+/// content types named whole. Each entry maps the content types it lists to the
+/// root element's (namespace, local name).
 macro_rules! roots {
     (
         $content_type:expr;
@@ -352,8 +355,8 @@ pub(crate) struct Rebuilt {
     pub(crate) removed: BTreeMap<HiddenContent, usize>,
 }
 
-/// Where the reader is: inside an element of a schema type, at the top of a
-/// VML drawing, or inside markup compatibility it unwraps.
+/// Where the reader is: inside an element of a schema type, at the top of a VML
+/// drawing, or inside markup compatibility it unwraps.
 #[derive(Debug, Clone, Copy)]
 enum Frame {
     /// An element of this type.
@@ -408,8 +411,10 @@ impl Frame {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
-/// `raw` is not well-formed XML, or its root is not a whole `root`.
+/// [`ErrorKind::MalformedInput`] if `raw` is not well-formed XML, or its root
+/// is not a whole `root`.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn rebuild(raw: &str, root: Root) -> Result<Option<Rebuilt>> {
     rebuild_within(raw, root, MAX_PART_BYTES)
 }
@@ -526,14 +531,13 @@ struct Open {
     start: usize,
     /// Where in [`Rebuild::cuts`] its own cuts begin.
     cuts_from: usize,
-    /// Whether a child element of it is kept, read through the unwrapped
-    /// frames between.
+    /// Whether a child element of it is kept, read through the unwrapped frames
+    /// between.
     holds: bool,
     /// Where the declarations its children declare again begin: those the
     /// unwrapped frames around it carried, for an unwrapped frame.
     carried_from: usize,
-    /// Where the declarations it carries itself begin, dropped when it
-    /// closes.
+    /// Where the declarations it carries itself begin, dropped when it closes.
     own_from: usize,
 }
 
@@ -549,9 +553,8 @@ struct Rebuild<'a> {
     open: Vec<Open>,
     /// The namespace declarations the unwrapped tags of the open frames
     /// carried, as (attribute name, source), innermost last: one stack, so a
-    /// nested unwrapped frame shares those around it rather than copying
-    /// them. The children of an unwrapped frame declare its carried ones
-    /// again.
+    /// nested unwrapped frame shares those around it rather than copying them.
+    /// The children of an unwrapped frame declare its carried ones again.
     carried: Vec<(&'a str, &'a str)>,
     /// An element being left out.
     removing: Option<Skipped>,
@@ -593,9 +596,9 @@ impl<'a> Rebuild<'a> {
     }
 
     /// Keep the element `tag` starts, reading its content in `frame`: cut the
-    /// attributes its type does not declare and declare again what an
-    /// unwrapped frame around it carried, or, for an unwrapped frame, cut its
-    /// tag and carry its declarations to its children.
+    /// attributes its type does not declare and declare again what an unwrapped
+    /// frame around it carried, or, for an unwrapped frame, cut its tag and
+    /// carry its declarations to its children.
     fn keep(
         &mut self,
         reader: &NsReader<&[u8]>,
@@ -679,15 +682,15 @@ impl<'a> Rebuild<'a> {
         }
     }
 
-    /// Insert `text` at `at`, keeping the part within the size limit, the
-    /// cuts made so far counted against it.
+    /// Insert `text` at `at`, keeping the part within the size limit, the cuts
+    /// made so far counted against it.
     fn insert(&mut self, at: usize, text: String) -> Result<()> {
         self.cuts.push(Cut::new(at..at, text));
         self.growth.count(&self.cuts)
     }
 
-    /// Cut each attribute of `e` its type `ty` does not declare (every one
-    /// but the namespace declarations when it has no type), recording it.
+    /// Cut each attribute of `e` its type `ty` does not declare (every one but
+    /// the namespace declarations when it has no type), recording it.
     fn cut_attributes(
         &mut self,
         reader: &NsReader<&[u8]>,
@@ -858,8 +861,8 @@ enum Decision {
     Drop(HiddenContent),
 }
 
-/// The type of the global element `local` in the namespace indexed
-/// `namespace`, if the schemas declare one.
+/// The type of the global element `local` in the namespace indexed `namespace`,
+/// if the schemas declare one.
 fn root_type(namespace: u8, local: &str) -> Option<u16> {
     Child::find(&ROOTS, namespace, local)
 }

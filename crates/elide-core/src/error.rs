@@ -1,32 +1,31 @@
 //! Crate-wide error type.
 //!
-//! Modelled on [`std::io::Error`]: a single opaque [`Error`] struct
-//! pairs a coarse, matchable [`ErrorKind`] with an optional boxed cause.
-//! Callers match on the kind for control flow while the underlying
-//! source (a recognizer's failure, an operator's failure) travels
-//! along for diagnostics without widening the public enum. New failure
-//! modes can be added as kinds without breaking the struct's API.
+//! Modelled on [`std::io::Error`]: a single opaque [`Error`] struct pairs a
+//! coarse, matchable [`ErrorKind`] with an optional boxed cause. Callers match
+//! on the kind for control flow while the underlying source (a recognizer's
+//! failure, an operator's failure) travels along for diagnostics without
+//! widening the public enum. New failure modes can be added as kinds without
+//! breaking the struct's API.
 //!
-//! An error's message and source describe the failure, never the content
-//! being processed: no document text, no detected value, no model reply.
-//! Errors reach logs and callers, so content in one is a leak. Report what
-//! went wrong and where (a kind, a position, a count), not what was there.
+//! An error's message and source describe the failure, never the content being
+//! processed: no document text, no detected value, no model reply. Errors reach
+//! logs and callers, so content in one is a leak. Report what went wrong and
+//! where (a kind, a position, a count), not what was there.
 
 use std::fmt;
 
 /// Type-erased, thread-safe error cause.
 ///
-/// The boxed form a downstream recognizer or operator error is stored in
-/// when attached to an [`Error`] as its underlying source.
+/// The boxed form a downstream recognizer or operator error is stored in when
+/// attached to an [`Error`] as its underlying source.
 pub type BoxError = Box<dyn std::error::Error + Send + Sync + 'static>;
 
 /// The error every core operation returns: an [`ErrorKind`] and optional cause.
 ///
 /// Opaque by design: construct one with [`Error::new`] (kind + cause), a
-/// constructor named for its kind ([`Error::malformed`], …), or
-/// [`Error::from`] (kind only), inspect it with [`Error::kind`], and
-/// recover the cause, if any, with [`Error::into_source`] or the standard
-/// [`source`].
+/// constructor named for its kind ([`Error::malformed`], …), or [`Error::from`]
+/// (kind only), inspect it with [`Error::kind`], and recover the cause, if any,
+/// with [`Error::into_source`] or the standard [`source`].
 ///
 /// [`source`]: std::error::Error::source
 pub struct Error {
@@ -46,7 +45,9 @@ impl Error {
         }
     }
 
-    /// An [`MalformedInput`](ErrorKind::MalformedInput) error caused by `source`.
+    /// An [`MalformedInput`] error caused by `source`.
+    ///
+    /// [`MalformedInput`]: ErrorKind::MalformedInput
     pub fn malformed<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -54,7 +55,9 @@ impl Error {
         Self::new(ErrorKind::MalformedInput, source)
     }
 
-    /// An [`Configuration`](ErrorKind::Configuration) error caused by `source`.
+    /// An [`Configuration`] error caused by `source`.
+    ///
+    /// [`Configuration`]: ErrorKind::Configuration
     pub fn configuration<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -62,7 +65,9 @@ impl Error {
         Self::new(ErrorKind::Configuration, source)
     }
 
-    /// An [`Processing`](ErrorKind::Processing) error caused by `source`.
+    /// An [`Processing`] error caused by `source`.
+    ///
+    /// [`Processing`]: ErrorKind::Processing
     pub fn processing<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -70,7 +75,9 @@ impl Error {
         Self::new(ErrorKind::Processing, source)
     }
 
-    /// An [`ResourceLimit`](ErrorKind::ResourceLimit) error caused by `source`.
+    /// An [`ResourceLimit`] error caused by `source`.
+    ///
+    /// [`ResourceLimit`]: ErrorKind::ResourceLimit
     pub fn resource_limit<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -78,7 +85,9 @@ impl Error {
         Self::new(ErrorKind::ResourceLimit, source)
     }
 
-    /// An [`CapabilityUnavailable`](ErrorKind::CapabilityUnavailable) error caused by `source`.
+    /// An [`CapabilityUnavailable`] error caused by `source`.
+    ///
+    /// [`CapabilityUnavailable`]: ErrorKind::CapabilityUnavailable
     pub fn capability_unavailable<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -86,7 +95,9 @@ impl Error {
         Self::new(ErrorKind::CapabilityUnavailable, source)
     }
 
-    /// An [`Recognition`](ErrorKind::Recognition) error caused by `source`.
+    /// An [`Recognition`] error caused by `source`.
+    ///
+    /// [`Recognition`]: ErrorKind::Recognition
     pub fn recognition<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -94,7 +105,9 @@ impl Error {
         Self::new(ErrorKind::Recognition, source)
     }
 
-    /// An [`Redaction`](ErrorKind::Redaction) error caused by `source`.
+    /// An [`Redaction`] error caused by `source`.
+    ///
+    /// [`Redaction`]: ErrorKind::Redaction
     pub fn redaction<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -102,7 +115,9 @@ impl Error {
         Self::new(ErrorKind::Redaction, source)
     }
 
-    /// An [`Sanitization`](ErrorKind::Sanitization) error caused by `source`.
+    /// An [`Sanitization`] error caused by `source`.
+    ///
+    /// [`Sanitization`]: ErrorKind::Sanitization
     pub fn sanitization<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -110,7 +125,9 @@ impl Error {
         Self::new(ErrorKind::Sanitization, source)
     }
 
-    /// A [`NotFound`](ErrorKind::NotFound) error caused by `source`.
+    /// A [`NotFound`] error caused by `source`.
+    ///
+    /// [`NotFound`]: ErrorKind::NotFound
     pub fn not_found<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -118,7 +135,9 @@ impl Error {
         Self::new(ErrorKind::NotFound, source)
     }
 
-    /// An [`Integrity`](ErrorKind::Integrity) error caused by `source`.
+    /// An [`Integrity`] error caused by `source`.
+    ///
+    /// [`Integrity`]: ErrorKind::Integrity
     pub fn integrity<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -126,7 +145,9 @@ impl Error {
         Self::new(ErrorKind::Integrity, source)
     }
 
-    /// A [`Mismatch`](ErrorKind::Mismatch) error caused by `source`.
+    /// A [`Mismatch`] error caused by `source`.
+    ///
+    /// [`Mismatch`]: ErrorKind::Mismatch
     pub fn mismatch<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -134,7 +155,9 @@ impl Error {
         Self::new(ErrorKind::Mismatch, source)
     }
 
-    /// A [`Refused`](ErrorKind::Refused) error caused by `source`.
+    /// A [`Refused`] error caused by `source`.
+    ///
+    /// [`Refused`]: ErrorKind::Refused
     pub fn refused<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -142,7 +165,9 @@ impl Error {
         Self::new(ErrorKind::Refused, source)
     }
 
-    /// An [`Provider`](ErrorKind::Provider) error caused by `source`.
+    /// An [`Provider`] error caused by `source`.
+    ///
+    /// [`Provider`]: ErrorKind::Provider
     pub fn provider<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -150,7 +175,9 @@ impl Error {
         Self::new(ErrorKind::Provider, source)
     }
 
-    /// An [`Transport`](ErrorKind::Transport) error caused by `source`.
+    /// An [`Transport`] error caused by `source`.
+    ///
+    /// [`Transport`]: ErrorKind::Transport
     pub fn transport<E>(source: E) -> Self
     where
         E: Into<BoxError>,
@@ -168,8 +195,8 @@ impl Error {
         self.source
     }
 
-    /// Whether retrying the failed operation unchanged could plausibly
-    /// succeed. A property of this error's [`kind`](Self::kind).
+    /// Whether retrying the failed operation unchanged could plausibly succeed.
+    /// A property of this error's [`kind`].
     ///
     /// Only transport-layer failures ([`ErrorKind::Transport`]) are treated as
     /// retryable: a network hiccup or timeout may clear on a second attempt.
@@ -179,6 +206,8 @@ impl Error {
     /// caller should surface it rather than loop.
     ///
     /// See [`ErrorKind::is_retryable`] for the per-kind classification.
+    ///
+    /// [`kind`]: Self::kind
     pub fn is_retryable(&self) -> bool {
         self.kind.is_retryable()
     }
@@ -218,29 +247,26 @@ impl std::error::Error for Error {
 
 /// The coarse category of an [`Error`], for matching on what went wrong.
 ///
-/// Deliberately small and `#[non_exhaustive]`: it names the *kind* of
-/// failure a caller can branch on (is the input corrupt, the config wrong,
-/// a capability missing, an external service at fault?), while the boxed
-/// cause carries the detail. Downstream crates convert their richer
-/// errors into an [`Error`] at the trait boundary, tagging it with the
-/// kind that fits.
+/// Deliberately small and `#[non_exhaustive]`: it names the *kind* of failure a
+/// caller can branch on (is the input corrupt, the config wrong, a capability
+/// missing, an external service at fault?), while the boxed cause carries the
+/// detail. Downstream crates convert their richer errors into an [`Error`] at
+/// the trait boundary, tagging it with the kind that fits.
 ///
 /// The distinctions worth branching on:
 ///
-/// - [`MalformedInput`] vs [`Configuration`]: bad *content* the caller fed
-///   in (a corrupt file) versus a bad *rule* the caller wrote (an invalid
-///   regex). One means "fix the document", the other "fix your setup".
+/// - [`MalformedInput`] vs [`Configuration`]: bad *content* the caller fed in
+///   (a corrupt file) versus a bad *rule* the caller wrote (an invalid regex).
+///   One means "fix the document", the other "fix your setup".
 /// - [`CapabilityUnavailable`]: the request is well-formed but the component
 ///   that would serve it is absent, match this to fall back or report
 ///   "unsupported" rather than "malformed".
-/// - [`Mismatch`] vs [`MalformedInput`]: a report, artifact set, or review
-///   made from something other than what it is applied to, versus bad
-///   content. Nothing is corrupt: the analysis is out of date, so analyze
-///   again.
-/// - [`Provider`] vs [`Transport`]: an external service answered with an
-///   error versus the exchange failed in transit, so the service may or may
-///   not have received the request: the first is not retryable, the second
-///   often is.
+/// - [`Mismatch`] vs [`MalformedInput`]: a report, artifact set, or review made
+///   from something other than what it is applied to, versus bad content.
+///   Nothing is corrupt: the analysis is out of date, so analyze again.
+/// - [`Provider`] vs [`Transport`]: an external service answered with an error
+///   versus the exchange failed in transit, so the service may or may not have
+///   received the request: the first is not retryable, the second often is.
 ///
 /// [`MalformedInput`]: Self::MalformedInput
 /// [`Configuration`]: Self::Configuration
@@ -272,13 +298,13 @@ impl std::error::Error for Error {
 )]
 pub enum ErrorKind {
     /// The content being processed is corrupt or unreadable: a malformed
-    /// document, invalid UTF-8, an audio stream missing its track params.
-    /// The caller's *input* is at fault, not their configuration.
+    /// document, invalid UTF-8, an audio stream missing its track params. The
+    /// caller's *input* is at fault, not their configuration.
     MalformedInput,
     /// A caller-supplied rule or configuration is invalid: a bad regex, a
-    /// malformed rule file (TOML/CSV), a prompt template that won't parse,
-    /// a builder missing a required field. The caller's *setup* is at
-    /// fault, not the input it was run over.
+    /// malformed rule file (TOML/CSV), a prompt template that won't parse, a
+    /// builder missing a required field. The caller's *setup* is at fault, not
+    /// the input it was run over.
     Configuration,
     /// A valid operation failed while running: an encoder rejected its input,
     /// an encrypt/decrypt step failed. Distinct from [`MalformedInput`]: the
@@ -315,9 +341,9 @@ pub enum ErrorKind {
     /// A requested capability is not wired up: no codec registered for a
     /// format, no backend for a modality, no handler for a container part.
     /// Distinct from [`Configuration`]: the request is well-formed, but the
-    /// component that would serve it is absent (a feature left unbuilt, a
-    /// slot never configured), so a caller can match this to fall back or
-    /// report "unsupported" rather than "misconfigured".
+    /// component that would serve it is absent (a feature left unbuilt, a slot
+    /// never configured), so a caller can match this to fall back or report
+    /// "unsupported" rather than "misconfigured".
     ///
     /// [`Configuration`]: Self::Configuration
     #[cfg_attr(
@@ -353,9 +379,9 @@ pub enum ErrorKind {
         )
     )]
     Sanitization,
-    /// A tamper-evident structure failed verification: an entity's audit
-    /// trail (an [`AuditLog`]) no longer matches its recorded hashes, so it
-    /// was edited, reordered, or truncated after the fact. Distinct from
+    /// A tamper-evident structure failed verification: an entity's audit trail
+    /// (an [`AuditLog`]) no longer matches its recorded hashes, so it was
+    /// edited, reordered, or truncated after the fact. Distinct from
     /// [`MalformedInput`]: the structure is well-formed, but its integrity
     /// guarantee is broken.
     ///
@@ -385,12 +411,12 @@ pub enum ErrorKind {
         )
     )]
     NotFound,
-    /// What the caller applied was made from something other than what it
-    /// is applied to: a report or artifact set made from another document
-    /// (other bytes, or the same bytes under another policy), or a review made
-    /// against another report or an earlier version of this one. Distinct
-    /// from [`MalformedInput`]: the input is fine, the analysis is out of
-    /// date, so it is made again from what is there now.
+    /// What the caller applied was made from something other than what it is
+    /// applied to: a report or artifact set made from another document (other
+    /// bytes, or the same bytes under another policy), or a review made against
+    /// another report or an earlier version of this one. Distinct from
+    /// [`MalformedInput`]: the input is fine, the analysis is out of date, so
+    /// it is made again from what is there now.
     ///
     /// [`MalformedInput`]: Self::MalformedInput
     #[cfg_attr(
@@ -419,11 +445,11 @@ pub enum ErrorKind {
         )
     )]
     Refused,
-    /// An external provider (an LLM service, a hosted model) returned an
-    /// error response.
+    /// An external provider (an LLM service, a hosted model) returned an error
+    /// response.
     Provider,
-    /// A transport-layer failure reaching an external service (HTTP,
-    /// network, timeout).
+    /// A transport-layer failure reaching an external service (HTTP, network,
+    /// timeout).
     Transport,
 }
 
@@ -450,12 +476,15 @@ impl ErrorKind {
 
     /// Whether a failure of this kind could succeed if retried unchanged.
     ///
-    /// Only [`Transport`](Self::Transport) is retryable: a network failure or
-    /// timeout may be transient. Every other kind is deterministic: the same
-    /// input, rule, or absent capability fails identically on a retry, and a
-    /// [`Provider`](Self::Provider) that answered with an error is reporting a
-    /// decision, not a transient fault. The `match` is exhaustive so a new
-    /// kind must state its retryability rather than default silently.
+    /// Only [`Transport`] is retryable: a network failure or timeout may be
+    /// transient. Every other kind is deterministic: the same input, rule, or
+    /// absent capability fails identically on a retry, and a [`Provider`] that
+    /// answered with an error is reporting a decision, not a transient fault.
+    /// The `match` is exhaustive so a new kind must state its retryability
+    /// rather than default silently.
+    ///
+    /// [`Transport`]: Self::Transport
+    /// [`Provider`]: Self::Provider
     pub const fn is_retryable(self) -> bool {
         match self {
             Self::Transport => true,

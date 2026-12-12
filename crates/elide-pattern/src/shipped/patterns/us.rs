@@ -48,8 +48,7 @@ shipped_pattern!(
     fn bank_account from "../../../assets/patterns/us/finance/bank_account.toml"
 );
 shipped_pattern!(
-    /// US DEA registration number (medical license,
-    /// checksum-validated).
+    /// US DEA registration number (medical license, checksum-validated).
     fn medical_license from "../../../assets/patterns/us/health/medical_license.toml"
 );
 

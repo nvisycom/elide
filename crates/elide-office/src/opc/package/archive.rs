@@ -1,5 +1,6 @@
 //! The package's zip container: read every part under size bounds, and write a
-//! package back, copying each untouched part's compressed bytes straight through.
+//! package back, copying each untouched part's compressed bytes straight
+//! through.
 
 use std::collections::HashSet;
 use std::fmt::Display;
@@ -42,8 +43,10 @@ pub(crate) struct RawPart {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the bytes are not a readable zip, a part is
+/// [`ErrorKind::MalformedInput`] if the bytes are not a readable zip, a part is
 /// unreadable, two entries name one part, or a size cap is exceeded.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn read(document: &[u8], part_cap: u64, package_cap: u64) -> Result<Vec<RawPart>> {
     let mut zip = ZipArchive::new(Cursor::new(document))
         .map_err(|e| Error::malformed(format!("not a zip: {e}")))?;
@@ -106,8 +109,10 @@ pub(crate) enum Entry<'a> {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the source cannot be reopened or the
+/// [`ErrorKind::MalformedInput`] if the source cannot be reopened or the
 /// package cannot be written.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn write<'a>(
     source: &[u8],
     entries: impl IntoIterator<Item = Entry<'a>>,

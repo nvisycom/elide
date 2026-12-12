@@ -1,18 +1,18 @@
 //! [`Jinja2Prompt`]: render prompt wording from a Jinja2 template file.
 //!
-//! Prompt-as-data: the user-prompt wording lives in a `.j2` template, so
-//! users swap wording by editing a file rather than writing Rust. The
-//! response *shape* is fixed per modality (the candidate batch the backend
-//! extracts) and the source payload is attached by the backend, so the
-//! template controls wording only.
+//! Prompt-as-data: the user-prompt wording lives in a `.j2` template, so users
+//! swap wording by editing a file rather than writing Rust. The response
+//! *shape* is fixed per modality (the candidate batch the backend extracts) and
+//! the source payload is attached by the backend, so the template controls
+//! wording only.
 //!
 //! # Template variables
 //!
 //! - `text`: the source text (text modality only)
 //! - `language`: the call's primary language tag (`en`, `de-AT`), when known
-//! - `target_labels`: the entity types to emit, in id order, each with an
-//!   `id` (what the model must return as a detection's label), and a `name`
-//!   and optional `description` localized in `language` (English fallback)
+//! - `target_labels`: the entity types to emit, in id order, each with an `id`
+//!   (what the model must return as a detection's label), and a `name` and
+//!   optional `description` localized in `language` (English fallback)
 //! - `tags`: document classification tags (e.g. `medical`)
 
 use std::fs;
@@ -31,8 +31,8 @@ use super::Prompt;
 
 /// A [`Prompt`] whose wording comes from a caller-supplied Jinja2 template.
 ///
-/// Construct via [`from_file`] or [`from_template`]; the modality `M`
-/// selects which template variables are populated.
+/// Construct via [`from_file`] or [`from_template`]; the modality `M` selects
+/// which template variables are populated.
 ///
 /// [`from_file`]: Self::from_file
 /// [`from_template`]: Self::from_template
@@ -61,16 +61,16 @@ impl<M> Jinja2Prompt<M> {
     ///
     /// # Errors
     ///
-    /// A configuration error when the file cannot be read or the template
-    /// fails to compile.
+    /// A configuration error when the file cannot be read or the template fails
+    /// to compile.
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self> {
         let raw = fs::read_to_string(path.as_ref())
             .map_err(|e| Error::configuration(format!("reading prompt template: {e}")))?;
         Self::from_template(raw)
     }
 
-    /// Render the template with `variables`, plus the variables every
-    /// modality shares.
+    /// Render the template with `variables`, plus the variables every modality
+    /// shares.
     fn render<N: Modality>(
         &self,
         subject: &Subject<N>,
@@ -106,8 +106,8 @@ impl Prompt<Image> for Jinja2Prompt<Image> {
     }
 }
 
-/// The catalog's labels for the `target_labels` variable, each an `id`,
-/// `name`, and `description` localized in `language` (English fallback).
+/// The catalog's labels for the `target_labels` variable, each an `id`, `name`,
+/// and `description` localized in `language` (English fallback).
 fn target_labels(ctx: &Context<'_>, language: Option<&LanguageTag>) -> Vec<Value> {
     let language = language.cloned().unwrap_or_else(LanguageTag::english);
     ctx.target_label_defs()

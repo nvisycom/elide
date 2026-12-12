@@ -1,5 +1,5 @@
-//! End-to-end: load a [`Jinja2Prompt`] from a `.j2` template and render
-//! the prompt wording against a populated payload + [`Context`].
+//! End-to-end: load a [`Jinja2Prompt`] from a `.j2` template and render the
+//! prompt wording against a populated payload + [`Context`].
 //!
 //! Covers the minijinja code path (variable interpolation, `{% if %}`, and the
 //! `| join` filter) for text and image. The prompt is wording-only: the

@@ -1,4 +1,5 @@
-//! [`FakeGenerator`]: a [`Generator`] that mints believable, label-aware values.
+//! [`FakeGenerator`]: a [`Generator`] that mints believable, label-aware
+//! values.
 
 use elide_core::entity::Entity;
 use elide_core::modality::text::TextReplacement;
@@ -14,8 +15,8 @@ use crate::synth::Draw;
 ///
 /// Where `RandomToken` mints a UUID with no resemblance to the original, this
 /// dispatches on the entity's label: a `person_name` becomes a plausible name,
-/// an `email_address` a fresh address, a `phone_number` a same-shape number, and
-/// so on. Structured labels (email, phone, postal code, dates, cards, IBAN)
+/// an `email_address` a fresh address, a `phone_number` a same-shape number,
+/// and so on. Structured labels (email, phone, postal code, dates, cards, IBAN)
 /// pattern-preserve the original read from the entity's data, matching its
 /// length and character-class layout with randomised content; free-form labels
 /// (names, organisations, addresses) emit a fresh locale-aware value.

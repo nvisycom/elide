@@ -99,8 +99,8 @@ impl<'a> ItemParser<'a> {
         }
     }
 
-    /// Run `parse` (an object/array body) one level deeper, restoring the
-    /// depth afterwards. The caller has already checked `depth < MAX_DEPTH`.
+    /// Run `parse` (an object/array body) one level deeper, restoring the depth
+    /// afterwards. The caller has already checked `depth < MAX_DEPTH`.
     fn nested(&mut self, parse: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
         self.depth += 1;
         let result = parse(self);
@@ -275,8 +275,8 @@ impl<'a> ItemParser<'a> {
     }
 }
 
-/// Where a stretch of a string's literal characters starts: they read the
-/// same in the source and the value.
+/// Where a stretch of a string's literal characters starts: they read the same
+/// in the source and the value.
 #[derive(Debug, Clone, Copy)]
 struct Literal {
     /// Its source offset.
@@ -306,10 +306,10 @@ fn item(span: JsonSpan, value: String) -> JsonItem {
     }
 }
 
-/// Whether `s` is a bare JSON literal, a number, or one of `true` / `false`
-/// / `null`. The lexer uses it to reject a malformed scalar, and the write-back
-/// to decide whether a redacted scalar can stay unquoted or must be promoted
-/// to a JSON string to keep the document valid.
+/// Whether `s` is a bare JSON literal, a number, or one of `true` / `false` /
+/// `null`. The lexer uses it to reject a malformed scalar, and the write-back
+/// to decide whether a redacted scalar can stay unquoted or must be promoted to
+/// a JSON string to keep the document valid.
 ///
 /// The number test follows the JSON grammar (RFC 8259), *not* Rust's
 /// `f64::from_str`, which is looser: it would accept `5.`, `007`, `-inf`, and

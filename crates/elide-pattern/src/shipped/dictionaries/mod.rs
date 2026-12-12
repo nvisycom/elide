@@ -2,16 +2,15 @@
 //!
 //! Accessors are grouped by *scope*:
 //!
-//! - `world::*`, universal: brand names, ISO codes (crypto,
-//!   currencies) that work in any language.
-//! - `<lang>::*`, locale-specific: terms written in `<lang>`
-//!   that translate when the document language changes
-//!   (`en::nationalities`, future `fr::nationalites`, etc.).
+//! - `world::*`, universal: brand names, ISO codes (crypto, currencies) that
+//!   work in any language.
+//! - `<lang>::*`, locale-specific: terms written in `<lang>` that translate
+//!   when the document language changes (`en::nationalities`, future
+//!   `fr::nationalites`, etc.).
 //!
 //! Each pairs a TOML metadata sidecar
-//! (`assets/dictionaries/<scope>/<domain>/*.toml`) with a term
-//! source (`*.csv` for multi-column lists, `*.txt` for
-//! one-per-line), merging them via
+//! (`assets/dictionaries/<scope>/<domain>/*.toml`) with a term source (`*.csv`
+//! for multi-column lists, `*.txt` for one-per-line), merging them via
 //! [`Dictionary::metadata_from_toml`] + [`crate::Term::from_csv`] /
 //! [`crate::Term::from_text`].
 //!
@@ -22,12 +21,12 @@ pub mod world;
 
 use crate::Dictionary;
 
-/// Helper used by every per-region sub-module to define a shipped
-/// dictionary accessor.
+/// Helper used by every per-region sub-module to define a shipped dictionary
+/// accessor.
 ///
-/// Paths are resolved with `include_str!` against the path of the
-/// file that *expands* the macro, so callers in sub-modules pass
-/// paths relative to themselves.
+/// Paths are resolved with `include_str!` against the path of the file that
+/// *expands* the macro, so callers in sub-modules pass paths relative to
+/// themselves.
 macro_rules! shipped_dictionary {
     ($(#[$meta:meta])* fn $name:ident from $meta_path:literal with csv $terms:literal) => {
         $(#[$meta])*
@@ -58,8 +57,7 @@ macro_rules! shipped_dictionary {
 
 use shipped_dictionary;
 
-/// Every built-in dictionary shipped by this crate, regardless of
-/// scope.
+/// Every built-in dictionary shipped by this crate, regardless of scope.
 #[must_use]
 pub fn all() -> Vec<Dictionary> {
     let mut dicts = world::all();

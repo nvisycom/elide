@@ -28,12 +28,12 @@ pub(crate) struct Sheet {
     pub(crate) part: PartPath,
 }
 
-/// The workbook's sheets in tab order, resolved from the workbook part `raw` and
-/// its relationships `rels`.
+/// The workbook's sheets in tab order, resolved from the workbook part `raw`
+/// and its relationships `rels`.
 ///
 /// A chart sheet or a dialog sheet holds no cells, so it is no [`Sheet`]; its
-/// part, whose `content_type` must say it is one, is read as any other part
-/// of the package.
+/// part, whose `content_type` must say it is one, is read as any other part of
+/// the package.
 ///
 /// **Fail-closed:** a `<sheet>` that names a worksheet the relationships cannot
 /// resolve is an error, not a skipped sheet, a workbook must never report a
@@ -111,8 +111,8 @@ pub(crate) fn resolve_sheets<'c>(
     Ok(sheets)
 }
 
-/// The kind of sheet a workbook relationship targets: a worksheet, which
-/// holds cells, or a chart or dialog sheet, which holds none.
+/// The kind of sheet a workbook relationship targets: a worksheet, which holds
+/// cells, or a chart or dialog sheet, which holds none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SheetKind {
     /// A worksheet: a grid of cells.

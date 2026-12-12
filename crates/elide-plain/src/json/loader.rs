@@ -16,8 +16,10 @@ pub(crate) struct JsonLoader;
 
 impl JsonLoader {
     /// The handler over `content`, each key and string value without the
-    /// terminal control sequences it decodes to ([`control`](crate::control)),
-    /// and each mapped back onto the bytes it was read from.
+    /// terminal control sequences it decodes to ([`control`]), and each mapped
+    /// back onto the bytes it was read from.
+    ///
+    /// [`control`]: crate::control
     pub(crate) fn load(&self, content: ContentData) -> Result<Loaded<JsonHandler>> {
         let read = ReadText::of(&content)?;
         let stripped = JsonHandler::parse(read.text, read.offsets)?.strip_controls()?;
@@ -88,8 +90,8 @@ mod tests {
         assert_eq!(err.kind(), ErrorKind::MalformedInput);
     }
 
-    /// A control sequence a string decodes to goes, written escaped or raw,
-    /// in a value or a key; the rest of the source stays as written.
+    /// A control sequence a string decodes to goes, written escaped or raw, in
+    /// a value or a key; the rest of the source stays as written.
     #[test]
     fn terminal_control_sequences_are_stripped() -> Result<()> {
         let src =
@@ -139,9 +141,9 @@ mod tests {
         Ok(())
     }
 
-    /// A finding lifts onto the bytes as they came, and a reference into
-    /// them finds it: past what the charset reads as more than a byte, and a
-    /// string its control sequences were cut from.
+    /// A finding lifts onto the bytes as they came, and a reference into them
+    /// finds it: past what the charset reads as more than a byte, and a string
+    /// its control sequences were cut from.
     #[tokio::test]
     async fn a_value_addresses_the_source_bytes() -> Result<()> {
         let bytes: &'static [u8] = b"{\"a\": \"\\u001b[m\xE9\", \"b\": \"jos\xE9@x.org\"}";

@@ -1,7 +1,7 @@
 //! IP-address validators backed by the standard library's parsers.
 //!
-//! IPv6 in particular has enough compression forms (`::`, embedded IPv4,
-//! mixed splits) that a single regex either misses cases or over-matches. A
+//! IPv6 in particular has enough compression forms (`::`, embedded IPv4, mixed
+//! splits) that a single regex either misses cases or over-matches. A
 //! permissive regex captures an address-shaped token and these validators
 //! confirm it with [`std::net`], the reference parser, the same
 //! permissive-match-then-validate approach the checksum validators use.
@@ -48,8 +48,8 @@ pub fn ipv6(value: &str) -> bool {
 }
 
 /// Split a trailing `/N` CIDR suffix off, returning the address part and the
-/// parsed prefix length (if any). A malformed prefix yields `Some(u16::MAX)`
-/// so the caller's range check rejects it.
+/// parsed prefix length (if any). A malformed prefix yields `Some(u16::MAX)` so
+/// the caller's range check rejects it.
 fn split_cidr(value: &str) -> (&str, Option<u16>) {
     match value.split_once('/') {
         Some((addr, bits)) => (addr, Some(bits.parse().unwrap_or(u16::MAX))),

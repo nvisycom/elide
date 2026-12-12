@@ -1,5 +1,5 @@
-//! End-to-end: shipped patterns + dictionaries against the
-//! NG-jurisdiction fixtures (`testdata/inputs/ng/<domain>.txt`).
+//! End-to-end: shipped patterns + dictionaries against the NG-jurisdiction
+//! fixtures (`testdata/inputs/ng/<domain>.txt`).
 
 mod fixtures;
 

@@ -3,11 +3,11 @@
 //!
 //! Every image XObject surfaces as the file the pipeline reads, wherever it is
 //! drawn from ([`Images`]): a JPEG or JPEG 2000 image as it is stored, raw
-//! samples decoded to a PNG. One that cannot surface (fax or
-//! JBIG2 samples, a JPEG under a further filter, samples of an unsupported
-//! kind, a stencil mask, an inline image) is left behind by the rebuild at
-//! decode. An [`ImageRedaction`] writes a redacted image back over its XObject
-//! and removes one no codec could read.
+//! samples decoded to a PNG. One that cannot surface (fax or JBIG2 samples, a
+//! JPEG under a further filter, samples of an unsupported kind, a stencil mask,
+//! an inline image) is left behind by the rebuild at decode. An
+//! [`ImageRedaction`] writes a redacted image back over its XObject and removes
+//! one no codec could read.
 
 mod read;
 mod redact;
@@ -45,11 +45,13 @@ impl ImageId {
     }
 }
 
-/// One image replacement: overwrite the image XObject [`id`](ImageReplacement::id)
-/// with a redacted image.
+/// One image replacement: overwrite the image XObject [`id`] with a redacted
+/// image.
 ///
 /// The `image` bytes are a self-contained encoded image (PNG or JPEG), the same
 /// form a caller extracts, redacts, and re-encodes.
+///
+/// [`id`]: ImageReplacement::id
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ImageReplacement {
     /// The image to replace.
@@ -70,14 +72,15 @@ pub(crate) struct SurfacedImage {
 }
 
 /// Every image XObject of the document, wherever it is drawn from (a page, a
-/// form, a pattern, a font glyph, a soft mask), as the image pipeline reads
-/// it.
+/// form, a pattern, a font glyph, a soft mask), as the image pipeline reads it.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) for an
-/// image that cannot be surfaced: the rebuild removes those at decode, so one
-/// left is an error, never an image shipped unscanned.
+/// [`ErrorKind::MalformedInput`] for an image that cannot be surfaced: the
+/// rebuild removes those at decode, so one left is an error, never an image
+/// shipped unscanned.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) struct Images;
 
 impl Read for Images {
@@ -94,10 +97,12 @@ impl Read for Images {
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a
-/// replacement names no image of the document, or
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
-/// replacement cannot be decoded or a content stream rewritten.
+/// [`ErrorKind::Redaction`] if a replacement names no image of the document, or
+/// [`ErrorKind::MalformedInput`] if a replacement cannot be decoded or a
+/// content stream rewritten.
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) struct ImageRedaction<'a> {
     pub(crate) replaced: &'a [ImageReplacement],
     pub(crate) removed: &'a [ImageId],
@@ -166,10 +171,10 @@ mod tests {
         assert_eq!(ids, expected);
     }
 
-    /// An image a tiling pattern or a Type3 glyph draws is cut from that
-    /// stream too, so its drawing never names a resource that is gone. The
-    /// font is held in place in the source; the rebuild, which image removal
-    /// always follows, makes it an object of its own.
+    /// An image a tiling pattern or a Type3 glyph draws is cut from that stream
+    /// too, so its drawing never names a resource that is gone. The font is
+    /// held in place in the source; the rebuild, which image removal always
+    /// follows, makes it an object of its own.
     #[test]
     fn an_image_drawn_by_a_pattern_or_glyph_is_cut() {
         let mut pdf = DocBuilder::with_version("1.5");

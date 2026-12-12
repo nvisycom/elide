@@ -2,10 +2,12 @@
 //! detected and stripped alongside its pixels, driven by an `Orchestrator` a
 //! caller assembles from the re-exported vocabulary.
 //!
-//! The PNG counterpart of [`jpeg_exif`](super::jpeg_exif): PNG stores EXIF in a
-//! separate `eXIf` chunk, so the metadata layers onto the encoded pixels. The
-//! fixture and its assertions come from `elide_image::fixtures`, so this test
-//! needs no image/EXIF crate of its own.
+//! The PNG counterpart of [`jpeg_exif`]: PNG stores EXIF in a separate `eXIf`
+//! chunk, so the metadata layers onto the encoded pixels. The fixture and its
+//! assertions come from `elide_image::fixtures`, so this test needs no
+//! image/EXIF crate of its own.
+//!
+//! [`jpeg_exif`]: super::jpeg_exif
 
 use elide::Orchestrator;
 use elide::codec::FormatRegistry;

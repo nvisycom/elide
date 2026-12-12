@@ -3,8 +3,8 @@
 //! A [`Pattern`] or [`Model`] recognizer matched it, or a format's stream
 //! [`Flagged`] an item of hidden content.
 //!
-//! Each carries the label it found and where, and names the component that
-//! made it. What matched is recorded beside it: the [`PatternRule`] or the
+//! Each carries the label it found and where, and names the component that made
+//! it. What matched is recorded beside it: the [`PatternRule`] or the
 //! [`ModelId`].
 
 use std::ops::Range;
@@ -47,10 +47,10 @@ pub struct Pattern<M: Modality> {
     pub location: M::Location,
     /// The rule that matched.
     pub rule: PatternRule,
-    /// Where the recognizer matched in the text it read (the OCR layout
-    /// text, the audio transcript, or the text payload itself): the key back
-    /// into that enrichment artifact. `None` when it did not match text, as a
-    /// vision model drawing a box does not.
+    /// Where the recognizer matched in the text it read (the OCR layout text,
+    /// the audio transcript, or the text payload itself): the key back into
+    /// that enrichment artifact. `None` when it did not match text, as a vision
+    /// model drawing a box does not.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
@@ -134,10 +134,10 @@ pub struct Model<M: Modality> {
     pub location: M::Location,
     /// Model metadata (name, version).
     pub model: ModelId,
-    /// Where the recognizer matched in the text it read (the OCR layout
-    /// text, the audio transcript, or the text payload itself): the key back
-    /// into that enrichment artifact. `None` when it did not match text, as a
-    /// vision model drawing a box does not.
+    /// Where the recognizer matched in the text it read (the OCR layout text,
+    /// the audio transcript, or the text payload itself): the key back into
+    /// that enrichment artifact. `None` when it did not match text, as a vision
+    /// model drawing a box does not.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
@@ -198,8 +198,8 @@ impl<M: Modality> Model<M> {
 /// `location`, with its kind in `content`, by the stream that decoded it.
 ///
 /// Distinct from [`Pattern`]/[`Model`] because a flagged item is not *matched*
-/// out of free content: the format names it, and it is simply present. There
-/// is nothing probabilistic to weigh, so the entity carries it as its own event
+/// out of free content: the format names it, and it is simply present. There is
+/// nothing probabilistic to weigh, so the entity carries it as its own event
 /// kind rather than pretending a pattern fired.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -222,8 +222,10 @@ pub struct Flagged<M: Modality> {
     pub label: LabelRef,
     /// The item's location.
     pub location: M::Location,
-    /// The kind of hidden content the item is, whose
-    /// [`Disposition`](crate::redaction::Disposition) flagged it.
+    /// The kind of hidden content the item is, whose [`Disposition`] flagged
+    /// it.
+    ///
+    /// [`Disposition`]: crate::redaction::Disposition
     pub content: HiddenContentKind,
 }
 

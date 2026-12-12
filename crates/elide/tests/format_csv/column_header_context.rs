@@ -1,6 +1,7 @@
 //! The column header is CSV's context signal: a header like `account` or `card`
 //! boosts the weak value in its column over the threshold, the way a nearby
-//! keyword does in prose. This is the mechanic CSV adds on top of raw detection.
+//! keyword does in prose. This is the mechanic CSV adds on top of raw
+//! detection.
 
 use elide::Result;
 use elide::entity::builtins;

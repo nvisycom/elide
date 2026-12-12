@@ -3,8 +3,10 @@
 //!
 //! The toolkit's report keeps no values, so what each entity matched is read
 //! from the documents between detection and redaction, with
-//! [`Orchestrator::read`](elide::Orchestrator::read) for what a part's stream
-//! holds and from the enrichment artifacts for what OCR or a transcript holds.
+//! [`Orchestrator::read`] for what a part's stream holds and from the
+//! enrichment artifacts for what OCR or a transcript holds.
+//!
+//! [`Orchestrator::read`]: elide::Orchestrator::read
 
 use std::collections::HashMap;
 use std::num::NonZeroU32;
@@ -50,8 +52,8 @@ fn entities_of<M: Modality>(parts: Parts<'_>) -> Vec<(PartId, &RustEntity<M>)> {
 /// not yet changed.
 ///
 /// The values are for display, so reading them never fails a run: an entity
-/// whose location cannot be read, or whose part cannot be reached again, has
-/// no value.
+/// whose location cannot be read, or whose part cannot be reached again, has no
+/// value.
 pub(super) async fn read_matched(
     orchestrator: &Orchestrator,
     document: &mut Document,
@@ -72,8 +74,8 @@ pub(super) async fn read_matched(
     values
 }
 
-/// Reads what the entities of a report matched in the document they were
-/// found in, collecting each value by entity id.
+/// Reads what the entities of a report matched in the document they were found
+/// in, collecting each value by entity id.
 struct Reader<'a> {
     orchestrator: &'a Orchestrator,
     document: &'a mut Document,
@@ -98,9 +100,9 @@ impl Reader<'_> {
     /// What each text entity with a span matched, and the span in UTF-16 code
     /// units.
     ///
-    /// Each stream (or page) is read once, from its start to its last entity's end,
-    /// and its entities' values are sliced from that text, with one running count
-    /// of the UTF-16 units before each.
+    /// Each stream (or page) is read once, from its start to its last entity's
+    /// end, and its entities' values are sliced from that text, with one
+    /// running count of the UTF-16 units before each.
     async fn text(&mut self) {
         let mut groups: Vec<TextGroup<'_>> = Vec::new();
         let mut index: HashMap<(PartId, Option<NonZeroU32>), usize> = HashMap::new();
@@ -167,9 +169,9 @@ impl Reader<'_> {
         }
     }
 
-    /// What each entity of a text-valued modality `M` (a cell, a metadata field)
-    /// matched: the value read at its location, which spans only the part it
-    /// matched.
+    /// What each entity of a text-valued modality `M` (a cell, a metadata
+    /// field) matched: the value read at its location, which spans only the
+    /// part it matched.
     async fn values<M>(&mut self)
     where
         M: Modality<Data: AsRef<str>>,
@@ -304,8 +306,8 @@ struct Collected<'a> {
 }
 
 impl Collected<'_> {
-    /// Append modality `M`'s entities, in part order, each located by
-    /// `locate` from the entity and its UTF-16 span.
+    /// Append modality `M`'s entities, in part order, each located by `locate`
+    /// from the entity and its UTF-16 span.
     fn push<M: Modality>(&mut self, locate: impl Fn(&RustEntity<M>, Option<Span>) -> Location) {
         for (part, entity) in entities_of::<M>(self.report.parts()) {
             let id = entity.id().to_string();

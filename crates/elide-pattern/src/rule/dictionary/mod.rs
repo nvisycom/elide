@@ -15,10 +15,9 @@ use crate::context::RuleContext;
 
 /// The confidence a [`Dictionary`]'s matches get: uniform, or per column.
 ///
-/// Either every term gets the same score ([`Uniform`]), or scores
-/// vary by CSV source column ([`PerColumn`]). The untagged serde
-/// representation accepts a bare number for the uniform case and
-/// an array for the per-column case:
+/// Either every term gets the same score ([`Uniform`]), or scores vary by CSV
+/// source column ([`PerColumn`]). The untagged serde representation accepts a
+/// bare number for the uniform case and an array for the per-column case:
 ///
 /// ```toml
 /// score = 0.9              # Uniform
@@ -32,20 +31,19 @@ use crate::context::RuleContext;
 pub enum Scoring {
     /// One confidence stamped on every match, the common case.
     Uniform(Confidence),
-    /// Per-column confidence vector. Entry `i` is the score for
-    /// terms loaded from CSV column `i`. A term from a column past
-    /// the end of this vector causes a recognizer-build error, so
-    /// callers must declare one score per source column.
+    /// Per-column confidence vector. Entry `i` is the score for terms loaded
+    /// from CSV column `i`. A term from a column past the end of this vector
+    /// causes a recognizer-build error, so callers must declare one score per
+    /// source column.
     PerColumn(Vec<Confidence>),
 }
 
 impl Scoring {
-    /// Return `Ok(())` when the policy can resolve a score for at
-    /// least one input.
+    /// Return `Ok(())` when the policy can resolve a score for at least one
+    /// input.
     ///
-    /// [`PerColumn`] with an empty vector can never resolve and is
-    /// rejected here; the recognizer surfaces the error at build
-    /// time.
+    /// [`PerColumn`] with an empty vector can never resolve and is rejected
+    /// here; the recognizer surfaces the error at build time.
     ///
     /// # Errors
     ///
@@ -64,10 +62,10 @@ impl Scoring {
 
     /// Resolve a score for the given source `column`.
     ///
-    /// [`Uniform`] ignores `column` and always returns its score;
-    /// [`PerColumn`] returns the entry at `column`, or `None` when
-    /// `column` is `None` or out of range. Callers decide the
-    /// fall-back policy (per-term override, hard error, …).
+    /// [`Uniform`] ignores `column` and always returns its score; [`PerColumn`]
+    /// returns the entry at `column`, or `None` when `column` is `None` or out
+    /// of range. Callers decide the fall-back policy (per-term override, hard
+    /// error, …).
     ///
     /// [`Uniform`]: Self::Uniform
     /// [`PerColumn`]: Self::PerColumn
@@ -88,9 +86,9 @@ impl Default for Scoring {
 
 /// A detection rule that matches a list of literal terms, like nationalities.
 ///
-/// Scans for a fixed list of literals using a shared Aho-Corasick
-/// automaton. Unlike [`Pattern`], a dictionary has no regex engine,
-/// no validator, and a [`Scoring`] policy shared across its terms.
+/// Scans for a fixed list of literals using a shared Aho-Corasick automaton.
+/// Unlike [`Pattern`], a dictionary has no regex engine, no validator, and a
+/// [`Scoring`] policy shared across its terms.
 ///
 /// # Examples
 ///
@@ -124,8 +122,8 @@ impl Default for Scoring {
 #[builder_struct_attr(doc = "")]
 #[serde(deny_unknown_fields)]
 pub struct Dictionary {
-    /// Human-readable identifier surfaced in trail provenance
-    /// (e.g. `"nationalities"`).
+    /// Human-readable identifier surfaced in trail provenance (e.g.
+    /// `"nationalities"`).
     pub name: String,
     /// Candidate entity labels, most-specific first. The recognizer emits the
     /// first candidate the request catalog declares; a single-candidate
@@ -135,9 +133,8 @@ pub struct Dictionary {
     ///
     /// Compiled into the automaton at recognizer-build time.
     pub terms: Vec<Term>,
-    /// Confidence policy resolved against each term at
-    /// recognizer-build time. Defaults to [`Scoring::Uniform`]
-    /// with [`Confidence::MAX`].
+    /// Confidence policy resolved against each term at recognizer-build time.
+    /// Defaults to [`Scoring::Uniform`] with [`Confidence::MAX`].
     #[builder(default)]
     #[serde(default, rename = "score")]
     pub scoring: Scoring,
@@ -146,26 +143,25 @@ pub struct Dictionary {
     #[builder(default)]
     #[serde(default)]
     pub context: RuleContext,
-    /// BCP-47 language tags the dictionary applies to. Empty means
-    /// "any language"; otherwise the recognizer skips the dictionary when
-    /// the caller asserts languages and none is in the list. A detected
-    /// language never skips it.
+    /// BCP-47 language tags the dictionary applies to. Empty means "any
+    /// language"; otherwise the recognizer skips the dictionary when the caller
+    /// asserts languages and none is in the list. A detected language never
+    /// skips it.
     #[builder(default)]
     #[serde(default)]
     pub languages: Vec<LanguageTag>,
-    /// ISO 3166-1 alpha-2 country codes the dictionary applies
-    /// to. Empty means "any country", the dictionary fires
-    /// regardless of the per-call jurisdiction hint.
+    /// ISO 3166-1 alpha-2 country codes the dictionary applies to. Empty means
+    /// "any country", the dictionary fires regardless of the per-call
+    /// jurisdiction hint.
     #[builder(default)]
     #[serde(default)]
     pub countries: Vec<CountryCode>,
     /// Require word-boundary surroundings on every match.
     ///
-    /// With the default of `true`, the term `"am"` matches the
-    /// word `"am"` but not the `"am"` inside `"example"`. Word
-    /// characters are Unicode alphanumerics and `_`. Set to
-    /// `false` to allow substring matches (e.g. scanning for
-    /// embedded credentials).
+    /// With the default of `true`, the term `"am"` matches the word `"am"` but
+    /// not the `"am"` inside `"example"`. Word characters are Unicode
+    /// alphanumerics and `_`. Set to `false` to allow substring matches (e.g.
+    /// scanning for embedded credentials).
     #[builder(default = "true")]
     #[serde(default = "default_word_boundary")]
     pub word_boundary: bool,
@@ -180,8 +176,9 @@ impl DictionaryBuilder {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Configuration`](elide_core::ErrorKind::Configuration) if
-    /// `name`, `labels`, or `terms` is unset.
+    /// [`ErrorKind::Configuration`] if `name`, `labels`, or `terms` is unset.
+    ///
+    /// [`ErrorKind::Configuration`]: elide_core::ErrorKind::Configuration
     pub fn build(self) -> Result<Dictionary> {
         self.try_build().map_err(Error::configuration)
     }
@@ -198,14 +195,13 @@ impl Dictionary {
 
     /// Parse a self-contained dictionary from a TOML source.
     ///
-    /// The TOML must include a `terms` field; for metadata-only
-    /// TOML paired with a separate term source, use
-    /// [`metadata_from_toml`] instead.
+    /// The TOML must include a `terms` field; for metadata-only TOML paired
+    /// with a separate term source, use [`metadata_from_toml`] instead.
     ///
     /// # Errors
     ///
-    /// Returns a validation error when the TOML is malformed or
-    /// missing required fields.
+    /// Returns a validation error when the TOML is malformed or missing
+    /// required fields.
     ///
     /// [`metadata_from_toml`]: Self::metadata_from_toml
     pub fn from_toml(raw: &str) -> Result<Self> {
@@ -214,14 +210,14 @@ impl Dictionary {
 
     /// Parse dictionary metadata from a sidecar TOML source.
     ///
-    /// The returned [`DictionaryBuilder`] is seeded with every
-    /// field except `terms`; callers chain [`with_terms`] (e.g.
-    /// loaded from a paired CSV/TXT) before [`build`].
+    /// The returned [`DictionaryBuilder`] is seeded with every field except
+    /// `terms`; callers chain [`with_terms`] (e.g. loaded from a paired
+    /// CSV/TXT) before [`build`].
     ///
     /// # Errors
     ///
-    /// Returns a validation error when the TOML is malformed or
-    /// missing required metadata fields.
+    /// Returns a validation error when the TOML is malformed or missing
+    /// required metadata fields.
     ///
     /// [`with_terms`]: DictionaryBuilder::with_terms
     /// [`build`]: DictionaryBuilder::build
@@ -294,9 +290,9 @@ struct DictionaryMetadata {
     languages: Option<Vec<LanguageTag>>,
     #[serde(default)]
     countries: Option<Vec<CountryCode>>,
-    /// Whether a paired CSV term source carries a header row to skip.
-    /// Defaults to `false` so headerless built-in sources are unaffected;
-    /// honored by [`Dictionary::metadata_with_csv`].
+    /// Whether a paired CSV term source carries a header row to skip. Defaults
+    /// to `false` so headerless built-in sources are unaffected; honored by
+    /// [`Dictionary::metadata_with_csv`].
     #[serde(default)]
     has_headers: bool,
 }

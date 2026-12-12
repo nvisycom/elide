@@ -1,16 +1,13 @@
-//! German Steueridentifikationsnummer (Steuer-IdNr) checksum
-//! validator.
+//! German Steueridentifikationsnummer (Steuer-IdNr) checksum validator.
 //!
-//! 11-digit lifetime tax identifier per Bundeszentralamt für
-//! Steuern (BZSt). Check digit at pos 11 derives from pos 1–10
-//! via ISO 7064 Mod 11, 10.
+//! 11-digit lifetime tax identifier per Bundeszentralamt für Steuern (BZSt).
+//! Check digit at pos 11 derives from pos 1–10 via ISO 7064 Mod 11, 10.
 //!
-//! Post-2016 BZSt rule: no digit may appear more than three
-//! times within pos 1–10. Also rules out the all-identical-digit
-//! degenerate case the pre-2016 rule forbade.
+//! Post-2016 BZSt rule: no digit may appear more than three times within pos
+//! 1–10. Also rules out the all-identical-digit degenerate case the pre-2016
+//! rule forbade.
 
-/// Return `true` when `value` is a valid 11-digit German tax ID
-/// per BZSt.
+/// Return `true` when `value` is a valid 11-digit German tax ID per BZSt.
 pub fn tax_id(value: &str) -> bool {
     let digits: Vec<u32> = value
         .chars()

@@ -1,19 +1,16 @@
 //! Spanish CIF (Código de Identificación Fiscal) validator.
 //!
-//! 9 chars: entity-class letter + 7 digits + control char. The
-//! control char's representation (digit vs. letter) depends on
-//! the entity class, orgs starting with `P`, `Q`, `R`, `S`,
-//! `N`, `W`, or `K` always carry a letter; `A`, `B`, `E`, `H`
-//! always carry a digit; the rest accept either.
+//! 9 chars: entity-class letter + 7 digits + control char. The control char's
+//! representation (digit vs. letter) depends on the entity class, orgs starting
+//! with `P`, `Q`, `R`, `S`, `N`, `W`, or `K` always carry a letter; `A`, `B`,
+//! `E`, `H` always carry a digit; the rest accept either.
 //!
 //! Checksum:
-//! 1. Double each digit at odd 1-indexed positions (positions 1,
-//!    3, 5, 7 of the 7-digit body), sum the resulting decimal
-//!    digits.
+//! 1. Double each digit at odd 1-indexed positions (positions 1, 3, 5, 7 of the
+//!    7-digit body), sum the resulting decimal digits.
 //! 2. Add raw digits at even 1-indexed positions (2, 4, 6).
 //! 3. Compute `c = (10 - total mod 10) mod 10`.
-//! 4. The control matches `c` (digit form) or
-//!    `"JABCDEFGHI"[c]` (letter form).
+//! 4. The control matches `c` (digit form) or `"JABCDEFGHI"[c]` (letter form).
 
 const ENTITY_LETTERS: &str = "ABCDEFGHJNPQRSUVW";
 const LETTER_ONLY: &str = "PQRSNWK";

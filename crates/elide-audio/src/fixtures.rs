@@ -3,7 +3,8 @@
 //! A downstream crate exercising an audio handler needs a real WAV or MP3 clip
 //! without re-implementing the encoders or taking a direct dependency on
 //! `hound` or `mp3lame-encoder`. These helpers build such fixtures in this
-//! crate's vocabulary, reusing the same engine encoders the redaction path uses.
+//! crate's vocabulary, reusing the same engine encoders the redaction path
+//! uses.
 
 use bytes::Bytes;
 

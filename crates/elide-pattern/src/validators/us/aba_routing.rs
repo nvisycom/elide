@@ -2,13 +2,11 @@
 
 /// Return `true` if `value` is a valid 9-digit ABA RTN.
 ///
-/// The ABA checksum sums the 9 digits with cyclic weights
-/// `[3, 7, 1]` and accepts the number when the total is
-/// divisible by 10.
+/// The ABA checksum sums the 9 digits with cyclic weights `[3, 7, 1]` and
+/// accepts the number when the total is divisible by 10.
 ///
-/// Whitespace and `-` separators are stripped before validation,
-/// so `"121000358"`, `"1210-0035-8"`, and `"121 000 358"` are
-/// equivalent inputs.
+/// Whitespace and `-` separators are stripped before validation, so
+/// `"121000358"`, `"1210-0035-8"`, and `"121 000 358"` are equivalent inputs.
 pub fn aba_routing(value: &str) -> bool {
     let digits: Vec<u32> = value
         .chars()

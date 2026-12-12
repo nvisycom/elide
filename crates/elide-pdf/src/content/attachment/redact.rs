@@ -12,6 +12,8 @@ use crate::pdf::Edit;
 use crate::pdf::reader::{Node, ObjectExt};
 
 /// Apply an [`AttachmentRedaction`] to `edit`.
+///
+/// [`AttachmentRedaction`]: super::AttachmentRedaction
 pub(super) fn replace(
     edit: &mut Edit,
     replacements: &[AttachmentReplacement],
@@ -53,8 +55,9 @@ pub(super) fn replace(
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
-/// the attachment is not a stream.
+/// [`ErrorKind::MalformedInput`] if the attachment is not a stream.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 fn write_back(edit: &mut Edit, replacement: &AttachmentReplacement) -> Result<()> {
     let id = replacement.id;
     let Ok(Object::Stream(stream)) = edit.doc_mut().get_object_mut(id.object()) else {

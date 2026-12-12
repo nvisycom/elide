@@ -12,8 +12,8 @@ shipped_pattern!(
     fn sin from "../../../assets/patterns/ca/identity/sin.toml"
 );
 shipped_pattern!(
-    /// Canadian postal code, `A1A 1A1` (Canada Post Address
-    /// Standard letter alphabet).
+    /// Canadian postal code, `A1A 1A1` (Canada Post Address Standard letter
+    /// alphabet).
     fn postal_code from "../../../assets/patterns/ca/contact/postal_code.toml"
 );
 

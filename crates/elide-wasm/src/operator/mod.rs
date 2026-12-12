@@ -1,14 +1,16 @@
-//! The redaction operators: what a [`Rule`](crate::rule::Rule) does to a matched
-//! entity.
+//! The redaction operators: what a [`Rule`] does to a matched entity.
 //!
 //! Built with the [`Operator`] static constructors ([`Operator::replace`],
-//! [`Operator::mask`], …) and folded into a rule with
-//! [`Rule::label`](crate::rule::Rule::label) or
-//! [`Rule::fallback`](crate::rule::Rule::fallback). One class wraps every
-//! operator kind; which modality a stage's anonymizer accepts is an operator
-//! question — text substitution applies to text and tabular, a cover to every
-//! modality — checked when the anonymizer is built
-//! (and, in TypeScript, branded so the mismatch is a compile-time error).
+//! [`Operator::mask`], …) and folded into a rule with [`Rule::label`] or
+//! [`Rule::fallback`]. One class wraps every operator kind; which modality a
+//! stage's anonymizer accepts is an operator question — text substitution
+//! applies to text and tabular, a cover to every modality — checked when the
+//! anonymizer is built (and, in TypeScript, branded so the mismatch is a
+//! compile-time error).
+//!
+//! [`Rule`]: crate::rule::Rule
+//! [`Rule::label`]: crate::rule::Rule::label
+//! [`Rule::fallback`]: crate::rule::Rule::fallback
 
 use elide::entity::LabelRef;
 use elide::modality::audio::{Audio, Waveform as RustWaveform};
@@ -151,8 +153,8 @@ pub struct FakeConfig {
     /// from its own id, so mentions of one entity fake alike within a run.
     #[tsify(optional)]
     pub seed: u32,
-    /// The language (a BCP-47 tag) to fake in when an entity has none
-    /// (default `en`).
+    /// The language (a BCP-47 tag) to fake in when an entity has none (default
+    /// `en`).
     #[tsify(optional)]
     pub default_language: Option<String>,
 }
@@ -235,7 +237,8 @@ pub struct BeepConfig {
     pub waveform: Waveform,
 }
 
-/// The operators an [`Operator`] handle may carry, one variant per shipped kind.
+/// The operators an [`Operator`] handle may carry, one variant per shipped
+/// kind.
 pub(crate) enum OperatorKind {
     /// Substitute a fixed template string (text, tabular).
     Replace(Replace),
@@ -314,9 +317,11 @@ impl OperatorKind {
 
 /// A redaction operator, ready to fold into an anonymizer rule.
 ///
-/// Built with one of the static constructors and consumed by
-/// [`Rule::label`](crate::rule::Rule::label) or
-/// [`Rule::fallback`](crate::rule::Rule::fallback).
+/// Built with one of the static constructors and consumed by [`Rule::label`] or
+/// [`Rule::fallback`].
+///
+/// [`Rule::label`]: crate::rule::Rule::label
+/// [`Rule::fallback`]: crate::rule::Rule::fallback
 #[wasm_bindgen]
 pub struct Operator(OperatorKind);
 
@@ -361,9 +366,9 @@ impl Operator {
         ))))
     }
 
-    /// Replace a number at or past a bound by the bound's label, like an age
-    /// of `94` by `90+` (text, tabular). A number within the bounds is left as
-    /// it is; a value that is not a number is removed.
+    /// Replace a number at or past a bound by the bound's label, like an age of
+    /// `94` by `90+` (text, tabular). A number within the bounds is left as it
+    /// is; a value that is not a number is removed.
     ///
     /// # Errors
     ///
@@ -412,8 +417,8 @@ impl Operator {
 
     /// Reduce a date or timestamp to a coarser granularity, like `1987-03-14`
     /// to `1987` (text, tabular). A value that is not a date in the configured
-    /// style is removed. Without `config`, it keeps the year of an ISO
-    /// 8601 date.
+    /// style is removed. Without `config`, it keeps the year of an ISO 8601
+    /// date.
     ///
     /// # Errors
     ///
@@ -456,12 +461,13 @@ impl Operator {
     /// Replace the matched value by its SHA-2 hash in hex (text, tabular).
     ///
     /// A short value, like a phone number, can be recovered from its hash by
-    /// hashing every candidate, salt or not; prefer [`hmac`](Self::hmac) with
-    /// a secret key.
+    /// hashing every candidate, salt or not; prefer [`hmac`] with a secret key.
     ///
     /// # Errors
     ///
     /// Rejects if `config` is not a valid hash configuration.
+    ///
+    /// [`hmac`]: Self::hmac
     #[wasm_bindgen(js_name = hash)]
     pub fn hash(config: Option<Ts<HashConfig>>) -> Result<Operator, ElideError> {
         let config = from_js_or_default(config.as_ref(), "hash config")?;

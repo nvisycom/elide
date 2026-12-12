@@ -22,8 +22,8 @@ impl RuleScope {
     /// detected language never filters: detection is unreliable on short,
     /// word-poor input (a single data cell like `12345678Z` has no language,
     /// yet resolves to an arbitrary one) and would wrongly suppress a valid
-    /// locale-scoped match. When the caller asserts a language or country,
-    /// that assertion is authoritative and gates the locale rules.
+    /// locale-scoped match. When the caller asserts a language or country, that
+    /// assertion is authoritative and gates the locale rules.
     pub(crate) fn label(&self, languages: &Languages<'_>, ctx: &Context<'_>) -> Option<&LabelRef> {
         if !languages.asserted_apply_to(&self.languages) || !ctx.applies_to_country(&self.countries)
         {

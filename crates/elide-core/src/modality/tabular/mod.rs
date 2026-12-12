@@ -2,10 +2,10 @@
 //!
 //! A tabular cell holds text and is recognized like text, so this modality
 //! reuses [`TextData`] as its payload. Redaction is a [`TabularReplacement`]:
-//! usually a text treatment applied to the cell, but also structural drops
-//! (a whole row or column) that the text model can't express. The *location*
-//! is tabular: a sheet, a row, a column, and an optional byte range within
-//! the cell for sub-cell entities.
+//! usually a text treatment applied to the cell, but also structural drops (a
+//! whole row or column) that the text model can't express. The *location* is
+//! tabular: a sheet, a row, a column, and an optional byte range within the
+//! cell for sub-cell entities.
 
 mod location;
 mod replacement;

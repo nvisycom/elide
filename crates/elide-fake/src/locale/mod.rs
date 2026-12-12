@@ -1,11 +1,10 @@
-//! Internal locale picker: maps BCP-47 tags to `fake` crate locale
-//! variants.
+//! Internal locale picker: maps BCP-47 tags to `fake` crate locale variants.
 
 use elide_core::primitive::LanguageTag;
 
-/// Locale selector for the fake-data generator. Maps to one of the
-/// `fake` crate's locale modules. Internal, callers express locale
-/// via [`LanguageTag`].
+/// Locale selector for the fake-data generator. Maps to one of the `fake`
+/// crate's locale modules. Internal, callers express locale via
+/// [`LanguageTag`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub(crate) enum Locale {
     #[default]
@@ -26,8 +25,8 @@ pub(crate) enum Locale {
 }
 
 impl Locale {
-    /// Map a BCP-47 language tag to the closest supported locale.
-    /// Unknown primary languages fall back to [`Locale::En`].
+    /// Map a BCP-47 language tag to the closest supported locale. Unknown
+    /// primary languages fall back to [`Locale::En`].
     pub(crate) fn from_tag(tag: &LanguageTag) -> Self {
         let primary = tag.primary_subtag().to_ascii_lowercase();
         let region = region_subtag(tag.as_str()).map(|s| s.to_ascii_uppercase());
@@ -52,8 +51,8 @@ impl Locale {
     }
 }
 
-/// Pull the BCP-47 region subtag out of a tag like `zh-TW` or
-/// `pt-BR`. Returns `None` if the tag has no region.
+/// Pull the BCP-47 region subtag out of a tag like `zh-TW` or `pt-BR`. Returns
+/// `None` if the tag has no region.
 fn region_subtag(tag: &str) -> Option<&str> {
     tag.split('-')
         .nth(1)

@@ -3,15 +3,16 @@
 //!
 //! They are `macro_rules!` rather than functions so a failure is reported at
 //! the *test* call site (like `assert_eq!`), and each takes one or more labels
-//! in a single call. They operate on any slice of
-//! [`Entity<M>`](crate::entity::Entity), so a text, tabular, or image suite
-//! uses the same assertions. An entity detection
-//! [dropped](crate::entity::Entity::is_dropped) is no finding, so they pass
-//! over it.
+//! in a single call. They operate on any slice of [`Entity<M>`], so a text,
+//! tabular, or image suite uses the same assertions. An entity detection
+//! [dropped] is no finding, so they pass over it.
 //!
 //! Gated behind the `fixtures` feature and intended for `[dev-dependencies]`:
 //! `elide-core = { ..., features = ["fixtures"] }`, then
 //! `use elide_core::{assert_label_present, assert_label_absent};`.
+//!
+//! [`Entity<M>`]: crate::entity::Entity
+//! [dropped]: crate::entity::Entity::is_dropped
 
 /// Assert that some detected entity carries each given label.
 ///

@@ -1,7 +1,7 @@
-//! A document's parts, keyed by their path in it: its own content at the
-//! root, each container part beneath it, nested parts below those. This
-//! exercises the `PartId` path model that keeps every part distinct, and the
-//! report's tie to the one document it covers.
+//! A document's parts, keyed by their path in it: its own content at the root,
+//! each container part beneath it, nested parts below those. This exercises the
+//! `PartId` path model that keeps every part distinct, and the report's tie to
+//! the one document it covers.
 
 #![cfg(all(
     feature = "codec-png",
@@ -118,8 +118,8 @@ async fn a_documents_own_body_is_redacted() -> Result<()> {
 /// The fixture `testdata/docx/nested.docx` is three DOCX nested by embedding:
 /// `outer.docx` (body `alice@example.com`) → `word/embeddings/middle.docx`
 /// (body `bob@example.com`) → `word/embeddings/leaf.docx` (body
-/// `carol@example.com`), so each container level has its own body PII at a known
-/// depth.
+/// `carol@example.com`), so each container level has its own body PII at a
+/// known depth.
 #[tokio::test]
 async fn a_nested_container_keeps_its_own_redaction_when_a_descendant_folds() -> Result<()> {
     const NESTED_DOCX: &[u8] = include_bytes!("../testdata/docx/nested.docx");
@@ -182,8 +182,8 @@ async fn a_nested_container_keeps_its_own_redaction_when_a_descendant_folds() ->
     Ok(())
 }
 
-/// A report applies only to the content it was made from: one made from
-/// another document is refused before anything is redacted.
+/// A report applies only to the content it was made from: one made from another
+/// document is refused before anything is redacted.
 #[tokio::test]
 async fn a_report_on_another_document_is_refused() -> Result<()> {
     let registry = FormatRegistry::with_builtin();

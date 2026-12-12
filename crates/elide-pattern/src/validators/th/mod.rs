@@ -1,7 +1,7 @@
 //! Post-match validators for Thai identifiers: the 13-digit national ID number.
 //!
-//! Registered under the [`ValidatorRegistry::builtin`] set with
-//! dotted names, `"th.national_id"`.
+//! Registered under the [`ValidatorRegistry::builtin`] set with dotted names,
+//! `"th.national_id"`.
 //!
 //! [`ValidatorRegistry::builtin`]: super::ValidatorRegistry::builtin
 

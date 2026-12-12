@@ -66,15 +66,16 @@ pub(crate) struct AttachmentReplacement {
     pub(crate) bytes: Vec<u8>,
 }
 
-/// Every embedded file of the document, decoded: the name tree's in tree
-/// order, then each associated file the tree does not already hold.
+/// Every embedded file of the document, decoded: the name tree's in tree order,
+/// then each associated file the tree does not already hold.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
-/// the tree or a file's stream cannot be read, or
-/// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if a
-/// file decompresses past the bound.
+/// [`ErrorKind::MalformedInput`] if the tree or a file's stream cannot be read,
+/// or [`ErrorKind::ResourceLimit`] if a file decompresses past the bound.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+/// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
 pub(crate) struct Attachments;
 
 impl Read for Attachments {
@@ -85,16 +86,17 @@ impl Read for Attachments {
     }
 }
 
-/// Each attachment `replaced` names written back with its redacted bytes,
-/// and every reference to each one `removed` names (one no codec could read)
+/// Each attachment `replaced` names written back with its redacted bytes, and
+/// every reference to each one `removed` names (one no codec could read)
 /// dropped: its name-tree entry and its `/AF` associations.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a
-/// replacement or removal names no attachment of the document, or
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
-/// the tree cannot be read.
+/// [`ErrorKind::Redaction`] if a replacement or removal names no attachment of
+/// the document, or [`ErrorKind::MalformedInput`] if the tree cannot be read.
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) struct AttachmentRedaction<'a> {
     pub(crate) replaced: &'a [AttachmentReplacement],
     pub(crate) removed: &'a [AttachmentId],

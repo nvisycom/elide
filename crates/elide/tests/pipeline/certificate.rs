@@ -28,8 +28,8 @@ fn orchestrator() -> Result<Orchestrator> {
         .build())
 }
 
-/// The three emails analyzed, the second suppressed, the third relabeled to
-/// a fax number, and `4417` included as an account number, then applied.
+/// The three emails analyzed, the second suppressed, the third relabeled to a
+/// fax number, and `4417` included as an account number, then applied.
 async fn applied() -> Result<(Report, AppliedReport)> {
     let registry = FormatRegistry::with_builtin();
     let orchestrator = orchestrator()?;
@@ -119,9 +119,9 @@ async fn a_certificate_shows_what_was_withheld_and_what_was_left_visible() -> Re
     Ok(())
 }
 
-/// An operator with a fallback is judged by the side that ran: a clamped
-/// number is withheld though the fallback would have kept it, and an email the
-/// clamp declined is kept.
+/// An operator with a fallback is judged by the side that ran: a clamped number
+/// is withheld though the fallback would have kept it, and an email the clamp
+/// declined is kept.
 #[tokio::test]
 async fn a_certificate_judges_a_fallback_by_the_side_that_ran() -> Result<()> {
     let clamp_or_keep = || WithFallback::new(Clamp::new().with_ceiling(90.0, "over 90"), Keep);
@@ -359,8 +359,8 @@ async fn the_applied_report_says_how_far_the_analysis_reached() -> Result<()> {
     Ok(())
 }
 
-/// A pipeline that runs no recognizer (one registered for its anonymizer
-/// alone) is recorded with none, so nothing reads as having searched its parts.
+/// A pipeline that runs no recognizer (one registered for its anonymizer alone)
+/// is recorded with none, so nothing reads as having searched its parts.
 #[tokio::test]
 async fn a_pipeline_with_no_recognizer_is_recorded_as_running_none() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
@@ -385,8 +385,8 @@ async fn a_pipeline_with_no_recognizer_is_recorded_as_running_none() -> Result<(
 }
 
 /// How far the analysis reached is carried through apply as it was: an
-/// orchestrator that applies with an image pipeline does not make an image
-/// the analysis left unanalyzed read as covered.
+/// orchestrator that applies with an image pipeline does not make an image the
+/// analysis left unanalyzed read as covered.
 #[tokio::test]
 async fn coverage_is_carried_through_apply() -> Result<()> {
     let registry = FormatRegistry::with_builtin();

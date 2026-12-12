@@ -1,36 +1,38 @@
-//! [`BatchChunked`]: a [`Backend`] decorator that splits an oversized batch into
-//! provider-sized sub-batches.
+//! [`BatchChunked`]: a [`Backend`] decorator that splits an oversized batch
+//! into provider-sized sub-batches.
 
 use elide_core::Result;
 use elide_core::backend::{Backend, BackendBatchExt};
 
 /// Wraps a [`Backend`] and caps how many requests one batch sends at once.
 ///
-/// It splits a [`call_batch`](Backend::call_batch) into provider calls of at
-/// most that many requests.
+/// It splits a [`call_batch`] into provider calls of at most that many
+/// requests.
 ///
 /// A provider that accepts batches often caps the batch size (an embedding or
 /// NER endpoint that rejects more than, say, 64 inputs per request). The
 /// batching above this decorator — a recognizer or enricher that coalesces a
 /// whole run's subjects into one `call_batch` — does not know that limit, so it
 /// can hand down a batch larger than the provider allows. This decorator splits
-/// such a batch into consecutive windows of at most `max_batch_size`, issues one
-/// inner `call_batch` per window, and concatenates the responses in request
+/// such a batch into consecutive windows of at most `max_batch_size`, issues
+/// one inner `call_batch` per window, and concatenates the responses in request
 /// order, so the caller sees exactly the responses a single large batch would
 /// have returned.
 ///
 /// Windows are issued **sequentially**: `call_batch` awaits each window before
 /// it builds the next, so this reshapes a batch to fit the provider's size
-/// limit without adding parallelism. Composing it with
-/// [`ConcurrencyLimited`](crate::limit::ConcurrencyLimited) therefore does
-/// not run one batch's windows concurrently — it bounds concurrency across
-/// *separate* calls; compose with
-/// [`RateLimited`](crate::limit::RateLimited) to bound the request rate.
-/// Because it is itself a `Backend` (same request and response), it
-/// drops in anywhere the inner backend goes.
+/// limit without adding parallelism. Composing it with [`ConcurrencyLimited`]
+/// therefore does not run one batch's windows concurrently — it bounds
+/// concurrency across *separate* calls; compose with [`RateLimited`] to bound
+/// the request rate. Because it is itself a `Backend` (same request and
+/// response), it drops in anywhere the inner backend goes.
 ///
-/// A single [`call`](Backend::call) passes straight through — it is already one
-/// request.
+/// A single [`call`] passes straight through — it is already one request.
+///
+/// [`call_batch`]: Backend::call_batch
+/// [`ConcurrencyLimited`]: crate::limit::ConcurrencyLimited
+/// [`RateLimited`]: crate::limit::RateLimited
+/// [`call`]: Backend::call
 pub struct BatchChunked<B> {
     inner: B,
     max_batch_size: usize,

@@ -18,8 +18,8 @@ fn fixed(mut event: AuditEvent<Text>) -> AuditEvent<Text> {
     event
 }
 
-/// One event of every kind, each with every optional field set, chained in
-/// a single trail.
+/// One event of every kind, each with every optional field set, chained in a
+/// single trail.
 fn every_kind() -> AuditLog<Text> {
     let at = TextLocation::inline(3..9);
     let conf = Confidence::new(0.5).unwrap();
@@ -144,8 +144,8 @@ fn every_kind() -> AuditLog<Text> {
 }
 
 /// Pins every kind's hash layout: a change to what an event folds into its
-/// hash, or to a discriminant it folds in, changes these digests and must be
-/// a deliberate format change.
+/// hash, or to a discriminant it folds in, changes these digests and must be a
+/// deliberate format change.
 #[test]
 fn every_kind_hashes_to_its_pinned_digest() {
     let log = every_kind();
@@ -175,10 +175,10 @@ const PINNED: [&str; 17] = [
     "f4aa9dd68bc2589ce8abafbd2177581087440624b2ae2d51f85d328420aabf8a", // dropped
 ];
 
-/// Every event names who acted, typed to what can act there: a component
-/// for a recognition, a reconciliation, a drop, or a pick, a reviewer for
-/// an inclusion or a decision, and no one for an annotation or for a
-/// redaction, whose operator is its selection's.
+/// Every event names who acted, typed to what can act there: a component for a
+/// recognition, a reconciliation, a drop, or a pick, a reviewer for an
+/// inclusion or a decision, and no one for an annotation or for a redaction,
+/// whose operator is its selection's.
 #[test]
 fn every_kind_names_its_actor() {
     let log = every_kind();
@@ -226,8 +226,8 @@ fn editing_a_payload_field_breaks_verification() {
     assert!(log.verify().is_err());
 }
 
-/// An intact trail reads back as written; one altered in transit, or with
-/// an event cut from its middle, does not read back at all.
+/// An intact trail reads back as written; one altered in transit, or with an
+/// event cut from its middle, does not read back at all.
 #[cfg(feature = "serde")]
 #[test]
 fn a_trail_deserializes_only_once_it_verifies() {
@@ -264,8 +264,8 @@ fn a_later_pick_does_not_change_the_applied_selection() {
     assert!(log.verify().is_ok());
 }
 
-/// A redaction must name an earlier selection event: one naming any other
-/// event fails verification, even with every hash intact.
+/// A redaction must name an earlier selection event: one naming any other event
+/// fails verification, even with every hash intact.
 #[test]
 fn a_redaction_naming_no_selection_breaks_verification() {
     let conf = Confidence::new(0.5).unwrap();
@@ -290,8 +290,8 @@ fn a_redaction_naming_no_selection_breaks_verification() {
     assert!(log.verify().is_err());
 }
 
-/// A redaction can leak less than its selection promised (a fallback's
-/// safer side ran), never more.
+/// A redaction can leak less than its selection promised (a fallback's safer
+/// side ran), never more.
 #[test]
 fn a_redaction_leakier_than_its_selection_breaks_verification() {
     let conf = Confidence::new(0.5).unwrap();

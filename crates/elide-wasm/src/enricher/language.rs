@@ -2,15 +2,17 @@
 //!
 //! The browser build compiles in no language models, which would multiply its
 //! size; the page supplies detection instead, from the browser's own
-//! `LanguageDetector`, a JS library, or an endpoint.
-//! [`Enricher::language`](super::Enricher::language) takes a [`Backend`] whose
-//! callback is `(text, candidates) => Promise<LanguageDetection[]>`, and adds
-//! each language it detects to the subject for the recognizers that follow.
+//! `LanguageDetector`, a JS library, or an endpoint. [`Enricher::language`]
+//! takes a [`Backend`] whose callback is
+//! `(text, candidates) => Promise<LanguageDetection[]>`, and adds each language
+//! it detects to the subject for the recognizers that follow.
 //!
 //! The caller's asserted languages take part as they do for the toolkit's
 //! `LinguaEnricher`: one asserted language is authoritative, so detection is
-//! skipped; several are the candidates detection chooses among, and a
-//! detection outside them is dropped.
+//! skipped; several are the candidates detection chooses among, and a detection
+//! outside them is dropped.
+//!
+//! [`Enricher::language`]: super::Enricher::language
 
 use std::sync::Arc;
 

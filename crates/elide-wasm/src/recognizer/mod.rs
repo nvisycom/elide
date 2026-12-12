@@ -1,11 +1,13 @@
 //! The detection building blocks: recognizers to fold into an analyzer.
 //!
 //! A recognizer is compiled once ([`Recognizer::pattern`]) or wired to a
-//! JS-callback [`Backend`] ([`Recognizer::ner`], [`Recognizer::llm`]) and handed
-//! to [`Analyzer::recognize`](crate::analyzer::Analyzer::recognize). The
-//! pattern and NER kinds recognize over any [`TextRecognizable`] modality, so
-//! one handle folds into any text-shaped stage; the LLM kind serves the text and
-//! image stages, and another stage refuses it when it is built.
+//! JS-callback [`Backend`] ([`Recognizer::ner`], [`Recognizer::llm`]) and
+//! handed to [`Analyzer::recognize`]. The pattern and NER kinds recognize over
+//! any [`TextRecognizable`] modality, so one handle folds into any text-shaped
+//! stage; the LLM kind serves the text and image stages, and another stage
+//! refuses it when it is built.
+//!
+//! [`Analyzer::recognize`]: crate::analyzer::Analyzer::recognize
 
 mod llm;
 mod ner;
@@ -43,9 +45,11 @@ enum Kind {
 /// A compiled recognizer, ready to be folded into a modality's analyzer.
 ///
 /// Built with [`Recognizer::pattern`], [`Recognizer::ner`] or
-/// [`Recognizer::llm`], and consumed by
-/// [`Analyzer::recognize`](crate::analyzer::Analyzer::recognize). Opaque: the
-/// wrapped recognizer is not `Clone`, so each handle is consumed when folded in.
+/// [`Recognizer::llm`], and consumed by [`Analyzer::recognize`]. Opaque: the
+/// wrapped recognizer is not `Clone`, so each handle is consumed when folded
+/// in.
+///
+/// [`Analyzer::recognize`]: crate::analyzer::Analyzer::recognize
 #[wasm_bindgen]
 pub struct Recognizer(Kind);
 
@@ -55,8 +59,8 @@ impl Recognizer {
     ///
     /// # Errors
     ///
-    /// Propagates a build error from an invalid shipped rule, which cannot happen
-    /// with the built-in set.
+    /// Propagates a build error from an invalid shipped rule, which cannot
+    /// happen with the built-in set.
     #[wasm_bindgen(js_name = pattern)]
     pub fn pattern(config: Ts<PatternRecognizerConfig>) -> Result<Recognizer, ElideError> {
         Ok(Self(Kind::Pattern(self::pattern::build_pattern(config)?)))
@@ -65,10 +69,11 @@ impl Recognizer {
     /// Build a NER recognizer whose inference is `backend`'s JavaScript
     /// callback.
     ///
-    /// The callback is `(text: string, labels: string[]) => Promise<NerSpan[]>`,
-    /// called on each recognition pass, where a `NerSpan` is
-    /// `{ label, start, end, score }` with byte offsets into `text`. It runs on
-    /// the browser event loop; the recognizer awaits it.
+    /// The callback is
+    /// `(text: string, labels: string[]) => Promise<NerSpan[]>`, called on each
+    /// recognition pass, where a `NerSpan` is `{ label, start, end, score }`
+    /// with byte offsets into `text`. It runs on the browser event loop; the
+    /// recognizer awaits it.
     #[wasm_bindgen(js_name = ner)]
     pub fn ner(backend: Backend) -> Recognizer {
         Self(Kind::Ner(self::ner::build_ner(backend)))
@@ -77,15 +82,16 @@ impl Recognizer {
     /// Build an LLM recognizer whose model call is `backend`'s JavaScript
     /// callback, for a text or an image stage.
     ///
-    /// The callback is `(prompt: string, request: LlmRequest) =>
-    /// Promise<LlmResponse>`. The request carries the stage's `modality`, the
-    /// JSON `schema` the response's `entities` follow, the call's `language` when
-    /// known, and on an image stage the `image` as PNG bytes. The response is
-    /// `{ entities, model? }`, whose entities follow the stage:
+    /// The callback is
+    /// `(prompt: string, request: LlmRequest) => Promise<LlmResponse>`. The
+    /// request carries the stage's `modality`, the JSON `schema` the response's
+    /// `entities` follow, the call's `language` when known, and on an image
+    /// stage the `image` as PNG bytes. The response is `{ entities, model? }`,
+    /// whose entities follow the stage:
     ///
     /// - on a text stage, each is a `value` and `label` with a `context` that
-    ///   occurs once in the text around the value, which Rust uses to place
-    ///   it, so no offsets are needed;
+    ///   occurs once in the text around the value, which Rust uses to place it,
+    ///   so no offsets are needed;
     /// - on an image stage, each is a `label` and a box, `x_min`, `y_min`,
     ///   `x_max` and `y_max` as fractions of the image's width and height.
     ///

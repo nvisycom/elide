@@ -13,8 +13,8 @@ use super::parser::build_items;
 /// The [`FormatId`] a test stream is under.
 pub(crate) const TEST_FORMAT: FormatId = FormatId::new("elide.test.markup");
 
-/// A small synthetic block vocabulary. The real HTML vocabulary is exercised
-/// by the HTML loader's own tests; here it is a stand-in so a test targets the
+/// A small synthetic block vocabulary. The real HTML vocabulary is exercised by
+/// the HTML loader's own tests; here it is a stand-in so a test targets the
 /// engine, not the HTML element lists.
 #[cfg(feature = "html")]
 pub(crate) const TEST_BLOCKS: &[&str] = &["p", "div"];

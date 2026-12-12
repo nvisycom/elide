@@ -2,13 +2,17 @@
 //! timestamp), its [`AuditKind`], and its tamper-evident links.
 //!
 //! The per-kind detail lives in the payload modules, by the stage that records
-//! it: [`recognition`](super::recognition), [`detection`](super::detection),
-//! [`review`](super::review), and [`redaction`](super::redaction). Each payload
-//! owns its fields, its `new` / `with_*` builders, its central `TAG`
+//! it: [`recognition`], [`detection`], [`review`], and [`redaction`]. Each
+//! payload owns its fields, its `new` / `with_*` builders, its central `TAG`
 //! discriminant, written before its own bytes so two kinds never hash alike,
 //! and how it folds into the hash. Who acted is a payload field typed to what
 //! can act there: a component for a recognition, a detection step, or an
 //! operator's pick, a reviewer for their decisions.
+//!
+//! [`recognition`]: super::recognition
+//! [`detection`]: super::detection
+//! [`review`]: super::review
+//! [`redaction`]: super::redaction
 
 mod kind;
 mod view;
@@ -29,18 +33,18 @@ use crate::primitive::{ComponentId, Confidence};
 /// It records the effect on confidence and its tamper-evident links.
 ///
 /// Events are recorded on an entity's [`AuditLog`], forming the full audit
-/// trail of its life: each recognizer that found it, the fusion that
-/// joined them, any score calibration, and the redaction that hid it. The
-/// uniform spine (resulting score, when) is the same for every event; the
-/// [`kind`] carries the event-specific detail, who acted (read whatever the
-/// kind with [`actor`]), *and* the explanation of why the event happened.
+/// trail of its life: each recognizer that found it, the fusion that joined
+/// them, any score calibration, and the redaction that hid it. The uniform
+/// spine (resulting score, when) is the same for every event; the [`kind`]
+/// carries the event-specific detail, who acted (read whatever the kind with
+/// [`actor`]), *and* the explanation of why the event happened.
 ///
 /// Each event links to its [`parents`] by their [`hash`]: an origin event (a
 /// recognition or a reviewer's inclusion) has no parents, a normal step has
-/// one, and a [fusion](crate::entity::Entity::fuse) has several. Its own
-/// [`hash`] folds the payload together with the parents' hashes, so altering
-/// any event breaks every event downstream of it: [`AuditLog::verify`] walks
-/// the DAG and reports the first break.
+/// one, and a [fusion] has several. Its own [`hash`] folds the payload together
+/// with the parents' hashes, so altering any event breaks every event
+/// downstream of it: [`AuditLog::verify`] walks the DAG and reports the first
+/// break.
 ///
 /// `entity.confidence` always equals the [`confidence`] of the most recent
 /// event. The confidence *flowing in* is not stored: it is the parents'
@@ -53,6 +57,7 @@ use crate::primitive::{ComponentId, Confidence};
 /// [`parents`]: AuditEvent::parents
 /// [`hash`]: AuditEvent::hash
 /// [`confidence`]: AuditEvent::confidence
+/// [fusion]: crate::entity::Entity::fuse
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
@@ -96,8 +101,7 @@ pub struct AuditEvent<M: Modality> {
     pub kind: AuditKind<M>,
     /// The events this one follows, by their hash. Empty for an origin event,
     /// one entry for a normal step, several for a fusion. Assigned by
-    /// [`AuditLog`] when the event is recorded; read it through
-    /// [`parents`](Self::parents).
+    /// [`AuditLog`] when the event is recorded; read it through [`parents`].
     ///
     /// Not publicly settable: the links are the tamper-evident structure, so
     /// only [`AuditLog::record`] / [`AuditLog::record_fusion`] assign them.
@@ -105,6 +109,7 @@ pub struct AuditEvent<M: Modality> {
     /// [`AuditLog`]: crate::audit::AuditLog
     /// [`AuditLog::record`]: crate::audit::AuditLog::record
     /// [`AuditLog::record_fusion`]: crate::audit::AuditLog::record_fusion
+    /// [`parents`]: Self::parents
     #[cfg_attr(
         feature = "schema",
         schemars(
@@ -114,13 +119,14 @@ pub struct AuditEvent<M: Modality> {
     )]
     pub(super) parents: Vec<AuditHash>,
     /// This event's hash, over its payload and its parents' hashes. Assigned by
-    /// [`AuditLog`] when the event is recorded; read it through
-    /// [`hash`](Self::hash). Recomputing it is how the DAG is verified.
+    /// [`AuditLog`] when the event is recorded; read it through [`hash`].
+    /// Recomputing it is how the DAG is verified.
     ///
     /// Not publicly settable: only [`AuditLog`] assigns it, so a caller cannot
     /// forge a self-consistent event outside the recording path.
     ///
     /// [`AuditLog`]: crate::audit::AuditLog
+    /// [`hash`]: Self::hash
     #[cfg_attr(
         feature = "schema",
         schemars(
@@ -164,17 +170,19 @@ impl<M: Modality> AuditEvent<M> {
     }
 
     /// This event's hash: BLAKE3 over its parents' hashes, its spine
-    /// (timestamp, confidence), and its [`kind`](Self::kind) detail.
+    /// (timestamp, confidence), and its [`kind`] detail.
     ///
-    /// The kind folds itself in through its own `hash_into`, which hashes
-    /// each field directly (locations via [`ModalityLocation::hash`]), so no
+    /// The kind folds itself in through its own `hash_into`, which hashes each
+    /// field directly (locations via [`ModalityLocation::hash`]), so no
     /// serialization and no `serde` bound is involved. Parents are folded in
     /// first, so an event's hash covers the exact sub-DAG it descends from.
-    /// [`AuditLog`] assigns the result to [`hash`](Self::hash) when recording,
-    /// and recomputes it here to verify the trail.
+    /// [`AuditLog`] assigns the result to [`hash`] when recording, and
+    /// recomputes it here to verify the trail.
     ///
     /// [`ModalityLocation::hash`]: crate::modality::ModalityLocation::hash
     /// [`AuditLog`]: crate::audit::AuditLog
+    /// [`kind`]: Self::kind
+    /// [`hash`]: Self::hash
     pub(super) fn digest(&self) -> AuditHash {
         let mut hasher = AuditHasher::new();
         for parent in &self.parents {
@@ -188,12 +196,13 @@ impl<M: Modality> AuditEvent<M> {
     }
 
     /// Who acted, as the payload names them: the component, or the reviewer.
-    /// `None` for an [annotation](AuditKind::Annotated), which records a fact
-    /// rather than an act, and for a [redaction](AuditKind::Redacted), whose
-    /// operator is the one its selection names, see
+    /// `None` for an [annotation], which records a fact rather than an act, and
+    /// for a [redaction], whose operator is the one its selection names, see
     /// [`AuditLog::applied_selection`].
     ///
     /// [`AuditLog::applied_selection`]: crate::audit::AuditLog::applied_selection
+    /// [annotation]: AuditKind::Annotated
+    /// [redaction]: AuditKind::Redacted
     pub fn actor(&self) -> Option<Actor<'_>> {
         let component = match &self.kind {
             AuditKind::Pattern(p) => &p.recognizer,
@@ -221,9 +230,11 @@ impl<M: Modality> AuditEvent<M> {
         )
     }
 
-    /// The events this one follows, by their [`hash`](Self::hash).
+    /// The events this one follows, by their [`hash`].
     ///
     /// None for an origin event, one for a normal step, several for a fusion.
+    ///
+    /// [`hash`]: Self::hash
     pub fn parents(&self) -> &[AuditHash] {
         &self.parents
     }

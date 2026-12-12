@@ -1,11 +1,12 @@
-//! The codec round-trip driver for the e2e tests: [`Fixture`] / [`PipelineOutcome`].
+//! The codec round-trip driver for the e2e tests: [`Fixture`] /
+//! [`PipelineOutcome`].
 //!
-//! [`Fixture`] wires the same flow the `redact-txt` example does, decode (codec)
-//! → analyze (`Analyzer`) → anonymize (`Anonymizer`) → encode, into one helper
-//! the per-format tests call, generic over any [`TextRecognizable`]: the [`Text`]
-//! formats (`txt`, `json`, `html`), [`Tabular`] (`csv`), and container bodies. It
-//! builds its orchestrator through [`TestOrchestrator`], the single construction
-//! path the pipeline tests share.
+//! [`Fixture`] wires the same flow the `redact-txt` example does, decode
+//! (codec) → analyze (`Analyzer`) → anonymize (`Anonymizer`) → encode, into one
+//! helper the per-format tests call, generic over any [`TextRecognizable`]: the
+//! [`Text`] formats (`txt`, `json`, `html`), [`Tabular`] (`csv`), and container
+//! bodies. It builds its orchestrator through [`TestOrchestrator`], the single
+//! construction path the pipeline tests share.
 //!
 //! [`TestOrchestrator`]: super::orchestrator::TestOrchestrator
 
@@ -37,21 +38,20 @@ use super::orchestrator::{
 /// The single fixture document's name in the report, its depth-1 part key.
 const DOC: &str = "document";
 
-/// Outcome of one end-to-end run: the entities that survived dedup and
-/// the re-encoded redacted document.
+/// Outcome of one end-to-end run: the entities that survived dedup and the
+/// re-encoded redacted document.
 pub struct PipelineOutcome<M: Modality> {
     /// Entities detected and reconciled, in source coordinates. The
     /// pre-redaction snapshot, taken before `anonymize_with` runs.
     pub entities: Vec<Entity<M>>,
     /// The document's entities recovered from the report `anonymize_with`
-    /// returns: the same entities, now each carrying a redaction event in
-    /// its provenance. Empty when no pipeline ran for the document.
+    /// returns: the same entities, now each carrying a redaction event in its
+    /// provenance. Empty when no pipeline ran for the document.
     pub audited: Vec<Entity<M>>,
-    /// Re-encoded document after redaction, as raw bytes. For text
-    /// formats this is in the charset the input was read in; for a UTF-8
-    /// one, use [`redacted_text`];
-    /// for container formats (DOCX) it is the rebuilt package, use
-    /// [`part`] to read one entry.
+    /// Re-encoded document after redaction, as raw bytes. For text formats this
+    /// is in the charset the input was read in; for a UTF-8 one, use
+    /// [`redacted_text`]; for container formats (DOCX) it is the rebuilt
+    /// package, use [`part`] to read one entry.
     ///
     /// [`redacted_text`]: Self::redacted_text
     /// [`part`]: Self::part
@@ -62,18 +62,18 @@ pub struct PipelineOutcome<M: Modality> {
 }
 
 impl<M: Modality> PipelineOutcome<M> {
-    /// The redacted output decoded as UTF-8 text. Panics if it is not
-    /// (i.e. for a binary container format, read a [`part`]).
+    /// The redacted output decoded as UTF-8 text. Panics if it is not (i.e. for
+    /// a binary container format, read a [`part`]).
     ///
     /// [`part`]: Self::part
     pub fn redacted_text(&self) -> String {
         String::from_utf8(self.redacted.clone()).expect("redacted output is UTF-8 text")
     }
 
-    /// Read one entry out of the redacted output, treating it as an OPC
-    /// package (DOCX/XLSX). Returns the entry bytes decompressed, or `None`
-    /// if absent. The OOXML packaging lives in `elide-office`, so the read
-    /// goes through its part reader rather than reconstructing the zip here.
+    /// Read one entry out of the redacted output, treating it as an OPC package
+    /// (DOCX/XLSX). Returns the entry bytes decompressed, or `None` if absent.
+    /// The OOXML packaging lives in `elide-office`, so the read goes through
+    /// its part reader rather than reconstructing the zip here.
     pub fn part(&self, name: &str) -> Option<Vec<u8>> {
         elide_office::fixtures::read_part(&self.redacted, name)
     }
@@ -81,19 +81,18 @@ impl<M: Modality> PipelineOutcome<M> {
     /// Every text-bearing part of the redacted package (OOXML container
     /// formats), each *decompressed* to `(name, text)`.
     ///
-    /// Decompressing is what makes a leak scan sound: the archive stores
-    /// each part deflated, so a plaintext value can straddle the deflate
-    /// stream and a substring check over the *raw* container bytes would
-    /// give a false pass. `elide-office` owns this, read the parts back
-    /// out, then scan.
+    /// Decompressing is what makes a leak scan sound: the archive stores each
+    /// part deflated, so a plaintext value can straddle the deflate stream and
+    /// a substring check over the *raw* container bytes would give a false
+    /// pass. `elide-office` owns this, read the parts back out, then scan.
     pub fn text_parts(&self) -> Vec<(String, String)> {
         elide_office::fixtures::text_parts(&self.redacted)
     }
 
-    /// Assert that no value in `pii` survives in any text-bearing part of
-    /// the redacted package, the end-to-end leak guarantee. Scans the
-    /// decompressed [`text_parts`], so it holds against the real part bytes,
-    /// not the deflated container.
+    /// Assert that no value in `pii` survives in any text-bearing part of the
+    /// redacted package, the end-to-end leak guarantee. Scans the decompressed
+    /// [`text_parts`], so it holds against the real part bytes, not the
+    /// deflated container.
     ///
     /// [`text_parts`]: Self::text_parts
     pub fn assert_no_pii(&self, pii: &[&str]) {
@@ -108,19 +107,19 @@ impl<M: Modality> PipelineOutcome<M> {
     }
 }
 
-/// A codec fixture the e2e tests load: the inlined source bytes, the
-/// extension the codec registry resolves on, and the on-disk path the
-/// redacted artifact is written next to.
+/// A codec fixture the e2e tests load: the inlined source bytes, the extension
+/// the codec registry resolves on, and the on-disk path the redacted artifact
+/// is written next to.
 ///
-/// Construct one per format with [`include_bytes!`] for `source` (so the
-/// same shape serves text formats and binary containers like DOCX) and
-/// the matching `testdata/` path, then call [`run`] / [`run_tabular`].
+/// Construct one per format with [`include_bytes!`] for `source` (so the same
+/// shape serves text formats and binary containers like DOCX) and the matching
+/// `testdata/` path, then call [`run`] / [`run_tabular`].
 ///
 /// [`run`]: Self::run
 /// [`run_tabular`]: Self::run_tabular
 pub struct Fixture {
-    /// Absolute path to the fixture on disk; the artifact writer derives
-    /// its `testdata/audits` and `testdata/results` output dirs from this.
+    /// Absolute path to the fixture on disk; the artifact writer derives its
+    /// `testdata/audits` and `testdata/results` output dirs from this.
     pub path: &'static str,
     /// Fixture body the codec decodes (compile-time inlined bytes).
     pub source: &'static [u8],
@@ -129,8 +128,8 @@ pub struct Fixture {
 }
 
 impl Fixture {
-    /// Run the pipeline as the [`Text`] modality (`txt`, `json`, `html`,
-    /// and a DOCX's body), over the default built-in registry.
+    /// Run the pipeline as the [`Text`] modality (`txt`, `json`, `html`, and a
+    /// DOCX's body), over the default built-in registry.
     pub async fn run(&self) -> Result<PipelineOutcome<Text>> {
         self.run_with_policy(HiddenContentPolicy::default()).await
     }
@@ -145,9 +144,9 @@ impl Fixture {
             .await
     }
 
-    /// Run the [`Text`] pipeline over a caller-supplied `registry`, so a
-    /// test can swap in a customized format (e.g. the raster PDF handler
-    /// via [`pdf_format_with`]).
+    /// Run the [`Text`] pipeline over a caller-supplied `registry`, so a test
+    /// can swap in a customized format (e.g. the raster PDF handler via
+    /// [`pdf_format_with`]).
     ///
     /// [`pdf_format_with`]: elide::codec::pdf::pdf_format_with
     pub async fn run_with(&self, registry: FormatRegistry) -> Result<PipelineOutcome<Text>> {
@@ -172,10 +171,10 @@ impl Fixture {
         .await
     }
 
-    /// Run the [`Text`] pipeline with a caller-**asserted** language, so a
-    /// test can exercise the soft language signal: a match from a pattern
-    /// whose locale the asserted language contradicts is confidence-demoted
-    /// (and typically pruned by the threshold). An assertion also suppresses
+    /// Run the [`Text`] pipeline with a caller-**asserted** language, so a test
+    /// can exercise the soft language signal: a match from a pattern whose
+    /// locale the asserted language contradicts is confidence-demoted (and
+    /// typically pruned by the threshold). An assertion also suppresses
     /// language *detection* (the assertion is authoritative).
     pub async fn run_with_language(&self, language: LanguageTag) -> Result<PipelineOutcome<Text>> {
         let scope = Scope::new()
@@ -214,12 +213,11 @@ impl Fixture {
     /// Run the pipeline as the [`Audio`] modality (`wav`, `mp3`).
     ///
     /// The audio path differs from the text formats: recognition reads a
-    /// *transcript* an STT enricher stamps onto the call, not the codec's
-    /// byte payload. Here the enricher is backed by the no-op mock STT
-    /// backend, so no transcript is produced and no entities are detected,
-    /// the clip round-trips through decode → analyze → anonymize → encode
-    /// unchanged. That still exercises the whole audio codec + pipeline
-    /// wiring end to end.
+    /// *transcript* an STT enricher stamps onto the call, not the codec's byte
+    /// payload. Here the enricher is backed by the no-op mock STT backend, so
+    /// no transcript is produced and no entities are detected, the clip
+    /// round-trips through decode → analyze → anonymize → encode unchanged.
+    /// That still exercises the whole audio codec + pipeline wiring end to end.
     ///
     /// [`Audio`]: elide::modality::audio::Audio
     #[cfg(feature = "stt")]
@@ -277,10 +275,10 @@ impl Fixture {
 
     /// Run the pipeline as the [`Image`] modality (`png`, `jpeg`, `tiff`).
     ///
-    /// Recognition reads OCR text an [`OcrEnricher`] stamps onto the call,
-    /// not the codec's image bytes. Here the enricher is backed by the no-op
-    /// mock OCR backend, so no text is recognized and no entities are found,
-    /// the image round-trips through decode → analyze → anonymize → encode
+    /// Recognition reads OCR text an [`OcrEnricher`] stamps onto the call, not
+    /// the codec's image bytes. Here the enricher is backed by the no-op mock
+    /// OCR backend, so no text is recognized and no entities are found, the
+    /// image round-trips through decode → analyze → anonymize → encode
     /// unchanged. That still exercises the whole image codec + OCR pipeline
     /// wiring end to end.
     ///
@@ -336,14 +334,14 @@ impl Fixture {
 
     /// Decode this fixture as modality `M`, redact it through the master
     /// [`Orchestrator`] (body + any container parts), encode, write the
-    /// `*.out.*` and entities artifacts, and return the outcome.
-    /// Panics with a descriptive message on any stage failure.
+    /// `*.out.*` and entities artifacts, and return the outcome. Panics with a
+    /// descriptive message on any stage failure.
     ///
     /// The orchestrator registers a pipeline for the body modality `M` and,
-    /// when the `llm` feature is on, an image pipeline (mock backend) so
-    /// a container fixture's embedded media is driven too. Registering the
-    /// image modality is format-neutral: it only fires for a document that
-    /// actually has image parts (a DOCX), and is inert for the rest.
+    /// when the `llm` feature is on, an image pipeline (mock backend) so a
+    /// container fixture's embedded media is driven too. Registering the image
+    /// modality is format-neutral: it only fires for a document that actually
+    /// has image parts (a DOCX), and is inert for the rest.
     async fn run_typed<M>(
         &self,
         registry: FormatRegistry,
@@ -429,14 +427,16 @@ impl Fixture {
         })
     }
 
-    /// Decode this fixture's bytes into a named [`Document`] whose body stream is
-    /// the `M` modality, its hidden content handled under `policy`, resolving
-    /// the format from the fixture's extension.
+    /// Decode this fixture's bytes into a named [`Document`] whose body stream
+    /// is the `M` modality, its hidden content handled under `policy`,
+    /// resolving the format from the fixture's extension.
     ///
-    /// Asserts the body modality so a fixture whose extension decodes to another
-    /// modality (a `.txt` run through `run_audio`) fails here with
-    /// [`CapabilityUnavailable`](ErrorKind::CapabilityUnavailable), rather than
-    /// analyzing to no findings and reporting a hollow round trip.
+    /// Asserts the body modality so a fixture whose extension decodes to
+    /// another modality (a `.txt` run through `run_audio`) fails here with
+    /// [`CapabilityUnavailable`], rather than analyzing to no findings and
+    /// reporting a hollow round trip.
+    ///
+    /// [`CapabilityUnavailable`]: ErrorKind::CapabilityUnavailable
     async fn decode_document<M: Modality>(
         &self,
         registry: &FormatRegistry,
@@ -458,8 +458,8 @@ impl Fixture {
     }
 
     /// Write the serialized detection [`Report`] to `testdata/audits/` as
-    /// `{filename}.json` (e.g. `body_header_hyperlink.docx.json`): the body and any
-    /// container parts' findings, grouped by part id. The whole `audits/`
+    /// `{filename}.json` (e.g. `body_header_hyperlink.docx.json`): the body and
+    /// any container parts' findings, grouped by part id. The whole `audits/`
     /// directory is gitignored.
     fn write_entities(&self, report: &Report) {
         let dir = self.output_dir("audits");
@@ -485,9 +485,9 @@ impl Fixture {
     }
 
     /// The `testdata/<kind>/` directory for generated artifacts, created if
-    /// absent. `kind` is `audits` (serialized reports) or `results`
-    /// (redacted documents); both sit beside the input fixtures and are
-    /// gitignored so a test run never dirties the tree.
+    /// absent. `kind` is `audits` (serialized reports) or `results` (redacted
+    /// documents); both sit beside the input fixtures and are gitignored so a
+    /// test run never dirties the tree.
     fn output_dir(&self, kind: &str) -> std::path::PathBuf {
         let dir = std::path::Path::new(self.path)
             .parent()

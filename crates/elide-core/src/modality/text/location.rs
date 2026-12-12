@@ -199,9 +199,11 @@ impl TextLocation {
         TextLocation::Detected(Detected::Inline { span })
     }
 
-    /// A detected location over `span`, anchored at raw source bytes (OOXML, JSON
-    /// escapes). Empty `refs` means the span is its own source, so it falls back
-    /// to [`inline`](Self::inline).
+    /// A detected location over `span`, anchored at raw source bytes (OOXML,
+    /// JSON escapes). Empty `refs` means the span is its own source, so it
+    /// falls back to [`inline`].
+    ///
+    /// [`inline`]: Self::inline
     pub fn source(span: Range<usize>, refs: impl IntoIterator<Item = SourceRef>) -> Self {
         match normalize_refs(refs) {
             Some(refs) => TextLocation::Detected(Detected::Source { span, refs }),
@@ -209,8 +211,10 @@ impl TextLocation {
         }
     }
 
-    /// A detected location over `span`, anchored at rendered-page regions (PDF).
-    /// Empty `rects` falls back to [`inline`](Self::inline).
+    /// A detected location over `span`, anchored at rendered-page regions
+    /// (PDF). Empty `rects` falls back to [`inline`].
+    ///
+    /// [`inline`]: Self::inline
     pub fn rendered(
         span: Range<usize>,
         page: NonZeroU32,
@@ -226,9 +230,11 @@ impl TextLocation {
 
     /// A reviewer's mark with no decoded span, anchored at a single raw source
     /// reference. Taking one `SourceRef` (not a collection) keeps the anchor
-    /// non-empty by construction — an empty mark is unspellable at the call site,
-    /// not guarded at runtime. For a mark drawn from several refs (one entity
-    /// aggregating non-adjacent raw runs), use [`marked_sources`](Self::marked_sources).
+    /// non-empty by construction — an empty mark is unspellable at the call
+    /// site, not guarded at runtime. For a mark drawn from several refs (one
+    /// entity aggregating non-adjacent raw runs), use [`marked_sources`].
+    ///
+    /// [`marked_sources`]: Self::marked_sources
     pub fn marked_source(source: SourceRef) -> Self {
         TextLocation::Marked(Marked::Source { refs: vec![source] })
     }
@@ -242,9 +248,9 @@ impl TextLocation {
         normalize_refs(refs).map(|refs| TextLocation::Marked(Marked::Source { refs }))
     }
 
-    /// A reviewer's mark with no decoded span, anchored at a single rendered-page
-    /// region. One `rect` (not a collection) keeps the anchor non-empty by
-    /// construction.
+    /// A reviewer's mark with no decoded span, anchored at a single
+    /// rendered-page region. One `rect` (not a collection) keeps the anchor
+    /// non-empty by construction.
     pub fn marked_rendered(page: NonZeroU32, rect: UnitBoundingBox) -> Self {
         TextLocation::Marked(Marked::Rendered {
             page,
@@ -254,8 +260,8 @@ impl TextLocation {
 
     /// Attach (or replace) a detected span's raw-byte anchor with `refs`
     /// (normalized), keeping the span. Empty `refs` leaves the span its own
-    /// source (inline). A reviewer mark has no span to re-anchor and is returned
-    /// unchanged.
+    /// source (inline). A reviewer mark has no span to re-anchor and is
+    /// returned unchanged.
     #[must_use]
     pub fn with_source(self, refs: impl IntoIterator<Item = SourceRef>) -> Self {
         match self.range() {
@@ -332,16 +338,19 @@ impl TextLocation {
         self.len() == Some(0)
     }
 
-    /// Translate the decoded span forward by `delta` bytes, keeping the physical
-    /// anchor, or `None` for a reviewer mark (which has no span to move).
+    /// Translate the decoded span forward by `delta` bytes, keeping the
+    /// physical anchor, or `None` for a reviewer mark (which has no span to
+    /// move).
     ///
     /// This is the coordinate lift when the enclosing text's bytes *are* the
     /// local text shifted by a fixed offset — a recognizer's finding over a
-    /// sub-window rebased onto the window's start in the full text. It moves only
-    /// the decoded `span`; the raw-byte `refs` and rendered `rects` are physical
-    /// anchors that a decoded-offset shift does not relocate, so the caller uses
-    /// this only where the local finding is [`Inline`](Detected::Inline) (its
-    /// span is its own source), and the rebuilt location stays inline.
+    /// sub-window rebased onto the window's start in the full text. It moves
+    /// only the decoded `span`; the raw-byte `refs` and rendered `rects` are
+    /// physical anchors that a decoded-offset shift does not relocate, so the
+    /// caller uses this only where the local finding is [`Inline`] (its span is
+    /// its own source), and the rebuilt location stays inline.
+    ///
+    /// [`Inline`]: Detected::Inline
     #[must_use]
     pub fn offset(&self, delta: usize) -> Option<Self> {
         let span = self.range()?;
@@ -491,8 +500,8 @@ fn merge_refs(a: &[SourceRef], b: &[SourceRef]) -> Option<Vec<SourceRef>> {
 }
 
 /// Merge two locations' rendered rects on their shared page, or `None` when
-/// neither is rendered. (Union already required equal pages, so any
-/// rendered anchors agree on the page.)
+/// neither is rendered. (Union already required equal pages, so any rendered
+/// anchors agree on the page.)
 fn merge_rects(a: &TextLocation, b: &TextLocation) -> Option<(NonZeroU32, Vec<UnitBoundingBox>)> {
     let page = a.page().or_else(|| b.page())?;
     let mut rects: Vec<UnitBoundingBox> = a.rects().iter().chain(b.rects()).copied().collect();
@@ -500,9 +509,9 @@ fn merge_rects(a: &TextLocation, b: &TextLocation) -> Option<(NonZeroU32, Vec<Un
     Some((page, rects))
 }
 
-/// Reading-order comparison of two optional spans: a present span sorts before an
-/// absent one (a reviewer mark has no position); two present by start then end;
-/// two absent are equal.
+/// Reading-order comparison of two optional spans: a present span sorts before
+/// an absent one (a reviewer mark has no position); two present by start then
+/// end; two absent are equal.
 fn span_cmp_for_order(a: Option<&Range<usize>>, b: Option<&Range<usize>>) -> Ordering {
     match (a, b) {
         (Some(x), Some(y)) => x.start.cmp(&y.start).then(x.end.cmp(&y.end)),
@@ -541,8 +550,8 @@ fn rects_order(a: &[UnitBoundingBox], b: &[UnitBoundingBox]) -> Ordering {
     a.len().cmp(&b.len())
 }
 
-/// A total order on normalized boxes (their fields are floats, so ordered by bit
-/// patterns — only used to canonicalize order, never geometrically).
+/// A total order on normalized boxes (their fields are floats, so ordered by
+/// bit patterns — only used to canonicalize order, never geometrically).
 fn rect_order(a: &UnitBoundingBox, b: &UnitBoundingBox) -> Ordering {
     let key = |r: &UnitBoundingBox| {
         [
@@ -555,8 +564,8 @@ fn rect_order(a: &UnitBoundingBox, b: &UnitBoundingBox) -> Ordering {
     key(a).cmp(&key(b))
 }
 
-/// Fold raw-byte refs into the tamper-evidence hash: the count, then each ref by
-/// range and optional part.
+/// Fold raw-byte refs into the tamper-evidence hash: the count, then each ref
+/// by range and optional part.
 fn hash_refs(bytes: &mut Vec<u8>, refs: &[SourceRef]) {
     bytes.extend_from_slice(&(refs.len() as u64).to_le_bytes());
     for source in refs {
@@ -573,8 +582,8 @@ fn hash_refs(bytes: &mut Vec<u8>, refs: &[SourceRef]) {
     }
 }
 
-/// Fold rendered rects into the tamper-evidence hash: the count, then each box by
-/// bit pattern.
+/// Fold rendered rects into the tamper-evidence hash: the count, then each box
+/// by bit pattern.
 fn hash_rects(bytes: &mut Vec<u8>, rects: &[UnitBoundingBox]) {
     bytes.extend_from_slice(&(rects.len() as u64).to_le_bytes());
     for rect in rects {

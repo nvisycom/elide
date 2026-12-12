@@ -51,8 +51,7 @@ impl LabelCatalog {
         BUILT_INS.iter().map(|label| (**label).clone()).collect()
     }
 
-    /// Insert a label, returning the previous definition for its id, if
-    /// any.
+    /// Insert a label, returning the previous definition for its id, if any.
     pub fn insert(&mut self, label: Label) -> Option<Label> {
         self.0.insert(label.id_owned(), label)
     }

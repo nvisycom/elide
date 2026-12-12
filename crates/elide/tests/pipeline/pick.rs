@@ -28,14 +28,16 @@ const SAMPLE: &[u8] = include_bytes!("../testdata/docx/body_header_hyperlink.doc
 const DOC: &str = "body_header_hyperlink.docx";
 
 /// Build an orchestrator whose body rule set is deterministic enough to read
-/// back from the picks: every detected label redacts through `Replace` (`[{label}]`).
+/// back from the picks: every detected label redacts through `Replace`
+/// (`[{label}]`).
 fn orchestrator(registry: FormatRegistry) -> Result<Orchestrator> {
     Ok(TestOrchestrator::new()?.with_registry(registry).build())
 }
 
-/// `anonymize` records a reviewable pick on every body entity: each names one of
-/// the configured operators, is followed by its redaction, and the whole trail
-/// still verifies. The fixture's email addresses route to the replace rule.
+/// `anonymize` records a reviewable pick on every body entity: each names one
+/// of the configured operators, is followed by its redaction, and the whole
+/// trail still verifies. The fixture's email addresses route to the replace
+/// rule.
 #[tokio::test]
 async fn anonymize_records_reviewable_body_picks() -> Result<()> {
     let registry = FormatRegistry::with_builtin();

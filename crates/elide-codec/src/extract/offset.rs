@@ -1,12 +1,14 @@
 //! [`OffsetMap`]: the decoded-to-raw byte correspondence for one escaped text.
 //!
 //! An item's value is the *decoded* text (escapes like `&amp;` resolved to
-//! `&`), while its address spans the *raw* source. Escapes
-//! compress, `&amp;` is 5 raw bytes but 1 decoded byte, so a decoded offset is
-//! not a raw offset once a reference has been passed. The map records the
-//! correspondence as a list of contiguous [`runs`](OffsetRun): identity
-//! stretches where decoded and raw advance one-for-one, and atomic entity runs
-//! that map a decoded reference onto its whole raw spelling.
+//! `&`), while its address spans the *raw* source. Escapes compress, `&amp;` is
+//! 5 raw bytes but 1 decoded byte, so a decoded offset is not a raw offset once
+//! a reference has been passed. The map records the correspondence as a list of
+//! contiguous [`runs`]: identity stretches where decoded and raw advance
+//! one-for-one, and atomic entity runs that map a decoded reference onto its
+//! whole raw spelling.
+//!
+//! [`runs`]: OffsetRun
 
 use std::ops::Range;
 
@@ -26,8 +28,11 @@ pub enum RunKind {
 /// `decoded` is local to the text (its decoded form starts at 0); `raw` is
 /// **source-absolute**, a byte range in the containing document or part, ready
 /// to hand back as a source pointer without any further offset math. For an
-/// [`Identity`](RunKind::Identity) run the two ranges are equal length; for an
-/// [`Entity`](RunKind::Entity) run they need not be.
+/// [`Identity`] run the two ranges are equal length; for an [`Entity`] run they
+/// need not be.
+///
+/// [`Identity`]: RunKind::Identity
+/// [`Entity`]: RunKind::Entity
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OffsetRun {
     /// What kind of run this is.
@@ -48,8 +53,8 @@ impl OffsetRun {
         }
     }
 
-    /// The part of `decoded` this run covers, and the raw bytes it maps
-    /// onto: the matching stretch of an identity run, all of an entity's.
+    /// The part of `decoded` this run covers, and the raw bytes it maps onto:
+    /// the matching stretch of an identity run, all of an entity's.
     ///
     /// A removal, whose decoded range is empty, is under `decoded` when its
     /// point lies in it, at that point.
@@ -109,9 +114,9 @@ pub struct OffsetMap {
 }
 
 impl OffsetMap {
-    /// Build a map from an explicit list of runs, in decoded order: none
-    /// starts or ends before the one before it, though runs may share a
-    /// decoded range (a character whose bytes are split between sections).
+    /// Build a map from an explicit list of runs, in decoded order: none starts
+    /// or ends before the one before it, though runs may share a decoded range
+    /// (a character whose bytes are split between sections).
     pub fn new(runs: Vec<OffsetRun>) -> Self {
         debug_assert!(
             runs.windows(2).all(|pair| {
@@ -134,8 +139,7 @@ impl OffsetMap {
     }
 
     /// The map of a text decoded again from this map's decoded text, `inner`
-    /// mapping it onto this one's decoded offsets: straight onto the raw
-    /// bytes.
+    /// mapping it onto this one's decoded offsets: straight onto the raw bytes.
     ///
     /// An entity of either map stays atomic: where `inner` splits one of this
     /// map's entities between runs, the runs merge into one entity over both.
@@ -292,27 +296,28 @@ impl OffsetMap {
     }
 
     /// Translate a source-absolute `raw` byte range into the decoded byte
-    /// range(s) it corresponds to, the inverse of
-    /// [`raw_ranges`](Self::raw_ranges).
+    /// range(s) it corresponds to, the inverse of [`raw_ranges`].
     ///
     /// The entity atomicity is symmetric: as a decoded range touching an entity
     /// pulls in that entity's whole raw bytes, a raw range touching an entity
     /// run (even partway through the `&...;`) pulls in that entity's whole
     /// decoded character. An entity is indivisible in both directions. A range
-    /// within an identity run maps one-for-one; one spanning several runs yields
-    /// several ranges; contiguous decoded ranges coalesce. Returns empty for an
-    /// empty range or one outside the mapped raw text.
+    /// within an identity run maps one-for-one; one spanning several runs
+    /// yields several ranges; contiguous decoded ranges coalesce. Returns empty
+    /// for an empty range or one outside the mapped raw text.
+    ///
+    /// [`raw_ranges`]: Self::raw_ranges
     pub fn decoded_ranges(&self, raw: Range<usize>) -> Vec<Range<usize>> {
         // Runs may lie out of raw order, so every one is read.
         translate(&self.runs, raw, |run| &run.raw, |run| &run.decoded)
     }
 
-    /// The decoded range the raw bytes `raw` read as, when they cover the
-    /// whole of what each character in it was read from: `None` for a range
-    /// taking part of an entity's bytes (half of what a character or a
-    /// reference was read from), or mapping onto no decoded text. Bytes at
-    /// its edges no text maps onto (a stripped control sequence) are no part
-    /// of a character, so they are passed over.
+    /// The decoded range the raw bytes `raw` read as, when they cover the whole
+    /// of what each character in it was read from: `None` for a range taking
+    /// part of an entity's bytes (half of what a character or a reference was
+    /// read from), or mapping onto no decoded text. Bytes at its edges no text
+    /// maps onto (a stripped control sequence) are no part of a character, so
+    /// they are passed over.
     pub fn whole(&self, raw: Range<usize>) -> Option<Range<usize>> {
         let decoded = extent(&self.decoded_ranges(raw.clone()))?;
         let read_from = extent(&self.raw_ranges(decoded.clone()))?;
@@ -360,8 +365,8 @@ fn translate(
     ranges
 }
 
-/// The range from the least start of `ranges` to the greatest end, in
-/// whatever order they come.
+/// The range from the least start of `ranges` to the greatest end, in whatever
+/// order they come.
 fn extent(ranges: &[Range<usize>]) -> Option<Range<usize>> {
     let start = ranges.iter().map(|range| range.start).min()?;
     let end = ranges.iter().map(|range| range.end).max()?;
@@ -645,9 +650,8 @@ mod tests {
         assert!(map.decoded_ranges(200..212).is_empty());
     }
 
-    /// A character whose bytes are split between two sections is two runs
-    /// over one decoded range: a range over it finds both, and one past it
-    /// neither.
+    /// A character whose bytes are split between two sections is two runs over
+    /// one decoded range: a range over it finds both, and one past it neither.
     #[test]
     fn runs_sharing_a_character_are_both_found() {
         let map = OffsetMap::new(vec![

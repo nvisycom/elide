@@ -12,15 +12,18 @@ use crate::layer::{Layer, Next, Outcome};
 /// Leaves what the layers inside it drop out of the analysis, instead of
 /// keeping it suppressed beside the findings.
 ///
-/// A middleware: it decides nothing itself, and acts on what the layers
-/// after it dropped. A drop it leaves out stays all the same while a drop
-/// the analysis keeps names it as the entity it lost to, so a loser's trail
-/// always names an entity in the analysis.
+/// A middleware: it decides nothing itself, and acts on what the layers after
+/// it dropped. A drop it leaves out stays all the same while a drop the
+/// analysis keeps names it as the entity it lost to, so a loser's trail always
+/// names an entity in the analysis.
 ///
-/// Like any layer, it wraps only the layers added after it: what a layer
-/// added before it drops is kept. [`all`](Self::all) leaves out every drop
-/// only as the first layer. [`out_of_scope`](Self::out_of_scope) covers what
-/// the request's catalog drops, which runs innermost, wherever it is added.
+/// Like any layer, it wraps only the layers added after it: what a layer added
+/// before it drops is kept. [`all`] leaves out every drop only as the first
+/// layer. [`out_of_scope`] covers what the request's catalog drops, which runs
+/// innermost, wherever it is added.
+///
+/// [`all`]: Self::all
+/// [`out_of_scope`]: Self::out_of_scope
 #[derive(Debug, Clone, Component)]
 #[component(name = "discard")]
 pub struct Discard {

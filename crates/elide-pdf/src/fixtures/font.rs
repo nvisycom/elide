@@ -1,7 +1,6 @@
 //! Synthetic font programs: an sfnt, a bare CFF and a Type 1 program holding
 //! only what a reader takes advance widths and glyph names from, every glyph
-//! empty, laid out whole enough that FreeType loads them as a renderer
-//! would.
+//! empty, laid out whole enough that FreeType loads them as a renderer would.
 
 use lopdf::{Dictionary, Document, Stream, dictionary};
 
@@ -22,8 +21,8 @@ struct Cmap {
 }
 
 impl Sfnt {
-    /// A program of `units_per_em` to the em with `glyphs`, each a name and
-    /// an advance; the first is `.notdef`.
+    /// A program of `units_per_em` to the em with `glyphs`, each a name and an
+    /// advance; the first is `.notdef`.
     pub(crate) fn new(units_per_em: u16, glyphs: &[(&'static str, u16)]) -> Self {
         Self {
             units_per_em,
@@ -133,16 +132,16 @@ impl Sfnt {
     }
 }
 
-/// A bare CFF program: named glyphs with advances, glyph 0 being `.notdef`,
-/// and a built-in encoding giving glyph `i` the `i`th code of `codes`.
+/// A bare CFF program: named glyphs with advances, glyph 0 being `.notdef`, and
+/// a built-in encoding giving glyph `i` the `i`th code of `codes`.
 pub(crate) struct Cff {
     glyphs: Vec<(&'static str, i16)>,
     codes: Vec<u8>,
 }
 
 impl Cff {
-    /// A program with `glyphs`, each a name and an advance in thousandths of
-    /// an em; the first is `.notdef`.
+    /// A program with `glyphs`, each a name and an advance in thousandths of an
+    /// em; the first is `.notdef`.
     pub(crate) fn new(glyphs: &[(&'static str, i16)]) -> Self {
         Self {
             glyphs: glyphs.to_vec(),
@@ -226,16 +225,16 @@ impl Cff {
     }
 }
 
-/// A Type 1 program: named glyphs with advances, glyph 0 being `.notdef`,
-/// and a built-in encoding giving each code its glyph's name.
+/// A Type 1 program: named glyphs with advances, glyph 0 being `.notdef`, and a
+/// built-in encoding giving each code its glyph's name.
 pub(crate) struct Type1 {
     glyphs: Vec<(&'static str, i32)>,
     codes: Vec<(u8, &'static str)>,
 }
 
 impl Type1 {
-    /// A program with `glyphs`, each a name and an advance in thousandths of
-    /// an em; the first is `.notdef`.
+    /// A program with `glyphs`, each a name and an advance in thousandths of an
+    /// em; the first is `.notdef`.
     pub(crate) fn new(glyphs: &[(&'static str, i32)]) -> Self {
         Self {
             glyphs: glyphs.to_vec(),
@@ -250,8 +249,8 @@ impl Type1 {
     }
 
     /// The program's bytes: its font dictionary in the clear, its private
-    /// dictionary eexec-encrypted as hex, its charstrings unencrypted, and
-    /// the trailer of zeros.
+    /// dictionary eexec-encrypted as hex, its charstrings unencrypted, and the
+    /// trailer of zeros.
     pub(crate) fn build(&self) -> Vec<u8> {
         let mut base = String::from(
             "%!PS-AdobeFont-1.0: Test\n12 dict begin\n/FontType 1 def /PaintType 0 def\n\
@@ -317,8 +316,8 @@ const TYPE1_TRAILER: &str = concat!(
     "cleartomark\n",
 );
 
-/// The lengths of the three parts of the Type 1 program `program`: in the
-/// clear up to `eexec`, encrypted, and the trailer.
+/// The lengths of the three parts of the Type 1 program `program`: in the clear
+/// up to `eexec`, encrypted, and the trailer.
 fn type1_lengths(program: &[u8]) -> Option<[usize; 3]> {
     let marker = b"eexec\n";
     let clear = program.windows(marker.len()).position(|w| w == marker)? + marker.len();
@@ -329,8 +328,8 @@ fn type1_lengths(program: &[u8]) -> Option<[usize; 3]> {
         .then_some([clear, encrypted, trailer])
 }
 
-/// The Type 1 program a PFB file holds, its segments joined, and the
-/// lengths of its clear, encrypted and trailing parts.
+/// The Type 1 program a PFB file holds, its segments joined, and the lengths of
+/// its clear, encrypted and trailing parts.
 fn pfb(file: &[u8]) -> (Vec<u8>, [usize; 3]) {
     let mut program = Vec::new();
     let mut lengths = [0; 3];
@@ -368,8 +367,8 @@ fn type1_number(value: i32) -> Vec<u8> {
     }
 }
 
-/// The standard string id of the glyph `name`, for the few names tests use;
-/// a reader looks a standard name up by it.
+/// The standard string id of the glyph `name`, for the few names tests use; a
+/// reader looks a standard name up by it.
 fn standard_sid(name: &str) -> Option<u16> {
     match name {
         "space" => Some(1),
@@ -430,9 +429,9 @@ impl FontFile {
     }
 }
 
-/// A font of `subtype` whose descriptor, flagged `flags`, embeds
-/// `program` in `doc` as `file`. A Type 1 program, as built here or from a
-/// PFB file's segments, is given the lengths of its three parts.
+/// A font of `subtype` whose descriptor, flagged `flags`, embeds `program` in
+/// `doc` as `file`. A Type 1 program, as built here or from a PFB file's
+/// segments, is given the lengths of its three parts.
 pub(crate) fn embedding(
     doc: &mut Document,
     subtype: &str,

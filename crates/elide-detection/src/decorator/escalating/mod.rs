@@ -2,11 +2,12 @@
 //!
 //! See [`Escalating`].
 //!
-//! A [`Recognizer`] that wraps two: a `baseline` that runs on every subject, and
-//! an `escalated` one (a hosted LLM/VLM, say) that runs only when a [`Decider`]
-//! judges — from the subject and what the baseline found — that the extra cost is
-//! warranted. The two results are concatenated; the downstream reconcile layer
-//! fuses any overlap, so the decorator owns no dedup policy of its own.
+//! A [`Recognizer`] that wraps two: a `baseline` that runs on every subject,
+//! and an `escalated` one (a hosted LLM/VLM, say) that runs only when a
+//! [`Decider`] judges — from the subject and what the baseline found — that the
+//! extra cost is warranted. The two results are concatenated; the downstream
+//! reconcile layer fuses any overlap, so the decorator owns no dedup policy of
+//! its own.
 //!
 //! The baseline **always** runs, so on the success path a miscalibrated decider
 //! costs at worst the escalated recognizer's *additional* findings, never the
@@ -33,8 +34,9 @@ use crate::batch::expect_one_per_input;
 pub trait Decider<M: Modality>: Send + Sync {
     /// Whether this subject warrants the escalated recognizer.
     ///
-    /// `baseline` is what the cheap recognizer found for `subject` — typically the
-    /// signal a decider reasons over (e.g. escalate when it is sparse or weak).
+    /// `baseline` is what the cheap recognizer found for `subject` — typically
+    /// the signal a decider reasons over (e.g. escalate when it is sparse or
+    /// weak).
     fn escalate(&self, subject: &Subject<M>, baseline: &[Entity<M>]) -> bool;
 }
 
@@ -47,8 +49,8 @@ pub trait Decider<M: Modality>: Send + Sync {
 /// succeeds, the baseline's entities are always returned; when the decider
 /// escalates, the escalated recognizer's entities are appended. An error from
 /// either recognizer propagates without returning partial results. Overlap
-/// between the two is left to the reconcile layer, matching the pipeline's "keep
-/// the redundant set, reconcile later" model.
+/// between the two is left to the reconcile layer, matching the pipeline's
+/// "keep the redundant set, reconcile later" model.
 #[derive(Component)]
 pub struct Escalating<B, E, D> {
     /// Names the decorator. Each emitted entity carries its originating
@@ -150,8 +152,9 @@ mod tests {
         )
     }
 
-    /// A recognizer that replays canned entities and counts how often it ran, so
-    /// a test can assert whether escalation reached the escalated recognizer.
+    /// A recognizer that replays canned entities and counts how often it ran,
+    /// so a test can assert whether escalation reached the escalated
+    /// recognizer.
     #[derive(Component)]
     #[component(name = "spy", version = "1")]
     struct Spy {
@@ -200,8 +203,8 @@ mod tests {
         assert_eq!(out.len(), 1, "only the baseline's entity");
     }
 
-    /// A weak baseline detection escalates: the escalated recognizer runs and its
-    /// entities are appended to the baseline's.
+    /// A weak baseline detection escalates: the escalated recognizer runs and
+    /// its entities are appended to the baseline's.
     #[tokio::test]
     async fn a_weak_baseline_escalates_and_merges() {
         let calls = Arc::new(AtomicUsize::new(0));
@@ -222,8 +225,8 @@ mod tests {
         assert_eq!(out.len(), 2, "baseline + escalated, concatenated");
     }
 
-    /// An empty baseline escalates: a chunk the cheap pass found nothing in still
-    /// gets the escalated look.
+    /// An empty baseline escalates: a chunk the cheap pass found nothing in
+    /// still gets the escalated look.
     #[tokio::test]
     async fn an_empty_baseline_escalates() {
         let calls = Arc::new(AtomicUsize::new(0));
@@ -245,8 +248,8 @@ mod tests {
     }
 
     /// The batch path escalates per subject: the escalated recognizer runs only
-    /// for the subjects whose baseline result is weak, each result scattered back
-    /// to its own position.
+    /// for the subjects whose baseline result is weak, each result scattered
+    /// back to its own position.
     #[tokio::test]
     async fn batch_escalates_per_subject() {
         let calls = Arc::new(AtomicUsize::new(0));
@@ -279,8 +282,8 @@ mod tests {
         );
     }
 
-    /// Only some subjects escalate: the escalated recognizer gets exactly those,
-    /// as one batch, each result scattered to its own position, and the
+    /// Only some subjects escalate: the escalated recognizer gets exactly
+    /// those, as one batch, each result scattered to its own position, and the
     /// non-escalated subjects keep only their baseline entities.
     #[tokio::test]
     async fn batch_escalates_only_weak_subjects() {

@@ -2,11 +2,13 @@
 //! detected and stripped alongside its pixels, driven by an `Orchestrator` a
 //! caller assembles from the re-exported vocabulary.
 //!
-//! The TIFF counterpart of [`jpeg_exif`](super::jpeg_exif): TIFF stores EXIF as
-//! the file's own IFD (not an embedded segment), so this exercises the
-//! EXIF-as-IFD transfer path where the metadata is transplanted onto the
-//! freshly-encoded container. The fixture and its assertions come from
-//! `elide_image::fixtures`, so this test needs no image/EXIF crate of its own.
+//! The TIFF counterpart of [`jpeg_exif`]: TIFF stores EXIF as the file's own
+//! IFD (not an embedded segment), so this exercises the EXIF-as-IFD transfer
+//! path where the metadata is transplanted onto the freshly-encoded container.
+//! The fixture and its assertions come from `elide_image::fixtures`, so this
+//! test needs no image/EXIF crate of its own.
+//!
+//! [`jpeg_exif`]: super::jpeg_exif
 
 use elide::Orchestrator;
 use elide::codec::FormatRegistry;

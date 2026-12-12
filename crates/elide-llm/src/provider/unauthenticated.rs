@@ -7,15 +7,15 @@ use serde::{Deserialize, Serialize};
 
 /// A provider that needs no API key, such as a local Ollama server.
 ///
-/// A field it does not have is refused, so a misspelled key is an error
-/// rather than a setting silently left out.
+/// A field it does not have is refused, so a misspelled key is an error rather
+/// than a setting silently left out.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UnauthenticatedProvider {
     /// Model name (e.g. `llama3.1:8b`).
     pub model: String,
-    /// Optional base URL override. `None` uses the provider's default
-    /// (Ollama: `http://localhost:11434`).
+    /// Optional base URL override. `None` uses the provider's default (Ollama:
+    /// `http://localhost:11434`).
     #[schemars(
         description = "Base URL override. Absent or `null` uses the provider's default (Ollama: \
             `http://localhost:11434`)."

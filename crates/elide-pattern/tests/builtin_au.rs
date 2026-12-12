@@ -1,10 +1,9 @@
-//! End-to-end: shipped patterns + dictionaries against the
-//! AU-jurisdiction fixtures (`testdata/inputs/au/<domain>.txt`).
+//! End-to-end: shipped patterns + dictionaries against the AU-jurisdiction
+//! fixtures (`testdata/inputs/au/<domain>.txt`).
 //!
-//! Each test scans one AU fixture through a recognizer wired
-//! with every shipped pattern and dictionary, then asserts the
-//! entities a real Australian document of that domain is
-//! expected to surface (substring + label).
+//! Each test scans one AU fixture through a recognizer wired with every shipped
+//! pattern and dictionary, then asserts the entities a real Australian document
+//! of that domain is expected to surface (substring + label).
 
 mod fixtures;
 

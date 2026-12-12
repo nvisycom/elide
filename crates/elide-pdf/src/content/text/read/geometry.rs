@@ -2,44 +2,48 @@
 //! reconstruct where each glyph lands on the page, so inter-word spacing can be
 //! recovered.
 //!
-//! A PDF content stream does not store spaces between words — it positions glyphs
-//! with matrices and advances. Word gaps are *implicit* in those positions: a
-//! producer may draw `(Hello) Tj` then jump the pen and draw `(world) Tj` with no
-//! space character between them. To recover the logical text a caller runs
-//! detection over, the walk replays the same positioning the viewer does: it
-//! tracks the text matrix, advances the pen by each glyph's width, and — when the
-//! next glyph starts further along than its predecessor's advance accounts for —
-//! reads the gap as a space.
+//! A PDF content stream does not store spaces between words — it positions
+//! glyphs with matrices and advances. Word gaps are *implicit* in those
+//! positions: a producer may draw `(Hello) Tj` then jump the pen and draw
+//! `(world) Tj` with no space character between them. To recover the logical
+//! text a caller runs detection over, the walk replays the same positioning the
+//! viewer does: it tracks the text matrix, advances the pen by each glyph's
+//! width, and — when the next glyph starts further along than its predecessor's
+//! advance accounts for — reads the gap as a space.
 //!
-//! The vocabulary follows the PDF specification (9.4): a
-//! [`Matrix`] places text space on the page; [`TextState`] is the parametric text state
-//! the `q`/`Q` graphics-state stack saves; the text matrix and line matrix are
-//! *not* part of that state (they reset at `BT` and are set by the text-
-//! positioning operators), so [`Cursor`] holds them separately.
+//! The vocabulary follows the PDF specification (9.4): a [`Matrix`] places text
+//! space on the page; [`TextState`] is the parametric text state the `q`/`Q`
+//! graphics-state stack saves; the text matrix and line matrix are *not* part
+//! of that state (they reset at `BT` and are set by the text- positioning
+//! operators), so [`Cursor`] holds them separately.
 
 use crate::pdf::reader::{Matrix, Point, Vector};
 
-/// The parametric text state (9.3) the `q`/`Q` stack saves and
-/// restores. The text matrix and line matrix are deliberately absent: the spec
-/// makes them reset at `BT`, not part of the saved graphics state.
+/// The parametric text state (9.3) the `q`/`Q` stack saves and restores. The
+/// text matrix and line matrix are deliberately absent: the spec makes them
+/// reset at `BT`, not part of the saved graphics state.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct TextState {
     /// Font size set by `Tf` (text-space units). Zero until the first `Tf`.
     pub(super) font_size: f64,
-    /// Character spacing `Tc` (unscaled text-space units), added after each glyph.
+    /// Character spacing `Tc` (unscaled text-space units), added after each
+    /// glyph.
     pub(super) char_spacing: f64,
-    /// Word spacing `Tw` (unscaled text-space units), added after each single-byte
-    /// space (code 32) — never for multi-byte composite-font codes, per spec.
+    /// Word spacing `Tw` (unscaled text-space units), added after each
+    /// single-byte space (code 32) — never for multi-byte composite-font codes,
+    /// per spec.
     pub(super) word_spacing: f64,
     /// Horizontal scaling `Tz`, as a fraction (`Tz / 100`).
     pub(super) h_scale: f64,
-    /// Text leading `TL` (text-space units): the line-to-line advance `T*` uses.
+    /// Text leading `TL` (text-space units): the line-to-line advance `T*`
+    /// uses.
     pub(super) leading: f64,
     /// Text rise `Ts` (text-space units): how far glyphs are drawn above the
     /// baseline, which raises their boxes but not the pen.
     pub(super) rise: f64,
-    /// The current transformation matrix (from `cm`), mapping text/user space to
-    /// device space. Combined with the text matrix to place a glyph on the page.
+    /// The current transformation matrix (from `cm`), mapping text/user space
+    /// to device space. Combined with the text matrix to place a glyph on the
+    /// page.
     pub(super) ctm: Matrix,
 }
 
@@ -57,10 +61,10 @@ impl Default for TextState {
     }
 }
 
-/// The text matrix `Tm` and text line matrix `Tlm` (9.4.2). Both
-/// reset to the identity at `BT`; the positioning operators move them, and each
-/// shown glyph advances `Tm`. Each setting of the line matrix starts a line,
-/// numbered by the caller.
+/// The text matrix `Tm` and text line matrix `Tlm` (9.4.2). Both reset to the
+/// identity at `BT`; the positioning operators move them, and each shown glyph
+/// advances `Tm`. Each setting of the line matrix starts a line, numbered by
+/// the caller.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Cursor {
     tm: Matrix,
@@ -84,16 +88,16 @@ impl Cursor {
         self.line
     }
 
-    /// `Tm a b c d e f`: set both the text and line matrix absolutely,
-    /// starting line `line`.
+    /// `Tm a b c d e f`: set both the text and line matrix absolutely, starting
+    /// line `line`.
     pub(super) fn set_matrix(&mut self, m: Matrix, line: u64) {
         self.tm = m;
         self.tlm = m;
         self.line = line;
     }
 
-    /// `Td tx ty`: move to the start of the next line, offset by `(tx, ty)` from
-    /// the current line's start, starting line `line`.
+    /// `Td tx ty`: move to the start of the next line, offset by `(tx, ty)`
+    /// from the current line's start, starting line `line`.
     pub(super) fn next_line_offset(&mut self, tx: f64, ty: f64, line: u64) {
         self.tlm = Matrix::translation(tx, ty).then(self.tlm);
         self.tm = self.tlm;
@@ -131,16 +135,16 @@ impl Cursor {
     }
 }
 
-/// Decides, from realized geometry, whether a synthetic space belongs between two
-/// consecutive shown glyphs.
+/// Decides, from realized geometry, whether a synthetic space belongs between
+/// two consecutive shown glyphs.
 ///
 /// The rule is the one a faithful extractor uses: compare where the next glyph
-/// actually starts to where the previous glyph's advance left the pen. A forward
-/// jump wider than a fraction of the font size is a word gap; a baseline change
-/// is a line break (also a word boundary). The fraction is deliberately generous
-/// — a true word space advances by the space glyph's width (commonly ~0.25 em),
-/// and intra-word kerning is far smaller — so ordinary kerning never reads as a
-/// space while a real gap always does.
+/// actually starts to where the previous glyph's advance left the pen. A
+/// forward jump wider than a fraction of the font size is a word gap; a
+/// baseline change is a line break (also a word boundary). The fraction is
+/// deliberately generous — a true word space advances by the space glyph's
+/// width (commonly ~0.25 em), and intra-word kerning is far smaller — so
+/// ordinary kerning never reads as a space while a real gap always does.
 pub(super) struct SpaceRule;
 
 impl SpaceRule {
@@ -155,10 +159,12 @@ impl SpaceRule {
     ///
     /// The move is split into its component *along* the writing direction
     /// (forward advance) and *perpendicular* to it (a baseline change). A
-    /// perpendicular shift beyond [`GAP_EM`](Self::GAP_EM) of `em` is a new line
-    /// (a word boundary); otherwise a forward advance of at least that threshold
-    /// is a word space. Projecting onto the axis — rather than comparing raw x/y
-    /// — makes this correct for rotated and vertical text, not just upright.
+    /// perpendicular shift beyond [`GAP_EM`] of `em` is a new line (a word
+    /// boundary); otherwise a forward advance of at least that threshold is a
+    /// word space. Projecting onto the axis — rather than comparing raw x/y —
+    /// makes this correct for rotated and vertical text, not just upright.
+    ///
+    /// [`GAP_EM`]: Self::GAP_EM
     pub(super) fn needs_space(pen: Point, next: Point, axis: Vector, em: f64) -> bool {
         let moved = next - pen;
         // Component along the writing direction, and perpendicular to it.

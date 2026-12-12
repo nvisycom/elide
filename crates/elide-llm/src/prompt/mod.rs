@@ -2,10 +2,10 @@
 //!
 //! Consumed by [`LlmRecognizer`].
 //!
-//! One trait per modality (`Prompt<Text>`, `Prompt<Image>`): the
-//! recognizer holds `Arc<dyn Prompt<M>>` and renders the user prompt with
-//! it. [`DefaultPrompt`] is the shipped impl covering both modalities;
-//! users wanting different wording implement [`Prompt<M>`] and pass it to
+//! One trait per modality (`Prompt<Text>`, `Prompt<Image>`): the recognizer
+//! holds `Arc<dyn Prompt<M>>` and renders the user prompt with it.
+//! [`DefaultPrompt`] is the shipped impl covering both modalities; users
+//! wanting different wording implement [`Prompt<M>`] and pass it to
 //! [`LlmRecognizer::new`]. The response *shape* is fixed per modality (the
 //! candidate batch the backend extracts), not chosen by the prompt, so a prompt
 //! varies wording only.
@@ -26,10 +26,9 @@ mod text_prompt;
 /// The target-label instruction shared by the text and image prompts.
 ///
 /// Renders each label as `id (Localized name): Localized description.` in
-/// `language` (English fallback), telling the model to return the stable
-/// **id** as each detection's label while the localized name and
-/// description guide what to find. Empty `labels` yields an empty string
-/// (no restriction line).
+/// `language` (English fallback), telling the model to return the stable **id**
+/// as each detection's label while the localized name and description guide
+/// what to find. Empty `labels` yields an empty string (no restriction line).
 fn target_labels_block(labels: &[Label], language: Option<&LanguageTag>) -> String {
     if labels.is_empty() {
         return String::new();
@@ -67,8 +66,8 @@ pub use self::jinja2_prompt::Jinja2Prompt;
 /// The per-modality prompt wording an LLM recognizer sends its model.
 ///
 /// Renders the user prompt for one modality's [`Subject`] plus its
-/// [`Context<'_>`]. Wording only: the response shape and how
-/// candidates become entities are not the prompt's concern.
+/// [`Context<'_>`]. Wording only: the response shape and how candidates become
+/// entities are not the prompt's concern.
 pub trait Prompt<M>: Send + Sync + 'static
 where
     M: Modality,

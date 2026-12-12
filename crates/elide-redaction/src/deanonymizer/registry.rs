@@ -1,10 +1,10 @@
-//! The [`ReversibleRegistry`]: an ordered list of `(matcher, operator)`
-//! rules resolving which reversible operator recovers which entity.
+//! The [`ReversibleRegistry`]: an ordered list of `(matcher, operator)` rules
+//! resolving which reversible operator recovers which entity.
 //!
 //! The reverse-direction counterpart to the anonymizer's registry, kept
-//! deliberately small: reversal is keyed by label (you decrypt the labels
-//! you encrypted) with a catch-all fallback. Rules are tried in
-//! registration order; the first match wins.
+//! deliberately small: reversal is keyed by label (you decrypt the labels you
+//! encrypted) with a catch-all fallback. Rules are tried in registration order;
+//! the first match wins.
 
 use std::sync::Arc;
 
@@ -37,8 +37,8 @@ struct Rule<M: Modality> {
 
 /// Ordered list of reversal rules.
 ///
-/// Resolving an entity walks the rules in order and returns the first
-/// matching operator. An entity that matches no rule is left untouched.
+/// Resolving an entity walks the rules in order and returns the first matching
+/// operator. An entity that matches no rule is left untouched.
 pub(crate) struct ReversibleRegistry<M: Modality> {
     rules: Vec<Rule<M>>,
 }
@@ -69,8 +69,8 @@ impl<M: Modality> ReversibleRegistry<M> {
         });
     }
 
-    /// Resolve the operator for `entity`: the first rule whose matcher
-    /// accepts it, or `None` when no rule matches.
+    /// Resolve the operator for `entity`: the first rule whose matcher accepts
+    /// it, or `None` when no rule matches.
     pub(crate) fn resolve(&self, entity: &Entity<M>) -> Option<&Arc<dyn DynReversibleOperator<M>>> {
         self.rules
             .iter()

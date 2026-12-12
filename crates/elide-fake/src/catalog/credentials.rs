@@ -9,9 +9,9 @@ use fake::rand::RngExt;
 
 use crate::locale::Locale;
 
-/// `internet::Password` takes both a locale and a length range, so
-/// it can't go through the `fan_locale!` macro (which assumes a
-/// one-arg faker constructor). Manual per-locale dispatch instead.
+/// `internet::Password` takes both a locale and a length range, so it can't go
+/// through the `fan_locale!` macro (which assumes a one-arg faker constructor).
+/// Manual per-locale dispatch instead.
 pub(super) fn password<R: RngExt + ?Sized>(locale: Locale, rng: &mut R) -> String {
     let range = 12..24;
     match locale {
@@ -32,14 +32,14 @@ pub(super) fn password<R: RngExt + ?Sized>(locale: Locale, rng: &mut R) -> Strin
     }
 }
 
-/// Random 32-char lowercase hex, looks like an API token without
-/// claiming any particular provider's shape.
+/// Random 32-char lowercase hex, looks like an API token without claiming any
+/// particular provider's shape.
 pub(super) fn api_key<R: RngExt + ?Sized>(rng: &mut R) -> String {
     hex_chars(32, rng)
 }
 
-/// Random 48-char lowercase hex, slightly longer than `api_key`
-/// so the two are visually distinguishable.
+/// Random 48-char lowercase hex, slightly longer than `api_key` so the two are
+/// visually distinguishable.
 pub(super) fn auth_token<R: RngExt + ?Sized>(rng: &mut R) -> String {
     hex_chars(48, rng)
 }

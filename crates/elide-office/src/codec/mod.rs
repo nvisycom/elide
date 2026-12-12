@@ -2,10 +2,10 @@
 //!
 //! `docx` and `pptx` are thin `OoxmlCodec` seams — a marker plus a `format()` —
 //! over the shared element-text `ooxml` adapter; `xlsx` is its own codec
-//! (shared-string cells are not the element-text path). Each names its
-//! identity through `CodecIdentity` and builds its [`Format`] through
-//! `format_of`. The `docProps/*` document-property parts every OOXML
-//! container surfaces as metadata are handled once in `ooxml::props`.
+//! (shared-string cells are not the element-text path). Each names its identity
+//! through `CodecIdentity` and builds its [`Format`] through `format_of`. The
+//! `docProps/*` document-property parts every OOXML container surfaces as
+//! metadata are handled once in `ooxml::props`.
 
 mod docx;
 pub(crate) mod ooxml;
@@ -41,8 +41,8 @@ pub(crate) fn format_of<C: CodecIdentity>(loader: impl DocumentLoader) -> Format
         .with_content_types([C::CONTENT_TYPE])
 }
 
-/// The package part a document-local id names: a property part or an
-/// embedding is identified by its zip entry path.
+/// The package part a document-local id names: a property part or an embedding
+/// is identified by its zip entry path.
 pub(crate) fn part_path(id: &LocalId) -> PartPath {
     PartPath::from(id.as_str())
 }

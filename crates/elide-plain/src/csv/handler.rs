@@ -3,9 +3,9 @@
 //!
 //! Cells hold text, so the handler applies a [`TabularReplacement`]'s cell
 //! treatment through the shared text-redaction helper, and its structural
-//! treatments, dropping a whole row or column, by removing them from the
-//! parsed rows. Only the *location* is tabular: a `(row, column)` address
-//! plus an optional intra-cell byte range.
+//! treatments, dropping a whole row or column, by removing them from the parsed
+//! rows. Only the *location* is tabular: a `(row, column)` address plus an
+//! optional intra-cell byte range.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
@@ -30,8 +30,8 @@ pub const FORMAT_ID: FormatId = FormatId::new("elide.tabular.csv");
 
 /// The CSV [`Format`] with a header row and an auto-detected delimiter.
 ///
-/// Use [`format_with`] to override either for a headerless file or a
-/// non-comma delimiter (TSV, semicolon).
+/// Use [`format_with`] to override either for a headerless file or a non-comma
+/// delimiter (TSV, semicolon).
 pub fn format() -> Format {
     format_from(CsvLoader::default())
 }
@@ -58,8 +58,8 @@ fn format_from(loader: CsvLoader) -> Format {
 }
 
 /// Parsed CSV content: an optional header row plus the data rows, with the
-/// delimiter and line endings to write them back with. Quoting is normalized
-/// on write: a field is quoted only where it needs to be.
+/// delimiter and line endings to write them back with. Quoting is normalized on
+/// write: a field is quoted only where it needs to be.
 #[derive(Debug, Clone)]
 pub(crate) struct CsvData {
     /// Header row, when the source had one.
@@ -95,8 +95,8 @@ impl CsvData {
         }
     }
 
-    /// Strip the terminal control sequences from every cell, returning how
-    /// many went.
+    /// Strip the terminal control sequences from every cell, returning how many
+    /// went.
     pub(super) fn strip_controls(&mut self) -> usize {
         self.all_rows_mut()
             .flatten()
@@ -118,8 +118,8 @@ enum RowAt {
     Data(usize),
 }
 
-/// Handler for parsed CSV content. Each cell is independently addressable
-/// via a [`TabularLocation`].
+/// Handler for parsed CSV content. Each cell is independently addressable via a
+/// [`TabularLocation`].
 #[derive(Debug, Component)]
 #[component(name = "elide.tabular.csv")]
 pub(crate) struct CsvHandler {
@@ -163,9 +163,9 @@ impl CsvHandler {
     }
 
     /// Re-serialize the rows to CSV bytes with the original delimiter, line
-    /// endings and trailing newline, each cover mark drawn as `charset`
-    /// writes it ([`Charset::drawn`]) in its cell, before the cell is quoted:
-    /// a `#` may be the delimiter.
+    /// endings and trailing newline, each cover mark drawn as `charset` writes
+    /// it ([`Charset::drawn`]) in its cell, before the cell is quoted: a `#`
+    /// may be the delimiter.
     fn serialize(&self, charset: &Charset) -> Result<Vec<u8>> {
         let terminator = if self.data.crlf {
             Terminator::CRLF
@@ -205,8 +205,8 @@ impl CsvHandler {
     /// # Errors
     ///
     /// [`MalformedInput`] for a location naming a sheet, a cell, span, row or
-    /// column the table doesn't have, or two edits of one cell that overlap, leaving the table partly
-    /// edited.
+    /// column the table doesn't have, or two edits of one cell that overlap,
+    /// leaving the table partly edited.
     ///
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn apply(&mut self, mut redactions: Redactions<Tabular>) -> Result<()> {
@@ -288,8 +288,8 @@ impl CsvHandler {
         cell.redact_with(replacement, span)
     }
 
-    /// Drop `row` (see [`CsvData::row_at`]). Dropping the header row writes
-    /// the table without one.
+    /// Drop `row` (see [`CsvData::row_at`]). Dropping the header row writes the
+    /// table without one.
     ///
     /// # Errors
     ///

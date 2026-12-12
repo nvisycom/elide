@@ -1,11 +1,11 @@
-//! [`OpenElements`]: a stack of open element names that answers whether a
-//! name is open without scanning it.
+//! [`OpenElements`]: a stack of open element names that answers whether a name
+//! is open without scanning it.
 
 use std::collections::HashMap;
 
-/// The elements open, innermost last, each with `T` alongside its name, and
-/// how many of each name are open, so an end tag naming none of them is
-/// turned away at once and a matching one pops only what it closes.
+/// The elements open, innermost last, each with `T` alongside its name, and how
+/// many of each name are open, so an end tag naming none of them is turned away
+/// at once and a matching one pops only what it closes.
 pub(super) struct OpenElements<T = ()> {
     stack: Vec<(String, T)>,
     counts: HashMap<String, usize>,
@@ -31,8 +31,8 @@ impl<T> OpenElements<T> {
         self.counts.contains_key(name)
     }
 
-    /// How many times an element has opened or closed, which tells whether
-    /// what is open has changed since.
+    /// How many times an element has opened or closed, which tells whether what
+    /// is open has changed since.
     pub(super) fn changes(&self) -> u64 {
         self.changes
     }
@@ -66,8 +66,8 @@ impl<T> OpenElements<T> {
         Some((name, value))
     }
 
-    /// Close the innermost open element named `name` and every one inside
-    /// it; whether one was open.
+    /// Close the innermost open element named `name` and every one inside it;
+    /// whether one was open.
     pub(super) fn close(&mut self, name: &str) -> bool {
         if !self.counts.contains_key(name) {
             return false;

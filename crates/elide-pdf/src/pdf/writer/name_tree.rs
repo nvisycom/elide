@@ -1,5 +1,7 @@
-//! Editing name trees in place: dropping pairs from the nodes a
-//! [`NameTree`](crate::pdf::reader::NameTree) read.
+//! Editing name trees in place: dropping pairs from the nodes a [`NameTree`]
+//! read.
+//!
+//! [`NameTree`]: crate::pdf::reader::NameTree
 
 use lopdf::{Document, Object};
 
@@ -44,8 +46,8 @@ pub(crate) fn retain(
     }
 }
 
-/// The `/Names` array of the node `node` of the tree `tree` in `doc`,
-/// mutably: the node's own, or the array object it refers to.
+/// The `/Names` array of the node `node` of the tree `tree` in `doc`, mutably:
+/// the node's own, or the array object it refers to.
 fn names_mut<'a>(doc: &'a mut Document, tree: &[u8], node: Node) -> Option<&'a mut Vec<Object>> {
     let referenced = node_dict(doc, tree, node)?
         .get(b"Names")

@@ -17,19 +17,18 @@ use crate::modality::Modality;
 ///
 /// Where Presidio keeps a shallow, optional, per-stage explanation that is
 /// stripped by default, an `AuditLog` is always present and records the
-/// entity's *entire* life: each recognizer that found it, the fusion
-/// that joined them, any confidence calibration, and the redaction that hid it.
+/// entity's *entire* life: each recognizer that found it, the fusion that
+/// joined them, any confidence calibration, and the redaction that hid it.
 /// Nothing is collapsed: every recognizer keeps its own recognition event with
 /// its location and score.
 ///
 /// The events form a **directed acyclic graph**, not a flat list. A recognizer
 /// records an origin event (no parents); each later step links to the event it
-/// follows; and a [fusion](crate::entity::Entity::fuse) links to *several*
-/// parents at once: the heads of the trails it combines. This is the true shape
-/// of a deduplicated entity: two recognizers are siblings, then a fusion joins
-/// them. The events are stored in the order they were recorded, which is a
-/// topological order of the DAG (a parent is always recorded before its
-/// children).
+/// follows; and a [fusion] links to *several* parents at once: the heads of the
+/// trails it combines. This is the true shape of a deduplicated entity: two
+/// recognizers are siblings, then a fusion joins them. The events are stored in
+/// the order they were recorded, which is a topological order of the DAG (a
+/// parent is always recorded before its children).
 ///
 /// Two chains ride the DAG's edges:
 ///
@@ -39,14 +38,15 @@ use crate::modality::Modality;
 /// - a **hash chain**, where each event's [`hash`] folds its payload together
 ///   with its parents' hashes, so editing an event breaks the hash of every
 ///   event downstream of it. [`verify`] walks the DAG and reports the first
-///   break, a hash that does not hold or a parent missing or recorded after
-///   its child.
+///   break, a hash that does not hold or a parent missing or recorded after its
+///   child.
 ///
 /// [`Entity`]: crate::entity::Entity
 /// [`confidence`]: AuditEvent::confidence
 /// [`hash`]: AuditEvent::hash
 /// [`final_confidence`]: Self::final_confidence
 /// [`verify`]: Self::verify
+/// [fusion]: crate::entity::Entity::fuse
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 #[cfg_attr(
@@ -88,12 +88,14 @@ pub struct AuditLog<M: Modality> {
     pub(super) events: Vec<AuditEvent<M>>,
 }
 
-/// A trail deserializes only once it [verifies](AuditLog::verify): a loaded
-/// trail whose hashes or links do not hold (an event altered, an event cut
-/// below its tip, an event appended past it) is rejected as it is read, so no
-/// caller can act on one without checking it. A trail cut back to an earlier
-/// tip is intact in its own right and reads back; only a tip or report
-/// digest held elsewhere tells it apart.
+/// A trail deserializes only once it [verifies]: a loaded trail whose hashes or
+/// links do not hold (an event altered, an event cut below its tip, an event
+/// appended past it) is rejected as it is read, so no caller can act on one
+/// without checking it. A trail cut back to an earlier tip is intact in its own
+/// right and reads back; only a tip or report digest held elsewhere tells it
+/// apart.
+///
+/// [verifies]: AuditLog::verify
 #[cfg(feature = "serde")]
 impl<'de, M> Deserialize<'de> for AuditLog<M>
 where
@@ -115,8 +117,10 @@ impl<M: Modality> AuditLog<M> {
         &self.events
     }
 
-    /// The hash of the trail's last event, which every earlier event's hash
-    /// is folded into, or [`GENESIS`](AuditHash::GENESIS) for an empty trail.
+    /// The hash of the trail's last event, which every earlier event's hash is
+    /// folded into, or [`GENESIS`] for an empty trail.
+    ///
+    /// [`GENESIS`]: AuditHash::GENESIS
     pub fn tip(&self) -> AuditHash {
         self.events
             .last()
@@ -135,30 +139,32 @@ impl<M: Modality> AuditLog<M> {
 
     /// Move another trail's events into this log, preserving their hashes.
     ///
-    /// Used by a fusion step before [`record_fusion`](Self::record_fusion):
-    /// the absorbed events keep their own parent links (they are self-contained
-    /// sub-DAGs), and the fusion event then names both trails' heads as its
-    /// parents.
+    /// Used by a fusion step before [`record_fusion`]: the absorbed events keep
+    /// their own parent links (they are self-contained sub-DAGs), and the
+    /// fusion event then names both trails' heads as its parents.
+    ///
+    /// [`record_fusion`]: Self::record_fusion
     pub(crate) fn absorb(&mut self, events: impl IntoIterator<Item = AuditEvent<M>>) {
         self.events.extend(events);
     }
 
-    /// The entity's own line through the trail: its events from its tip back
-    /// to its origin, following each event's first parent.
+    /// The entity's own line through the trail: its events from its tip back to
+    /// its origin, following each event's first parent.
     ///
-    /// A [fusion](crate::entity::Entity::fuse) names the fused entity's own
-    /// tip as its first parent and the absorbed trails' tips after it, so the
-    /// line passes through the entity's own history and none of theirs. What
-    /// the entity is (its label, location, suppression, operator, redaction)
-    /// is read along this line; the absorbed events stay on the trail as
-    /// provenance. The line is fixed by the hashes, not by the order events
-    /// are stored in.
+    /// A [fusion] names the fused entity's own tip as its first parent and the
+    /// absorbed trails' tips after it, so the line passes through the entity's
+    /// own history and none of theirs. What the entity is (its label, location,
+    /// suppression, operator, redaction) is read along this line; the absorbed
+    /// events stay on the trail as provenance. The line is fixed by the hashes,
+    /// not by the order events are stored in.
+    ///
+    /// [fusion]: crate::entity::Entity::fuse
     pub fn line(&self) -> impl Iterator<Item = &AuditEvent<M>> {
         self.ancestry(self.events.len().checked_sub(1))
     }
 
-    /// The event at `index` and its first-parent ancestors, back to the
-    /// origin it descends from.
+    /// The event at `index` and its first-parent ancestors, back to the origin
+    /// it descends from.
     pub(super) fn ancestry(&self, index: Option<usize>) -> impl Iterator<Item = &AuditEvent<M>> {
         iter::successors(index, |&index| self.first_parent(index)).map(|index| &self.events[index])
     }
@@ -193,10 +199,12 @@ impl<M: Modality> AuditLog<M> {
     /// The parents are named by their hashes: the heads of the trails being
     /// combined.
     ///
-    /// The parents' own events must already have been [absorbed](Self::absorb)
-    /// into this log; their hashes are unchanged, so no earlier event is
-    /// re-linked. This is what a fusion step records to join two trails
-    /// without imposing a false linear order between them.
+    /// The parents' own events must already have been [absorbed] into this log;
+    /// their hashes are unchanged, so no earlier event is re-linked. This is
+    /// what a fusion step records to join two trails without imposing a false
+    /// linear order between them.
+    ///
+    /// [absorbed]: Self::absorb
     pub(crate) fn record_fusion(
         &mut self,
         mut event: AuditEvent<M>,

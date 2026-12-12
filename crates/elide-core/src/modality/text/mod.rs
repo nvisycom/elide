@@ -37,24 +37,27 @@ pub struct Text;
 
 impl Entity<Text> {
     /// Translate this entity's text coordinates forward by `delta` bytes: both
-    /// its [`location`](Entity::location) span and its
-    /// [`recognized_range`](Entity::recognized_range). Returns `None` when the
-    /// location has no span to move (a reviewer mark).
+    /// its [`location`] span and its [`recognized_range`]. Returns `None` when
+    /// the location has no span to move (a reviewer mark).
     ///
-    /// This rebases a finding made over a *sub-window* of a larger text onto the
-    /// window's start in the full text. The window is a byte-slice of that text,
-    /// so the window-local and full-text coordinate spaces differ only by this
-    /// offset, and **both** fields move: `location` is the geometric coordinate,
-    /// and `recognized_range` keys back into the recognized text — which here is
-    /// that same full text — so it must name the same space the rest of the
-    /// subject's spans and language claims are in.
+    /// This rebases a finding made over a *sub-window* of a larger text onto
+    /// the window's start in the full text. The window is a byte-slice of that
+    /// text, so the window-local and full-text coordinate spaces differ only by
+    /// this offset, and **both** fields move: `location` is the geometric
+    /// coordinate, and `recognized_range` keys back into the recognized text —
+    /// which here is that same full text — so it must name the same space the
+    /// rest of the subject's spans and language claims are in.
     ///
-    /// This is unlike a chunk-to-source lift, which moves only `location`: there
-    /// the recognized text (an OCR layout, a transcript) is a genuinely different
-    /// coordinate space from the source document, so `recognized_range` stays put
-    /// as the artifact key. The origin event keeps the recognizer's own
-    /// window-local view, which is genuinely where the match was reported, and
-    /// the shift is recorded after it as an [`Annotated`] event.
+    /// This is unlike a chunk-to-source lift, which moves only `location`:
+    /// there the recognized text (an OCR layout, a transcript) is a genuinely
+    /// different coordinate space from the source document, so
+    /// `recognized_range` stays put as the artifact key. The origin event keeps
+    /// the recognizer's own window-local view, which is genuinely where the
+    /// match was reported, and the shift is recorded after it as an
+    /// [`Annotated`] event.
+    ///
+    /// [`location`]: Entity::location
+    /// [`recognized_range`]: Entity::recognized_range
     #[must_use]
     pub fn offset(mut self, delta: usize) -> Option<Self> {
         let mut annotation = Annotated::new().with_location(self.location().offset(delta)?);

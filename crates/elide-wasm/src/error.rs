@@ -2,7 +2,9 @@
 //!
 //! A `wasm_bindgen` class rather than a bare `Error`, so a caller can tell an
 //! elide pipeline failure from any other with `e instanceof ElideError` and
-//! branch on its [`kind`](ElideError::kind).
+//! branch on its [`kind`].
+//!
+//! [`kind`]: ElideError::kind
 
 use elide::ErrorKind;
 use elide::primitive::LanguageTag;
@@ -10,8 +12,8 @@ use serde::de::DeserializeOwned;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
 
-/// The TypeScript type of [`ElideError::kind`]: the name of each
-/// [`ErrorKind`], as the toolkit serializes it.
+/// The TypeScript type of [`ElideError::kind`]: the name of each [`ErrorKind`],
+/// as the toolkit serializes it.
 #[allow(
     dead_code,
     reason = "read by the custom section below, through a generated const the lint does not see"
@@ -41,9 +43,12 @@ const ERROR_KIND_SECTION: &str = ERROR_KIND;
 
 /// The error every fallible export throws, a JavaScript class with a kind.
 ///
-/// A JavaScript `catch` receives an `ElideError` instance: `e instanceof
-/// ElideError` distinguishes it from any other thrown value, and its
-/// [`kind`](Self::kind) and [`message`](Self::message) describe the failure.
+/// A JavaScript `catch` receives an `ElideError` instance:
+/// `e instanceof ElideError` distinguishes it from any other thrown value, and
+/// its [`kind`] and [`message`] describe the failure.
+///
+/// [`kind`]: Self::kind
+/// [`message`]: Self::message
 #[wasm_bindgen]
 pub struct ElideError {
     kind: ErrorKind,
@@ -70,8 +75,8 @@ impl ElideError {
 }
 
 impl ElideError {
-    /// An error of `kind` with `message`, for a failure this crate raises itself
-    /// (a bad config value, an unreadable callback result).
+    /// An error of `kind` with `message`, for a failure this crate raises
+    /// itself (a bad config value, an unreadable callback result).
     pub(crate) fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
         Self {
             kind,
@@ -84,7 +89,9 @@ impl ElideError {
         self.kind
     }
 
-    /// A [`Configuration`](ErrorKind::Configuration) error with `message`.
+    /// A [`Configuration`] error with `message`.
+    ///
+    /// [`Configuration`]: ErrorKind::Configuration
     pub(crate) fn configuration(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::Configuration, message)
     }

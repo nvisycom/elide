@@ -255,8 +255,8 @@ pub(crate) fn shown(text: impl Into<Vec<u8>>) -> Vec<Operation> {
     self::text("F1", 12, text)
 }
 
-/// A `/ToUnicode` CMap of the codespace ranges `codespace` (each a low and
-/// a high code, as `<00> <FF>`), mapping the codes of each `bfchar` entry of
+/// A `/ToUnicode` CMap of the codespace ranges `codespace` (each a low and a
+/// high code, as `<00> <FF>`), mapping the codes of each `bfchar` entry of
 /// `chars` (as `<41> <004A>`) and each `bfrange` entry of `ranges` (as
 /// `<41> <45> <0041>`).
 pub(crate) fn to_unicode_cmap(codespace: &[&str], chars: &[&str], ranges: &[&str]) -> Vec<u8> {
@@ -292,8 +292,8 @@ mod tests {
     use super::*;
     use crate::pdf::reader::DocumentExt;
 
-    /// A built page names its content, resources and entries, under a page
-    /// tree the catalog roots.
+    /// A built page names its content, resources and entries, under a page tree
+    /// the catalog roots.
     #[test]
     fn a_page_is_built_whole() {
         let mut pdf = DocBuilder::new();

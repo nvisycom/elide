@@ -1,5 +1,5 @@
 //! The names a workbook holds to Excel's rules, so a workbook whose names are
-//! redacted still opens (see [`opc::names`](crate::opc::names)).
+//! redacted still opens (see [`opc::names`]).
 //!
 //! - A sheet name is 1 to 31 characters, none of `\ / ? * [ ] :`, does not
 //!   start or end with an apostrophe, and is unique in the workbook.
@@ -9,8 +9,10 @@
 //!   an identifier unique among tables.
 //! - A table column's name is non-empty and unique in its table.
 //!
-//! A hyperlink's location, a defined name or a sheet-qualified cell, follows
-//! a renamed name. A formula naming one does not.
+//! A hyperlink's location, a defined name or a sheet-qualified cell, follows a
+//! renamed name. A formula naming one does not.
+//!
+//! [`opc::names`]: crate::opc::names
 
 use crate::opc::names::{NameGroup, NameReference, NameRule, Numbering, ReferenceForm, Unique};
 use crate::opc::{Names, TextAttribute};

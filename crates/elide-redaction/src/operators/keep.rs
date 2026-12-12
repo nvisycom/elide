@@ -10,15 +10,15 @@ use serde::{Deserialize, Serialize};
 /// Passes an entity through unchanged, to exempt it from redaction.
 ///
 /// Useful in mixed policies: redact everything by default but keep, say,
-/// currency amounts readable, or every face except the ones tagged to
-/// retain. It writes nothing, in any modality, so the document is left as it
-/// is there. The entity's audit trail records that `Keep` was selected, and no
-/// redaction, since nothing was hidden.
+/// currency amounts readable, or every face except the ones tagged to retain.
+/// It writes nothing, in any modality, so the document is left as it is there.
+/// The entity's audit trail records that `Keep` was selected, and no redaction,
+/// since nothing was hidden.
 ///
 /// A field that stands for a group with others (an EXIF device or GPS field)
 /// goes with the group when another of its fields is redacted: removal wins,
-/// since what the group's other tags reveal is why the group is cleared.
-/// The field's audit still shows the selection of `Keep`.
+/// since what the group's other tags reveal is why the group is cleared. The
+/// field's audit still shows the selection of `Keep`.
 #[derive(Debug, Clone, Copy, Default, Component)]
 #[component(name = "keep", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

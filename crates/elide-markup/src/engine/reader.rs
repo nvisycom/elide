@@ -28,8 +28,8 @@ pub(crate) fn malformed_markup(e: impl Display) -> Error {
 
 /// The source span of each event a reader reads, in order.
 ///
-/// quick-xml reports positions relative to the text *after* a leading BOM,
-/// but spans index the original bytes, so each is shifted past the BOM.
+/// quick-xml reports positions relative to the text *after* a leading BOM, but
+/// spans index the original bytes, so each is shifted past the BOM.
 pub(crate) struct EventSpans {
     bom: usize,
     last: usize,
@@ -57,8 +57,8 @@ impl EventSpans {
 }
 
 /// The byte length of a leading UTF-8 BOM (`U+FEFF`), or 0 if absent. quick-xml
-/// skips it and reports positions past it, so spans over the original bytes must
-/// add it back.
+/// skips it and reports positions past it, so spans over the original bytes
+/// must add it back.
 fn bom_len(raw: &str) -> usize {
     if raw.starts_with('\u{feff}') { 3 } else { 0 }
 }

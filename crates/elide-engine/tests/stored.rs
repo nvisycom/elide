@@ -1,6 +1,6 @@
 //! A downstream value read through a [`Schema`]: an audit holding a report
-//! beside what its second pass replays, digested as one and read back under
-//! the registry it is handed.
+//! beside what its second pass replays, digested as one and read back under the
+//! registry it is handed.
 
 use elide_core::audit::AuditHash;
 use elide_core::entity::Entity;

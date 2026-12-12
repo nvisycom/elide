@@ -1,5 +1,5 @@
-//! Copying an object as its [`Kind`]: only the keys the kind keeps, every
-//! value resolved, every child copied as the kind its key holds.
+//! Copying an object as its [`Kind`]: only the keys the kind keeps, every value
+//! resolved, every child copied as the kind its key holds.
 
 use std::mem;
 
@@ -14,18 +14,17 @@ use crate::pdf::reader::font::SymbolText;
 use crate::pdf::reader::{DictionaryExt, DocumentExt, ObjectExt, Scope, StreamExt};
 use crate::pdf::writer::{UnicodeMap, compressed};
 
-/// Where a value is copied: the scope names in its content resolve in, how
-/// deep in the rebuild it nests, and whether content drawn there begins
-/// with no font to show text in.
+/// Where a value is copied: the scope names in its content resolve in, how deep
+/// in the rebuild it nests, and whether content drawn there begins with no font
+/// to show text in.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct At<'c, 's> {
     pub(super) scope: &'c Scope<'s>,
     pub(super) depth: usize,
     /// Whether text the content shows before it selects a font has none:
-    /// content that starts its own graphics state (a page, a pattern's
-    /// cell, a glyph, a flattened appearance), or a form drawn where its
-    /// caller's font is lost. A form otherwise shows such text in its
-    /// caller's font.
+    /// content that starts its own graphics state (a page, a pattern's cell, a
+    /// glyph, a flattened appearance), or a form drawn where its caller's font
+    /// is lost. A form otherwise shows such text in its caller's font.
     pub(super) no_font: bool,
 }
 
@@ -52,8 +51,8 @@ impl<'c, 's> At<'c, 's> {
         }
     }
 
-    /// One level deeper, in `scope`: the content of a form, pattern or
-    /// glyph, which resolves its names there.
+    /// One level deeper, in `scope`: the content of a form, pattern or glyph,
+    /// which resolves its names there.
     pub(super) fn within<'i>(self, scope: &'i Scope<'s>) -> At<'i, 's> {
         At {
             scope,
@@ -63,19 +62,18 @@ impl<'c, 's> At<'c, 's> {
     }
 }
 
-/// The entries of a stream a copy that re-encodes its data writes afresh:
-/// how the data was encoded, and its decoded length.
+/// The entries of a stream a copy that re-encodes its data writes afresh: how
+/// the data was encoded, and its decoded length.
 pub(super) const REENCODED: [&[u8]; 3] = [b"Filter", b"DecodeParms", b"DL"];
 
 impl<'a> Builder<'a> {
-    /// `value` copied as `kind` at `at`, its names resolved in its scope
-    /// where it is content; `None` when nothing of it is kept.
+    /// `value` copied as `kind` at `at`, its names resolved in its scope where
+    /// it is content; `None` when nothing of it is kept.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
-    /// objects nest past [`MAX_NESTING`] or the rebuild copies more than
-    /// [`MAX_COPIED_BYTES`].
+    /// [`ErrorKind::ResourceLimit`] if objects nest past [`MAX_NESTING`] or the
+    /// rebuild copies more than [`MAX_COPIED_BYTES`].
     pub(super) fn copy<'s>(
         &mut self,
         kind: Kind,
@@ -135,9 +133,8 @@ impl<'a> Builder<'a> {
     }
 
     /// The object `id` refers to copied as `kind`: a dictionary or stream as
-    /// its own object, copied once per kind (and per scope, for an object
-    /// whose copy depends on the scope it is drawn in); anything else in
-    /// place.
+    /// its own object, copied once per kind (and per scope, for an object whose
+    /// copy depends on the scope it is drawn in); anything else in place.
     fn copy_reference<'s>(
         &mut self,
         kind: Kind,
@@ -206,8 +203,8 @@ impl<'a> Builder<'a> {
         Some(copy)
     }
 
-    /// Mark `copy`, made of the object `key` names, as the copy for the
-    /// scope `drawn_in`: what it holds turned out to resolve names there.
+    /// Mark `copy`, made of the object `key` names, as the copy for the scope
+    /// `drawn_in`: what it holds turned out to resolve names there.
     fn scope_copy(&mut self, key: CopyKey, copy: ObjectId, drawn_in: &[&Dictionary]) {
         let index = self.scope_index(drawn_in);
         if let Some(entry) = self
@@ -232,8 +229,8 @@ impl<'a> Builder<'a> {
     }
 
     /// Whether `object`, copied as `kind`, is content that resolves its names
-    /// in the scope it is drawn in: a form, tiling pattern, or Type3 font
-    /// whose `/Resources`, if any, is not a dictionary it can use.
+    /// in the scope it is drawn in: a form, tiling pattern, or Type3 font whose
+    /// `/Resources`, if any, is not a dictionary it can use.
     fn borrows_scope(&self, kind: Kind, object: &Object) -> bool {
         let Some(dict) = object.dict() else {
             return false;
@@ -311,9 +308,8 @@ impl<'a> Builder<'a> {
     }
 
     /// After the content `dict` is rebuilt: when it has resources of its own,
-    /// what it draws resolved its names there, not in the scope it is drawn
-    /// in, so whether its copy depends on that scope is as it was before,
-    /// `scoped`.
+    /// what it draws resolved its names there, not in the scope it is drawn in,
+    /// so whether its copy depends on that scope is as it was before, `scoped`.
     pub(super) fn own_scope(&mut self, dict: &Dictionary, scoped: bool) {
         if Scope::own(self.source, dict).is_some() {
             self.scoped = scoped;
@@ -329,8 +325,8 @@ impl<'a> Builder<'a> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
-    /// the rebuild would copy more than [`MAX_COPIED_BYTES`].
+    /// [`ErrorKind::ResourceLimit`] if the rebuild would copy more than
+    /// [`MAX_COPIED_BYTES`].
     pub(super) fn charge(&mut self, bytes: usize) -> Result<()> {
         self.copy_budget = self.copy_budget.checked_sub(bytes).ok_or_else(|| {
             Error::resource_limit(format!(
@@ -381,8 +377,8 @@ impl<'a> Builder<'a> {
         }))
     }
 
-    /// Whether the stream `dict` describes holds data the rebuild cannot
-    /// carry: data in another file (`/F`), or under a `/Crypt` filter.
+    /// Whether the stream `dict` describes holds data the rebuild cannot carry:
+    /// data in another file (`/F`), or under a `/Crypt` filter.
     pub(super) fn external(&self, dict: &Dictionary) -> bool {
         let source = self.source;
         let crypt = dict
@@ -426,8 +422,10 @@ impl<'a> Builder<'a> {
         Ok(out)
     }
 
-    /// As [`keys`](Self::keys), for a stream's dictionary: the stream encoding
-    /// entries are kept too, and its length is rewritten on save.
+    /// As [`keys`], for a stream's dictionary: the stream encoding entries are
+    /// kept too, and its length is rewritten on save.
+    ///
+    /// [`keys`]: Self::keys
     pub(super) fn stream_keys<'s>(
         &mut self,
         dict: &'s Dictionary,
@@ -474,16 +472,17 @@ impl<'a> Builder<'a> {
 
     /// A `/ToUnicode` CMap `stream` written anew from what lopdf, which
     /// detection decodes text with, reads of it, its destinations written as
-    /// the text detection reads in a font whose symbol range reads as
-    /// `symbol` says; dropped as unreadable when lopdf can't read it, so a
-    /// viewer reads no text detection did not.
+    /// the text detection reads in a font whose symbol range reads as `symbol`
+    /// says; dropped as unreadable when lopdf can't read it, so a viewer reads
+    /// no text detection did not.
     ///
     /// # Errors
     ///
     /// As [`UnicodeMap::read`] and [`UnicodeMap::readable`], and
-    /// [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if
-    /// the CMaps written across the document take more than
-    /// [`MAX_CONTENT_BYTES`](crate::pdf::reader::MAX_CONTENT_BYTES).
+    /// [`ErrorKind::ResourceLimit`] if the CMaps written across the document
+    /// take more than [`MAX_CONTENT_BYTES`].
+    ///
+    /// [`MAX_CONTENT_BYTES`]: crate::pdf::reader::MAX_CONTENT_BYTES
     fn unicode_map<'s>(
         &mut self,
         stream: &'s Stream,
@@ -534,8 +533,8 @@ impl<'a> Builder<'a> {
         Ok(Some(copy))
     }
 
-    /// A colour space array: the family name, then its parameters, each
-    /// copied as what that family takes there.
+    /// A colour space array: the family name, then its parameters, each copied
+    /// as what that family takes there.
     fn color_space<'s>(&mut self, items: &'s [Object], at: At<'_, 's>) -> Result<Option<Object>>
     where
         'a: 's,

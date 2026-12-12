@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 /// The broadcast censor-beep frequency, in hertz.
 const DEFAULT_HZ: f32 = 1000.0;
-/// Peak amplitude, well below full scale so the tone is audible but not
-/// painful and never clips.
+/// Peak amplitude, well below full scale so the tone is audible but not painful
+/// and never clips.
 const DEFAULT_AMPLITUDE: f32 = 0.5;
 
 /// Replace the matched audio range with a tone (the broadcast "bleep").
@@ -50,8 +50,9 @@ impl Beep {
     ///
     /// # Errors
     ///
-    /// [`Configuration`](elide_core::ErrorKind::Configuration) if `hz` is not
-    /// a finite, positive frequency.
+    /// [`Configuration`] if `hz` is not a finite, positive frequency.
+    ///
+    /// [`Configuration`]: elide_core::ErrorKind::Configuration
     pub fn new(hz: f32) -> Result<Self> {
         if !hz.is_finite() || hz <= 0.0 {
             return Err(Error::configuration(format!(
@@ -67,9 +68,8 @@ impl Beep {
     /// Set the peak amplitude, in `0.0..=1.0` of full scale.
     ///
     /// A value outside the range is clamped into it, and NaN falls back to the
-    /// default amplitude. Amplitude sets only how loud the tone is: the
-    /// matched audio is replaced whatever it is, so no value weakens the
-    /// redaction.
+    /// default amplitude. Amplitude sets only how loud the tone is: the matched
+    /// audio is replaced whatever it is, so no value weakens the redaction.
     #[must_use]
     pub fn with_amplitude(mut self, amplitude: f32) -> Self {
         self.amplitude = if amplitude.is_nan() {

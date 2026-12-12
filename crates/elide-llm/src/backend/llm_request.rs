@@ -5,8 +5,8 @@ use elide_core::modality::Modality;
 use elide_core::primitive::LanguageTag;
 use hipstr::HipStr;
 
-/// One per-call LLM request handed to an LLM backend, generic over
-/// the modality.
+/// One per-call LLM request handed to an LLM backend, generic over the
+/// modality.
 ///
 /// Carries the fully-rendered prompt wording (produced by the recognizer's
 /// [`Prompt`]) plus the source payload, so the backend can assemble the
@@ -17,11 +17,11 @@ use hipstr::HipStr;
 pub struct LlmRequest<M: Modality> {
     /// Fully-rendered user prompt wording.
     pub prompt: HipStr<'static>,
-    /// The source payload (text, image bytes, …) the backend folds into
-    /// the provider message.
+    /// The source payload (text, image bytes, …) the backend folds into the
+    /// provider message.
     pub data: M::Data,
-    /// The call's primary language, asserted or detected, for a
-    /// language-routed backend.
+    /// The call's primary language, asserted or detected, for a language-routed
+    /// backend.
     #[backend(language)]
     pub language: Option<LanguageTag>,
 }

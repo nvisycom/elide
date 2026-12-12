@@ -1,9 +1,8 @@
 //! Australian Business Number (ABN) validator.
 //!
-//! 11 digits issued by the Australian Business Register (ABR).
-//! Algorithm: subtract 1 from the leading digit (wrap 0→9),
-//! then weighted sum with `[10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19]`
-//! must be divisible by 89.
+//! 11 digits issued by the Australian Business Register (ABR). Algorithm:
+//! subtract 1 from the leading digit (wrap 0→9), then weighted sum with
+//! `[10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19]` must be divisible by 89.
 
 const WEIGHTS: [u32; 11] = [10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19];
 

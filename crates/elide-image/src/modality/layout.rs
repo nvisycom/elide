@@ -1,8 +1,8 @@
 //! [`Layout`]: an image's recognized text laid out in space.
 //!
 //! What makes an image *recognizable*: a recognizer reads its [`text`] like any
-//! other string, finds a match at a byte range, and [`resolve`]s that range back
-//! to the [`ImageLocation`] of the regions it covers, via the per-region
+//! other string, finds a match at a byte range, and [`resolve`]s that range
+//! back to the [`ImageLocation`] of the regions it covers, via the per-region
 //! bounding boxes the layout carries. Populated by an OCR pass today. The image
 //! counterpart of the audio `Transcription`.
 //!

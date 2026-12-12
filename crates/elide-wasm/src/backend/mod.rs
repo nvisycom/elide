@@ -6,15 +6,17 @@
 //! pipeline, a WebGPU model). A [`Backend`] wraps that JS callback, and is
 //! wrapped in turn by the same decorators, named as `BackendExt` names them:
 //! `rateLimited`, `concurrencyLimited`, `fallbackRouted`, and `languageRouted`
-//! with its `route`s.
-//! [`Recognizer::ner`](crate::recognizer::Recognizer::ner),
-//! [`Recognizer::llm`](crate::recognizer::Recognizer::llm),
-//! [`Enricher::ocr`](crate::enricher::Enricher::ocr) and
-//! [`Enricher::stt`](crate::enricher::Enricher::stt) each take one.
+//! with its `route`s. [`Recognizer::ner`], [`Recognizer::llm`],
+//! [`Enricher::ocr`] and [`Enricher::stt`] each take one.
 //!
 //! Which request a callback answers is not known until the backend is handed to
 //! one of those, so a [`Backend`] holds its decorators unbuilt, and the
 //! recognizer or enricher builds them around its own leaf backend.
+//!
+//! [`Recognizer::ner`]: crate::recognizer::Recognizer::ner
+//! [`Recognizer::llm`]: crate::recognizer::Recognizer::llm
+//! [`Enricher::ocr`]: crate::enricher::Enricher::ocr
+//! [`Enricher::stt`]: crate::enricher::Enricher::stt
 
 use std::pin::Pin;
 use std::time::Duration;
@@ -34,8 +36,8 @@ use wasm_bindgen_futures::JsFuture;
 
 use crate::error::{ElideError, from_js, language_tag};
 
-/// A request rate for [`Backend::rate_limited`]: `count` calls per
-/// `intervalMs` milliseconds.
+/// A request rate for [`Backend::rate_limited`]: `count` calls per `intervalMs`
+/// milliseconds.
 ///
 /// `Tsify` generates the matching TypeScript `interface` (camelCase).
 #[derive(Deserialize, Tsify)]
@@ -45,8 +47,8 @@ pub struct RateConfig {
     pub count: u32,
     /// The interval, in milliseconds.
     pub interval_ms: u32,
-    /// Calls admitted at once after an idle period (default `count`); `1`
-    /// paces every call evenly.
+    /// Calls admitted at once after an idle period (default `count`); `1` paces
+    /// every call evenly.
     #[tsify(optional)]
     pub burst: Option<u32>,
 }
@@ -150,8 +152,9 @@ impl Backend {
     }
 
     /// Route requests by language, with this backend serving every language
-    /// without a [`route`](Self::route) and requests whose language is
-    /// unknown.
+    /// without a [`route`] and requests whose language is unknown.
+    ///
+    /// [`route`]: Self::route
     #[wasm_bindgen(js_name = languageRouted)]
     pub fn language_routed(self) -> Backend {
         Self(Spec::LanguageRouted {
@@ -165,7 +168,9 @@ impl Backend {
     /// # Errors
     ///
     /// Rejects a `language` that is not a valid BCP-47 tag, or a backend that
-    /// is not [`languageRouted`](Self::language_routed).
+    /// is not [`languageRouted`].
+    ///
+    /// [`languageRouted`]: Self::language_routed
     #[wasm_bindgen(js_name = route)]
     pub fn route(self, language: String, backend: Backend) -> Result<Backend, ElideError> {
         let Spec::LanguageRouted {
@@ -248,8 +253,8 @@ pub(crate) enum Composed<L> {
     LanguageRouted(Box<LanguageRouted<Composed<L>>>),
 }
 
-/// A boxed call's future, typed in full so the recursion through the
-/// decorators (each wraps a further [`Composed`]) has a type to stop at.
+/// A boxed call's future, typed in full so the recursion through the decorators
+/// (each wraps a further [`Composed`]) has a type to stop at.
 type CallFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
 
 impl<L> Composed<L>
@@ -303,9 +308,9 @@ where
 
 /// A JavaScript callback a leaf backend calls.
 ///
-/// The [`Function`] is `!Send`; [`SendWrapper`] lets it sit in the `Send +
-/// Sync` backends the recognizers and enrichers require. That is sound on
-/// wasm32, which runs everything on one thread.
+/// The [`Function`] is `!Send`; [`SendWrapper`] lets it sit in the
+/// `Send + Sync` backends the recognizers and enrichers require. That is sound
+/// on wasm32, which runs everything on one thread.
 pub(crate) struct JsCallback(SendWrapper<Function>);
 
 impl JsCallback {
@@ -313,14 +318,14 @@ impl JsCallback {
         Self(SendWrapper::new(callback))
     }
 
-    /// Call the callback with the arguments `args` builds, await the promise
-    /// it returns (or take the value it returns directly), and read the value
-    /// as a `T`.
+    /// Call the callback with the arguments `args` builds, await the promise it
+    /// returns (or take the value it returns directly), and read the value as a
+    /// `T`.
     ///
     /// The arguments are built inside the call, so no `!Send` value is held
     /// across an await of the caller's future; one that cannot be built fails
-    /// the call before the callback runs. A throw or a rejection is the
-    /// model provider failing, so it becomes a provider error, which a
+    /// the call before the callback runs. A throw or a rejection is the model
+    /// provider failing, so it becomes a provider error, which a
     /// [`Backend::fallback_routed`] fails over on; a value that cannot be read
     /// is malformed.
     pub(crate) async fn call<T: DeserializeOwned>(

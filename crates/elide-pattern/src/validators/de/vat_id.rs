@@ -1,15 +1,14 @@
 //! German Umsatzsteuer-Identifikationsnummer (USt-IdNr) validator.
 //!
-//! 11 characters: `DE` prefix + 9 digits. The check digit at
-//! position 9 (last) derives from positions 1–8 via the
-//! community-documented ISO 7064 Mod 11, 10 heuristic. BZSt has
-//! not published the official algorithm; tools across the EU
-//! converge on this formulation, so we use it as the validator
-//! and accept the rare false-negative trade-off.
+//! 11 characters: `DE` prefix + 9 digits. The check digit at position 9 (last)
+//! derives from positions 1–8 via the community-documented ISO 7064 Mod 11, 10
+//! heuristic. BZSt has not published the official algorithm; tools across the
+//! EU converge on this formulation, so we use it as the validator and accept
+//! the rare false-negative trade-off.
 //!
-//! Whitespace, dots, and dashes are stripped before validation,
-//! so `"DE 123 456 789"`, `"DE-123-456-789"`, and `"DE.123.456.789"`
-//! all normalize to `"DE123456789"`.
+//! Whitespace, dots, and dashes are stripped before validation, so
+//! `"DE 123 456 789"`, `"DE-123-456-789"`, and `"DE.123.456.789"` all normalize
+//! to `"DE123456789"`.
 
 /// Return `true` when `value` is a valid German USt-IdNr (ISO 7064 Mod 11,10).
 pub fn vat_id(value: &str) -> bool {

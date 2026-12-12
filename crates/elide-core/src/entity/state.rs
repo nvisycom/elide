@@ -1,5 +1,6 @@
-//! [`State`]: what an [`Entity`](super::Entity) says, as its trail records
-//! it.
+//! [`State`]: what an [`Entity`] says, as its trail records it.
+//!
+//! [`Entity`]: super::Entity
 
 use std::ops::Range;
 
@@ -29,7 +30,9 @@ use crate::primitive::{Confidence, LanguageTag};
 )]
 pub(crate) struct State<M: Modality> {
     /// What kind of sensitive information this is (resolved via a
-    /// [`LabelCatalog`](super::LabelCatalog)).
+    /// [`LabelCatalog`]).
+    ///
+    /// [`LabelCatalog`]: super::LabelCatalog
     #[cfg_attr(
         feature = "schema",
         schemars(description = "What kind of sensitive information this is, by label id.")
@@ -59,12 +62,12 @@ pub(crate) struct State<M: Modality> {
     )]
     pub(crate) language: Option<LanguageTag>,
     /// Byte range of the match in the *recognized text* it was found in (the
-    /// OCR layout text, the audio transcript, or the text payload itself),
-    /// the stable key back into that enrichment artifact, where the rich
-    /// context lives (which OCR block, which speaker) that the geometric
-    /// location cannot hold. `None` for entities not found via text
-    /// recognition (e.g. a VLM box). An audit key, not a coordinate:
-    /// redaction uses the location; an audit uses this with the artifact.
+    /// OCR layout text, the audio transcript, or the text payload itself), the
+    /// stable key back into that enrichment artifact, where the rich context
+    /// lives (which OCR block, which speaker) that the geometric location
+    /// cannot hold. `None` for entities not found via text recognition (e.g. a
+    /// VLM box). An audit key, not a coordinate: redaction uses the location;
+    /// an audit uses this with the artifact.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")

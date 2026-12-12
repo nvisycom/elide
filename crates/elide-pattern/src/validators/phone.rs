@@ -1,18 +1,16 @@
-//! Region-aware phone-number validator backed by the
-//! `phonenumber` crate (Rust port of Google's libphonenumber).
+//! Region-aware phone-number validator backed by the `phonenumber` crate (Rust
+//! port of Google's libphonenumber).
 //!
 //! Two paths:
 //!
-//! 1. Inputs that parse as E.164 (carry their own `+CC` prefix)
-//!    validate directly, regardless of caller context.
-//! 2. Inputs in national format (no leading `+`) need a region
-//!    hint. When [`ValidationContext::countries`] names any we try each;
-//!    otherwise we fail closed, region-less national-format
-//!    matching is genuinely ambiguous (a 13-digit run can be a
-//!    valid IL/IN phone *and* the leading 13 digits of a Visa
-//!    PAN), so without a country signal we'd rather miss a
-//!    handful of national-format numbers than mislabel card and
-//!    account numbers as phones.
+//! 1. Inputs that parse as E.164 (carry their own `+CC` prefix) validate
+//!    directly, regardless of caller context.
+//! 2. Inputs in national format (no leading `+`) need a region hint. When
+//!    [`ValidationContext::countries`] names any we try each; otherwise we fail
+//!    closed, region-less national-format matching is genuinely ambiguous (a
+//!    13-digit run can be a valid IL/IN phone *and* the leading 13 digits of a
+//!    Visa PAN), so without a country signal we'd rather miss a handful of
+//!    national-format numbers than mislabel card and account numbers as phones.
 
 use std::str::FromStr;
 

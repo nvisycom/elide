@@ -1,10 +1,10 @@
 //! The unified [`Backend`] contract: a request in, a model call, a response
 //! out.
 //!
-//! A model-backed component — LLM/VLM extraction, NER, speech-to-text, OCR —
-//! is a [`Backend`]: it takes a [`Request`], calls a model, and returns
-//! a [`Response`]. One contract, so the decorators in the
-//! `elide-backend` crate wrap any of them without per-backend code.
+//! A model-backed component — LLM/VLM extraction, NER, speech-to-text, OCR — is
+//! a [`Backend`]: it takes a [`Request`], calls a model, and returns a
+//! [`Response`]. One contract, so the decorators in the `elide-backend` crate
+//! wrap any of them without per-backend code.
 //!
 //! Request and response are associated types, so the trait models the call
 //! exactly. A request owns its payload, which costs a reference count: a
@@ -27,8 +27,8 @@ use crate::primitive::LanguageTag;
 /// exposes what a decorator may need to read off any request without
 /// per-backend code.
 ///
-/// Derive it: `#[derive(Request)]`, with the request's
-/// `Option<LanguageTag>` field marked `#[backend(language)]` when it has one.
+/// Derive it: `#[derive(Request)]`, with the request's `Option<LanguageTag>`
+/// field marked `#[backend(language)]` when it has one.
 pub trait Request: Send + Sync {
     /// The language of the request's content, if known: the call's primary
     /// language, asserted by the caller or detected.
@@ -60,14 +60,17 @@ pub trait Response: Send + Sync {
 
 /// A model-backed component: request in, model call, response out.
 ///
-/// The one contract behind every hosted model in the toolkit. A concrete backend
-/// names its [`Request`](Self::Request) and [`Response`](Self::Response) via
-/// associated types, and each response names the model that produced it
-/// ([`Response::model`]). Because the contract is uniform, the
-/// decorators in `elide-backend` wrap any backend generically.
+/// The one contract behind every hosted model in the toolkit. A concrete
+/// backend names its [`Request`] and [`Response`] via associated types, and
+/// each response names the model that produced it ([`Response::model`]).
+/// Because the contract is uniform, the decorators in `elide-backend` wrap any
+/// backend generically.
+///
+/// [`Request`]: Self::Request
+/// [`Response`]: Self::Response
 pub trait Backend: Send + Sync {
-    /// The request this backend accepts. It owns its payload, which is cheap:
-    /// a modality's data is reference-counted.
+    /// The request this backend accepts. It owns its payload, which is cheap: a
+    /// modality's data is reference-counted.
     type Request: Request;
     /// The response this backend returns.
     type Response: Response;
@@ -82,21 +85,23 @@ pub trait Backend: Send + Sync {
     /// Call the model with a batch of `requests`, returning one response per
     /// request in the same order.
     ///
-    /// The default fans out sequentially over [`call`](Self::call); a backend
-    /// whose provider accepts several inputs in one round-trip (a hosted NER or
+    /// The default fans out sequentially over [`call`]; a backend whose
+    /// provider accepts several inputs in one round-trip (a hosted NER or
     /// embedding endpoint, a vision API taking many images) overrides this to
     /// send them together, trading the per-request latency for one request's.
     /// The contract is unchanged either way: `responses[i]` is the response to
     /// `requests[i]`, and the batch fails whole on the first error.
     ///
     /// This is the method a backend implements. A caller that pairs the
-    /// responses with its requests calls [`BackendBatchExt::call_aligned`] instead,
-    /// which checks the backend kept that contract.
+    /// responses with its requests calls [`BackendBatchExt::call_aligned`]
+    /// instead, which checks the backend kept that contract.
     ///
     /// # Errors
     ///
     /// The first underlying transport / provider / extraction error; a batched
     /// backend surfaces a whole-batch failure the same way.
+    ///
+    /// [`call`]: Self::call
     fn call_batch(
         &self,
         requests: Vec<Self::Request>,

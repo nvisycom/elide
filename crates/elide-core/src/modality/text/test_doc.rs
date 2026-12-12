@@ -11,8 +11,8 @@ use crate::{Error, Result};
 /// Reads byte ranges out of its backing string, and on [`write_at`] applies the
 /// batch of substitutions in place (right-to-left, so earlier offsets stay
 /// valid), a real read-modify-write, so a test can assert on the resulting
-/// [`text`](Self::text). Set [`failing`](Self::failing) to make `write_at` error
-/// instead, for exercising the apply-failure path.
+/// [`text`][Self::text]. Set [`failing`] to make `write_at` error instead, for
+/// exercising the apply-failure path.
 ///
 /// **Single flat page.** It keys on the byte range only and ignores
 /// [`TextLocation::page`], so it cannot model page-local reads/writes. A test
@@ -21,6 +21,8 @@ use crate::{Error, Result};
 ///
 /// [`write_at`]: DataWriter::write_at
 /// [`TextLocation::page`]: crate::modality::ModalityLocation::page
+/// [`failing`]: Self::failing
+/// [Self::text]: Self::text
 pub struct TextDoc {
     text: String,
     fail_writes: bool,
@@ -35,9 +37,11 @@ impl TextDoc {
         }
     }
 
-    /// A document whose every [`write_at`](DataWriter::write_at) fails.
+    /// A document whose every [`write_at`] fails.
     ///
     /// It exercises the apply-error path; reads still work.
+    ///
+    /// [`write_at`]: DataWriter::write_at
     pub fn failing(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),

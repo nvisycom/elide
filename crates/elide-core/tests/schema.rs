@@ -42,9 +42,10 @@ fn entity_text_schema() {
 /// fields: a union (`anyOf`) of `Detected`/`Marked`, each a `oneOf` of
 /// `kind`-tagged arms that list their discriminant under `required` and admit
 /// no other field, so each JSON value matches exactly one arm. A location
-/// naming nothing (`{}`) matches no arm, and a page is numbered from 1. This is the invariant the whole enum
-/// redesign exists to express to downstream SDK consumers, so the test asserts
-/// the structure (not substrings, which could match a stray description word).
+/// naming nothing (`{}`) matches no arm, and a page is numbered from 1. This is
+/// the invariant the whole enum redesign exists to express to downstream SDK
+/// consumers, so the test asserts the structure (not substrings, which could
+/// match a stray description word).
 #[test]
 fn text_location_schema() {
     let schema = schema_for!(TextLocation);
@@ -127,9 +128,9 @@ fn text_location_schema() {
 }
 
 /// The authoritative runtime contract behind the schema: the serde impl rejects
-/// a location that names nothing and round-trips every real variant. A generated
-/// SDK validator mirrors the schema, but this is the behavior the schema
-/// describes, tested directly with no extra dependency.
+/// a location that names nothing and round-trips every real variant. A
+/// generated SDK validator mirrors the schema, but this is the behavior the
+/// schema describes, tested directly with no extra dependency.
 #[cfg(feature = "serde")]
 #[test]
 fn text_location_rejects_empty_and_round_trips() {
@@ -189,9 +190,9 @@ fn scope_schema() {
 }
 
 /// Generic types carry the modality in their schema name, so two modalities'
-/// schemas do not collide into `AuditLog` / `AuditLog2` in a combined
-/// OpenAPI document. See the `schemars(rename = "{M}...")` on these types.
-/// (The cross-modality collision is exercised with a non-core modality in that
+/// schemas do not collide into `AuditLog` / `AuditLog2` in a combined OpenAPI
+/// document. See the `schemars(rename = "{M}...")` on these types. (The
+/// cross-modality collision is exercised with a non-core modality in that
 /// modality crate's own tests, e.g. `elide-image`.)
 #[test]
 fn generic_schema_name_carries_modality_prefix() {
@@ -200,8 +201,8 @@ fn generic_schema_name_carries_modality_prefix() {
 }
 
 /// An audit payload's schema is named for the event, as a participle where
-/// something happened to the entity, so it does not collide with a caller's
-/// own type of a common name (`TextRedaction`, `Selection`, `Calibration`).
+/// something happened to the entity, so it does not collide with a caller's own
+/// type of a common name (`TextRedaction`, `Selection`, `Calibration`).
 #[test]
 fn audit_payload_schemas_are_named_for_their_event() {
     let names = [

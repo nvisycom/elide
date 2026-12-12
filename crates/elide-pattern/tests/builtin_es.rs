@@ -1,10 +1,9 @@
-//! End-to-end: shipped patterns + dictionaries against the
-//! ES-jurisdiction fixtures (`testdata/inputs/es/<domain>.txt`).
+//! End-to-end: shipped patterns + dictionaries against the ES-jurisdiction
+//! fixtures (`testdata/inputs/es/<domain>.txt`).
 //!
-//! Each test scans one ES fixture through a recognizer wired
-//! with every shipped pattern and dictionary, then asserts the
-//! entities a real Spanish document of that domain is expected
-//! to surface (substring + label).
+//! Each test scans one ES fixture through a recognizer wired with every shipped
+//! pattern and dictionary, then asserts the entities a real Spanish document of
+//! that domain is expected to surface (substring + label).
 
 mod fixtures;
 

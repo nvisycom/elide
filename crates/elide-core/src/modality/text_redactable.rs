@@ -6,14 +6,14 @@ use crate::modality::text::TextReplacement;
 /// A modality redacted as text: plain text, a table cell, a metadata field.
 ///
 /// Its data reads as a string, and a [`TextReplacement`] converts into its
-/// replacement and back out of it, so one text [`Operator`] or [`Generator`]
-/// (a mask, a hash, a fake value) serves every such modality through a single
+/// replacement and back out of it, so one text [`Operator`] or [`Generator`] (a
+/// mask, a hash, a fake value) serves every such modality through a single
 /// implementation. Any modality whose types meet the bounds is one; there is
 /// nothing to implement.
 ///
 /// The redaction-side counterpart of [`TextRecognizable`], with a real
-/// difference: an image is recognized as text through OCR, but redacted by
-/// its pixels, so it is [`TextRecognizable`] and not `TextRedactable`.
+/// difference: an image is recognized as text through OCR, but redacted by its
+/// pixels, so it is [`TextRecognizable`] and not `TextRedactable`.
 ///
 /// [`Operator`]: crate::redaction::Operator
 /// [`Generator`]: crate::redaction::Generator

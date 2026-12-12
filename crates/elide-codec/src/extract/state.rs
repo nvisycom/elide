@@ -1,5 +1,7 @@
-//! The mutable decoded item stream (`SpliceState<A>`) an
-//! [`ExtractStream`](super::ExtractStream) owns, with its offset index.
+//! The mutable decoded item stream (`SpliceState<A>`) an [`ExtractStream`]
+//! owns, with its offset index.
+//!
+//! [`ExtractStream`]: super::ExtractStream
 
 use std::ops::Range;
 
@@ -10,23 +12,24 @@ use super::{ExtractedItem, ItemEdit, OffsetMap, Passage};
 use crate::string::{ContiguousSpan, RedactRange};
 
 /// The mutable decoded item stream of a structured document, owned by its
-/// [`ExtractStream`](super::ExtractStream).
+/// [`ExtractStream`].
 ///
-/// `item_starts` is a cumulative-offset index over the items:
-/// `item_starts[i]` is the byte position of item `i` in the concatenated
-/// item-value stream, and `item_starts[items.len()]` is the total-length
-/// sentinel. Maintained on every redaction so random-access reads run in
-/// `O(log N)`. Offsets are over the redactable-item sequence in document
-/// order, not raw source bytes.
+/// `item_starts` is a cumulative-offset index over the items: `item_starts[i]`
+/// is the byte position of item `i` in the concatenated item-value stream, and
+/// `item_starts[items.len()]` is the total-length sentinel. Maintained on every
+/// redaction so random-access reads run in `O(log N)`. Offsets are over the
+/// redactable-item sequence in document order, not raw source bytes.
+///
+/// [`ExtractStream`]: super::ExtractStream
 #[derive(Debug)]
 pub(super) struct SpliceState<A> {
     /// The redactable item stream, in document order.
     pub(super) items: Vec<ExtractedItem<A>>,
     /// The cumulative byte-offset index over `items`.
     pub(super) item_starts: Vec<usize>,
-    /// Each item's map from its current value back to its value as read,
-    /// which its address maps onto the source: the identity until a
-    /// redaction, then one atomic run per stretch a redaction replaced.
+    /// Each item's map from its current value back to its value as read, which
+    /// its address maps onto the source: the identity until a redaction, then
+    /// one atomic run per stretch a redaction replaced.
     reads: Vec<OffsetMap>,
 }
 
@@ -45,17 +48,16 @@ impl<A> SpliceState<A> {
         }
     }
 
-    /// The range of `item`'s value as read that `local`, a range of its
-    /// current value, covers; `None` for one covering none of it.
+    /// The range of `item`'s value as read that `local`, a range of its current
+    /// value, covers; `None` for one covering none of it.
     ///
     /// A range touching what a redaction wrote covers all it replaced.
     pub(super) fn read_range(&self, item: usize, local: Range<usize>) -> Option<Range<usize>> {
         hull(&self.reads.get(item)?.raw_ranges(local))
     }
 
-    /// The range of `item`'s current value that `read`, a range of its value
-    /// as read, now covers: what a redaction wrote over it, where it touches
-    /// one.
+    /// The range of `item`'s current value that `read`, a range of its value as
+    /// read, now covers: what a redaction wrote over it, where it touches one.
     pub(super) fn current_range(&self, item: usize, read: Range<usize>) -> Option<Range<usize>> {
         hull(&self.reads.get(item)?.decoded_ranges(read))
     }
@@ -146,8 +148,8 @@ impl<A> SpliceState<A> {
             })
     }
 
-    /// The one span of the concatenated stream that `edits` cover together,
-    /// as [`ContiguousSpan`] joins them.
+    /// The one span of the concatenated stream that `edits` cover together, as
+    /// [`ContiguousSpan`] joins them.
     ///
     /// # Errors
     ///
@@ -192,15 +194,14 @@ impl<A> SpliceState<A> {
 
     /// Write `replacement` over `span`, a range of the concatenated stream.
     ///
-    /// A cover marks each item's part of the span in place, so every item
-    /// keeps its extent. Any other replacement's text takes the place of the
-    /// first item's part, and the rest are cut. Either way each item keeps its
-    /// own markup, and separators are never edited.
+    /// A cover marks each item's part of the span in place, so every item keeps
+    /// its extent. Any other replacement's text takes the place of the first
+    /// item's part, and the rest are cut. Either way each item keeps its own
+    /// markup, and separators are never edited.
     ///
     /// # Errors
     ///
-    /// [`MalformedInput`] if `span` runs past the stream or splits a
-    /// character.
+    /// [`MalformedInput`] if `span` runs past the stream or splits a character.
     ///
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(super) fn redact(
@@ -256,8 +257,8 @@ impl<A> SpliceState<A> {
     }
 
     /// Record `edit`, which took its item's value from `before` bytes to
-    /// `after`: what was written there maps onto all it replaced, the rest
-    /// onto itself.
+    /// `after`: what was written there maps onto all it replaced, the rest onto
+    /// itself.
     fn record(&mut self, edit: &ItemEdit, before: usize, after: usize) {
         let written = edit.local.len() + after - before;
         self.reads[edit.item] = self.reads[edit.item].edited(edit.local.clone(), written, before);
@@ -279,8 +280,8 @@ fn hull(ranges: &[Range<usize>]) -> Option<Range<usize>> {
     Some(ranges.first()?.start..ranges.last()?.end)
 }
 
-/// Cumulative byte-offset table over the items: `[0, len(item[0]),
-/// len(item[0]) + len(item[1]), …, total]`.
+/// Cumulative byte-offset table over the items:
+/// `[0, len(item[0]), len(item[0]) + len(item[1]), …, total]`.
 fn compute_item_starts<A>(items: &[ExtractedItem<A>]) -> Vec<usize> {
     let mut starts = Vec::with_capacity(items.len() + 1);
     let mut offset = 0usize;

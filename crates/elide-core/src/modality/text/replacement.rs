@@ -14,12 +14,11 @@ use crate::primitive::Color;
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum TextReplacement {
-    /// The span is cut out and the text closes up: nothing marks where it
-    /// was.
+    /// The span is cut out and the text closes up: nothing marks where it was.
     Removed,
-    /// The span is hidden in place: its extent is kept and visibly marked.
-    /// Each format draws the mark: one `█` per character in text, a box of
-    /// `color` where the format draws one.
+    /// The span is hidden in place: its extent is kept and visibly marked. Each
+    /// format draws the mark: one `█` per character in text, a box of `color`
+    /// where the format draws one.
     Covered {
         /// The color a format that draws a box draws it in.
         color: Color,
@@ -29,8 +28,8 @@ pub enum TextReplacement {
 }
 
 impl TextReplacement {
-    /// The mark a covered span is written as in text, one per character: a
-    /// full block, `█`. A format that can't hold it draws its own.
+    /// The mark a covered span is written as in text, one per character: a full
+    /// block, `█`. A format that can't hold it draws its own.
     pub const MARK: char = '\u{2588}';
 
     /// A cover drawn in `color`.
@@ -43,9 +42,9 @@ impl TextReplacement {
         Self::Replaced(value.into())
     }
 
-    /// The text written in place of `original`, the span it hides: nothing
-    /// for a removal, one `█` per character for a cover, the replacement
-    /// text for a replacement.
+    /// The text written in place of `original`, the span it hides: nothing for
+    /// a removal, one `█` per character for a cover, the replacement text for a
+    /// replacement.
     pub fn written(&self, original: &str) -> Cow<'_, str> {
         match self {
             Self::Removed => Cow::Borrowed(""),

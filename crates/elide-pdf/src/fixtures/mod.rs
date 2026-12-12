@@ -2,9 +2,9 @@
 //!
 //! A downstream crate testing the PDF codec needs real documents carrying
 //! embedded images, attachments, and metadata, and a way to check what an
-//! encoded document still holds, without taking a direct dependency on
-//! `lopdf` or `image`. These helpers build and inspect such fixtures so the
-//! test stays in this crate's vocabulary.
+//! encoded document still holds, without taking a direct dependency on `lopdf`
+//! or `image`. These helpers build and inspect such fixtures so the test stays
+//! in this crate's vocabulary.
 
 mod builder;
 #[cfg(test)]
@@ -150,8 +150,7 @@ pub fn attachments(pdf: &[u8]) -> Vec<Bytes> {
 ///
 /// # Panics
 ///
-/// Panics if `pdf` is not a readable PDF or a page's content cannot be
-/// decoded.
+/// Panics if `pdf` is not a readable PDF or a page's content cannot be decoded.
 #[must_use]
 pub fn draws_images(pdf: &[u8]) -> bool {
     let doc = Document::load_mem(pdf).expect("a readable PDF");
@@ -250,8 +249,8 @@ fn streams(pdf: &[u8], matches: impl Fn(&Document, &Dictionary) -> bool) -> Vec<
         .collect()
 }
 
-/// A one-page PDF attaching `files`, each `(name, bytes)`, each under its
-/// own kid of the `/EmbeddedFiles` tree.
+/// A one-page PDF attaching `files`, each `(name, bytes)`, each under its own
+/// kid of the `/EmbeddedFiles` tree.
 #[cfg(test)]
 pub(crate) fn with_attachments(files: &[(&str, &[u8])]) -> Bytes {
     let mut pdf = DocBuilder::new();

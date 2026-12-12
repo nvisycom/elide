@@ -3,9 +3,9 @@
 //! procedure's, planned against the unchanged document and then written back.
 //!
 //! Image removal cuts the drawing of an image this way. The document is a
-//! rebuild, in the normal form: every font, form, pattern and glyph
-//! procedure is an object of its own, and each page, form, pattern and Type3
-//! font has its resources, every category of them, held in place.
+//! rebuild, in the normal form: every font, form, pattern and glyph procedure
+//! is an object of its own, and each page, form, pattern and Type3 font has its
+//! resources, every category of them, held in place.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -21,11 +21,11 @@ pub(super) enum Target {
     Stream(ObjectId),
 }
 
-/// The content streams of `doc`'s pages (each set of shared streams once),
-/// form XObjects, tiling patterns and Type3 glyph procedures that `rewrite`
-/// changes, with their new content and what `rewrite` reports cutting.
-/// `rewrite` reads a stream's bytes and the resources its names resolve in:
-/// a stream's own, a glyph procedure's its font's.
+/// The content streams of `doc`'s pages (each set of shared streams once), form
+/// XObjects, tiling patterns and Type3 glyph procedures that `rewrite` changes,
+/// with their new content and what `rewrite` reports cutting. `rewrite` reads a
+/// stream's bytes and the resources its names resolve in: a stream's own, a
+/// glyph procedure's its font's.
 pub(super) fn plan<C>(
     doc: &Document,
     mut rewrite: impl FnMut(&Document, &[u8], &Scope<'_>) -> Result<Option<(Vec<u8>, C)>>,

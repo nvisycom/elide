@@ -10,10 +10,10 @@ use super::{Coordinate, Point};
 ///
 /// Generic over the coordinate scalar (a [`Coordinate`]).
 ///
-/// A richer location than a [`BoundingBox`] for detections whose extent
-/// is not rectangular: rotated text, a region traced by a vision model, a
-/// signature. The boundary is implicitly closed, so the last vertex
-/// connects back to the first.
+/// A richer location than a [`BoundingBox`] for detections whose extent is not
+/// rectangular: rotated text, a region traced by a vision model, a signature.
+/// The boundary is implicitly closed, so the last vertex connects back to the
+/// first.
 ///
 /// Like [`BoundingBox`], `Polygon<f64>` is a fractional geometric claim; the
 /// overlap test ([`overlaps`]) lives only on that float instantiation, as it is
@@ -54,15 +54,14 @@ impl<C: Coordinate> Polygon<C> {
 impl Polygon<f64> {
     /// Whether this polygon overlaps `other`.
     ///
-    /// Uses the separating-axis theorem, which is exact for **convex**
-    /// polygons (axis-aligned or rotated rectangles, quadrilaterals from
-    /// an OCR engine, vision-model regions). Two polygons overlap when no
-    /// edge-normal axis separates them. A polygon with fewer than three
-    /// vertices encloses no area and never overlaps.
+    /// Uses the separating-axis theorem, which is exact for **convex** polygons
+    /// (axis-aligned or rotated rectangles, quadrilaterals from an OCR engine,
+    /// vision-model regions). Two polygons overlap when no edge-normal axis
+    /// separates them. A polygon with fewer than three vertices encloses no
+    /// area and never overlaps.
     ///
-    /// Touching-but-disjoint polygons (sharing only an edge or vertex) do
-    /// not count as overlapping, matching the
-    /// [`BoundingBox`] convention.
+    /// Touching-but-disjoint polygons (sharing only an edge or vertex) do not
+    /// count as overlapping, matching the [`BoundingBox`] convention.
     ///
     /// [`BoundingBox`]: super::BoundingBox
     pub fn overlaps(&self, other: &Self) -> bool {
@@ -104,8 +103,8 @@ impl Polygon<f64> {
         })
     }
 
-    /// Whether any edge of `self` yields an axis that separates it from
-    /// `other` (their projections onto that edge normal don't overlap).
+    /// Whether any edge of `self` yields an axis that separates it from `other`
+    /// (their projections onto that edge normal don't overlap).
     fn separates(&self, other: &Self) -> bool {
         for i in 0..self.0.len() {
             let edge = self.0[(i + 1) % self.0.len()] - self.0[i];

@@ -52,8 +52,9 @@ impl Builder<'_> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
-    /// the tree cannot be read.
+    /// [`ErrorKind::MalformedInput`] if the tree cannot be read.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(super) fn attachment_tree(&mut self) -> Result<Option<Dictionary>> {
         let tree = Tree::read(self.source)?;
         // A value embedding no file is a path to one elsewhere, not a file
@@ -80,8 +81,8 @@ impl Builder<'_> {
         Ok(Some(dictionary! { "Names" => leaf }))
     }
 
-    /// The `/AF` value `af`, each of its file specifications copied, or
-    /// `None` when none is kept.
+    /// The `/AF` value `af`, each of its file specifications copied, or `None`
+    /// when none is kept.
     pub(super) fn associated(&mut self, af: &Object) -> Result<Option<Object>> {
         let source = self.source;
         let Some(specs) = source.resolve_array(af) else {
@@ -105,9 +106,9 @@ impl Builder<'_> {
     }
 
     /// The file specification `spec` copied, its file under a neutral name of
-    /// its own and with its own relationship; the file it embeds is copied
-    /// once for each extension the specifications naming it give it, so the
-    /// file each name says it is is a file of its own, decoded as that.
+    /// its own and with its own relationship; the file it embeds is copied once
+    /// for each extension the specifications naming it give it, so the file
+    /// each name says it is is a file of its own, decoded as that.
     pub(super) fn file_spec(&mut self, spec: &Dictionary) -> Result<Option<Object>> {
         let source = self.source;
         let Some((stream, name)) = spec.embedded_file(source) else {
@@ -145,7 +146,9 @@ impl Builder<'_> {
     ///
     /// # Errors
     ///
-    /// As [`copy`](Self::copy).
+    /// As [`copy`].
+    ///
+    /// [`copy`]: Self::copy
     fn embedded_file(
         &mut self,
         stream: ObjectId,
@@ -180,8 +183,8 @@ impl Builder<'_> {
         Ok(file)
     }
 
-    /// The neutral name a file named `name` is given: `name` itself when it
-    /// is neutral and not yet given, else the next neutral name not given,
+    /// The neutral name a file named `name` is given: `name` itself when it is
+    /// neutral and not yet given, else the next neutral name not given,
     /// recorded as a property removed.
     fn neutral(&mut self, name: &str) -> String {
         let neutral = if is_neutral(name) && !self.files.names.contains(name) {
@@ -211,8 +214,8 @@ impl Builder<'_> {
     }
 }
 
-/// Whether `name` is already neutral: exactly what [`neutral_name`] writes
-/// for its number, so nothing of an original name survives after it.
+/// Whether `name` is already neutral: exactly what [`neutral_name`] writes for
+/// its number, so nothing of an original name survives after it.
 fn is_neutral(name: &str) -> bool {
     let stem = name.split_once('.').map_or(name, |(stem, _)| stem);
     stem.strip_prefix(NEUTRAL_PREFIX)

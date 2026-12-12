@@ -2,8 +2,8 @@
 //!
 //! Several detections fused ([`Fused`]), a competing label resolved or left
 //! contested ([`Resolved`] / [`Contested`]), its confidence rescaled
-//! ([`Calibrated`]) or lifted by context ([`Refined`]), what became known
-//! about it ([`Annotated`]), and whether it was left out ([`Dropped`]).
+//! ([`Calibrated`]) or lifted by context ([`Refined`]), what became known about
+//! it ([`Annotated`]), and whether it was left out ([`Dropped`]).
 
 use std::ops::Range;
 
@@ -59,8 +59,8 @@ impl<M: Modality> Fused<M> {
 
 /// A competing detection of a *different* label lost to this entity.
 ///
-/// It covered the same span and was resolved against this (winning) entity.
-/// The loser is kept beside it, its own trail holding a [`Dropped`] event
+/// It covered the same span and was resolved against this (winning) entity. The
+/// loser is kept beside it, its own trail holding a [`Dropped`] event
 /// superseded by this entity, unless the analyzer discards what it drops.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -123,8 +123,8 @@ impl Contested {
     /// This kind's discriminant byte, unique across all kinds.
     pub(crate) const TAG: u8 = 4;
 
-    /// `rival` is the other side of an unresolved cross-label overlap, and
-    /// the reconciler `flagged_by` flagged the contest.
+    /// `rival` is the other side of an unresolved cross-label overlap, and the
+    /// reconciler `flagged_by` flagged the contest.
     pub fn new<M: Modality>(rival: &Entity<M>, flagged_by: ComponentId) -> Self {
         Self {
             competing_id: rival.id(),
@@ -291,9 +291,12 @@ impl<M: Modality> Refined<M> {
     /// This kind's discriminant byte, unique across all kinds.
     pub(crate) const TAG: u8 = 6;
 
-    /// A refinement fired by the `recognizer`'s `keyword`, with no located
-    /// hint or resolved location. Attach them with
-    /// [`with_hint`](Self::with_hint) / [`with_location`](Self::with_location).
+    /// A refinement fired by the `recognizer`'s `keyword`, with no located hint
+    /// or resolved location. Attach them with [`with_hint`] /
+    /// [`with_location`].
+    ///
+    /// [`with_hint`]: Self::with_hint
+    /// [`with_location`]: Self::with_location
     pub fn new(recognizer: ComponentId, keyword: impl Into<HipStr<'static>>) -> Self {
         Self {
             recognizer,
@@ -303,7 +306,8 @@ impl<M: Modality> Refined<M> {
         }
     }
 
-    /// Attach the located [`Hint`] the keyword fired from (an out-of-band match).
+    /// Attach the located [`Hint`] the keyword fired from (an out-of-band
+    /// match).
     ///
     /// [`Hint`]: crate::modality::Hint
     #[must_use]
@@ -352,16 +356,15 @@ impl<M: Modality> Refined<M> {
     )
 )]
 pub struct Annotated<M: Modality> {
-    /// The entity's location in another coordinate space for the same
-    /// content.
+    /// The entity's location in another coordinate space for the same content.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub location: Option<M::Location>,
     /// The byte range of the match in the text it was recognized in, shifted
-    /// into another coordinate space for that text: a window's finding
-    /// placed in the full text.
+    /// into another coordinate space for that text: a window's finding placed
+    /// in the full text.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")

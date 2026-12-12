@@ -40,14 +40,16 @@ impl<'de, T: Stored> DeserializeSeed<'de> for StoredSeed<'_, T> {
 
 /// A [`Stored`] value nested in another, held until its [`Schema`] is at hand.
 ///
-/// It is [read](Self::read) under the schema the outer value is read with:
-/// a field of a type that derives [`Deserialize`], which has no schema to
-/// hand the value it holds.
+/// It is [read] under the schema the outer value is read with: a field of a
+/// type that derives [`Deserialize`], which has no schema to hand the value it
+/// holds.
 ///
-/// It holds the value in serde's own data model, read as the format
-/// describes it, so the format must be self-describing (JSON, YAML, TOML,
-/// CBOR). In one that is not (bincode, postcard), a hand-written visitor
-/// reads the value in place with [`Schema::seed`] instead.
+/// It holds the value in serde's own data model, read as the format describes
+/// it, so the format must be self-describing (JSON, YAML, TOML, CBOR). In one
+/// that is not (bincode, postcard), a hand-written visitor reads the value in
+/// place with [`Schema::seed`] instead.
+///
+/// [read]: Self::read
 pub struct SchemaPending<T> {
     value: Value,
     stored: PhantomData<fn() -> T>,

@@ -2,14 +2,14 @@
 //!
 //! HTML has no engine of its own. The [`MarkupSanitizer`] first rebuilds the
 //! document from what renders, leaving out scripts and other active content,
-//! anything else it does not name, and, under the policy, comments and
-//! `<meta>` fields; then the markup engine ([`MarkupLoader`]) reads the rest
-//! leniently (tolerating void elements, stray end tags, and bare `&`) with the
-//! three HTML vocabularies it takes as plain element-name lists: the block
-//! elements that group sibling text for context hints, the `<style>` bodies
-//! not to scan, and the other elements text does not read across. Everything
-//! downstream, streaming, redaction, byte-faithful splice, is the markup
-//! engine's, as for XML.
+//! anything else it does not name, and, under the policy, comments and `<meta>`
+//! fields; then the markup engine ([`MarkupLoader`]) reads the rest leniently
+//! (tolerating void elements, stray end tags, and bare `&`) with the three HTML
+//! vocabularies it takes as plain element-name lists: the block elements that
+//! group sibling text for context hints, the `<style>` bodies not to scan, and
+//! the other elements text does not read across. Everything downstream,
+//! streaming, redaction, byte-faithful splice, is the markup engine's, as for
+//! XML.
 //!
 //! [`MarkupSanitizer`]: crate::sanitize::MarkupSanitizer
 //! [`MarkupLoader`]: crate::engine::document::MarkupLoader

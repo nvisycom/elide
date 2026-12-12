@@ -1,8 +1,8 @@
 //! End-to-end XML codec round-trip: decode → analyze → anonymize → encode.
 //!
-//! The markup handler surfaces element text, attribute values, comment
-//! bodies, and CDATA payloads; PII in each is redacted while the XML
-//! declaration, tags, namespaces, and structure pass through unchanged.
+//! The markup handler surfaces element text, attribute values, comment bodies,
+//! and CDATA payloads; PII in each is redacted while the XML declaration, tags,
+//! namespaces, and structure pass through unchanged.
 
 use elide::Result;
 use elide::entity::builtins;

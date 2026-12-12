@@ -35,7 +35,8 @@ use crate::primitive::Dimensions;
 pub struct ImageData {
     /// The decoded image, shared so a clone is an `Arc` bump.
     image: Arc<RasterImage>,
-    /// The original container bytes, for byte-faithful passthrough and metadata.
+    /// The original container bytes, for byte-faithful passthrough and
+    /// metadata.
     source: Bytes,
 }
 

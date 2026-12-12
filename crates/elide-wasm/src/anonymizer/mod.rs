@@ -1,13 +1,16 @@
 //! The [`Anonymizer`]: the redaction side of a modality's stage.
 //!
-//! It mirrors the Rust [`Anonymizer`](elide::redaction::Anonymizer) builder.
+//! It mirrors the Rust [`Anonymizer`] builder.
 //!
-//! A caller builds one per modality — [`Anonymizer::text`], [`Anonymizer::image`],
-//! … — folds in [`Rule`]s, and hands it to
-//! [`Orchestrator::with`](crate::orchestrator::Orchestrator::with) alongside the
-//! matching analyzer. With no rules added, the stage uses a readable default
-//! policy. An operator that does not apply to the modality (a black box on text)
-//! is rejected — and, in TypeScript, is a compile-time error.
+//! A caller builds one per modality — [`Anonymizer::text`],
+//! [`Anonymizer::image`], … — folds in [`Rule`]s, and hands it to
+//! [`Orchestrator::with`] alongside the matching analyzer. With no rules added,
+//! the stage uses a readable default policy. An operator that does not apply to
+//! the modality (a black box on text) is rejected — and, in TypeScript, is a
+//! compile-time error.
+//!
+//! [`Anonymizer`]: elide::redaction::Anonymizer
+//! [`Orchestrator::with`]: crate::orchestrator::Orchestrator::with
 
 mod default;
 
@@ -25,10 +28,12 @@ use crate::rule::{Rule, RuleKind};
 
 /// The redaction side of a modality's stage: its rules, for one modality.
 ///
-/// Mirrors the Rust [`Anonymizer`](elide::redaction::Anonymizer) builder. Built
-/// with [`Anonymizer::text`] / [`Anonymizer::tabular`] / [`Anonymizer::image`] /
-/// [`Anonymizer::audio`] and consumed by
-/// [`Orchestrator::with`](crate::orchestrator::Orchestrator::with).
+/// Mirrors the Rust [`Anonymizer`] builder. Built with [`Anonymizer::text`] /
+/// [`Anonymizer::tabular`] / [`Anonymizer::image`] / [`Anonymizer::audio`] and
+/// consumed by [`Orchestrator::with`].
+///
+/// [`Anonymizer`]: elide::redaction::Anonymizer
+/// [`Orchestrator::with`]: crate::orchestrator::Orchestrator::with
 #[wasm_bindgen]
 pub struct Anonymizer {
     modality: StageModality,
@@ -84,11 +89,13 @@ impl Anonymizer {
         self.modality
     }
 
-    /// Build the Rust [`Anonymizer<Text>`](elide::redaction::Anonymizer).
+    /// Build the Rust [`Anonymizer<Text>`].
     ///
     /// # Errors
     ///
     /// Errors if a rule's operator does not apply to text.
+    ///
+    /// [`Anonymizer<Text>`]: elide::redaction::Anonymizer
     pub(crate) fn build_text(self) -> Result<RustAnonymizer<Text>, ElideError> {
         if self.rules.is_empty() {
             return Ok(default::text());
@@ -101,11 +108,13 @@ impl Anonymizer {
         Ok(anonymizer)
     }
 
-    /// Build the Rust [`Anonymizer<Tabular>`](elide::redaction::Anonymizer).
+    /// Build the Rust [`Anonymizer<Tabular>`].
     ///
     /// # Errors
     ///
     /// Errors if a rule's operator does not apply to tabular.
+    ///
+    /// [`Anonymizer<Tabular>`]: elide::redaction::Anonymizer
     pub(crate) fn build_tabular(self) -> Result<RustAnonymizer<Tabular>, ElideError> {
         if self.rules.is_empty() {
             return Ok(default::tabular());
@@ -118,12 +127,13 @@ impl Anonymizer {
         Ok(anonymizer)
     }
 
-    /// Build the Rust [`Anonymizer<Image>`](elide::redaction::Anonymizer) for the
-    /// image's pixel regions.
+    /// Build the Rust [`Anonymizer<Image>`] for the image's pixel regions.
     ///
     /// # Errors
     ///
     /// Errors if a rule's operator does not apply to image.
+    ///
+    /// [`Anonymizer<Image>`]: elide::redaction::Anonymizer
     pub(crate) fn build_image(self) -> Result<RustAnonymizer<Image>, ElideError> {
         if self.rules.is_empty() {
             return Ok(default::image_pixels());
@@ -136,11 +146,13 @@ impl Anonymizer {
         Ok(anonymizer)
     }
 
-    /// Build the Rust [`Anonymizer<Audio>`](elide::redaction::Anonymizer).
+    /// Build the Rust [`Anonymizer<Audio>`].
     ///
     /// # Errors
     ///
     /// Errors if a rule's operator does not apply to audio.
+    ///
+    /// [`Anonymizer<Audio>`]: elide::redaction::Anonymizer
     pub(crate) fn build_audio(self) -> Result<RustAnonymizer<Audio>, ElideError> {
         if self.rules.is_empty() {
             return Ok(default::audio());

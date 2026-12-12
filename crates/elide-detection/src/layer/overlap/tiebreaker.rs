@@ -9,8 +9,8 @@ use elide_core::modality::{Modality, ModalityLocation};
 ///
 /// A *type*, the `T` parameter of a geometry-aware reconciler ([`Structural`],
 /// [`Exclusive`]). The crate ships [`HighestConfidence`] and [`LongestSpan`]; a
-/// consumer can supply their own (recognizer priority, value-aware
-/// arbitration, …).
+/// consumer can supply their own (recognizer priority, value-aware arbitration,
+/// …).
 ///
 /// [`Structural`]: super::Structural
 /// [`Exclusive`]: super::Exclusive

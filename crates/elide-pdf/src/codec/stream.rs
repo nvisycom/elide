@@ -1,5 +1,5 @@
-//! The PDF body [`Stream<Text>`]: yields each page's text as a chunk and records
-//! per-page redactions onto the shared [`PdfState`].
+//! The PDF body [`Stream<Text>`]: yields each page's text as a chunk and
+//! records per-page redactions onto the shared [`PdfState`].
 
 use std::ops::Range;
 
@@ -19,7 +19,9 @@ const WHOLE_PAGE: UnitBoundingBox = UnitBoundingBox::new(0.0, 0.0, 1.0, 1.0);
 
 /// The body [`Stream<Text>`] of a PDF: yields each page's text as a chunk and
 /// records per-page redactions onto the shared [`PdfState`], which the
-/// [`PdfDocument`](super::document::PdfDocument) applies on encode.
+/// [`PdfDocument`] applies on encode.
+///
+/// [`PdfDocument`]: super::document::PdfDocument
 #[derive(Component)]
 #[component(name = "elide.document.pdf")]
 pub(super) struct PdfStream {
@@ -84,10 +86,10 @@ impl Stream<Text> for PdfStream {
     }
 
     /// A rendered-page mark becomes the page-local span of the glyphs it
-    /// covers, keeping the reviewer's rectangles. The glyphs must form one
-    /// span of the page text (see [`ContiguousSpan`]): a box over a table
-    /// column covers glyphs with other text between them, and is refused
-    /// rather than deleting that text too.
+    /// covers, keeping the reviewer's rectangles. The glyphs must form one span
+    /// of the page text (see [`ContiguousSpan`]): a box over a table column
+    /// covers glyphs with other text between them, and is refused rather than
+    /// deleting that text too.
     fn resolve(&self, location: TextLocation) -> Result<TextLocation> {
         let TextLocation::Marked(mark) = &location else {
             return Ok(location);
@@ -237,8 +239,8 @@ mod tests {
         assert_eq!(body.state.detections().len(), 1);
     }
 
-    /// An empty span is checked like any other before it is skipped: on a
-    /// page the document doesn't have, or reversed, it fails the batch.
+    /// An empty span is checked like any other before it is skipped: on a page
+    /// the document doesn't have, or reversed, it fails the batch.
     #[tokio::test]
     async fn an_empty_span_is_checked_before_it_is_skipped() {
         let mut body = body();

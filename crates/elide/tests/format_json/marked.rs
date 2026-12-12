@@ -1,6 +1,6 @@
 //! A reviewer's mark (a span named by its raw source bytes, with no decoded
-//! span) is redacted like a detection; one the document cannot place fails
-//! the apply rather than being skipped.
+//! span) is redacted like a detection; one the document cannot place fails the
+//! apply rather than being skipped.
 
 use std::ops::Range;
 
@@ -77,8 +77,8 @@ async fn a_mark_the_document_cannot_place_fails() -> Result<()> {
     Ok(())
 }
 
-/// A suppressed mark is never redacted, so one the document cannot place
-/// does not fail the apply.
+/// A suppressed mark is never redacted, so one the document cannot place does
+/// not fail the apply.
 #[tokio::test]
 async fn a_suppressed_mark_is_not_resolved() -> Result<()> {
     let registry = FormatRegistry::with_builtin();

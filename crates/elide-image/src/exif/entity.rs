@@ -35,8 +35,10 @@ impl Source<'_> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
-    /// the metadata is present but unparseable.
+    /// [`ErrorKind::MalformedInput`] if the metadata is present but
+    /// unparseable.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn fields(&self) -> Result<Vec<MetadataData>> {
         Ok(self
             .rendered()?

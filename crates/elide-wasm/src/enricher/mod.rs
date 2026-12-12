@@ -2,21 +2,24 @@
 //!
 //! They let a modality be detected at all.
 //!
-//! An image has no text to scan until OCR reads it; an audio clip has none until
-//! STT transcribes it; a language-aware recognizer needs the language detected
-//! first. `elide` ships each pass's contract but no model — the browser supplies
-//! that through a JS-callback [`Backend`] ([`Enricher::language`],
-//! [`Enricher::ocr`], [`Enricher::stt`]). Each returns an [`Enricher`] handed to
-//! [`Analyzer::enrich`](crate::analyzer::Analyzer::enrich).
+//! An image has no text to scan until OCR reads it; an audio clip has none
+//! until STT transcribes it; a language-aware recognizer needs the language
+//! detected first. `elide` ships each pass's contract but no model — the
+//! browser supplies that through a JS-callback [`Backend`]
+//! ([`Enricher::language`], [`Enricher::ocr`], [`Enricher::stt`]). Each returns
+//! an [`Enricher`] handed to [`Analyzer::enrich`].
 //!
 //! A handle is one opaque class regardless of which enricher it wraps, so a
 //! caller can pass a mixed list — a language enricher beside an OCR enricher —
 //! to one stage. Which enrichers a stage accepts is a modality question:
 //! language detection applies to every stage, OCR only to image, STT only to
 //! audio. An enricher offered to a stage it does not support fails the stage's
-//! build with a [`Configuration`](elide::ErrorKind::Configuration)
-//! error. The published TypeScript brands each handle with its supported
-//! modalities so this mismatch is also a compile-time error.
+//! build with a [`Configuration`] error. The published TypeScript brands each
+//! handle with its supported modalities so this mismatch is also a compile-time
+//! error.
+//!
+//! [`Analyzer::enrich`]: crate::analyzer::Analyzer::enrich
+//! [`Configuration`]: elide::ErrorKind::Configuration
 
 mod language;
 mod ocr;
@@ -58,9 +61,11 @@ impl Kind {
 /// A pre-recognition enricher, ready to fold into a modality's analyzer.
 ///
 /// Built with [`Enricher::language`], [`Enricher::ocr`], or [`Enricher::stt`],
-/// and consumed by [`Analyzer::enrich`](crate::analyzer::Analyzer::enrich). One
-/// class wraps every enricher kind, so a mixed list is one `Enricher[]`; the
-/// stage rejects a kind it does not support.
+/// and consumed by [`Analyzer::enrich`]. One class wraps every enricher kind,
+/// so a mixed list is one `Enricher[]`; the stage rejects a kind it does not
+/// support.
+///
+/// [`Analyzer::enrich`]: crate::analyzer::Analyzer::enrich
 #[wasm_bindgen]
 pub struct Enricher(Kind);
 
@@ -69,19 +74,21 @@ impl Enricher {
     /// Build a language-detection enricher whose detection is `backend`'s
     /// JavaScript callback.
     ///
-    /// The callback is `(text: string, candidates: string[]) =>
-    /// Promise<LanguageDetection[]>`, where a `LanguageDetection` is
-    /// `{ language, confidence, start?, end? }`: a BCP-47 tag, the confidence
-    /// in `[0, 1]`, and the byte span it covers when not the whole text.
-    /// `candidates` are the languages asserted with
-    /// [`Orchestrator::with_languages`](crate::orchestrator::Orchestrator::with_languages)
-    /// to choose among, empty for any; with one asserted language the callback
-    /// is not called. The resulting [`Enricher`] applies to every stage.
+    /// The callback is
+    /// `(text: string, candidates: string[]) => Promise<LanguageDetection[]>`,
+    /// where a `LanguageDetection` is `{ language, confidence, start?, end? }`:
+    /// a BCP-47 tag, the confidence in `[0, 1]`, and the byte span it covers
+    /// when not the whole text. `candidates` are the languages asserted with
+    /// [`Orchestrator::with_languages`] to choose among, empty for any; with
+    /// one asserted language the callback is not called. The resulting
+    /// [`Enricher`] applies to every stage.
     ///
     /// # Errors
     ///
-    /// Rejects a `languageRouted` backend: a detection request has no
-    /// language to route by, since finding it is the request's job.
+    /// Rejects a `languageRouted` backend: a detection request has no language
+    /// to route by, since finding it is the request's job.
+    ///
+    /// [`Orchestrator::with_languages`]: crate::orchestrator::Orchestrator::with_languages
     #[wasm_bindgen(js_name = language)]
     pub fn language(backend: Backend) -> Result<Enricher, ElideError> {
         if backend.routes_by_language() {
@@ -97,10 +104,10 @@ impl Enricher {
     /// Build an OCR enricher whose recognition is `backend`'s JavaScript
     /// callback.
     ///
-    /// The callback is `(image: Uint8Array, language?: string) =>
-    /// Promise<OcrRegion[]>`, where `language` is the call's BCP-47 tag when
-    /// known, and an `OcrRegion` is `{ text, x, y, width, height, confidence? }`
-    /// in image-pixel coordinates.
+    /// The callback is
+    /// `(image: Uint8Array, language?: string) => Promise<OcrRegion[]>`, where
+    /// `language` is the call's BCP-47 tag when known, and an `OcrRegion` is
+    /// `{ text, x, y, width, height, confidence? }` in image-pixel coordinates.
     /// It runs on the browser event loop; the enricher awaits it. The resulting
     /// [`Enricher`] applies only to the image modality.
     #[wasm_bindgen(js_name = ocr)]
@@ -111,11 +118,12 @@ impl Enricher {
     /// Build an STT enricher whose transcription is `backend`'s JavaScript
     /// callback.
     ///
-    /// The callback is `(audio: Uint8Array, language?: string) =>
-    /// Promise<Segment[]>`, where `language` is the call's BCP-47 tag when
-    /// known, and a `Segment` is `{ text, startMs, endMs }`. It runs on the
-    /// browser event loop; the enricher awaits it. The resulting [`Enricher`] applies only to
-    /// the audio modality.
+    /// The callback is
+    /// `(audio: Uint8Array, language?: string) => Promise<Segment[]>`, where
+    /// `language` is the call's BCP-47 tag when known, and a `Segment` is
+    /// `{ text, startMs, endMs }`. It runs on the browser event loop; the
+    /// enricher awaits it. The resulting [`Enricher`] applies only to the audio
+    /// modality.
     #[wasm_bindgen(js_name = stt)]
     pub fn stt(backend: Backend) -> Enricher {
         Self(Kind::Stt(self::stt::build_stt(backend)))
@@ -151,8 +159,8 @@ impl Enricher {
         }
     }
 
-    /// Fold this enricher into an [`Image`] analyzer; language detection and OCR
-    /// apply.
+    /// Fold this enricher into an [`Image`] analyzer; language detection and
+    /// OCR apply.
     pub(crate) fn apply_image(
         self,
         analyzer: Analyzer<Image>,
@@ -164,8 +172,8 @@ impl Enricher {
         }
     }
 
-    /// Fold this enricher into an [`Audio`] analyzer; language detection and STT
-    /// apply.
+    /// Fold this enricher into an [`Audio`] analyzer; language detection and
+    /// STT apply.
     pub(crate) fn apply_audio(
         self,
         analyzer: Analyzer<Audio>,

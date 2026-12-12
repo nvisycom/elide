@@ -2,35 +2,35 @@
 //! [`Report`] and [`Artifacts`], and the seed visitors that reconstruct them,
 //! and a [`Review`], from their `{ parts: [..] }` wire shape.
 //!
-//! The serialized report is the part-list `{ id, source, parts: [ { id,
-//! modality, X } ] }` view a review layer consumes: every part, the document's
-//! own content and every container part within it, is one array entry, keyed
-//! by its [`PartId`] path (a segment array, never string-joined, so a nested
-//! part can never collide with a same-named part in another embedded
-//! document). Each entry is
-//! tagged with its [`modality`](elide_core::modality::Modality::NAME) so the
-//! orchestrator can route it back on deserialization. Reconstruction is driven
-//! by the [`Schema`]: the wire form
-//! drops the concrete modality type, deserialization is not object-safe, so each
-//! group is buffered and replayed through the per-modality parser resolved from
-//! the registry.
+//! The serialized report is the part-list
+//! `{ id, source, parts: [ { id, modality, X } ] }` view a review layer
+//! consumes: every part, the document's own content and every container part
+//! within it, is one array entry, keyed by its [`PartId`] path (a segment
+//! array, never string-joined, so a nested part can never collide with a
+//! same-named part in another embedded document). Each entry is tagged with its
+//! [`modality`] so the orchestrator can route it back on deserialization.
+//! Reconstruction is driven by the [`Schema`]: the wire form drops the concrete
+//! modality type, deserialization is not object-safe, so each group is buffered
+//! and replayed through the per-modality parser resolved from the registry.
 //!
-//! All three share the same parts shape, `{ parts: [..] }` of `{ id, modality,
-//! X }` entries, so one generic parts seed reads them, parameterized by a
-//! [`Leaf`]: the entities of a [`Report`], the artifact of an [`Artifacts`], or
-//! the edits of a [`Review`]. Each has its own seed for the fields beside its
-//! parts. They differ at the leaf: the field name (`entities` / `artifact`),
-//! which registry parser to run, and what an *unregistered* modality means. For
-//! entities, an unregistered group is skipped when empty (nothing to lose,
-//! matching how `analyze` ignores an unmatched part) but a hard error when
-//! non-empty, its entities may carry reviewer edits that silently dropping the
-//! group would lose, and an absent/null `entities` field is likewise rejected.
-//! An artifact carries no reviewer-editable state, so anything that reconstructs
-//! to nothing, an unregistered modality, or an absent/null `artifact` field,
-//! is simply dropped, and a re-run re-enriches.
+//! All three share the same parts shape, `{ parts: [..] }` of
+//! `{ id, modality, X }` entries, so one generic parts seed reads them,
+//! parameterized by a [`Leaf`]: the entities of a [`Report`], the artifact of
+//! an [`Artifacts`], or the edits of a [`Review`]. Each has its own seed for
+//! the fields beside its parts. They differ at the leaf: the field name
+//! (`entities` / `artifact`), which registry parser to run, and what an
+//! *unregistered* modality means. For entities, an unregistered group is
+//! skipped when empty (nothing to lose, matching how `analyze` ignores an
+//! unmatched part) but a hard error when non-empty, its entities may carry
+//! reviewer edits that silently dropping the group would lose, and an
+//! absent/null `entities` field is likewise rejected. An artifact carries no
+//! reviewer-editable state, so anything that reconstructs to nothing, an
+//! unregistered modality, or an absent/null `artifact` field, is simply
+//! dropped, and a re-run re-enriches.
 //!
 //! [`Report`]: crate::report::Report
 //! [`Artifacts`]: crate::report::Artifacts
+//! [`modality`]: elide_core::modality::Modality::NAME
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
@@ -65,8 +65,8 @@ impl<T: erased_serde::Serialize + ?Sized> Serialize for Erased<'_, T> {
     }
 }
 
-/// One part of a report on the wire. `modality` tags which `Vec<Entity<M>>`
-/// the entities parse back as.
+/// One part of a report on the wire. `modality` tags which `Vec<Entity<M>>` the
+/// entities parse back as.
 #[derive(serde::Serialize)]
 struct PartEntry<'a> {
     id: &'a PartId,
@@ -74,8 +74,8 @@ struct PartEntry<'a> {
     entities: Erased<'a, dyn EntityGroup>,
 }
 
-/// One part of an artifact set on the wire. `modality` tags which
-/// `M::Artifact` the artifact parses back as.
+/// One part of an artifact set on the wire. `modality` tags which `M::Artifact`
+/// the artifact parses back as.
 #[derive(serde::Serialize)]
 struct ArtifactEntry<'a> {
     id: &'a PartId,
@@ -125,12 +125,12 @@ impl Serialize for AppliedReport {
 }
 
 impl Serialize for Report {
-    /// Serialize to `{ id, source, policy, format, engine, in_scope, analyzed, parts: [
-    /// { id: [seg..], modality, entities } ], stripped, charsets, unanalyzed }`,
-    /// `charsets` left out when every text part was read in UTF-8. Every
-    /// part, the document's own content (an empty path) and every nested
-    /// container part, is one entry, keyed by its full path so no two collide,
-    /// and in path order so identical reports serialize identically.
+    /// Serialize to
+    /// `{ id, source, policy, format, engine, in_scope, analyzed, parts: [ { id: [seg..], modality, entities } ], stripped, charsets, unanalyzed }`,
+    /// `charsets` left out when every text part was read in UTF-8. Every part,
+    /// the document's own content (an empty path) and every nested container
+    /// part, is one entry, keyed by its full path so no two collide, and in
+    /// path order so identical reports serialize identically.
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let parts: Vec<PartEntry<'_>> = self
             .parts
@@ -237,9 +237,9 @@ impl Serialize for Artifacts {
 // reconstructs a buffered group, and how a parsed group is stored. The parts
 // seeds below are generic over it; each set's own seed reads its other fields.
 
-/// What the parts of a [`Report`], an [`Artifacts`], and a [`Review`]
-/// differ by. Everything else, the buffered, order-independent `{ id, modality,
-/// X }` traversal and the `{ parts: [..] }` assembly, is shared.
+/// What the parts of a [`Report`], an [`Artifacts`], and a [`Review`] differ
+/// by. Everything else, the buffered, order-independent `{ id, modality, X }`
+/// traversal and the `{ parts: [..] }` assembly, is shared.
 pub(super) trait Leaf {
     /// One reconstructed group of this leaf.
     type Parsed;
@@ -255,18 +255,19 @@ pub(super) trait Leaf {
     const GROUP_NAME: &'static str;
     /// The whole-set struct name: `"Report"`, `"Artifacts"`, or `"Review"`.
     const SET_NAME: &'static str;
-    /// The whole set's fields on the wire, for a format that reads a struct
-    /// by its field list.
+    /// The whole set's fields on the wire, for a format that reads a struct by
+    /// its field list.
     const SET_FIELDS: &'static [&'static str];
     /// What `expecting` writes for one part entry.
     const GROUP_EXPECTING: &'static str;
     /// What `expecting` writes for the whole set.
     const SET_EXPECTING: &'static str;
 
-    /// Reconstruct one entry's payload, applying this leaf's unregistered-modality
-    /// policy. `entry` is the registered name and entry for the entry's modality
-    /// tag `name`, and `value` its buffered payload (already read from the
-    /// `FIELD` field). Returns `None` when the entry is skipped.
+    /// Reconstruct one entry's payload, applying this leaf's
+    /// unregistered-modality policy. `entry` is the registered name and entry
+    /// for the entry's modality tag `name`, and `value` its buffered payload
+    /// (already read from the `FIELD` field). Returns `None` when the entry is
+    /// skipped.
     fn parse<E: DeError>(
         entry: Option<(&'static str, ModalityEntry)>,
         name: &str,
@@ -422,9 +423,9 @@ impl Leaf for ArtifactLeaf {
     }
 }
 
-/// The review leaf: a part's `edits` reconstruct as a boxed `Vec<Edit<M>>`.
-/// An unregistered modality is skipped only when empty; a non-empty one is a
-/// hard error, since dropping its edits could leave an include unapplied.
+/// The review leaf: a part's `edits` reconstruct as a boxed `Vec<Edit<M>>`. An
+/// unregistered modality is skipped only when empty; a non-empty one is a hard
+/// error, since dropping its edits could leave an include unapplied.
 pub(super) struct EditLeaf;
 
 /// A review's parts, as the generic seeds assemble them.
@@ -459,8 +460,8 @@ impl Leaf for EditLeaf {
 /// A serialized part entry: `{ id: [seg..], modality, X }` (`X` is `entities`
 /// or `artifact`). Deserializes by buffering all three fields (in any order, a
 /// review layer may reorder keys), resolving the `modality`'s registered entry,
-/// then running that entry's parser over the buffered payload. Yields the entry's
-/// full [`PartId`] and its parsed group (`None` when the leaf's
+/// then running that entry's parser over the buffered payload. Yields the
+/// entry's full [`PartId`] and its parsed group (`None` when the leaf's
 /// unregistered-modality policy skips the group, the id is still returned so a
 /// later duplicate is caught).
 struct PartEntrySeed<'a, L> {
@@ -577,8 +578,8 @@ impl<'de, L: Leaf> Visitor<'de> for PartsSeed<'_, L> {
     }
 }
 
-/// Read the value of `field` into `slot` through `seed`, refusing a second
-/// one. A plain value's seed is `PhantomData`.
+/// Read the value of `field` into `slot` through `seed`, refusing a second one.
+/// A plain value's seed is `PhantomData`.
 fn once<'de, A, S>(
     map: &mut A,
     slot: &mut Option<S::Value>,
@@ -596,8 +597,8 @@ where
     Ok(())
 }
 
-/// Reconstructs an [`Artifacts`] from its `{ source, parts: [..] }` wire
-/// form, each entry parsed through the registry. Drives [`Schema::read`] for an
+/// Reconstructs an [`Artifacts`] from its `{ source, parts: [..] }` wire form,
+/// each entry parsed through the registry. Drives [`Schema::read`] for an
 /// artifact set.
 pub(super) struct ArtifactSetSeed<'a> {
     registry: &'a Schema,
@@ -653,9 +654,9 @@ impl<'de> Visitor<'de> for ArtifactSetSeed<'_> {
 }
 
 /// Reconstructs a [`Report`] from its `{ id, source, parts: [..], stripped }`
-/// wire form: its identity, the digest of its document's bytes, its parts through the
-/// [`EntityLeaf`], and the hidden content stripped. Drives [`Schema::read`]
-/// for a report.
+/// wire form: its identity, the digest of its document's bytes, its parts
+/// through the [`EntityLeaf`], and the hidden content stripped. Drives
+/// [`Schema::read`] for a report.
 pub(super) struct ReportSeed<'a> {
     registry: &'a Schema,
 }
@@ -769,8 +770,8 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
     }
 }
 
-/// Reconstructs a [`Review`] from its `{ against, parts: [..] }` wire form:
-/// the digest it was made against, and its parts through the [`EditLeaf`].
+/// Reconstructs a [`Review`] from its `{ against, parts: [..] }` wire form: the
+/// digest it was made against, and its parts through the [`EditLeaf`].
 pub(super) struct ReviewSeed<'a> {
     registry: &'a Schema,
 }
@@ -1008,8 +1009,8 @@ mod tests {
 
     /// What the walk saw beside the stripped section (the policy, the format,
     /// the engine) and how far the analysis reached (the labels in scope, what
-    /// analyzed each modality, the parts nothing analyzed) are written,
-    /// covered by the digest, and read back as they were.
+    /// analyzed each modality, the parts nothing analyzed) are written, covered
+    /// by the digest, and read back as they were.
     #[test]
     fn the_walk_and_coverage_read_back_under_the_digest() {
         let mut report = Report::new(SOURCE);
@@ -1070,9 +1071,9 @@ mod tests {
         );
     }
 
-    /// The charsets section is written by part, read back under the digest,
-    /// and refused when it lists a part twice, one read in UTF-8, or a
-    /// charset no text is read in.
+    /// The charsets section is written by part, read back under the digest, and
+    /// refused when it lists a part twice, one read in UTF-8, or a charset no
+    /// text is read in.
     #[test]
     fn the_charsets_section_is_read_back_under_its_digest() {
         let item = CharsetItem {
@@ -1133,8 +1134,8 @@ mod tests {
         assert!(refused.contains("no-such-charset"), "{refused}");
     }
 
-    /// A report whose text was all read in UTF-8 has no charsets section,
-    /// and digests as one without it.
+    /// A report whose text was all read in UTF-8 has no charsets section, and
+    /// digests as one without it.
     #[test]
     fn a_report_read_all_in_utf8_has_no_charsets_section() {
         let report = Report::new(SOURCE);
@@ -1215,12 +1216,13 @@ mod tests {
         );
     }
 
-    /// The hand-written [`JsonSchema`](super::json) must accept what
-    /// [`Serialize`] produces, the drift guard. A populated report (a document
-    /// plus a nested container part), a single empty document, and an empty
-    /// report all validate against `schema_for!(Report)`; any divergence between
-    /// the two hand-written impls fails here rather than silently shipping a
-    /// schema that lies.
+    /// The hand-written [`JsonSchema`] must accept what [`Serialize`] produces,
+    /// the drift guard. A populated report (a document plus a nested container
+    /// part), a single empty document, and an empty report all validate against
+    /// `schema_for!(Report)`; any divergence between the two hand-written impls
+    /// fails here rather than silently shipping a schema that lies.
+    ///
+    /// [`JsonSchema`]: super::json
     #[cfg(feature = "schema")]
     #[test]
     fn serialized_reports_validate_against_the_schema() {
@@ -1335,8 +1337,8 @@ mod tests {
         );
     }
 
-    /// A bare [`Schema`] rebuilds a report with no orchestrator,
-    /// no analyzers, anonymizers, or codec registry.
+    /// A bare [`Schema`] rebuilds a report with no orchestrator, no analyzers,
+    /// anonymizers, or codec registry.
     #[test]
     fn report_deserializer_rebuilds_without_an_orchestrator() {
         let report = Report::new(SOURCE)
@@ -1376,9 +1378,9 @@ mod tests {
         assert_eq!(*p[0].label(), LabelRef::new("B"));
     }
 
-    /// Two embedded documents that share a nested part's local id keep
-    /// distinct full paths across the round trip, the collision the
-    /// segment-array wire form prevents.
+    /// Two embedded documents that share a nested part's local id keep distinct
+    /// full paths across the round trip, the collision the segment-array wire
+    /// form prevents.
     #[test]
     fn round_trips_same_named_nested_parts_in_two_embedded_documents() {
         let a = PartId::leaf("message-1.eml").child("part-2.png");
@@ -1429,10 +1431,11 @@ mod tests {
         );
     }
 
-    /// An *empty* entry naming an unregistered modality is skipped, not an error:
-    /// an orchestrator without that pipeline could not have redacted the part
-    /// anyway, and skipping an empty group loses nothing, matching how `analyze`
-    /// ignores a part whose modality has no pipeline. The part is dropped.
+    /// An *empty* entry naming an unregistered modality is skipped, not an
+    /// error: an orchestrator without that pipeline could not have redacted the
+    /// part anyway, and skipping an empty group loses nothing, matching how
+    /// `analyze` ignores a part whose modality has no pipeline. The part is
+    /// dropped.
     #[test]
     fn unregistered_empty_group_is_skipped() {
         // Two empty audio parts against a text-only registry: the report
@@ -1553,9 +1556,9 @@ mod tests {
 
     /// An image document's OCR [`Layout`] survives the [`Artifacts`] serialize
     /// round trip, the whole point of persisting it beside the report is that a
-    /// re-run reads the same OCR without re-invoking the model. A stored *empty*
-    /// artifact (an image OCR'd to no text) survives too, distinct from an
-    /// un-enriched payload that was never inserted.
+    /// re-run reads the same OCR without re-invoking the model. A stored
+    /// *empty* artifact (an image OCR'd to no text) survives too, distinct from
+    /// an un-enriched payload that was never inserted.
     #[cfg(feature = "image")]
     #[test]
     fn round_trips_an_artifact_set() {
@@ -1611,10 +1614,10 @@ mod tests {
     }
 
     /// An entry whose `artifact` field is `null`, or absent entirely, is
-    /// dropped, not rejected. An artifact carries no reviewer edits, so a payload
-    /// that reconstructs to nothing is treated as "not enriched" (a re-run
-    /// re-enriches), matching the unregistered-modality drop. Our own serializer
-    /// never emits this; hand-authored input can.
+    /// dropped, not rejected. An artifact carries no reviewer edits, so a
+    /// payload that reconstructs to nothing is treated as "not enriched" (a
+    /// re-run re-enriches), matching the unregistered-modality drop. Our own
+    /// serializer never emits this; hand-authored input can.
     #[cfg(feature = "image")]
     #[test]
     fn a_null_or_absent_artifact_is_dropped() {
@@ -1654,8 +1657,8 @@ mod tests {
     }
 
     /// An artifact that serializes to `null` reads back as no entry, and the
-    /// digest leaves it out to match, so an unchanged set restores against
-    /// the digest it was written with.
+    /// digest leaves it out to match, so an unchanged set restores against the
+    /// digest it was written with.
     #[test]
     fn a_null_serializing_artifact_restores_against_its_digest() {
         #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

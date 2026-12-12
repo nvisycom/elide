@@ -4,8 +4,9 @@
 //!
 //! Proves the built-in metadata pipeline is reachable and wires cleanly: the
 //! image is a document, its EXIF the `#exif` stream; the labelled GPS field is
-//! detected with nothing configured and erased in the one re-encode. The fixture and its assertions come from
-//! `elide_image::fixtures`, so this test needs no image/EXIF crate of its own.
+//! detected with nothing configured and erased in the one re-encode. The
+//! fixture and its assertions come from `elide_image::fixtures`, so this test
+//! needs no image/EXIF crate of its own.
 
 use elide::Orchestrator;
 use elide::codec::FormatRegistry;

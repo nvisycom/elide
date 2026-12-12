@@ -7,20 +7,25 @@
 //!
 //! The pipeline is exposed to JavaScript as a set of opaque handles composed by
 //! static factory methods, mirroring the [`elide`] facade's own split between
-//! detection and redaction. JavaScript builds recognizers (a
-//! [`Recognizer`](recognizer::Recognizer) from patterns, or from a NER or LLM
-//! model behind a JS-callback [`Backend`](backend::Backend)) and enrichers,
-//! folds them into an [`Analyzer`](analyzer::Analyzer) per modality,
-//! adds each stage to an [`Orchestrator`](orchestrator::Orchestrator), and drives it
-//! over a blob with [`redact`](orchestrator::Orchestrator::redact): the format hint picks the
-//! codec, the codec decodes the bytes into a modality, and the pipeline
-//! dispatches to the matching detect-and-redact stage. The rich Rust objects
-//! stay in wasm memory behind the handles; only config and the
-//! [`Report`](orchestrator::Report) cross the boundary as data.
+//! detection and redaction. JavaScript builds recognizers (a [`Recognizer`]
+//! from patterns, or from a NER or LLM model behind a JS-callback [`Backend`])
+//! and enrichers, folds them into an [`Analyzer`] per modality, adds each stage
+//! to an [`Orchestrator`], and drives it over a blob with [`redact`]: the
+//! format hint picks the codec, the codec decodes the bytes into a modality,
+//! and the pipeline dispatches to the matching detect-and-redact stage. The
+//! rich Rust objects stay in wasm memory behind the handles; only config and
+//! the [`Report`] cross the boundary as data.
 //!
 //! The whole pipeline is `async`, and on wasm its futures are driven by the
-//! browser's own event loop through [`wasm_bindgen_futures`] — there is no Tokio
-//! runtime.
+//! browser's own event loop through [`wasm_bindgen_futures`] — there is no
+//! Tokio runtime.
+//!
+//! [`Recognizer`]: recognizer::Recognizer
+//! [`Backend`]: backend::Backend
+//! [`Analyzer`]: analyzer::Analyzer
+//! [`Orchestrator`]: orchestrator::Orchestrator
+//! [`redact`]: orchestrator::Orchestrator::redact
+//! [`Report`]: orchestrator::Report
 
 pub mod analyzer;
 pub mod anonymizer;

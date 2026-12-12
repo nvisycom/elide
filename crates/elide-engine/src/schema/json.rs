@@ -1,37 +1,38 @@
 //! The JSON schema of a [`Report`], a [`Review`], and an [`Artifacts`], built
-//! from the modalities a [`Schema`] reads, so a schema never advertises a
-//! part its registry rejects or leaves out one it reads.
+//! from the modalities a [`Schema`] reads, so a schema never advertises a part
+//! its registry rejects or leaves out one it reads.
 //!
 //! All three serialize through a hand-written `Serialize` (their parts are
 //! type-erased), so schemars cannot derive these. All three share the
-//! `{ parts: [..] }` shape, and each part entry is a union over modalities:
-//! its `modality` string fixes the type of what it carries. A `Report` entry
+//! `{ parts: [..] }` shape, and each part entry is a union over modalities: its
+//! `modality` string fixes the type of what it carries. A `Report` entry
 //! carries `entities` (as does an `AppliedReport`, which shares its shape), a
-//! `Review` entry its `edits`, and an `Artifacts` entry
-//! the single `artifact` for that modality. Every entry also carries the part's
-//! `id` (a segment array), so a part is addressed by its full path.
+//! `Review` entry its `edits`, and an `Artifacts` entry the single `artifact`
+//! for that modality. Every entry also carries the part's `id` (a segment
+//! array), so a part is addressed by its full path.
 //!
 //! Each registered modality describes its own arms, one per wire form, through
 //! the [`Describe`] it registers with. An arm is a named schema
 //! (`TextReportPart`, `ImageReviewPart`, `AudioArtifactPart`, ...) with
-//! `modality` pinned to a `const`, and the union is a `oneOf` over references to
-//! them with an OpenAPI `discriminator` on `modality` whose `mapping` names each
-//! arm's reference. The `const` alone selects the arm for a JSON Schema
+//! `modality` pinned to a `const`, and the union is a `oneOf` over references
+//! to them with an OpenAPI `discriminator` on `modality` whose `mapping` names
+//! each arm's reference. The `const` alone selects the arm for a JSON Schema
 //! validator; the mapping lets an OpenAPI client generator resolve each variant
 //! to a named type. A generator that inlines subschemas yields no references,
-//! and then the union has no discriminator, which can only map to references.
-//! A modality with nothing to enrich has no artifact arm.
+//! and then the union has no discriminator, which can only map to references. A
+//! modality with nothing to enrich has no artifact arm.
 //!
 //! The [`JsonSchema`] impls describe what [`Schema::builtin`] reads;
 //! [`Schema::json_schema`] describes what any other registry reads.
 //!
-//! A round-trip test (in [`serde`](super::serde)'s test module) validates each
-//! serialized wire form against its schema, turning any drift into a failing
-//! test rather than a lying client.
+//! A round-trip test (in [`serde`]'s test module) validates each serialized
+//! wire form against its schema, turning any drift into a failing test rather
+//! than a lying client.
 //!
 //! [`Report`]: crate::report::Report
 //! [`Review`]: crate::review::Review
 //! [`Artifacts`]: crate::report::Artifacts
+//! [`serde`]: super::serde
 
 use std::any::TypeId;
 use std::borrow::Cow;
@@ -81,7 +82,9 @@ trait Carries<M: SerdeModality> {
     /// The field the entry carries.
     const FIELD: &'static str;
 
-    /// The schema of [`FIELD`](Self::FIELD).
+    /// The schema of [`FIELD`].
+    ///
+    /// [`FIELD`]: Self::FIELD
     fn field(generator: &mut SchemaGenerator) -> Json;
 }
 
@@ -126,7 +129,7 @@ impl<M: SerdeModality> Carries<M> for ArtifactPart {
 
 /// The `{ id: [string..], modality: "<name>", <field>: .. }` arm of form `F`
 /// for modality `M`, named `{M}{F}Part`, with `modality` pinned to a `const`.
-/// `id` is the part's full [`PartId`](crate::PartId) path as a segment array.
+/// `id` is the part's full [`PartId`] path as a segment array.
 struct Arm<F, M>(PhantomData<(F, M)>);
 
 impl<F: Carries<M>, M: SerdeModality> JsonSchema for Arm<F, M> {
@@ -380,9 +383,9 @@ mod tests {
     }
 
     /// Whether definitions live under `$defs` or, as an OpenAPI 3.1 document
-    /// keeps them, under `components/schemas`, each wire form's union maps every
-    /// arm's `modality` to a reference that resolves to that arm, so a client
-    /// generator names each variant.
+    /// keeps them, under `components/schemas`, each wire form's union maps
+    /// every arm's `modality` to a reference that resolves to that arm, so a
+    /// client generator names each variant.
     #[test]
     fn every_discriminator_maps_to_its_arm() {
         let mut openapi = SchemaSettings::draft2020_12();
@@ -459,8 +462,8 @@ mod tests {
     }
 
     /// A modality of the caller's own is described by the registry that reads
-    /// it: its part validates against that registry's schema, and the
-    /// built-in schema, whose registry would not read it, rejects it.
+    /// it: its part validates against that registry's schema, and the built-in
+    /// schema, whose registry would not read it, rejects it.
     #[test]
     fn a_registered_modality_of_your_own_is_described() {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, schemars::JsonSchema)]

@@ -1,6 +1,6 @@
 //! End-to-end PDF **raster** redaction (feature `codec-pdf-render`): decode →
-//! analyze → anonymize → encode, where every page is rendered, detected on
-//! what it shows by the image pipeline, and replaced by that render with the
+//! analyze → anonymize → encode, where every page is rendered, detected on what
+//! it shows by the image pipeline, and replaced by that render with the
 //! detected regions painted over.
 //!
 //! Requires the native PDFium library at runtime, so the test is `#[ignore]`d
@@ -60,8 +60,8 @@ async fn flattened(pdf: Bytes, dpi: u16) -> Result<Document> {
         .await
 }
 
-/// Read every page stream of `doc`, as detection reads it: a page replaced
-/// by its render that nothing read is refused on encode.
+/// Read every page stream of `doc`, as detection reads it: a page replaced by
+/// its render that nothing read is refused on encode.
 fn read_pages(doc: &mut Document) -> Result<()> {
     for number in 1.. {
         let Some(page) = doc.stream_mut::<Image>(&format!("page-{number}")) else {
@@ -89,8 +89,8 @@ fn image_bytes(pdf: &[u8]) -> usize {
     fixtures::images(pdf).iter().map(Bytes::len).sum()
 }
 
-/// Without an image pipeline nothing detects on the renders that replace
-/// every page, so the redaction is refused rather than ship them unredacted.
+/// Without an image pipeline nothing detects on the renders that replace every
+/// page, so the redaction is refused rather than ship them unredacted.
 #[tokio::test]
 #[ignore = "requires the native PDFium library at runtime"]
 async fn always_without_an_image_pipeline_is_refused() -> Result<()> {
@@ -104,8 +104,8 @@ async fn always_without_an_image_pipeline_is_refused() -> Result<()> {
     Ok(())
 }
 
-/// With an image pipeline every page is detected on its render and replaced
-/// by it: nothing is read from the text layer, and none survives.
+/// With an image pipeline every page is detected on its render and replaced by
+/// it: nothing is read from the text layer, and none survives.
 #[cfg(feature = "image")]
 #[tokio::test]
 #[ignore = "requires the native PDFium library at runtime"]
@@ -171,8 +171,8 @@ async fn pages_render_at_the_configured_dpi() -> Result<()> {
     Ok(())
 }
 
-/// Embedded images and attachments are surfaced for their own redaction, and
-/// a redacted attachment is written back.
+/// Embedded images and attachments are surfaced for their own redaction, and a
+/// redacted attachment is written back.
 #[tokio::test]
 #[ignore = "requires the native PDFium library at runtime"]
 async fn images_and_attachments_are_surfaced() -> Result<()> {
@@ -200,9 +200,9 @@ async fn images_and_attachments_are_surfaced() -> Result<()> {
     Ok(())
 }
 
-/// A region redacted on a scanned page stays covered when an image on the
-/// page is removed too, even where the box is the colour the page already
-/// was: the region is painted over the page as it is then drawn.
+/// A region redacted on a scanned page stays covered when an image on the page
+/// is removed too, even where the box is the colour the page already was: the
+/// region is painted over the page as it is then drawn.
 #[tokio::test]
 #[ignore = "requires the native PDFium library at runtime"]
 async fn a_scanned_page_region_stays_covered_over_a_removed_image() -> Result<()> {

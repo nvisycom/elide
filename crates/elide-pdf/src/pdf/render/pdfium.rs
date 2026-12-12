@@ -18,8 +18,8 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::pdf::Pdf;
 
-/// Most pages a document may have to be read or rendered: a page is rendered
-/// to a full bitmap, so an unbounded count is a memory denial of service.
+/// Most pages a document may have to be read or rendered: a page is rendered to
+/// a full bitmap, so an unbounded count is a memory denial of service.
 const MAX_PAGES: PdfPageIndex = 10_000;
 
 /// Most pixels one page may render to. A render holds PDFium's four-byte
@@ -75,8 +75,10 @@ pub(super) fn with_document<T: Send>(
 ///
 /// # Errors
 ///
-/// [`ErrorKind::CapabilityUnavailable`](elide_core::ErrorKind::CapabilityUnavailable)
-/// if neither can be loaded: the input is not at fault, the build is.
+/// [`ErrorKind::CapabilityUnavailable`] if neither can be loaded: the input is
+/// not at fault, the build is.
+///
+/// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
 fn bind() -> Result<Pdfium> {
     let bindings = Pdfium::bind_to_system_library().or_else(|system| {
         Pdfium::bind_to_library("libpdfium").map_err(|local| {
@@ -106,15 +108,17 @@ pub(super) fn render_pages(
     Ok(out)
 }
 
-/// Render each of the 1-based pages `numbers` at `scale` and hand it to
-/// `visit` as an image encoding to PNG, on the PDFium thread.
+/// Render each of the 1-based pages `numbers` at `scale` and hand it to `visit`
+/// as an image encoding to PNG, on the PDFium thread.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the
-/// document cannot be loaded, a page cannot be rendered, or a number names no
-/// page; [`ErrorKind::ResourceLimit`](elide_core::ErrorKind::ResourceLimit) for
-/// a page, or pages together, too large to render; or as `visit`.
+/// [`ErrorKind::MalformedInput`] if the document cannot be loaded, a page
+/// cannot be rendered, or a number names no page; [`ErrorKind::ResourceLimit`]
+/// for a page, or pages together, too large to render; or as `visit`.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+/// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
 pub(crate) fn each_page(
     pdf: &Pdf,
     numbers: &BTreeSet<u32>,

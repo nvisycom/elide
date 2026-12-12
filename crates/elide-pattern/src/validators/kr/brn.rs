@@ -1,9 +1,9 @@
 //! Korean Business Registration Number (BRN) validator.
 //!
-//! 10 digits formatted as `AAA-BB-CCCCC`. Checksum uses magic
-//! keys `[1, 3, 7, 1, 3, 7, 1, 3, 5]` over the first 9 digits,
-//! with the 9th digit getting an extra `(digit * 5) / 10` term
-//! added to the sum. Check digit = `(10 - sum mod 10) mod 10`.
+//! 10 digits formatted as `AAA-BB-CCCCC`. Checksum uses magic keys
+//! `[1, 3, 7, 1, 3, 7, 1, 3, 5]` over the first 9 digits, with the 9th digit
+//! getting an extra `(digit * 5) / 10` term added to the sum. Check digit =
+//! `(10 - sum mod 10) mod 10`.
 
 const MAGIC: [u32; 9] = [1, 3, 7, 1, 3, 7, 1, 3, 5];
 

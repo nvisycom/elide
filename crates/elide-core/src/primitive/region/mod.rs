@@ -1,8 +1,7 @@
 //! Geographic region primitives.
 //!
 //! Currently the [`CountryCode`] ISO 3166-1 newtype, used to scope
-//! region-sensitive recognizers to the country whose data formats they
-//! target.
+//! region-sensitive recognizers to the country whose data formats they target.
 
 mod code;
 

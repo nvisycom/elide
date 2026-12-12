@@ -1,11 +1,10 @@
 //! Korean Resident Registration Number (RRN) validator.
 //!
-//! 13 digits in the form `YYMMDD-GHIJKLX` per the Ministry of
-//! the Interior and Safety spec. Pre-October 2020 numbers carry
-//! a checksum X computed from the first 12 digits with the
-//! weights `[2,3,4,5,6,7,8,9,2,3,4,5]`; the checksum equals
-//! `(11 - sum mod 11) mod 10`. Post-October 2020 numbers carry
-//! a random tail and pass structural checks only.
+//! 13 digits in the form `YYMMDD-GHIJKLX` per the Ministry of the Interior and
+//! Safety spec. Pre-October 2020 numbers carry a checksum X computed from the
+//! first 12 digits with the weights `[2,3,4,5,6,7,8,9,2,3,4,5]`; the checksum
+//! equals `(11 - sum mod 11) mod 10`. Post-October 2020 numbers carry a random
+//! tail and pass structural checks only.
 
 pub(super) const WEIGHTS: [u32; 12] = [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5];
 

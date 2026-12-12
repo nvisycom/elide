@@ -98,8 +98,7 @@ fn a_construct_a_browser_ends_early_is_refused() {
 }
 
 /// A browser reads a processing instruction or CDATA section in HTML as a
-/// comment, which never shows; an ordinary comment and the document type
-/// stay.
+/// comment, which never shows; an ordinary comment and the document type stay.
 #[test]
 fn what_html_reads_as_a_comment_goes() {
     let raw = "<!DOCTYPE html><?xml version=\"1.0\"?><p><!-- note --><![CDATA[Jane]]><?pi x?></p>";
@@ -156,8 +155,8 @@ fn an_encoded_acting_directive_is_still_caught() {
     assert_eq!(sanitize(html(redact), raw), "<head></head>");
 }
 
-/// A tag that names a field is metadata, even when it also sets something
-/// that renders the page.
+/// A tag that names a field is metadata, even when it also sets something that
+/// renders the page.
 #[test]
 fn a_rendering_attribute_does_not_keep_a_field() {
     for raw in [
@@ -170,8 +169,8 @@ fn a_rendering_attribute_does_not_keep_a_field() {
 }
 
 /// A browser decodes character references and drops tabs, line breaks, and
-/// leading control characters before it reads a URL's scheme, so the check
-/// does too.
+/// leading control characters before it reads a URL's scheme, so the check does
+/// too.
 #[test]
 fn an_encoded_or_split_script_url_is_still_caught() {
     for href in [
@@ -193,8 +192,8 @@ fn frames_go_with_their_inline_or_remote_page() {
     assert_eq!(rebuilt(raw), "<p>a</p>");
 }
 
-/// What the page loads from a server when opened goes; a hyperlink a
-/// reader follows, and a resource next to the page, stay.
+/// What the page loads from a server when opened goes; a hyperlink a reader
+/// follows, and a resource next to the page, stay.
 #[test]
 fn remote_loads_go_and_hyperlinks_stay() {
     let raw = r#"<img src="https://t/pixel.gif" alt="logo"><img src="logo.png"><img srcset="a.png 1x, https://t/b.png 2x"><a href="https://site" ping="https://t/ping">site</a><link rel="stylesheet" href="//cdn/x.css"><link rel="stylesheet" href="local.css"><base href="https://t/"><div style="background:url('https://t/bg')">d</div><style>@import "https://t/x.css";</style><style>p{color:red}</style>"#;
@@ -213,16 +212,16 @@ fn undisplayed_elements_go_and_findable_ones_stay() {
     );
 }
 
-/// A conditional comment is markup an old browser runs, so it goes even
-/// when the policy keeps comments.
+/// A conditional comment is markup an old browser runs, so it goes even when
+/// the policy keeps comments.
 #[test]
 fn a_conditional_comment_goes_under_every_policy() {
     let raw = "<!--[if IE]><script>s()</script><![endif]--><!-- kept note -->";
     assert_eq!(sanitize(html(keep_comments()), raw), "<!-- kept note -->");
 }
 
-/// An element or attribute the allowlist does not name is left out, with
-/// what it holds, rather than passed through.
+/// An element or attribute the allowlist does not name is left out, with what
+/// it holds, rather than passed through.
 #[test]
 fn what_the_allowlist_does_not_name_goes() {
     let raw = r#"<p data-user="jane@example.com" itemprop="author" class="c">a</p><x-card><span>Jane</span></x-card><xmp><b>raw</b></xmp><p>b</p>"#;
@@ -265,8 +264,8 @@ fn svg_draws_and_its_active_parts_go() {
 }
 
 /// An HTML element a browser does not allow inside SVG ends it, and what
-/// follows is read as HTML again: there a `<circle/>` is an unknown element
-/// the self-closing flag does not close, holding the rest.
+/// follows is read as HTML again: there a `<circle/>` is an unknown element the
+/// self-closing flag does not close, holding the rest.
 #[test]
 fn an_html_element_ends_svg() {
     let raw = r#"<svg><p onclick="x()">a</p><circle r="1"/></svg>b"#;
@@ -426,8 +425,8 @@ fn an_xinclude_root_is_refused() {
     assert!(refused(xml(HiddenContentPolicy::default()), raw));
 }
 
-/// A hidden element ends where a browser ends it, not only at its end tag;
-/// and a self-closing flag does not end a non-void one.
+/// A hidden element ends where a browser ends it, not only at its end tag; and
+/// a self-closing flag does not end a non-void one.
 #[test]
 fn a_hidden_element_ends_where_a_browser_ends_it() {
     assert_eq!(
@@ -528,8 +527,8 @@ fn a_removed_self_closing_svg_root_holds_nothing() {
     );
 }
 
-/// A text element inside a removed element reads its body as text up to its
-/// own end tag, so an end tag in that text does not end the removal.
+/// A text element inside a removed element reads its body as text up to its own
+/// end tag, so an end tag in that text does not end the removal.
 #[test]
 fn a_text_element_in_a_removed_element_holds_its_end_tags() {
     for raw in [
@@ -542,8 +541,8 @@ fn a_text_element_in_a_removed_element_holds_its_end_tags() {
 }
 
 /// Inside a removed element, each open element reads what follows in its own
-/// vocabulary: an SVG `title` in an `svg` inside `desc` is SVG, not HTML
-/// text, while a `title` in an HTML `div` inside `desc` is HTML text.
+/// vocabulary: an SVG `title` in an `svg` inside `desc` is SVG, not HTML text,
+/// while a `title` in an HTML `div` inside `desc` is HTML text.
 #[test]
 fn a_removed_region_reads_each_element_in_its_own_vocabulary() {
     for raw in [
@@ -557,8 +556,8 @@ fn a_removed_region_reads_each_element_in_its_own_vocabulary() {
     }
 }
 
-/// End tags naming nothing open are turned away without a scan of what is
-/// open, so many of them under many open elements stay linear.
+/// End tags naming nothing open are turned away without a scan of what is open,
+/// so many of them under many open elements stay linear.
 #[test]
 fn unmatched_end_tags_under_deep_nesting_stay_linear() {
     let n = 50_000;
@@ -579,8 +578,8 @@ fn unmatched_end_tags_under_deep_nesting_stay_linear() {
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
 }
 
-/// A void element in a removed region holds nothing, and closes what it
-/// implies the end of, self-closed or not.
+/// A void element in a removed region holds nothing, and closes what it implies
+/// the end of, self-closed or not.
 #[test]
 fn a_void_element_in_a_removed_region_opens_nothing() {
     for raw in [
@@ -690,8 +689,8 @@ fn a_tag_of_many_attributes_stays_linear() {
     assert_eq!(out, "<a>a</a>");
 }
 
-/// An SVG presentation attribute is CSS, whose `url()` may load from a
-/// server; a reference into the document stays.
+/// An SVG presentation attribute is CSS, whose `url()` may load from a server;
+/// a reference into the document stays.
 #[test]
 fn svg_paint_that_loads_from_a_server_is_removed() {
     for key in [
@@ -758,8 +757,8 @@ fn a_nested_svg_style_sheet_is_refused() {
     assert_eq!(rebuilt(raw), raw);
 }
 
-/// With script on, a browser reads a `<noscript>` body as text up to the
-/// first `</noscript`, wherever the XML reader sees it.
+/// With script on, a browser reads a `<noscript>` body as text up to the first
+/// `</noscript`, wherever the XML reader sees it.
 #[test]
 fn a_noscript_end_hidden_in_a_construct_is_refused() {
     for raw in [
@@ -776,8 +775,8 @@ fn a_noscript_end_hidden_in_a_construct_is_refused() {
 }
 
 /// CSS reads its escapes and comments before its tokens, so a remote load
-/// spelled with them is still caught, in a style attribute, a style sheet
-/// and an SVG presentation attribute.
+/// spelled with them is still caught, in a style attribute, a style sheet and
+/// an SVG presentation attribute.
 #[test]
 fn a_remote_css_load_spelled_with_escapes_or_comments_goes() {
     for css in [
@@ -932,8 +931,8 @@ fn an_unquoted_value_ending_in_a_quote_keeps_its_space_before_the_slash() {
     assert_eq!(rebuilt(raw), raw);
 }
 
-/// A browser ends a list item at its list's end tag, which this reader does
-/// not follow outside the item, so the rest goes with it.
+/// A browser ends a list item at its list's end tag, which this reader does not
+/// follow outside the item, so the rest goes with it.
 #[test]
 fn a_dropped_list_item_goes_with_what_follows() {
     for raw in [
@@ -947,8 +946,8 @@ fn a_dropped_list_item_goes_with_what_follows() {
     }
 }
 
-/// An end tag a browser ignores, because an element open inside the one
-/// being left out keeps it from closing it, does not end the removal.
+/// An end tag a browser ignores, because an element open inside the one being
+/// left out keeps it from closing it, does not end the removal.
 #[test]
 fn an_end_tag_held_open_by_an_element_inside_does_not_end_a_removal() {
     for raw in [
@@ -1053,8 +1052,8 @@ fn text_joined_across_many_removals_stays_linear() {
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
 }
 
-/// In SVG or MathML, `</br>` and `</p>` leave them, as an HTML start tag
-/// does, so what follows is HTML.
+/// In SVG or MathML, `</br>` and `</p>` leave them, as an HTML start tag does,
+/// so what follows is HTML.
 #[test]
 fn a_br_or_p_end_tag_leaves_svg_and_mathml() {
     for raw in [
@@ -1091,8 +1090,8 @@ fn an_inner_end_tag_held_open_does_not_close_its_element() {
     );
 }
 
-/// SVG and MathML elements are no scope boundary: an HTML end tag closes
-/// them with what holds them.
+/// SVG and MathML elements are no scope boundary: an HTML end tag closes them
+/// with what holds them.
 #[test]
 fn an_html_end_tag_closes_svg_in_a_removal() {
     assert_eq!(
@@ -1118,9 +1117,9 @@ fn the_rebuilt_text_maps_onto_where_it_was() {
     );
 }
 
-/// Text the rebuild writes in place of source bytes maps onto them, both
-/// ways: the `&gt;` for a `>` a removal would join to `]]`, and the escape
-/// for a `&` a removal would join to a reference.
+/// Text the rebuild writes in place of source bytes maps onto them, both ways:
+/// the `&gt;` for a `>` a removal would join to `]]`, and the escape for a `&`
+/// a removal would join to a reference.
 #[test]
 fn rewritten_text_maps_onto_the_bytes_it_stands_for() {
     let cases = [

@@ -49,8 +49,8 @@ pub(super) const FIXTURE: Fixture = Fixture {
     extension: "pdf",
 };
 
-/// The six PII values the `pdf/born_digital_text.pdf` fixture carries, none of which may
-/// survive redaction.
+/// The six PII values the `pdf/born_digital_text.pdf` fixture carries, none of
+/// which may survive redaction.
 const PII: [&str; 6] = [
     "alice.johnson@example.com",
     "555-0142",
@@ -122,8 +122,8 @@ async fn born_digital_pdf_detects_and_redacts() -> Result<()> {
     Ok(())
 }
 
-/// A `Keep` rule leaves its entity's text in the PDF while the rest is
-/// removed: keeping writes nothing, so no glyph is deleted for it.
+/// A `Keep` rule leaves its entity's text in the PDF while the rest is removed:
+/// keeping writes nothing, so no glyph is deleted for it.
 #[tokio::test]
 async fn kept_text_stays_in_the_pdf_and_its_certificate_shows_it() -> Result<()> {
     let registry = FormatRegistry::with_builtin();

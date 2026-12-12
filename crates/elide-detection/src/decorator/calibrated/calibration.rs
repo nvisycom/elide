@@ -1,5 +1,7 @@
-//! [`Calibration`]: how a [`Calibrated`](super::Calibrated)
-//! rescales its recognizer's confidence, by [`Multiplier`]s.
+//! [`Calibration`]: how a [`Calibrated`] rescales its recognizer's confidence,
+//! by [`Multiplier`]s.
+//!
+//! [`Calibrated`]: super::Calibrated
 
 use std::collections::HashMap;
 
@@ -14,11 +16,11 @@ use super::Multiplier;
 /// The overrides are for the labels whose scores run differently.
 ///
 /// Compensates for score shapes that differ between recognizers, so their
-/// findings compare fairly when overlaps are fused and arbitrated: a regex
-/// that always scores `1.0` and a NER model that scores `0.3–0.9` can be
-/// brought into one range (a `0.8` on the regex). A model whose scores run
-/// differently per label (confident on names, overconfident on organizations)
-/// takes a multiplier per label, which replaces the default for that label.
+/// findings compare fairly when overlaps are fused and arbitrated: a regex that
+/// always scores `1.0` and a NER model that scores `0.3–0.9` can be brought
+/// into one range (a `0.8` on the regex). A model whose scores run differently
+/// per label (confident on names, overconfident on organizations) takes a
+/// multiplier per label, which replaces the default for that label.
 ///
 /// Every multiplier is a [`Multiplier`], checked as it is made, so building a
 /// calibration cannot fail. The default leaves every label as it is.

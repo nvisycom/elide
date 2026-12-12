@@ -18,13 +18,15 @@ use crate::{Error, Result};
 /// The tamper-evident link in an [`AuditLog`] DAG: each [`AuditEvent`] hashes
 /// its payload together with its parents' hashes, so altering any event breaks
 /// every event downstream of it. Displays and (with the `serde` feature)
-/// (de)serializes as lowercase hex, and [parses](FromStr) back from it.
+/// (de)serializes as lowercase hex, and [parses] back from it.
 ///
-/// The all-zero hash is [`GENESIS`](AuditHash::GENESIS), the link an origin
-/// event (one with no parents) chains from.
+/// The all-zero hash is [`GENESIS`], the link an origin event (one with no
+/// parents) chains from.
 ///
 /// [`AuditLog`]: crate::audit::AuditLog
 /// [`AuditEvent`]: crate::audit::AuditEvent
+/// [parses]: FromStr
+/// [`GENESIS`]: AuditHash::GENESIS
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(transparent))]
 #[cfg_attr(
@@ -49,8 +51,9 @@ impl AuditHash {
     /// The genesis link: the all-zero hash an origin event chains from.
     pub const GENESIS: Self = Self(HexBytes([0u8; 32]));
 
-    /// The hash with the raw 32 digest `bytes`, as [`as_bytes`](Self::as_bytes)
-    /// returns them.
+    /// The hash with the raw 32 digest `bytes`, as [`as_bytes`] returns them.
+    ///
+    /// [`as_bytes`]: Self::as_bytes
     pub const fn from_bytes(bytes: [u8; 32]) -> Self {
         Self(HexBytes(bytes))
     }
@@ -60,23 +63,26 @@ impl AuditHash {
         &self.0.0
     }
 
-    /// The digest of `fields` in order, each length-prefixed so no two lists
-    /// of fields share one (`["ab", "c"]` differs from `["a", "bc"]`).
+    /// The digest of `fields` in order, each length-prefixed so no two lists of
+    /// fields share one (`["ab", "c"]` differs from `["a", "bc"]`).
     pub fn of_fields<F: AsRef<[u8]>>(fields: impl IntoIterator<Item = F>) -> Self {
         AuditHasher::new().fields(fields)
     }
 }
 
 /// Streaming builder for an [`AuditHash`]: audit payloads fold their fields in
-/// through its methods, and [`finish`](AuditHasher::finish) yields the digest.
+/// through its methods, and [`finish`] yields the digest.
 ///
 /// Feeds a BLAKE3 hasher directly, no intermediate buffer is allocated.
-/// [`bytes`](Self::bytes) / [`opt`](Self::opt) length-prefix each field so
-/// concatenated fields cannot be confused across a boundary (`"ab" + "c"`
-/// differs from `"a" + "bc"`); [`raw`](Self::raw) / [`byte`](Self::byte) write
-/// fixed-width spine values that need no delimiter.
+/// [`bytes`] / [`opt`] length-prefix each field so concatenated fields cannot
+/// be confused across a boundary (`"ab" + "c"` differs from `"a" + "bc"`);
+/// [`raw`] / [`byte`] write fixed-width spine values that need no delimiter.
 ///
 /// [`finish`]: AuditHasher::finish
+/// [`bytes`]: Self::bytes
+/// [`opt`]: Self::opt
+/// [`raw`]: Self::raw
+/// [`byte`]: Self::byte
 pub(crate) struct AuditHasher(blake3::Hasher);
 
 impl AuditHasher {
@@ -85,9 +91,9 @@ impl AuditHasher {
         Self(blake3::Hasher::new())
     }
 
-    /// Fold in raw bytes with no length prefix, for fixed-width spine values
-    /// (a hash, a little-endian integer) whose width is known, so no delimiter
-    /// is needed.
+    /// Fold in raw bytes with no length prefix, for fixed-width spine values (a
+    /// hash, a little-endian integer) whose width is known, so no delimiter is
+    /// needed.
     pub(crate) fn raw(&mut self, bytes: &[u8]) -> &mut Self {
         self.0.update(bytes);
         self
@@ -157,8 +163,9 @@ impl AuditHasher {
 impl FromStr for AuditHash {
     type Err = Error;
 
-    /// Accepts the 64 hex digits [`Display`](fmt::Display) writes, in either
-    /// case.
+    /// Accepts the 64 hex digits [`Display`] writes, in either case.
+    ///
+    /// [`Display`]: fmt::Display
     fn from_str(hex: &str) -> Result<Self> {
         let mut bytes = [0u8; 32];
         hex::decode_to_slice(hex, &mut bytes)

@@ -1,9 +1,8 @@
 //! Swedish Personnummer validator.
 //!
-//! Encoded as `YYMMDD-XXXX` (6-digit form) or `YYYYMMDD-XXXX`
-//! (8-digit form, post-2000 cohort). Samordningsnummer adds 60
-//! to the day field. The trailing 10 digits carry a Luhn
-//! checksum.
+//! Encoded as `YYMMDD-XXXX` (6-digit form) or `YYYYMMDD-XXXX` (8-digit form,
+//! post-2000 cohort). Samordningsnummer adds 60 to the day field. The trailing
+//! 10 digits carry a Luhn checksum.
 
 use super::luhn::luhn10;
 

@@ -7,9 +7,11 @@
 //! way `schemars` names each concrete `NonZero` type after itself
 //! (`NonZeroU32`), these macros hand-write a `JsonSchema` impl that names the
 //! schema for its coordinate — `PointU32`, `BoundingBoxF64` — via
-//! [`Coordinate::SCHEMA_SUFFIX`](super::Coordinate::SCHEMA_SUFFIX). Nested
-//! primitives are referenced through the generator, so `BoundingBoxU32` shares
-//! the `PointU32` definition rather than inlining it.
+//! [`Coordinate::SCHEMA_SUFFIX`]. Nested primitives are referenced through the
+//! generator, so `BoundingBoxU32` shares the `PointU32` definition rather than
+//! inlining it.
+//!
+//! [`Coordinate::SCHEMA_SUFFIX`]: super::Coordinate::SCHEMA_SUFFIX
 
 /// Hand-write a `JsonSchema` impl for a two-field geometry struct, naming the
 /// schema `<Ty><suffix>` and referencing each field's schema through the

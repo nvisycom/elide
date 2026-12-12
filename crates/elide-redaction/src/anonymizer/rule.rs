@@ -1,5 +1,5 @@
-//! [`Rule`]: a first-class anonymizer selection rule, a matcher, an
-//! operator, and an optional policy [`Attribution`].
+//! [`Rule`]: a first-class anonymizer selection rule, a matcher, an operator,
+//! and an optional policy [`Attribution`].
 
 use std::sync::Arc;
 
@@ -12,25 +12,27 @@ use hipstr::HipStr;
 
 use super::{Predicate, SharedOperator};
 
-/// What a [predicate rule](Rule::predicate) matches: the entity and its
-/// context.
+/// What a [predicate rule] matches: the entity and its context.
 ///
-/// A read-only bundle of everything a matcher can branch on: the
-/// [`entity`](Self::entity) under test, the [`catalog`](Self::catalog) that
-/// resolves a label's tags and metadata (empty when none was set), and the
-/// run [`scope`](Self::scope) carrying request context (purpose, audience,
-/// tags, languages, countries). A predicate reads whichever fields it needs
-/// and ignores the rest; new context lands here without changing any
-/// predicate's signature.
+/// A read-only bundle of everything a matcher can branch on: the [`entity`]
+/// under test, the [`catalog`] that resolves a label's tags and metadata (empty
+/// when none was set), and the run [`scope`][Self::scope] carrying request
+/// context (purpose, audience, tags, languages, countries). A predicate reads
+/// whichever fields it needs and ignores the rest; new context lands here
+/// without changing any predicate's signature.
 ///
 /// [`Scope`]: elide_core::recognition::Scope
+/// [predicate rule]: Rule::predicate
+/// [`entity`]: Self::entity
+/// [`catalog`]: Self::catalog
+/// [Self::scope]: Self::scope
 #[non_exhaustive]
 pub struct MatchContext<'a, M: Modality> {
     /// The entity being matched, its label, confidence, location, and
     /// provenance.
     pub entity: &'a Entity<M>,
-    /// The label catalog, for tag- and metadata-aware matching. Empty when
-    /// no catalog was set on the anonymizer.
+    /// The label catalog, for tag- and metadata-aware matching. Empty when no
+    /// catalog was set on the anonymizer.
     pub catalog: &'a LabelCatalog,
     /// The caller-asserted request [`Scope`], for scope-aware matching.
     ///
@@ -41,13 +43,13 @@ pub struct MatchContext<'a, M: Modality> {
 /// How a [`Rule`] decides whether it applies to an entity.
 ///
 /// An exact label, a label tag (resolved through the [`LabelCatalog`]), an
-/// arbitrary predicate, or a catch-all, one closed set so the ordered rule
-/// list has no hidden precedence between kinds.
+/// arbitrary predicate, or a catch-all, one closed set so the ordered rule list
+/// has no hidden precedence between kinds.
 pub(crate) enum Matcher<M: Modality> {
     /// Exact label-name match.
     Label(LabelRef),
-    /// The entity's label carries this tag (resolved through the catalog).
-    /// An empty catalog never matches.
+    /// The entity's label carries this tag (resolved through the catalog). An
+    /// empty catalog never matches.
     Tag(HipStr<'static>),
     /// An arbitrary predicate over the entity (with the catalog and scope).
     Predicate(Predicate<M>),
@@ -56,8 +58,8 @@ pub(crate) enum Matcher<M: Modality> {
 }
 
 impl<M: Modality> Matcher<M> {
-    /// Whether this matcher accepts `entity`, given the catalog used to
-    /// resolve tags and the run [`Scope`] (both passed through to predicates).
+    /// Whether this matcher accepts `entity`, given the catalog used to resolve
+    /// tags and the run [`Scope`] (both passed through to predicates).
     ///
     /// [`Scope`]: elide_core::recognition::Scope
     fn matches(&self, entity: &Entity<M>, catalog: &LabelCatalog, scope: &Scope) -> bool {
@@ -89,14 +91,14 @@ impl<M: Modality> Matcher<M> {
 
 /// A matcher, the operator it runs, and an optional policy [`Attribution`].
 ///
-/// A [`Rule`] is a self-contained, first-class value: build it, attribute
-/// it with [`because`](Self::because), and hand it to [`Anonymizer::with`]
-/// / [`Anonymizer::with_multiple`]. Because the attribution is a field on the
+/// A [`Rule`] is a self-contained, first-class value: build it, attribute it
+/// with [`because`], and hand it to [`Anonymizer::with`] /
+/// [`Anonymizer::with_multiple`]. Because the attribution is a field on the
 /// rule, it is bound to *this* rule structurally, there is no positional
 /// "attribute the last rule" step.
 ///
-/// Rules are tried in the order they are added; the first whose matcher
-/// accepts an entity wins.
+/// Rules are tried in the order they are added; the first whose matcher accepts
+/// an entity wins.
 ///
 /// ```
 /// # use elide_core::entity::LabelRef;
@@ -114,6 +116,7 @@ impl<M: Modality> Matcher<M> {
 ///
 /// [`Anonymizer::with`]: super::Anonymizer::with
 /// [`Anonymizer::with_multiple`]: super::Anonymizer::with_multiple
+/// [`because`]: Self::because
 #[must_use]
 pub struct Rule<M: Modality> {
     matcher: Matcher<M>,
@@ -147,8 +150,8 @@ impl<M: Modality> Rule<M> {
 
     /// A rule binding `operator` to every entity `predicate` accepts.
     ///
-    /// The predicate receives a [`MatchContext`], the entity under test plus the
-    /// [`LabelCatalog`] and run [`Scope`], and reads whichever fields it
+    /// The predicate receives a [`MatchContext`], the entity under test plus
+    /// the [`LabelCatalog`] and run [`Scope`], and reads whichever fields it
     /// needs. A confidence gate touches only `cx.entity`; a scope-aware rule
     /// reads `cx.scope`; a tag-aware one reads `cx.catalog`.
     ///

@@ -4,13 +4,13 @@ use super::{Modality, ResolvedHint};
 
 /// One decoded unit a [`ChunkReader`] yields: its data, location, and hints.
 ///
-/// `data` is the per-modality wire payload; `location` is the coordinate
-/// the source accepts in [`read_at`] / [`write_at`] to address the same
-/// chunk again. `hints` carries out-of-band [`ResolvedHint`]s the chunk's
-/// structural neighbours surface (CSV/XLSX column headers, JSON object
-/// keys, table headers) for context-aware recognizers, each a *located*
-/// piece of context paired with its text, so a boost it causes can be traced
-/// back. Sources without such metadata leave it empty.
+/// `data` is the per-modality wire payload; `location` is the coordinate the
+/// source accepts in [`read_at`] / [`write_at`] to address the same chunk
+/// again. `hints` carries out-of-band [`ResolvedHint`]s the chunk's structural
+/// neighbours surface (CSV/XLSX column headers, JSON object keys, table
+/// headers) for context-aware recognizers, each a *located* piece of context
+/// paired with its text, so a boost it causes can be traced back. Sources
+/// without such metadata leave it empty.
 ///
 /// [`ChunkReader`]: super::ChunkReader
 /// [`read_at`]: super::DataReader::read_at

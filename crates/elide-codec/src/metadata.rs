@@ -17,8 +17,10 @@ use crate::string::{DisjointSpans, RedactRange};
 /// flagged items it reports, the value a location reads, and the edits a batch
 /// of redactions makes. It works like a cell store: each redaction applies to
 /// the field's value, or the part of it a location's span narrows to, and the
-/// stream writes back what [`redact`](Self::redact) returns. A field left
-/// blank is removed, from the format and from here.
+/// stream writes back what [`redact`] returns. A field left blank is removed,
+/// from the format and from here.
+///
+/// [`redact`]: Self::redact
 #[derive(Debug, Clone, Default)]
 pub struct MetadataFields {
     fields: Vec<MetadataData>,
@@ -147,8 +149,8 @@ impl MetadataFields {
     }
 }
 
-/// The error for a location naming a field the stream doesn't have. The key
-/// is a format's field name, not document content.
+/// The error for a location naming a field the stream doesn't have. The key is
+/// a format's field name, not document content.
 fn unknown_field(key: &str) -> Error {
     Error::malformed(format!("no metadata field `{key}`"))
 }

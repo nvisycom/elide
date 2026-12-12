@@ -1,22 +1,27 @@
 //! Post-match validators for regex-detected entity values.
 //!
-//! A [`Variant`] inside a [`Pattern`] rule may name a validator
-//! (e.g. `validator: Some("luhn")`); the recognizer resolves the
-//! name against a [`ValidatorRegistry`] at build time and drops
-//! matches that fail the resolved check. Use validators to weed
-//! out structurally-suspect false positives that a regex alone
-//! can't.
+//! A [`Variant`] inside a [`Pattern`] rule may name a validator (e.g.
+//! `validator: Some("luhn")`); the recognizer resolves the name against a
+//! [`ValidatorRegistry`] at build time and drops matches that fail the resolved
+//! check. Use validators to weed out structurally-suspect false positives that
+//! a regex alone can't.
 //!
-//! [`ValidatorRegistry::builtin`] registers the universal validators
-//! ([`luhn`](fn@luhn), [`iban`](fn@iban), [`swift`](fn@swift),
-//! [`phone`](fn@phone), [`date`](fn@date), [`ipv4`](fn@ipv4),
-//! [`ipv6`](fn@ipv6), [`btc`](fn@btc)) and every jurisdiction module's
-//! validators (from [`us`], [`uk`], [`de`], …), under the keys listed
-//! there. Each validator is also a public function, so a consumer can
-//! compose a custom registry without taking the full set.
+//! [`ValidatorRegistry::builtin`] registers the universal validators ([`luhn`],
+//! [`iban`], [`swift`], [`phone`], [`date`], [`ipv4`], [`ipv6`], [`btc`]) and
+//! every jurisdiction module's validators (from [`us`], [`uk`], [`de`], …),
+//! under the keys listed there. Each validator is also a public function, so a
+//! consumer can compose a custom registry without taking the full set.
 //!
 //! [`Variant`]: crate::Variant
 //! [`Pattern`]: crate::Pattern
+//! [`luhn`]: fn@luhn
+//! [`iban`]: fn@iban
+//! [`swift`]: fn@swift
+//! [`phone`]: fn@phone
+//! [`date`]: fn@date
+//! [`ipv4`]: fn@ipv4
+//! [`ipv6`]: fn@ipv6
+//! [`btc`]: fn@btc
 
 mod btc;
 mod date;
@@ -59,34 +64,32 @@ pub use self::luhn::luhn;
 pub use self::phone::phone;
 pub use self::swift::swift;
 
-/// Per-call hints supplied to validators alongside the matched
-/// string.
+/// Per-call hints supplied to validators alongside the matched string.
 ///
-/// Carries the caller's [`Context`] jurisdiction and
-/// language so validators that need region-aware semantics
-/// (e.g. `phone`) can honour the caller's intent instead of
-/// guessing across a fixed fallback set. Validators that don't
-/// need either field can ignore it via `_ctx`.
+/// Carries the caller's [`Context`] jurisdiction and language so validators
+/// that need region-aware semantics (e.g. `phone`) can honour the caller's
+/// intent instead of guessing across a fixed fallback set. Validators that
+/// don't need either field can ignore it via `_ctx`.
 ///
 /// [`Context`]: elide_core::recognition::Context
 #[derive(Debug, Clone, Default)]
 pub struct ValidationContext {
-    /// ISO 3166-1 alpha-2 jurisdictions the caller asserted for the
-    /// input. Empty when none were specified. Validators that need a
-    /// region (phone) try each one and accept a match for any.
+    /// ISO 3166-1 alpha-2 jurisdictions the caller asserted for the input.
+    /// Empty when none were specified. Validators that need a region (phone)
+    /// try each one and accept a match for any.
     pub countries: Vec<CountryCode>,
-    /// BCP-47 language tag associated with the input, when the
-    /// caller specified one.
+    /// BCP-47 language tag associated with the input, when the caller specified
+    /// one.
     pub language: Option<LanguageTag>,
 }
 
-/// Post-match validator returning whether a matched string is
-/// structurally valid.
+/// Post-match validator returning whether a matched string is structurally
+/// valid.
 ///
-/// Implemented by every `Fn(&str, &ValidationContext) -> bool +
-/// Send + Sync` via the blanket impl, so plain function pointers
-/// slot in without a wrapper type. Implement directly for types
-/// that need to carry state (e.g. a remote-lookup client).
+/// Implemented by every `Fn(&str, &ValidationContext) -> bool + Send + Sync`
+/// via the blanket impl, so plain function pointers slot in without a wrapper
+/// type. Implement directly for types that need to carry state (e.g. a
+/// remote-lookup client).
 pub trait Validator: Send + Sync {
     /// Return `true` to keep the match, `false` to drop it.
     fn validate(&self, matched: &str, ctx: &ValidationContext) -> bool;
@@ -103,9 +106,8 @@ where
 
 /// Name → validator resolver consulted at recognizer-build time.
 ///
-/// Keys are [`Cow<'static, str>`] so a `&'static str` literal stays
-/// borrowed while a runtime-built name flows through as an owned
-/// `String`.
+/// Keys are [`Cow<'static, str>`] so a `&'static str` literal stays borrowed
+/// while a runtime-built name flows through as an owned `String`.
 #[derive(Clone, Default)]
 pub struct ValidatorRegistry {
     table: HashMap<Cow<'static, str>, Arc<dyn Validator>>,
@@ -114,8 +116,8 @@ pub struct ValidatorRegistry {
 impl ValidatorRegistry {
     /// Construct an empty registry.
     ///
-    /// Any [`Variant`] referencing a validator name will fail to
-    /// resolve at recognizer-build time.
+    /// Any [`Variant`] referencing a validator name will fail to resolve at
+    /// recognizer-build time.
     ///
     /// [`Variant`]: crate::Variant
     #[must_use]
@@ -123,8 +125,7 @@ impl ValidatorRegistry {
         Self::default()
     }
 
-    /// Construct a registry pre-loaded with the shipped built-in
-    /// validators.
+    /// Construct a registry pre-loaded with the shipped built-in validators.
     ///
     /// Universal keys: `"luhn"`, `"iban"`, `"swift"`, `"phone"`, `"date"`,
     /// `"ipv4"`, `"ipv6"`, `"crypto.btc"`.
@@ -132,13 +133,12 @@ impl ValidatorRegistry {
     /// US-scoped: `"us.ssn"`, `"us.aba_routing"`, `"us.npi"`,
     /// `"us.dea_number"`, `"us.postal_code"`.
     ///
-    /// UK-scoped: `"uk.nhs"`, `"uk.nino"`,
-    /// `"uk.driving_licence"`, `"uk.vehicle_registration"`.
+    /// UK-scoped: `"uk.nhs"`, `"uk.nino"`, `"uk.driving_licence"`,
+    /// `"uk.vehicle_registration"`.
     ///
-    /// DE-scoped: `"de.bsnr"`, `"de.lanr"`, `"de.passport"`,
-    /// `"de.id_card"`, `"de.health_insurance"`,
-    /// `"de.social_security"`, `"de.tax_id"`, `"de.vat_id"`,
-    /// `"de.plz"`.
+    /// DE-scoped: `"de.bsnr"`, `"de.lanr"`, `"de.passport"`, `"de.id_card"`,
+    /// `"de.health_insurance"`, `"de.social_security"`, `"de.tax_id"`,
+    /// `"de.vat_id"`, `"de.plz"`.
     ///
     /// ES-scoped: `"es.nif"`, `"es.nie"`, `"es.cif"`.
     ///
@@ -146,20 +146,17 @@ impl ValidatorRegistry {
     ///
     /// PL-scoped: `"pl.pesel"`, `"pl.nip"`, `"pl.regon"`, `"pl.nrb"`.
     ///
-    /// AU-scoped: `"au.abn"`, `"au.acn"`, `"au.medicare"`,
-    /// `"au.tfn"`.
+    /// AU-scoped: `"au.abn"`, `"au.acn"`, `"au.medicare"`, `"au.tfn"`.
     ///
     /// CA-scoped: `"ca.sin"`.
     ///
     /// FI-scoped: `"fi.hetu"`.
     ///
-    /// SE-scoped: `"se.personnummer"`,
-    /// `"se.organisationsnummer"`.
+    /// SE-scoped: `"se.personnummer"`, `"se.organisationsnummer"`.
     ///
     /// IN-scoped: `"in.aadhaar"`, `"in.pan"`, `"in.gstin"`.
     ///
-    /// KR-scoped: `"kr.rrn"`, `"kr.frn"`, `"kr.brn"`,
-    /// `"kr.driver_license"`.
+    /// KR-scoped: `"kr.rrn"`, `"kr.frn"`, `"kr.brn"`, `"kr.driver_license"`.
     ///
     /// SG-scoped: `"sg.nric"`, `"sg.uen"`.
     ///
@@ -231,8 +228,7 @@ impl ValidatorRegistry {
     /// Register a context-aware `validator` under `name`, replacing any before
     /// it.
     ///
-    /// Override a built-in by registering under the same name
-    /// (e.g. `"phone"`).
+    /// Override a built-in by registering under the same name (e.g. `"phone"`).
     #[must_use]
     pub fn with<N, V>(mut self, name: N, validator: V) -> Self
     where
@@ -243,10 +239,9 @@ impl ValidatorRegistry {
         self
     }
 
-    /// Register a context-free `Fn(&str) -> bool` validator under
-    /// `name`. Convenience wrapper around [`Self::with`] for the
-    /// common case where the validator ignores
-    /// [`ValidationContext`].
+    /// Register a context-free `Fn(&str) -> bool` validator under `name`.
+    /// Convenience wrapper around [`Self::with`] for the common case where the
+    /// validator ignores [`ValidationContext`].
     #[must_use]
     pub fn with_simple<N, F>(self, name: N, validator: F) -> Self
     where
@@ -258,9 +253,8 @@ impl ValidatorRegistry {
 
     /// Look up a validator by name.
     ///
-    /// Returns `None` when the name is unregistered; the
-    /// recognizer's build step surfaces that as a configuration
-    /// error.
+    /// Returns `None` when the name is unregistered; the recognizer's build
+    /// step surfaces that as a configuration error.
     #[must_use]
     pub fn resolve(&self, name: &str) -> Option<Arc<dyn Validator>> {
         self.table.get(name).cloned()

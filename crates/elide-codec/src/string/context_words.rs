@@ -11,7 +11,8 @@ use std::str::CharIndices;
 /// words for the value it labels.
 ///
 /// So a recognizer's context boost can fire on it: an `<ssn>` element or an
-/// `"ssn"` key vouches for its content the way a CSV header vouches for its cell.
+/// `"ssn"` key vouches for its content the way a CSV header vouches for its
+/// cell.
 pub trait ContextWords {
     /// Split into component words, borrowed from the name: a `camelCase` /
     /// `PascalCase` name breaks on each lower→upper transition, and `_` / `-`
@@ -23,9 +24,10 @@ pub trait ContextWords {
     /// Each word is a slice of the input — no per-word allocation.
     fn split_context_words(&self) -> impl Iterator<Item = &str>;
 
-    /// The [`split_context_words`](Self::split_context_words) joined into one
-    /// space-separated string, where a context keyword like `card` matches on a
-    /// word boundary.
+    /// The [`split_context_words`] joined into one space-separated string,
+    /// where a context keyword like `card` matches on a word boundary.
+    ///
+    /// [`split_context_words`]: Self::split_context_words
     #[must_use]
     fn context_words(&self) -> String {
         let mut out = String::new();

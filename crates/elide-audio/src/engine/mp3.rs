@@ -24,8 +24,8 @@ use crate::modality::Audio;
 /// Probe the channel count of the first audio track without decoding.
 ///
 /// `open` uses this to reject >2-channel inputs before they reach the redact
-/// path: LAME encodes only mono and stereo, and silently downmixing would
-/// edit the unredacted audio.
+/// path: LAME encodes only mono and stereo, and silently downmixing would edit
+/// the unredacted audio.
 pub(crate) fn probe_channels(bytes: &Bytes) -> Result<u16> {
     let mss = MediaSourceStream::new(Box::new(Cursor::new(bytes.clone())), Default::default());
     let mut hint = Hint::new();
@@ -209,11 +209,10 @@ pub(crate) fn encode_from_pcm(pcm: &Pcm<f32>, bitrate_bps: u32) -> Result<Vec<u8
 
 /// Duration of an MP3 clip in milliseconds.
 ///
-/// Prefers the container-level duration from
-/// [`probe_duration_ms`]; a raw LAME
-/// stream has no Xing/Info header and reports no duration, so this falls
-/// back to decoding the clip and dividing the per-channel frame count by
-/// the sample rate.
+/// Prefers the container-level duration from [`probe_duration_ms`]; a raw LAME
+/// stream has no Xing/Info header and reports no duration, so this falls back
+/// to decoding the clip and dividing the per-channel frame count by the sample
+/// rate.
 ///
 /// [`probe_duration_ms`]: super::duration::probe_duration_ms
 pub(crate) fn duration_ms(bytes: &Bytes) -> Result<u64> {
@@ -225,8 +224,8 @@ pub(crate) fn duration_ms(bytes: &Bytes) -> Result<u64> {
     Ok(frames * 1_000 / decoded.sample_rate.max(1) as u64)
 }
 
-/// Average bitrate (bits/sec) of a clip from its byte size and duration.
-/// Falls back to 128 kbps for a zero-length clip.
+/// Average bitrate (bits/sec) of a clip from its byte size and duration. Falls
+/// back to 128 kbps for a zero-length clip.
 pub(crate) fn average_bitrate_bps(file_bytes: usize, duration_ms: u64) -> u32 {
     if duration_ms == 0 {
         return 128_000;

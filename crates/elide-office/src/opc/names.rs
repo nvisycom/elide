@@ -2,13 +2,15 @@
 //! bookmark, a defined name), and the attributes that refer to them, so a
 //! redacted name still leaves a document that opens.
 //!
-//! A name is a [text attribute](crate::opc::TextAttribute): detection sees it
-//! and may redact part of it. A redaction landing in a name is folded into one
-//! replacement of the whole name, fitted to its [`NameRule`] (its character set
-//! and length) and made unique in its group regardless of case. Every
-//! [`NameReference`] to a renamed name is rewritten to the new one, so a
-//! hyperlink to a bookmark or a sheet keeps working. A reference inside a
-//! formula or a field code is not rewritten.
+//! A name is a [text attribute]: detection sees it and may redact part of it. A
+//! redaction landing in a name is folded into one replacement of the whole
+//! name, fitted to its [`NameRule`] (its character set and length) and made
+//! unique in its group regardless of case. Every [`NameReference`] to a renamed
+//! name is rewritten to the new one, so a hyperlink to a bookmark or a sheet
+//! keeps working. A reference inside a formula or a field code is not
+//! rewritten.
+//!
+//! [text attribute]: crate::opc::TextAttribute
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -36,8 +38,8 @@ impl Names {
     };
 }
 
-/// The group a name is unique in, and a reference refers into, such as
-/// `sheet` or `bookmark`.
+/// The group a name is unique in, and a reference refers into, such as `sheet`
+/// or `bookmark`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct NameGroup(&'static str);
 
@@ -160,8 +162,10 @@ type Renamed = HashMap<OldName, String>;
 ///
 /// # Errors
 ///
-/// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a part is not well-formed XML or holds a
+/// [`ErrorKind::MalformedInput`] if a part is not well-formed XML or holds a
 /// malformed attribute value.
+///
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn fit_names<'a>(
     names: &'static Names,
     parts: impl Iterator<Item = (&'a PartPath, &'a str)> + Clone,
@@ -236,8 +240,8 @@ struct Fitting<'r> {
 }
 
 impl<'r> Fitting<'r> {
-    /// Take from the pending redactions those inside `range` of `part`.
-    /// Another part's replacement at the same offsets stays pending.
+    /// Take from the pending redactions those inside `range` of `part`. Another
+    /// part's replacement at the same offsets stays pending.
     fn take_inside(&mut self, part: &PartText<'_>, range: &Range<usize>) -> Vec<&'r Replacement> {
         let (inside, outside) = std::mem::take(&mut self.pending)
             .into_iter()
@@ -274,10 +278,9 @@ impl<'r> Fitting<'r> {
         Ok(found)
     }
 
-    /// A replacement of every reference in `part` to a `renamed` name
-    /// pointing it at its new one, each taking the place of what was pending
-    /// for it. An attribute that may refer to names of several groups is
-    /// retargeted once.
+    /// A replacement of every reference in `part` to a `renamed` name pointing
+    /// it at its new one, each taking the place of what was pending for it. An
+    /// attribute that may refer to names of several groups is retargeted once.
     fn retarget_part(&mut self, part: PartText<'_>, renamed: &Renamed) -> Result<Vec<Replacement>> {
         let mut out = Vec::new();
         let mut retargeted: HashSet<usize> = HashSet::new();
@@ -447,8 +450,8 @@ mod tests {
         assert_eq!(text(&sheet), ["'_PERSON_'!B2"]);
     }
 
-    /// A replacement lands in a name only in its own part, though another
-    /// part holds a name at the same offsets.
+    /// A replacement lands in a name only in its own part, though another part
+    /// holds a name at the same offsets.
     #[test]
     fn a_replacement_lands_only_in_its_own_part() {
         let first = PartPath::from("xl/workbook.xml");

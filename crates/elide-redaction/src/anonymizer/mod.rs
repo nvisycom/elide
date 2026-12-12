@@ -1,12 +1,12 @@
 //! The [`Anonymizer`], the "hide" engine.
 //!
-//! The redaction counterpart to the detection `Analyzer`: an ordered list of selection
-//! rules plus its entry points. [`pick`] resolves each entity's operator and
-//! records the decision as a [`Selected`] event on the entity's audit trail,
-//! without touching the data, so the picks can be reviewed (and the entities
-//! edited) first; [`anonymize`] resolves the configured operators, records any
-//! decision not already on the trail, computes each [`Replacement`], and
-//! applies the batch back into the target.
+//! The redaction counterpart to the detection `Analyzer`: an ordered list of
+//! selection rules plus its entry points. [`pick`] resolves each entity's
+//! operator and records the decision as a [`Selected`] event on the entity's
+//! audit trail, without touching the data, so the picks can be reviewed (and
+//! the entities edited) first; [`anonymize`] resolves the configured operators,
+//! records any decision not already on the trail, computes each
+//! [`Replacement`], and applies the batch back into the target.
 //!
 //! [`pick`]: Anonymizer::pick
 //! [`anonymize`]: Anonymizer::anonymize
@@ -32,8 +32,7 @@ pub use self::rule::{MatchContext, Rule};
 /// An operator stored in a [`Rule`], type-erased and shared.
 pub(crate) type SharedOperator<M> = Arc<dyn DynOperator<M>>;
 
-/// Boxed predicate over a [`MatchContext`], the matcher of a
-/// [predicate rule](Rule::predicate).
+/// Boxed predicate over a [`MatchContext`], the matcher of a [predicate rule].
 ///
 /// The context bundles the entity under test, the [`LabelCatalog`] (empty when
 /// none was set), and the run [`Scope`], so a predicate can branch on the
@@ -41,18 +40,19 @@ pub(crate) type SharedOperator<M> = Arc<dyn DynOperator<M>>;
 /// tags, languages, countries), reading whichever fields it needs.
 ///
 /// [`Scope`]: elide_core::recognition::Scope
+/// [predicate rule]: Rule::predicate
 pub(crate) type Predicate<M> = Box<dyn Fn(&MatchContext<'_, M>) -> bool + Send + Sync>;
 
 /// The hide engine: selects an operator per entity and computes its
 /// replacement.
 ///
 /// Generic over the [`Modality`] `M`. Selection is an *ordered list of*
-/// [`Rule`]s, tried top to bottom with the first match winning. Add each
-/// rule with [`with`](Self::with) (or several with [`with_multiple`]); a rule
-/// binds an operator to an exact label, a label tag (which needs a catalog,
-/// see [`with_catalog`]), an arbitrary predicate, or a catch-all fallback,
-/// and optionally carries a policy [`Attribution`]. [`anonymize`] resolves
-/// and runs the operators, applying the replacements back into the target.
+/// [`Rule`]s, tried top to bottom with the first match winning. Add each rule
+/// with [`with`] (or several with [`with_multiple`]); a rule binds an operator
+/// to an exact label, a label tag (which needs a catalog, see
+/// [`with_catalog`]), an arbitrary predicate, or a catch-all fallback, and
+/// optionally carries a policy [`Attribution`]. [`anonymize`] resolves and runs
+/// the operators, applying the replacements back into the target.
 ///
 /// ```
 /// # use elide_core::entity::{Entity, LabelCatalog, LabelRef};
@@ -89,6 +89,7 @@ pub(crate) type Predicate<M> = Box<dyn Fn(&MatchContext<'_, M>) -> bool + Send +
 /// [`with_catalog`]: Anonymizer::with_catalog
 /// [`anonymize`]: Anonymizer::anonymize
 /// [`Attribution`]: elide_core::redaction::Attribution
+/// [`with`]: Self::with
 pub struct Anonymizer<M: Modality> {
     operators: OperatorRegistry<M>,
 }
@@ -101,10 +102,11 @@ impl<M: Modality> Anonymizer<M> {
         }
     }
 
-    /// Set the [`LabelCatalog`] that [tag rules](Rule::tag) resolve label names
-    /// in.
+    /// Set the [`LabelCatalog`] that [tag rules] resolve label names in.
     ///
     /// Without it, tag rules never match.
+    ///
+    /// [tag rules]: Rule::tag
     #[must_use]
     pub fn with_catalog(mut self, catalog: LabelCatalog) -> Self {
         self.operators.set_catalog(catalog);
@@ -113,8 +115,8 @@ impl<M: Modality> Anonymizer<M> {
 
     /// Append a selection [`Rule`] to the ordered list.
     ///
-    /// Rules are tried top to bottom, first match wins. Build a rule with
-    /// one of the [`Rule`] constructors and optionally attribute it with
+    /// Rules are tried top to bottom, first match wins. Build a rule with one
+    /// of the [`Rule`] constructors and optionally attribute it with
     /// [`Rule::because`]:
     ///
     /// ```
@@ -135,15 +137,14 @@ impl<M: Modality> Anonymizer<M> {
         self
     }
 
-    /// Append several [`Rule`]s in order, the batch counterpart to
-    /// [`with`](Self::with).
+    /// Append several [`Rule`]s in order, the batch counterpart to [`with`].
     ///
     /// Handy when a policy layer holds a `Vec<Rule<M>>`, or for a single
     /// logical rule that fans out across labels under one shared
     /// [`Attribution`]: build each entry with the same `.because(attr)` (a
-    /// cheap clone) and add them together. Every entity a rule redacts
-    /// records that rule's attribution, so the shared attribution is what a
-    /// reviewer traces back to "which rule fired".
+    /// cheap clone) and add them together. Every entity a rule redacts records
+    /// that rule's attribution, so the shared attribution is what a reviewer
+    /// traces back to "which rule fired".
     ///
     /// ```
     /// # use elide_core::entity::LabelRef;
@@ -161,6 +162,7 @@ impl<M: Modality> Anonymizer<M> {
     /// ```
     ///
     /// [`Attribution`]: elide_core::redaction::Attribution
+    /// [`with`]: Self::with
     #[must_use]
     pub fn with_multiple(mut self, rules: impl IntoIterator<Item = Rule<M>>) -> Self {
         self.operators.extend(rules);
@@ -177,17 +179,17 @@ impl<M: Modality> Anonymizer<M> {
     /// rule below) and records a [`Selected`] event, naming the operator, its
     /// leak profile, the rule that matched, and any policy attribution, on
     /// **every** entity the cluster covers, so a merged non-winner still shows
-    /// why it will be hidden. No document data is touched. Entities whose label has no operator and no
-    /// fallback get no pick; a suppressed entity (one detection dropped or a reviewer suppressed) is
-    /// skipped entirely.
+    /// why it will be hidden. No document data is touched. Entities whose label
+    /// has no operator and no fallback get no pick; a suppressed entity (one
+    /// detection dropped or a reviewer suppressed) is skipped entirely.
     ///
     /// Idempotent: re-running `pick`, or calling [`anonymize`] after it, does
-    /// not stack a second identical [`Selected`] event; a decision that
-    /// differs in operator, rule, or rationale records anew.
+    /// not stack a second identical [`Selected`] event; a decision that differs
+    /// in operator, rule, or rationale records anew.
     ///
-    /// `scope` is the caller-asserted request [`Scope`], passed to
-    /// [predicate rules](Rule::predicate) via [`MatchContext::scope`] so the pick
-    /// can branch on request context.
+    /// `scope` is the caller-asserted request [`Scope`], passed to [predicate
+    /// rules] via [`MatchContext::scope`] so the pick can branch on request
+    /// context.
     ///
     /// **Overlapping entities are merged.** Where a set of entities overlap in
     /// the medium (a left-over nesting, or one a user re-introduced by editing
@@ -195,8 +197,8 @@ impl<M: Modality> Anonymizer<M> {
     /// over the same bytes and corrupt the output. Instead the overlapping set
     /// resolves to *one* operator, the **safest** among them (the one whose
     /// output leaks least, highest [`LeakProfile`]); ties go to the wider span,
-    /// then the earlier position, which then covers the union of their spans.
-    /// A purely mechanical safety step: it makes no semantic choice about which
+    /// then the earlier position, which then covers the union of their spans. A
+    /// purely mechanical safety step: it makes no semantic choice about which
     /// *finding* is right, that is detection's job.
     ///
     /// [`anonymize`] records the same decisions and applies them.
@@ -205,6 +207,7 @@ impl<M: Modality> Anonymizer<M> {
     /// [`LeakProfile`]: elide_core::redaction::LeakProfile
     /// [`Scope`]: elide_core::recognition::Scope
     /// [`Selected`]: elide_core::audit::AuditKind::Selected
+    /// [predicate rules]: Rule::predicate
     pub fn pick(&self, entities: &mut [Entity<M>], scope: &Scope) {
         for cluster in self.resolve_clusters(entities, scope) {
             cluster.record_selection(entities);
@@ -212,11 +215,14 @@ impl<M: Modality> Anonymizer<M> {
     }
 
     /// Resolve each overlap cluster to its winning operator, dropping
-    /// suppressed entities and clusters no rule covers, the shared
-    /// decision behind [`pick`](Self::pick) and [`anonymize`](Self::anonymize).
+    /// suppressed entities and clusters no rule covers, the shared decision
+    /// behind [`pick`] and [`anonymize`].
     ///
     /// Operators are cloned out of the rule registry (config intact) so the
     /// borrow on `self` ends and the caller can mutate `entities` freely.
+    ///
+    /// [`pick`]: Self::pick
+    /// [`anonymize`]: Self::anonymize
     fn resolve_clusters(&self, entities: &[Entity<M>], scope: &Scope) -> Vec<ResolvedCluster<M>> {
         // A suppressed entity is left alone: it contributes no operator
         // and does not extend the redacted span. (Where it overlaps a live
@@ -289,11 +295,11 @@ impl<M: Modality> Anonymizer<M> {
     ///
     /// To review the decisions first, call [`pick`], edit the entities, then
     /// `anonymize`. The operator's *configuration* lives in the rules, so this
-    /// re-resolves the live configured operator rather than reading it from
-    /// the audit: a reviewer overrides by editing the entity (suppress,
-    /// retag), not by rewriting the pick. A decision an edit changed is
-    /// recorded anew before it is applied, and each redaction names the
-    /// selection event it applied. A suppressed entity is left alone.
+    /// re-resolves the live configured operator rather than reading it from the
+    /// audit: a reviewer overrides by editing the entity (suppress, retag), not
+    /// by rewriting the pick. A decision an edit changed is recorded anew
+    /// before it is applied, and each redaction names the selection event it
+    /// applied. A suppressed entity is left alone.
     ///
     /// Returns whether anything was written: `false` when nothing was left to
     /// write (no entity given, all suppressed, or every operator left its
@@ -382,9 +388,9 @@ impl<M: Modality> Anonymizer<M> {
 
 /// One overlap cluster resolved to the operator that will hide it: the covered
 /// entity indices (in cluster order), the index of the entity that *won* the
-/// operator selection, the live configured operator (cloned from the rules), and
-/// the decision recorded as each member's [`Selected`] event. The shared output
-/// of [`Anonymizer::pick`] and [`Anonymizer::anonymize`].
+/// operator selection, the live configured operator (cloned from the rules),
+/// and the decision recorded as each member's [`Selected`] event. The shared
+/// output of [`Anonymizer::pick`] and [`Anonymizer::anonymize`].
 struct ResolvedCluster<M: Modality> {
     /// Every covered entity's index, in cluster order (not winner-first).
     members: Vec<usize>,
@@ -397,8 +403,8 @@ struct ResolvedCluster<M: Modality> {
 }
 
 impl<M: Modality> ResolvedCluster<M> {
-    /// Record this cluster's decision on every member whose latest
-    /// [`Selected`] event is not already it.
+    /// Record this cluster's decision on every member whose latest [`Selected`]
+    /// event is not already it.
     ///
     /// Idempotent, so re-picking never stacks a duplicate; any change
     /// (operator, rule, rationale) records anew, so a member's latest selection
@@ -425,12 +431,12 @@ impl<M: Modality> Default for Anonymizer<M> {
 /// locations [coalesce] into one span.
 ///
 /// Each group is a `Vec` of indices into `entities`. Disjoint entities each
-/// form a singleton; a chain of pairwise links (A–B, B–C) lands in one
-/// group even if A and C don't touch, and an entity bridging two existing
-/// groups merges them. Two entities that overlap but can't coalesce (the
-/// same byte range on different pages, say) stay in separate groups, so
-/// every group's [`union`][coalesce] is well-defined, no member is ever
-/// dropped when the span is computed.
+/// form a singleton; a chain of pairwise links (A–B, B–C) lands in one group
+/// even if A and C don't touch, and an entity bridging two existing groups
+/// merges them. Two entities that overlap but can't coalesce (the same byte
+/// range on different pages, say) stay in separate groups, so every group's
+/// [`union`][coalesce] is well-defined, no member is ever dropped when the span
+/// is computed.
 ///
 /// Only the `candidates` participate: the caller passes the *live* entities, so
 /// a suppressed entity never bridges two live ones into a cluster that then
@@ -572,10 +578,13 @@ mod tests {
         assert!(selection_at < redaction_at, "decided before applied");
     }
 
-    /// A [scope-aware predicate](Rule::predicate) reading [`MatchContext::scope`]
-    /// lets the *same* entity be picked differently per request `Scope`. Here an
-    /// auditor keeps a wider prefix than a support agent, the pick's
-    /// [`matched_by`](AuditKind::Selected) records which rule fired.
+    /// A [scope-aware predicate] reading [`MatchContext::scope`] lets the
+    /// *same* entity be picked differently per request `Scope`. Here an auditor
+    /// keeps a wider prefix than a support agent, the pick's [`matched_by`]
+    /// records which rule fired.
+    ///
+    /// [scope-aware predicate]: Rule::predicate
+    /// [`matched_by`]: AuditKind::Selected
     #[tokio::test]
     async fn scope_predicate_picks_per_audience() {
         let anonymizer = Anonymizer::new()
@@ -625,8 +634,8 @@ mod tests {
         }
     }
 
-    /// `anonymize` applies each cluster's re-resolved live operator and records the
-    /// redaction on every entity it covers.
+    /// `anonymize` applies each cluster's re-resolved live operator and records
+    /// the redaction on every entity it covers.
     #[tokio::test]
     async fn anonymize_applies_the_picks() {
         let mut target = TextDoc::new("alice and bob");
@@ -667,8 +676,8 @@ mod tests {
         }
     }
 
-    /// `anonymize` reports whether it wrote: nothing to hide (no entity, or only
-    /// a suppressed one) leaves the target untouched and reports `false`.
+    /// `anonymize` reports whether it wrote: nothing to hide (no entity, or
+    /// only a suppressed one) leaves the target untouched and reports `false`.
     #[tokio::test]
     async fn anonymize_reports_whether_it_wrote() {
         let anonymizer = Anonymizer::new().with(Rule::fallback(Remove));
@@ -697,8 +706,8 @@ mod tests {
         assert_ne!(target.text(), "alice and bob");
     }
 
-    /// An entity `Keep` covers is left as it is: nothing is written, nothing
-    /// is redacted, and the selection of `Keep` is on its audit trail.
+    /// An entity `Keep` covers is left as it is: nothing is written, nothing is
+    /// redacted, and the selection of `Keep` is on its audit trail.
     #[tokio::test]
     async fn a_kept_entity_writes_nothing_and_is_audited() {
         let anonymizer = Anonymizer::new().with(Rule::fallback(Keep));
@@ -799,8 +808,8 @@ mod tests {
 
     /// A suppressed entity overlapping a live one contributes no operator and
     /// does not extend the redacted span, but it cannot spare the shared bytes:
-    /// those fall inside the live member's own span and are still rewritten. This
-    /// pins the behavior the `resolve_clusters` comment describes.
+    /// those fall inside the live member's own span and are still rewritten.
+    /// This pins the behavior the `resolve_clusters` comment describes.
     #[tokio::test]
     async fn a_suppressed_overlapping_entity_contributes_nothing_but_shares_bytes() {
         let mut target = TextDoc::new("alice@example.com");
@@ -839,9 +848,10 @@ mod tests {
         );
     }
 
-    /// A suppressed entity that *bridges* two non-coalescible live spans must not
-    /// merge them: it is excluded from clustering, so the two live spans stay in
-    /// separate clusters and each redacts on its own, no panic at the union.
+    /// A suppressed entity that *bridges* two non-coalescible live spans must
+    /// not merge them: it is excluded from clustering, so the two live spans
+    /// stay in separate clusters and each redacts on its own, no panic at the
+    /// union.
     #[tokio::test]
     async fn a_suppressed_bridge_does_not_merge_live_clusters() {
         // Live [0,5) and [10,15); suppressed [4,11) overlaps both but bridges
@@ -878,7 +888,8 @@ mod tests {
     }
 
     /// A flagged item merges like any other: a finding inside a kept comment
-    /// takes the whole comment, over-redacting it rather than leaving it exposed.
+    /// takes the whole comment, over-redacting it rather than leaving it
+    /// exposed.
     #[tokio::test]
     async fn a_finding_inside_a_kept_flagged_entity_takes_all_of_it() {
         let mut target = TextDoc::new("ask bob by Friday");
@@ -906,8 +917,8 @@ mod tests {
     }
 
     /// A failed write records no redaction events: the audit trail is the
-    /// compliance artifact, so it must never claim an operator hid an entity when
-    /// the document was left unchanged.
+    /// compliance artifact, so it must never claim an operator hid an entity
+    /// when the document was left unchanged.
     #[tokio::test]
     async fn a_failed_write_records_no_redaction_events() {
         let mut target = TextDoc::failing("alice and bob");

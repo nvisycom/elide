@@ -11,10 +11,10 @@ use elide_core::redaction::Redactions;
 use crate::ImageBuffer;
 use crate::modality::{Image, ImageData, ImageLocation};
 
-/// The decoded image, shared between the pixel stream and the EXIF stream, which
-/// both edit the one buffer: a redaction on either is in the image the
-/// native document encodes from the pixel stream. `Clone` shares the one buffer (an
-/// `Arc` bump); the lock is held only inside these methods.
+/// The decoded image, shared between the pixel stream and the EXIF stream,
+/// which both edit the one buffer: a redaction on either is in the image the
+/// native document encodes from the pixel stream. `Clone` shares the one buffer
+/// (an `Arc` bump); the lock is held only inside these methods.
 #[derive(Clone)]
 pub(super) struct ImageState(Arc<Mutex<ImageBuffer>>);
 

@@ -1,6 +1,6 @@
 //! [`ErasedPipeline`]: the type-erased pipeline the [`Orchestrator`] stores per
-//! modality, so a document's stream can be offered to each pipeline until
-//! one matches without the orchestrator naming the modality statically.
+//! modality, so a document's stream can be offered to each pipeline until one
+//! matches without the orchestrator naming the modality statically.
 //!
 //! [`Orchestrator`]: crate::Orchestrator
 
@@ -21,8 +21,8 @@ use crate::report::{Analyzed, ArtifactGroup, EntityGroup};
 /// A boxed, pinned, `Send` future, the erased async return shape.
 pub(crate) type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// A stream to analyze, with the enrichment artifact a prior run left it:
-/// none on a first pass, a restored artifact on a re-run.
+/// A stream to analyze, with the enrichment artifact a prior run left it: none
+/// on a first pass, a restored artifact on a re-run.
 pub(crate) struct Seeded<'s, 'a> {
     pub(crate) stream: StreamMut<'s>,
     pub(crate) seed: Option<&'a dyn ArtifactGroup>,
@@ -38,12 +38,13 @@ pub(crate) struct PartAnalysis {
 /// A type-erased pipeline the orchestrator stores per modality.
 ///
 /// Every document stream is a [`StreamMut`] the orchestrator buckets by
-/// modality ([`matches`]) so it never names the modality statically. The analyze
-/// phase is seeded with the group's prior enrichment artifact, none on a first
-/// pass, a restored artifact on a re-run, so the same path serves both. The
-/// phases:
+/// modality ([`matches`]) so it never names the modality statically. The
+/// analyze phase is seeded with the group's prior enrichment artifact, none on
+/// a first pass, a restored artifact on a re-run, so the same path serves both.
+/// The phases:
 /// - [`analyze_streams`] analyzes the matched parts together, coalescing
-///   enrichment into one provider round-trip, and returns one result per handle.
+///   enrichment into one provider round-trip, and returns one result per
+///   handle.
 /// - [`apply_stream`] redacts a matched stream in place with its (possibly
 ///   edited) boxed entities; the document re-encodes itself.
 ///
@@ -55,13 +56,15 @@ pub(crate) trait ErasedPipeline: Send + Sync {
     /// can bucket parts by modality before dispatching a batch.
     fn matches(&self, handle: &StreamMut<'_>) -> bool;
 
-    /// Analyze several streams of this pipeline's modality together,
-    /// coalescing enrichment into one batched provider round-trip, and return one
-    /// [`PartAnalysis`] per part in order. Each part's stream is seeded with its
-    /// prior enrichment, and its flagged hidden content is detected under
+    /// Analyze several streams of this pipeline's modality together, coalescing
+    /// enrichment into one batched provider round-trip, and return one
+    /// [`PartAnalysis`] per part in order. Each part's stream is seeded with
+    /// its prior enrichment, and its flagged hidden content is detected under
     /// `policy`. Every stream must already match this pipeline's modality (the
-    /// orchestrator groups them with [`matches`](Self::matches) first); a
-    /// non-matching one is a caller error.
+    /// orchestrator groups them with [`matches`] first); a non-matching one is
+    /// a caller error.
+    ///
+    /// [`matches`]: Self::matches
     fn analyze_streams<'a>(
         &'a self,
         parts: &'a mut [Seeded<'_, '_>],
@@ -70,8 +73,8 @@ pub(crate) trait ErasedPipeline: Send + Sync {
     ) -> BoxFuture<'a, Result<Vec<PartAnalysis>>>;
 
     /// Redact a matched stream in place with its (possibly edited) boxed
-    /// entities; the document re-encodes the stream itself on `encode`.
-    /// Returns whether anything was written to the stream.
+    /// entities; the document re-encodes the stream itself on `encode`. Returns
+    /// whether anything was written to the stream.
     fn apply_stream<'a>(
         &'a self,
         handle: &'a mut StreamMut<'_>,
@@ -79,8 +82,8 @@ pub(crate) trait ErasedPipeline: Send + Sync {
         scope: &'a Scope,
     ) -> BoxFuture<'a, Result<bool>>;
 
-    /// What this pipeline's analyzer runs over a part: its recognizers and
-    /// its enrichers, by identity.
+    /// What this pipeline's analyzer runs over a part: its recognizers and its
+    /// enrichers, by identity.
     fn analyzed(&self) -> Analyzed;
 
     /// Record on each of `entities` the operator this pipeline's anonymizer
@@ -212,8 +215,9 @@ where
 ///
 /// # Errors
 ///
-/// [`MalformedInput`](elide_core::ErrorKind::MalformedInput) when they are of
-/// another modality.
+/// [`MalformedInput`] when they are of another modality.
+///
+/// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
 fn typed<M: Modality>(entities: &mut dyn EntityGroup) -> Result<&mut Vec<Entity<M>>> {
     entities
         .as_any_mut()

@@ -63,8 +63,9 @@ impl<'a> Source<'a> {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
-    /// a TIFF's IFDs cannot be read.
+    /// [`ErrorKind::MalformedInput`] if a TIFF's IFDs cannot be read.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     fn parse(&self) -> Result<Option<(Exif, Diagnostics)>> {
         match self.read() {
             Ok(exif) => Ok(exif),
@@ -86,7 +87,9 @@ impl<'a> Source<'a> {
             .collect())
     }
 
-    /// [`rendered`](Self::rendered), keyed by each field's key.
+    /// [`rendered`], keyed by each field's key.
+    ///
+    /// [`rendered`]: Self::rendered
     #[cfg(test)]
     fn values(&self) -> Result<Vec<(&'static str, String)>> {
         Ok(self
@@ -119,9 +122,11 @@ impl<'a> Source<'a> {
         self.reduce(true)
     }
 
-    /// The reduction behind [`strip`](Self::strip) and
-    /// [`reduce_to_surfaced`](Self::reduce_to_surfaced): keep only the tags
-    /// [`keeps`] names, with the surfaced fields when `keep_fields`.
+    /// The reduction behind [`strip`] and [`reduce_to_surfaced`]: keep only the
+    /// tags [`keeps`] names, with the surfaced fields when `keep_fields`.
+    ///
+    /// [`strip`]: Self::strip
+    /// [`reduce_to_surfaced`]: Self::reduce_to_surfaced
     fn reduce(&self, keep_fields: bool) -> Result<Scrubbed> {
         let parsed = self.parse()?;
         let clean = parsed
@@ -156,20 +161,22 @@ impl<'a> Source<'a> {
     /// returning the resulting container and how many blocks outside EXIF were
     /// removed.
     ///
-    /// Unlike [`strip`](Self::strip), which drops everything but the render
-    /// tags, this edits only the caller's chosen keys, so a per-field
-    /// redaction decision (from picked entities) maps straight to the byte edit.
-    /// A field is cleared with its whole logical group (the GPS IFD for a
-    /// coordinate, every time tag for a capture time, the camera and lens tags
-    /// for a device), and a new value is then written back alone; a field that
-    /// cannot hold text is only cleared. A field not edited goes with its group
-    /// when another field of the group is: clearing the group is what makes the
-    /// redaction hold. A key the image does not carry, or not one this crate
-    /// maps to a tag, is skipped: it neither clears a group nor is written.
-    /// The blocks outside EXIF (XMP, IPTC, comments, text chunks, and a TIFF's
-    /// XMP, IPTC and Photoshop tags) cannot be addressed as fields, so they are
-    /// always removed, even when nothing is edited. The maker note is dropped
-    /// with any edit, as its vendor offsets cannot be kept valid.
+    /// Unlike [`strip`], which drops everything but the render tags, this edits
+    /// only the caller's chosen keys, so a per-field redaction decision (from
+    /// picked entities) maps straight to the byte edit. A field is cleared with
+    /// its whole logical group (the GPS IFD for a coordinate, every time tag
+    /// for a capture time, the camera and lens tags for a device), and a new
+    /// value is then written back alone; a field that cannot hold text is only
+    /// cleared. A field not edited goes with its group when another field of
+    /// the group is: clearing the group is what makes the redaction hold. A key
+    /// the image does not carry, or not one this crate maps to a tag, is
+    /// skipped: it neither clears a group nor is written. The blocks outside
+    /// EXIF (XMP, IPTC, comments, text chunks, and a TIFF's XMP, IPTC and
+    /// Photoshop tags) cannot be addressed as fields, so they are always
+    /// removed, even when nothing is edited. The maker note is dropped with any
+    /// edit, as its vendor offsets cannot be kept valid.
+    ///
+    /// [`strip`]: Self::strip
     pub(crate) fn edit(&self, fields: &[(&str, &str)]) -> Result<Scrubbed> {
         let mut exif = self.parse()?.map(|(exif, _)| exif);
         let mut removed = 0;
@@ -261,16 +268,18 @@ impl<'a> Source<'a> {
     /// remove: no block outside EXIF (a duplicate EXIF block included), no
     /// preview of the pixels ([`Exif::has_previews`]: a thumbnail, another
     /// image, or outside a TIFF image data IFD0 points at), no EXIF byte that
-    /// no tag references, no entry the writer leaves out (a repeated tag
-    /// among them), and no EXIF tag
-    /// beyond what the image needs to render and, when `fields_allowed`, what
-    /// its surfaced fields read where they read it. The check run on an encoded
-    /// image before it is returned.
+    /// no tag references, no entry the writer leaves out (a repeated tag among
+    /// them), and no EXIF tag beyond what the image needs to render and, when
+    /// `fields_allowed`, what its surfaced fields read where they read it. The
+    /// check run on an encoded image before it is returned.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Sanitization`](elide_core::ErrorKind::Sanitization) if metadata survived, or
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the container cannot be read.
+    /// [`ErrorKind::Sanitization`] if metadata survived, or
+    /// [`ErrorKind::MalformedInput`] if the container cannot be read.
+    ///
+    /// [`ErrorKind::Sanitization`]: elide_core::ErrorKind::Sanitization
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     #[cfg(feature = "codec")]
     pub(crate) fn check_stripped(&self, fields_allowed: bool) -> Result<()> {
         let listed = blocks(self.bytes).map_err(|error| exif_error(&error))?;
@@ -351,8 +360,8 @@ fn write(exif: &Exif, container: &[u8]) -> Result<Vec<u8>> {
         .map_err(|error| exif_error(&error))
 }
 
-/// The error for an EXIF read or write `error`: a capability error for what
-/// the backend does not support, malformed input for everything else.
+/// The error for an EXIF read or write `error`: a capability error for what the
+/// backend does not support, malformed input for everything else.
 fn exif_error(error: &ExifError) -> Error {
     match error {
         ExifError::Unsupported { .. } => {
@@ -600,8 +609,8 @@ mod tests {
         assert!(png.values().expect("read").is_empty());
     }
 
-    /// An APP1 holding a bare TIFF header, with no `Exif\0\0`, is read as
-    /// EXIF, so a strip removes its tags like any other block's.
+    /// An APP1 holding a bare TIFF header, with no `Exif\0\0`, is read as EXIF,
+    /// so a strip removes its tags like any other block's.
     #[test]
     fn strip_reads_a_bare_tiff_app1() {
         // II*, IFD0 at 8 with one entry: Artist (0x013B) ASCII "Jane", inline.
@@ -637,8 +646,8 @@ mod tests {
         assert_eq!(values, [("Artist", "Ann Lee".to_owned())]);
     }
 
-    /// An image appended after the primary image's end, as a multi-picture
-    /// JPEG stores its previews, goes with its own EXIF, and the output check
+    /// An image appended after the primary image's end, as a multi-picture JPEG
+    /// stores its previews, goes with its own EXIF, and the output check
     /// refuses a file that still carries one.
     #[cfg(feature = "codec")]
     #[test]
@@ -780,8 +789,8 @@ mod tests {
         assert_eq!(stripped.bytes, bytes);
     }
 
-    /// A tag repeated in one IFD surfaces its first value only: the others
-    /// go, and the output check refuses them.
+    /// A tag repeated in one IFD surfaces its first value only: the others go,
+    /// and the output check refuses them.
     #[test]
     fn a_repeated_tag_keeps_only_its_first_value() {
         let artist = |count: u32, value: &[u8; 4]| {

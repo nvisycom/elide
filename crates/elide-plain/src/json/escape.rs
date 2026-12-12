@@ -1,9 +1,9 @@
 //! JSON string-escape helpers, independent of the slot/leaf model.
 //!
-//! [`decode_escape`] reads one `\`-escape and reports its source-byte span
-//! plus the character it denotes, the source↔value offset mapping and the
-//! lexer both walk escapes through it. [`json_escape`] is the inverse used
-//! when splicing a redaction back into a quoted value.
+//! [`decode_escape`] reads one `\`-escape and reports its source-byte span plus
+//! the character it denotes, the source↔value offset mapping and the lexer both
+//! walk escapes through it. [`json_escape`] is the inverse used when splicing a
+//! redaction back into a quoted value.
 
 use std::fmt::Write as _;
 
@@ -13,8 +13,8 @@ use elide_codec::content::Charset;
 /// `charset`: `\` and `"` take their two-char escapes, every C0 control
 /// character (`U+0000..=U+001F`), which is illegal raw inside a JSON string,
 /// takes its short escape (`\n`, `\t`, …) or `\uXXXX`, and so does every
-/// character `charset` lacks. Used when a redaction replacement is spliced
-/// back into a quoted value.
+/// character `charset` lacks. Used when a redaction replacement is spliced back
+/// into a quoted value.
 pub(super) fn json_escape(s: &str, charset: &Charset) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -39,8 +39,8 @@ pub(super) fn json_escape(s: &str, charset: &Charset) -> String {
     out
 }
 
-/// One JSON string escape: how many source bytes it spans, and the character
-/// it denotes.
+/// One JSON string escape: how many source bytes it spans, and the character it
+/// denotes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Escape {
     /// The bytes it spans in the source, its `\` included.
@@ -59,11 +59,11 @@ impl Escape {
 /// Decode the JSON string escape beginning at `bytes[0]` (which must be `\`).
 ///
 /// A simple escape (`\"`, `\\`, `\/`, `\n`, `\r`, `\t`, `\b`, `\f`) is 2 source
-/// bytes; a `\uXXXX` BMP escape is 6; a `𐀀` surrogate pair is 12.
-/// `None` for a malformed or unterminated escape (bad hex, a lone or
-/// mismatched surrogate). The decoded `char`'s [`char::len_utf8`] is how many
-/// value bytes the escape contributes, the two lengths differ, which is why
-/// the source↔value offset mapping walks escapes through this helper.
+/// bytes; a `\uXXXX` BMP escape is 6; a `𐀀` surrogate pair is 12. `None` for a
+/// malformed or unterminated escape (bad hex, a lone or mismatched surrogate).
+/// The decoded `char`'s [`char::len_utf8`] is how many value bytes the escape
+/// contributes, the two lengths differ, which is why the source↔value offset
+/// mapping walks escapes through this helper.
 pub(super) fn decode_escape(bytes: &[u8]) -> Option<Escape> {
     let simple = |character| Some(Escape::new(2, character));
     match bytes.get(1)? {

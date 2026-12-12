@@ -1,5 +1,5 @@
-//! [`MockBackend`]: stand-in NER backend for tests, examples, and as a
-//! default before a real backend is configured.
+//! [`MockBackend`]: stand-in NER backend for tests, examples, and as a default
+//! before a real backend is configured.
 
 use elide_core::Result;
 use elide_core::audit::recognition::ModelId;
@@ -11,13 +11,14 @@ use super::{NerRequest, NerResponse};
 ///
 /// Its answers name the model `mock-ner`.
 ///
-/// Useful as a test stub, in examples that must run without a model, and
-/// as the default NER backend when the operator wants the recognizer
-/// wired but isn't ready to configure a real backend.
+/// Useful as a test stub, in examples that must run without a model, and as the
+/// default NER backend when the operator wants the recognizer wired but isn't
+/// ready to configure a real backend.
 ///
-/// [`with_dropped_responses`](Self::with_dropped_responses) makes its
-/// `call_batch` return fewer responses than requests, so a test can drive a
-/// consumer's response-count guard.
+/// [`with_dropped_responses`] makes its `call_batch` return fewer responses
+/// than requests, so a test can drive a consumer's response-count guard.
+///
+/// [`with_dropped_responses`]: Self::with_dropped_responses
 #[derive(Debug, Default, Clone, Copy)]
 pub struct MockBackend {
     /// How many trailing responses `call_batch` omits; `0` honors the contract.

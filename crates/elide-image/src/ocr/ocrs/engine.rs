@@ -2,11 +2,11 @@
 //!
 //! This layer owns *all* interaction with the `ocrs` recognizer and the RTen
 //! runtime, so the backend layer ([`super`]) never has to. It locates and loads
-//! the two model files (the [`OCRS_MODELS_DIR_ENV`] directory and the file names
-//! within it, as produced by `scripts/install/ocrs.sh`), runs the detect ->
-//! find-lines -> recognize pipeline over an image, and adapts the recognizer's
-//! `ocrs`/`rten` output (`TextLine`, `Rect<i32>`) into the core layout types
-//! ([`LayoutRegion`]/[`ImageLocation`]).
+//! the two model files (the [`OCRS_MODELS_DIR_ENV`] directory and the file
+//! names within it, as produced by `scripts/install/ocrs.sh`), runs the detect
+//! -> find-lines -> recognize pipeline over an image, and adapts the
+//! recognizer's `ocrs`/`rten` output (`TextLine`, `Rect<i32>`) into the core
+//! layout types ([`LayoutRegion`]/[`ImageLocation`]).
 //!
 //! [`Engine::recognize`] is the whole seam: bytes in, elide [`LayoutRegion`]s
 //! out, no `ocrs` or `rten` type crossing it.
@@ -22,7 +22,9 @@ use crate::primitive::{BoundingBox, Dimensions, Point};
 
 /// The environment variable naming the directory of the two `ocrs` models.
 ///
-/// Read by [`OcrsBackend::from_env`](super::OcrsBackend::from_env).
+/// Read by [`OcrsBackend::from_env`].
+///
+/// [`OcrsBackend::from_env`]: super::OcrsBackend::from_env
 pub const OCRS_MODELS_DIR_ENV: &str = "ELIDE_OCRS_MODELS_DIR";
 
 /// File name of the text-detection model within the models directory (the
@@ -48,9 +50,10 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Configuration`](elide_core::ErrorKind::Configuration) if a
-    /// model file cannot be read or is not a valid RTen model, or the engine
-    /// cannot be initialised.
+    /// [`ErrorKind::Configuration`] if a model file cannot be read or is not a
+    /// valid RTen model, or the engine cannot be initialised.
+    ///
+    /// [`ErrorKind::Configuration`]: elide_core::ErrorKind::Configuration
     pub(super) fn new(detection_model: &Path, recognition_model: &Path) -> Result<Self> {
         let detection = load_model(detection_model, "detection")?;
         let recognition = load_model(recognition_model, "recognition")?;
@@ -68,7 +71,9 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// As [`new`](Self::new).
+    /// As [`new`].
+    ///
+    /// [`new`]: Self::new
     pub(super) fn from_models_dir(dir: &Path) -> Result<Self> {
         Self::new(&dir.join(DETECTION_MODEL), &dir.join(RECOGNITION_MODEL))
     }
@@ -77,9 +82,11 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::CapabilityUnavailable`](elide_core::ErrorKind::CapabilityUnavailable)
-    /// if the variable is unset (the models are not installed), otherwise as
-    /// [`new`](Self::new).
+    /// [`ErrorKind::CapabilityUnavailable`] if the variable is unset (the
+    /// models are not installed), otherwise as [`new`].
+    ///
+    /// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
+    /// [`new`]: Self::new
     pub(super) fn from_env() -> Result<Self> {
         let dir = std::env::var_os(OCRS_MODELS_DIR_ENV).ok_or_else(|| {
             Error::capability_unavailable(format!(
@@ -97,10 +104,11 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
-    /// the image cannot be decoded, or
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if the
-    /// recognition pipeline fails.
+    /// [`ErrorKind::MalformedInput`] if the image cannot be decoded, or
+    /// [`ErrorKind::Processing`] if the recognition pipeline fails.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub(super) fn recognize(&self, image: &[u8]) -> Result<Vec<LayoutRegion>> {
         // Decode to RGB8; ocrs takes raw interleaved pixels plus dimensions.
         let decoded = image::load_from_memory(image)

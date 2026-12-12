@@ -10,16 +10,18 @@ use hipstr::HipStr;
 
 use crate::xlsx::{Cell, CellCoord, CellEdit};
 
-/// The workbook's editable cell state, owned by the body
-/// [`XlsxStream`](super::stream::XlsxStream): redactions edit it, and the
-/// [`XlsxDocument`](super::document::XlsxDocument) reads the changed cells
-/// back to re-pack.
+/// The workbook's editable cell state, owned by the body [`XlsxStream`]:
+/// redactions edit it, and the [`XlsxDocument`] reads the changed cells back to
+/// re-pack.
+///
+/// [`XlsxStream`]: super::stream::XlsxStream
+/// [`XlsxDocument`]: super::document::XlsxDocument
 #[derive(Debug)]
 pub(super) struct XlsxState {
     /// The workbook's text-bearing cells, in extraction order.
     cells: Vec<Cell>,
-    /// Indices of the cells a redaction actually changed, so the re-pack rewrites
-    /// only those, leaving unedited shared-string cells shared.
+    /// Indices of the cells a redaction actually changed, so the re-pack
+    /// rewrites only those, leaving unedited shared-string cells shared.
     changed: BTreeSet<usize>,
 }
 
@@ -56,8 +58,8 @@ impl XlsxState {
         Ok(index.map(|index| self.cells[index].text.as_str()))
     }
 
-    /// Apply a batch of cell edits atomically: every edit's cell is resolved and
-    /// its splice range validated *before* any cell is mutated, so an
+    /// Apply a batch of cell edits atomically: every edit's cell is resolved
+    /// and its splice range validated *before* any cell is mutated, so an
     /// unresolvable location (or an out-of-bounds / mid-character splice) fails
     /// the whole batch without leaving a partial edit behind.
     ///
@@ -104,10 +106,10 @@ impl XlsxState {
 
     /// The index of the unique cell at `coord`, on `sheet` when one is named.
     ///
-    /// A location with no sheet name must still identify exactly one cell: if the
-    /// same coordinates exist on more than one sheet, the match is ambiguous and
-    /// this errs rather than silently editing the wrong sheet. `Ok(None)` means no
-    /// cell matched.
+    /// A location with no sheet name must still identify exactly one cell: if
+    /// the same coordinates exist on more than one sheet, the match is
+    /// ambiguous and this errs rather than silently editing the wrong sheet.
+    /// `Ok(None)` means no cell matched.
     fn cell_index(&self, sheet: Option<&str>, coord: CellCoord) -> Result<Option<usize>> {
         let mut matches = self
             .cells

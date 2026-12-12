@@ -1,5 +1,5 @@
-//! Links to a place in the document: each reduced to where it is and where
-//! it goes, its destination resolved to the copied page.
+//! Links to a place in the document: each reduced to where it is and where it
+//! goes, its destination resolved to the copied page.
 
 use std::collections::HashMap;
 
@@ -13,10 +13,10 @@ use super::{Builder, MAX_NESTING, record};
 use crate::pdf::reader::{DictionaryExt, DocumentExt, NameTree, Scope};
 
 impl<'a> Builder<'a> {
-    /// The annotation `dict` as a link to a place in this document, reduced
-    /// to where it is and where it goes; `None` for any other annotation,
-    /// recorded by what it is, and for a link in a layer hidden by default,
-    /// which is no link to follow.
+    /// The annotation `dict` as a link to a place in this document, reduced to
+    /// where it is and where it goes; `None` for any other annotation, recorded
+    /// by what it is, and for a link in a layer hidden by default, which is no
+    /// link to follow.
     pub(super) fn link(&mut self, dict: &'a Dictionary) -> Result<Option<Object>> {
         if self.layers.hides(dict) {
             self.record(HiddenContent::Layer);
@@ -64,10 +64,10 @@ impl<'a> Builder<'a> {
         Ok(Some(Object::Reference(self.out.add_object(link))))
     }
 
-    /// Where the annotation `dict` goes, as an explicit destination on a
-    /// copied page, when it is a link to a place in this document: a `/Link`
-    /// with a `/Dest`, or whose action is a `/GoTo` that chains no further
-    /// action (a `/Next` can run script after the jump).
+    /// Where the annotation `dict` goes, as an explicit destination on a copied
+    /// page, when it is a link to a place in this document: a `/Link` with a
+    /// `/Dest`, or whose action is a `/GoTo` that chains no further action (a
+    /// `/Next` can run script after the jump).
     pub(super) fn internal_destination(&self, dict: &Dictionary) -> Option<Object> {
         let source = self.source;
         if !dict.is_subtype(source, b"Link") {

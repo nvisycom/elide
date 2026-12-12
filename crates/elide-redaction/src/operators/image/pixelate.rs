@@ -9,10 +9,10 @@ use serde::{Deserialize, Serialize};
 
 /// Hides an image region under a coarse mosaic of pixel blocks.
 ///
-/// The "pixelated face" look: the region is reduced to coarse blocks. A
-/// common compliance default, more obviously redacted than [`Blur`] while
-/// still keeping the region's footprint visible. Contrast [`Cover`],
-/// which hides it behind a solid fill.
+/// The "pixelated face" look: the region is reduced to coarse blocks. A common
+/// compliance default, more obviously redacted than [`Blur`] while still
+/// keeping the region's footprint visible. Contrast [`Cover`], which hides it
+/// behind a solid fill.
 ///
 /// [`Blur`]: crate::operators::Blur
 /// [`Cover`]: crate::operators::Cover
@@ -22,13 +22,13 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "serde", serde(try_from = "PixelateConfig"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Pixelate {
-    /// Side length of each mosaic block, in pixels. Larger blocks are
-    /// coarser (and harder to reverse).
+    /// Side length of each mosaic block, in pixels. Larger blocks are coarser
+    /// (and harder to reverse).
     block_size: u32,
 }
 
-/// The smallest mosaic block accepted, in pixels: a one-pixel block leaves
-/// the region as it is.
+/// The smallest mosaic block accepted, in pixels: a one-pixel block leaves the
+/// region as it is.
 const MIN_BLOCK_SIZE: u32 = 2;
 
 impl Pixelate {
@@ -36,8 +36,10 @@ impl Pixelate {
     ///
     /// # Errors
     ///
-    /// [`Configuration`](elide_core::ErrorKind::Configuration) if
-    /// `block_size` is below `2`: a one-pixel block leaves the region as it is.
+    /// [`Configuration`] if `block_size` is below `2`: a one-pixel block leaves
+    /// the region as it is.
+    ///
+    /// [`Configuration`]: elide_core::ErrorKind::Configuration
     pub fn new(block_size: u32) -> Result<Self> {
         if block_size < MIN_BLOCK_SIZE {
             return Err(Error::configuration(format!(

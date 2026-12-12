@@ -1,7 +1,7 @@
 //! Post-match validators for Italian identifiers: the fiscal code and VAT code.
 //!
-//! Registered under the [`ValidatorRegistry::builtin`] set with
-//! dotted names, `"it.fiscal_code"`, `"it.vat_code"`.
+//! Registered under the [`ValidatorRegistry::builtin`] set with dotted names,
+//! `"it.fiscal_code"`, `"it.vat_code"`.
 //!
 //! [`ValidatorRegistry::builtin`]: super::ValidatorRegistry::builtin
 

@@ -1,17 +1,16 @@
 //! Operator contracts: how a detected entity is replaced, masked, or removed.
 //!
-//! An operator reads an [`Entity`] and the [`Data`] under it and
-//! *computes* a [`Replacement`] (mask, replace, hash, encrypt, blur, …)
-//! without mutating anything; applying the replacement back into the
-//! document is the codec's job. The forward direction is [`Operator`];
-//! the optional reverse is [`ReversibleOperator`]. Every operator is an
-//! [`Operator`]; only reversible ones (encrypt → decrypt) additionally
-//! implement [`ReversibleOperator`].
+//! An operator reads an [`Entity`] and the [`Data`] under it and *computes* a
+//! [`Replacement`] (mask, replace, hash, encrypt, blur, …) without mutating
+//! anything; applying the replacement back into the document is the codec's
+//! job. The forward direction is [`Operator`]; the optional reverse is
+//! [`ReversibleOperator`]. Every operator is an [`Operator`]; only reversible
+//! ones (encrypt → decrypt) additionally implement [`ReversibleOperator`].
 //!
-//! This module defines the operator contracts and the [`Redactions`]
-//! batch they feed into. The redaction engine, the concrete operators,
-//! the token vault they resolve through, and the label→operator registry
-//! that selects them, lives in `elide-redaction`.
+//! This module defines the operator contracts and the [`Redactions`] batch they
+//! feed into. The redaction engine, the concrete operators, the token vault
+//! they resolve through, and the label→operator registry that selects them,
+//! lives in `elide-redaction`.
 //!
 //! [`Entity`]: crate::entity::Entity
 //! [`Data`]: crate::modality::Modality::Data
@@ -44,18 +43,18 @@ use crate::modality::Modality;
 
 /// A redaction operator: computes what replaces an entity to hide it.
 ///
-/// Modelled on Presidio's anonymizer operators (replace, redact, mask,
-/// hash, encrypt, keep, custom), generalised to be multimodal. Every
-/// redaction operator implements this trait.
+/// Modelled on Presidio's anonymizer operators (replace, redact, mask, hash,
+/// encrypt, keep, custom), generalised to be multimodal. Every redaction
+/// operator implements this trait.
 ///
-/// An operator is **pure**: it reads the entity and the [`Data`] under
-/// it and returns a [`Replacement`] (the instruction for what to write), or
-/// `None` to leave the entity as it is, *without* mutating anything. Applying the replacement back into the
-/// document is the codec's job. This keeps operators free of format
-/// knowledge (a mask works the same whether the text lives in a PDF or a
-/// CSV), trivially testable, and cacheable. A reversible operator
-/// (encrypt) additionally implements [`ReversibleOperator`]; an
-/// irreversible one (mask, redact, hash) does not.
+/// An operator is **pure**: it reads the entity and the [`Data`] under it and
+/// returns a [`Replacement`] (the instruction for what to write), or `None` to
+/// leave the entity as it is, *without* mutating anything. Applying the
+/// replacement back into the document is the codec's job. This keeps operators
+/// free of format knowledge (a mask works the same whether the text lives in a
+/// PDF or a CSV), trivially testable, and cacheable. A reversible operator
+/// (encrypt) additionally implements [`ReversibleOperator`]; an irreversible
+/// one (mask, redact, hash) does not.
 ///
 /// Generic over the [`Modality`] `M`: reads `M::Data`, returns an
 /// `M::Replacement`.
@@ -67,14 +66,16 @@ pub trait Operator<M: Modality>: Component + Send + Sync {
     /// for policy authoring and audit reporting.
     fn leak_profile(&self) -> LeakProfile;
 
-    /// What to write for `entity`, reading its underlying `data`, and how
-    /// much it leaks, or `None` to leave it as it is, so nothing is written
-    /// for it. Pure: produces the instruction, does not apply it.
+    /// What to write for `entity`, reading its underlying `data`, and how much
+    /// it leaks, or `None` to leave it as it is, so nothing is written for it.
+    /// Pure: produces the instruction, does not apply it.
     ///
-    /// An operator that applies one treatment reports its
-    /// [`leak_profile`](Self::leak_profile), with [`Treatment::declared`]. One
-    /// that chooses per value (one with a fallback) reports the treatment it
-    /// chose, which can leak less than it declares.
+    /// An operator that applies one treatment reports its [`leak_profile`],
+    /// with [`Treatment::declared`]. One that chooses per value (one with a
+    /// fallback) reports the treatment it chose, which can leak less than it
+    /// declares.
+    ///
+    /// [`leak_profile`]: Self::leak_profile
     fn anonymize(
         &self,
         entity: &Entity<M>,
@@ -86,12 +87,14 @@ pub trait Operator<M: Modality>: Component + Send + Sync {
 #[cfg(feature = "fixtures")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
 pub trait OperatorFixture<M: Modality>: Operator<M> {
-    /// The replacement [`anonymize`](Operator::anonymize) gives `entity` over
-    /// `data`, or `None` when it leaves it as it is.
+    /// The replacement [`anonymize`] gives `entity` over `data`, or `None` when
+    /// it leaves it as it is.
     ///
     /// # Panics
     ///
     /// When the operator fails.
+    ///
+    /// [`anonymize`]: Operator::anonymize
     fn replacement(
         &self,
         entity: &Entity<M>,
@@ -129,25 +132,23 @@ where
 
 /// Reversible redaction operator: recovers the original data it replaced.
 ///
-/// A supertrait extension of [`Operator`]: a `ReversibleOperator` is
-/// always also an [`Operator`], sharing the same [`id`], and only
-/// reversible operators (encrypt → decrypt) implement it. Like
-/// `anonymize`, it is **pure**: it reads the entity and the
-/// [`Replacement`] and returns the recovered [`Data`], without mutating
-/// anything.
+/// A supertrait extension of [`Operator`]: a `ReversibleOperator` is always
+/// also an [`Operator`], sharing the same [`id`], and only reversible operators
+/// (encrypt → decrypt) implement it. Like `anonymize`, it is **pure**: it reads
+/// the entity and the [`Replacement`] and returns the recovered [`Data`],
+/// without mutating anything.
 ///
-/// Recovery material may live inside the replacement itself
-/// (self-contained, e.g. an AES-GCM ciphertext blob) or be looked up
-/// out-of-band keyed by the entity. Returns `None` when this operator
-/// cannot recover the original for the given replacement (e.g. the
-/// replacement wasn't produced by it).
+/// Recovery material may live inside the replacement itself (self-contained,
+/// e.g. an AES-GCM ciphertext blob) or be looked up out-of-band keyed by the
+/// entity. Returns `None` when this operator cannot recover the original for
+/// the given replacement (e.g. the replacement wasn't produced by it).
 ///
 /// [`id`]: Component::id
 /// [`Replacement`]: Modality::Replacement
 /// [`Data`]: Modality::Data
 pub trait ReversibleOperator<M: Modality>: Operator<M> {
-    /// Recover the original data for `entity` from its `replacement`, or
-    /// `None` if it cannot be reversed.
+    /// Recover the original data for `entity` from its `replacement`, or `None`
+    /// if it cannot be reversed.
     fn deanonymize(
         &self,
         entity: &Entity<M>,

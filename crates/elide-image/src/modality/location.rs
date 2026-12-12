@@ -11,10 +11,10 @@ use crate::primitive::{BoundingBox, Point, Polygon};
 
 /// A region of an image: a bounding box, optionally a tighter polygon.
 ///
-/// An axis-aligned [`BoundingBox`] in pixel coordinates locates the
-/// region; an optional [`Polygon`] captures a rotated or quadrilateral
-/// shape when the source produced one (OCR engines that emit 4-point
-/// polygons), and an optional page number addresses multi-page documents.
+/// An axis-aligned [`BoundingBox`] in pixel coordinates locates the region; an
+/// optional [`Polygon`] captures a rotated or quadrilateral shape when the
+/// source produced one (OCR engines that emit 4-point polygons), and an
+/// optional page number addresses multi-page documents.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

@@ -1,5 +1,5 @@
-//! End-to-end: shipped patterns + dictionaries against the
-//! KR-jurisdiction fixtures (`testdata/inputs/kr/<domain>.txt`).
+//! End-to-end: shipped patterns + dictionaries against the KR-jurisdiction
+//! fixtures (`testdata/inputs/kr/<domain>.txt`).
 
 mod fixtures;
 

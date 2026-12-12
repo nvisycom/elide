@@ -1,11 +1,10 @@
 //! [`Transcription`]: timestamped speech-to-text output addressable as text.
 //!
-//! A transcription is what makes audio *recognizable*: a recognizer reads
-//! its [`text`] like any other string, finds a match
-//! at a byte range, and [`resolve`]s that range back
-//! to the [`TimeSpan`] of the audio it was spoken in, via the per-word
-//! timings the transcription carries. The same shape serves any medium that
-//! turns a stream into timestamped text.
+//! A transcription is what makes audio *recognizable*: a recognizer reads its
+//! [`text`] like any other string, finds a match at a byte range, and
+//! [`resolve`]s that range back to the [`TimeSpan`] of the audio it was spoken
+//! in, via the per-word timings the transcription carries. The same shape
+//! serves any medium that turns a stream into timestamped text.
 //!
 //! [`text`]: Transcription::text
 //! [`resolve`]: Transcription::resolve
@@ -21,8 +20,8 @@ use serde::{Deserialize, Serialize};
 use super::AudioLocation;
 use crate::primitive::TimeSpan;
 
-/// Separator inserted between segments when building the flat transcript
-/// text, so adjacent segments don't run their words together.
+/// Separator inserted between segments when building the flat transcript text,
+/// so adjacent segments don't run their words together.
 const SEGMENT_SEPARATOR: &str = " ";
 
 /// A timestamped transcript of an audio clip, its text keyed by time span.
@@ -299,9 +298,9 @@ impl Transcription {
     /// when word timings are absent) to the end of the last, falling back to
     /// whole-segment spans without per-word timings. The speaker is carried
     /// through only when every overlapped segment shares it, a range that
-    /// crosses a speaker change is left speaker-less rather than mis-attributed.
-    /// `None` when the range overlaps no segment (out of bounds, or an empty
-    /// transcription), the caller drops such a match.
+    /// crosses a speaker change is left speaker-less rather than
+    /// mis-attributed. `None` when the range overlaps no segment (out of
+    /// bounds, or an empty transcription), the caller drops such a match.
     ///
     /// [`text`]: Self::text
     #[must_use]

@@ -3,12 +3,12 @@
 //! shared by docx, pptx, and xlsx.
 //!
 //! When metadata is treated as content, every OOXML package surfaces its
-//! property parts as metadata streams beside its body. Each stream yields
-//! one chunk per property field, labelled with what it is (an author, a
-//! timestamp, a company), applies each redaction to the field's value via
-//! [`write_at`] (the whole value, or the part a span narrows to), and rewrites
-//! the property XML with the edited fields, a field left blank removed, which
-//! the owning package's document writes back.
+//! property parts as metadata streams beside its body. Each stream yields one
+//! chunk per property field, labelled with what it is (an author, a timestamp,
+//! a company), applies each redaction to the field's value via [`write_at`]
+//! (the whole value, or the part a span narrows to), and rewrites the property
+//! XML with the edited fields, a field left blank removed, which the owning
+//! package's document writes back.
 //!
 //! [`Metadata`]: elide_core::modality::metadata::Metadata
 //! [`write_at`]: elide_core::modality::DataWriter::write_at
@@ -87,12 +87,11 @@ impl DocProps {
 #[derive(Debug, Component)]
 #[component(name = "elide.office.docprops")]
 pub(crate) struct DocPropsStream {
-    /// The property part's XML bytes as read, which every rewrite starts
-    /// from: a custom property is keyed by its position here, and one
-    /// dropped by a rewrite would shift those after it.
+    /// The property part's XML bytes as read, which every rewrite starts from:
+    /// a custom property is keyed by its position here, and one dropped by a
+    /// rewrite would shift those after it.
     original: Bytes,
-    /// Each field's value as edited so far, by key, the latest batch's
-    /// winning.
+    /// Each field's value as edited so far, by key, the latest batch's winning.
     edits: BTreeMap<String, String>,
     /// The property part's XML bytes, as edited so far.
     xml: Bytes,

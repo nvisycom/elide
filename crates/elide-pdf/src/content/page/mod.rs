@@ -1,7 +1,6 @@
-//! Redacting pages as images, behind the `render` feature: a page is
-//! rendered with what it must not show painted over, and written back as
-//! that one image, so none of its text, vector content, or images survives
-//! underneath.
+//! Redacting pages as images, behind the `render` feature: a page is rendered
+//! with what it must not show painted over, and written back as that one image,
+//! so none of its text, vector content, or images survives underneath.
 //!
 //! A page redacted from its render, a scanned page or one whose text layer
 //! can't be redacted, is redacted by the image pipeline on that render
@@ -27,9 +26,11 @@ use crate::pdf::{Edit, Pdf, Read, Redact};
 ///
 /// # Errors
 ///
-/// As [`Renders`](crate::pdf::render::Renders), and
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a fresh
-/// render is not the size of the one its regions were found on.
+/// As [`Renders`], and [`ErrorKind::Redaction`] if a fresh render is not the
+/// size of the one its regions were found on.
+///
+/// [`Renders`]: crate::pdf::render::Renders
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(crate) struct Repaint<'a> {
     pub(crate) scanned: &'a [ScannedPage],
     pub(crate) scale: f32,
@@ -43,17 +44,17 @@ impl Read for Repaint<'_> {
     }
 }
 
-/// Every page `pages` names replaced by its image: its whole content redrawn
-/// as that one image over the page's displayed area, so the page keeps its
-/// size.
+/// Every page `pages` names replaced by its image: its whole content redrawn as
+/// that one image over the page's displayed area, so the page keeps its size.
 ///
-/// **Fail-closed:** a replacement naming a page that does not exist refuses
-/// the whole rewrite rather than emitting a document with an unredacted page.
+/// **Fail-closed:** a replacement naming a page that does not exist refuses the
+/// whole rewrite rather than emitting a document with an unredacted page.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if a replacement
-/// could not be applied.
+/// [`ErrorKind::Redaction`] if a replacement could not be applied.
+///
+/// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(crate) struct PageRedaction<'a> {
     pub(crate) pages: &'a [PageReplacement],
 }
@@ -92,9 +93,10 @@ impl ScannedPage {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Redaction`](elide_core::ErrorKind::Redaction) if `render`
-    /// is not the size of the render the regions were found on, and as
-    /// [`PageReplacement::pixels`].
+    /// [`ErrorKind::Redaction`] if `render` is not the size of the render the
+    /// regions were found on, and as [`PageReplacement::pixels`].
+    ///
+    /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
     pub(crate) fn repainted(&self, mut render: RasterImage) -> Result<PageReplacement> {
         if render.dimensions() != ImageBuffer::dimensions_of(&self.painted)? {
             return Err(Error::redaction(format!(
@@ -124,8 +126,9 @@ impl PageReplacement {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
-    /// the pixels cannot be compressed.
+    /// [`ErrorKind::MalformedInput`] if the pixels cannot be compressed.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn pixels(number: u32, pixels: RasterImage) -> Result<Self> {
         let size = pixels.dimensions();
         let image = compressed(

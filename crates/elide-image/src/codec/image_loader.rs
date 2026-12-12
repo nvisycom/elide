@@ -1,5 +1,6 @@
 //! [`ImageDocumentLoader`]: decode image bytes into a document: the pixel
-//! stream, plus the `#exif` metadata stream when metadata is treated as content.
+//! stream, plus the `#exif` metadata stream when metadata is treated as
+//! content.
 
 use elide_codec::content::ContentData;
 use elide_codec::{Decoded, DocumentLoader, FormatId, StrippedContent};
@@ -18,10 +19,12 @@ use crate::modality::ImageFormat;
 /// as content.
 ///
 /// The policy's metadata disposition is applied here, before any part exists:
-/// [`KeepOnlyEssential`](Disposition::KeepOnlyEssential) strips the source
-/// container down to its render tags, and
-/// [`ScanAsContent`](Disposition::ScanAsContent) strips everything no
-/// surfaced field stands for and streams the surfaced EXIF fields.
+/// [`KeepOnlyEssential`] strips the source container down to its render tags,
+/// and [`ScanAsContent`] strips everything no surfaced field stands for and
+/// streams the surfaced EXIF fields.
+///
+/// [`KeepOnlyEssential`]: Disposition::KeepOnlyEssential
+/// [`ScanAsContent`]: Disposition::ScanAsContent
 pub struct ImageDocumentLoader {
     format_id: FormatId,
     format: ImageFormat,
@@ -206,8 +209,8 @@ mod tests {
         assert_ne!(painted.get_pixel(3, 3), image::Rgba([0, 0, 0, 255]));
     }
 
-    /// Stripping metadata happens at decode: the document is marked sanitized and
-    /// its output carries no GPS even when nothing is redacted.
+    /// Stripping metadata happens at decode: the document is marked sanitized
+    /// and its output carries no GPS even when nothing is redacted.
     #[tokio::test]
     async fn strip_removes_exif_at_decode() {
         let doc = decode(
@@ -253,9 +256,9 @@ mod tests {
         assert!(chunks.iter().any(|chunk| chunk.data.key == "GPSLatitude"));
     }
 
-    /// Removing a field clears its group from the image, and the `#exif`
-    /// stream follows: a sibling no redaction named is gone from it too, so a
-    /// later edit cannot write its old value back.
+    /// Removing a field clears its group from the image, and the `#exif` stream
+    /// follows: a sibling no redaction named is gone from it too, so a later
+    /// edit cannot write its old value back.
     #[tokio::test]
     async fn the_exif_stream_drops_a_cleared_sibling() {
         let jpeg = fixtures::jpeg_with_tags(false, &[("Make", "Nvisy"), ("Model", "Lens 1")]);
@@ -269,8 +272,8 @@ mod tests {
         assert_eq!(fixtures::text_tag(out.as_bytes(), "Model"), None);
     }
 
-    /// An unredacted image whose EXIF holds bytes no tag references is
-    /// returned without them, and passes the output check.
+    /// An unredacted image whose EXIF holds bytes no tag references is returned
+    /// without them, and passes the output check.
     #[tokio::test]
     async fn an_unredacted_image_drops_unreferenced_exif_bytes() {
         // Only the orientation, which a strip keeps, so it removes no tag; then

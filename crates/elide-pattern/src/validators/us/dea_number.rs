@@ -1,16 +1,16 @@
-//! US DEA (Drug Enforcement Administration) registration number
-//! checksum validator.
+//! US DEA (Drug Enforcement Administration) registration number checksum
+//! validator.
 //!
 //! See `assets/NOTICE.md` for third-party attribution.
 
 /// Return `true` if `value` is a valid DEA registration number.
 ///
-/// DEA numbers are 9 characters: two letters (the registration
-/// type and the surname initial) followed by seven digits, where
-/// the last digit is a checksum.
+/// DEA numbers are 9 characters: two letters (the registration type and the
+/// surname initial) followed by seven digits, where the last digit is a
+/// checksum.
 ///
-/// The check takes the odd-position digits `d1, d3, d5` and the
-/// even-position digits `d2, d4, d6`, then verifies that
+/// The check takes the odd-position digits `d1, d3, d5` and the even-position
+/// digits `d2, d4, d6`, then verifies that
 /// `(sum(odd) + 2 * sum(even)) % 10 == d7`.
 ///
 /// Whitespace and `-` separators are stripped before validation.

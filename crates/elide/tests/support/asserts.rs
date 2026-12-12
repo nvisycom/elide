@@ -7,9 +7,10 @@
 //! (no leading `&`). They are re-exported (`pub(crate) use`) so a test still
 //! brings them in with `use crate::support::asserts::assert_pii_removed;`.
 //!
-//! The entity-label assertions (`assert_label_present!` / `assert_label_absent!`)
-//! live in `elide_core` (behind its `fixtures` feature); tests import those
-//! directly with `use elide_core::assert_label_present;`.
+//! The entity-label assertions (`assert_label_present!` /
+//! `assert_label_absent!`) live in `elide_core` (behind its `fixtures`
+//! feature); tests import those directly with
+//! `use elide_core::assert_label_present;`.
 
 /// Assert that none of the given originals survives in the redacted output.
 ///

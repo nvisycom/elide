@@ -1,12 +1,14 @@
 //! [`Xlsx`]: an opened XLSX workbook, its cells extracted and redacted in place
-//! over the shared [`opc`](crate::opc) engine.
+//! over the shared [`opc`] engine.
 //!
 //! A workbook's user text lives in its worksheet cells, either as shared
 //! strings (`xl/sharedStrings.xml`, referenced by index) or inline strings (in
 //! the sheet itself). This facade reads those cells, addressed by sheet, row,
-//! and column, and rewrites them byte-faithfully. Redacting a shared-string cell
-//! *de-shares* it: the cell becomes an inline string carrying the redacted text,
-//! so the pooled value other cells still reference is left untouched.
+//! and column, and rewrites them byte-faithfully. Redacting a shared-string
+//! cell *de-shares* it: the cell becomes an inline string carrying the redacted
+//! text, so the pooled value other cells still reference is left untouched.
+//!
+//! [`opc`]: crate::opc
 
 mod coord;
 mod names;
@@ -44,8 +46,8 @@ const WORKBOOK_RELS_PART: &str = "xl/_rels/workbook.xml.rels";
 /// The well-known part path of the workbook's shared-string table.
 const SHARED_STRINGS_PART: &str = "xl/sharedStrings.xml";
 
-/// The XLSX format seam: maps each kind of part to the neutral [`PartRole`]
-/// the engine acts on.
+/// The XLSX format seam: maps each kind of part to the neutral [`PartRole`] the
+/// engine acts on.
 ///
 /// The worksheets and the shared-string table are cell parts, redacted through
 /// the cell model, their text outside the cells through the shared text path;
@@ -54,8 +56,9 @@ const SHARED_STRINGS_PART: &str = "xl/sharedStrings.xml";
 /// relationships parts external hyperlink targets, redacted through the shared
 /// text path; an embedding is binary; the document properties are a property
 /// part; everything else is structure. Sheet and table column names, data
-/// validation messages, and the other [text attributes](sanitize::TEXT_ATTRIBUTES)
-/// are redacted too.
+/// validation messages, and the other [text attributes] are redacted too.
+///
+/// [text attributes]: sanitize::TEXT_ATTRIBUTES
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct SheetFormat;
 
@@ -138,9 +141,12 @@ impl From<&Cell> for CellEdit {
 /// The cell edits landing in each sheet part, keyed by the cell they edit.
 type EditsByPart<'a> = HashMap<&'a PartPath, HashMap<CellCoord, &'a CellEdit>>;
 
-/// An opened XLSX workbook: its parts read once, ready to read its
-/// [`cells`](Xlsx::cells) and [`extract`](Xlsx::extract) its content outside
-/// them, or [`rewrite`](Xlsx::rewrite) them back to bytes.
+/// An opened XLSX workbook: its parts read once, ready to read its [`cells`]
+/// and [`extract`] its content outside them, or [`rewrite`] them back to bytes.
+///
+/// [`cells`]: Xlsx::cells
+/// [`extract`]: Xlsx::extract
+/// [`rewrite`]: Xlsx::rewrite
 #[derive(Debug, Clone)]
 pub(crate) struct Xlsx {
     package: Package,
@@ -149,16 +155,17 @@ pub(crate) struct Xlsx {
 }
 
 impl Xlsx {
-    /// Open an XLSX from its bytes, reading every part and resolving its sheets.
+    /// Open an XLSX from its bytes, reading every part and resolving its
+    /// sheets.
     ///
     /// # Errors
     ///
-    /// - [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the
-    ///   bytes are not a zip;
-    /// - [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the
-    ///   workbook part is missing;
-    /// - [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if the workbook
-    ///   or its relationships are malformed.
+    /// - [`ErrorKind::MalformedInput`] if the bytes are not a zip;
+    /// - [`ErrorKind::MalformedInput`] if the workbook part is missing;
+    /// - [`ErrorKind::MalformedInput`] if the workbook or its relationships are
+    ///   malformed.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn open(document: &[u8]) -> Result<Self> {
         let package = Package::open(document, &SheetFormat)?;
         let workbook = package
@@ -182,20 +189,23 @@ impl Xlsx {
     /// Every text-bearing cell of the workbook, addressed by sheet name and
     /// zero-based cell coordinates.
     ///
-    /// A shared-string cell resolves its text through the shared-string table; an
-    /// inline-string or cached-formula-string cell carries its text directly.
-    /// Numeric, boolean, and other typed cells hold no free text and are skipped.
+    /// A shared-string cell resolves its text through the shared-string table;
+    /// an inline-string or cached-formula-string cell carries its text
+    /// directly. Numeric, boolean, and other typed cells hold no free text and
+    /// are skipped.
     ///
-    /// **Fail-closed:** a sheet the workbook references but does not contain is an
-    /// error, not a silently-skipped part, so a workbook can never report a
+    /// **Fail-closed:** a sheet the workbook references but does not contain is
+    /// an error, not a silently-skipped part, so a workbook can never report a
     /// successful extraction while an unread worksheet's text survives.
     ///
     /// # Errors
     ///
-    /// - [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a
-    ///   referenced worksheet part is missing;
-    /// - [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a sheet or the
-    ///   shared-string table is not UTF-8 or is malformed.
+    /// - [`ErrorKind::MalformedInput`] if a referenced worksheet part is
+    ///   missing;
+    /// - [`ErrorKind::MalformedInput`] if a sheet or the shared-string table is
+    ///   not UTF-8 or is malformed.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn cells(&self) -> Result<Vec<Cell>> {
         let shared = self.shared_strings()?;
         let mut cells = Vec::new();
@@ -237,13 +247,15 @@ impl Xlsx {
     /// The raw bytes of the part at `path`, or `None` if the workbook has no
     /// such part. For a caller parsing a property part (`docProps/*`) before
     /// deciding what to redact, then feeding edited bytes back through
-    /// [`rewrite`](Xlsx::rewrite).
+    /// [`rewrite`].
+    ///
+    /// [`rewrite`]: Xlsx::rewrite
     pub(crate) fn part_bytes(&self, path: &str) -> Option<Bytes> {
         self.package.part_bytes(path)
     }
 
-    /// Rewrite cell `edits`, splice `text` replacements into the workbook's text
-    /// outside its cells (the defined names, comments, drawings, charts,
+    /// Rewrite cell `edits`, splice `text` replacements into the workbook's
+    /// text outside its cells (the defined names, comments, drawings, charts,
     /// relationship targets, text attributes, and the cell parts' own text
     /// outside their cells), and replace whole embedding and document-property
     /// `parts`, re-packing every other part byte-for-byte.
@@ -259,8 +271,11 @@ impl Xlsx {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if an edit or replacement cannot be applied, or
-    /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if a sheet cannot be read.
+    /// [`ErrorKind::Processing`] if an edit or replacement cannot be applied,
+    /// or [`ErrorKind::MalformedInput`] if a sheet cannot be read.
+    ///
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn rewrite(
         &self,
         edits: &[CellEdit],
@@ -316,8 +331,9 @@ impl Xlsx {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Processing`](elide_core::ErrorKind::Processing) if an edit
-    /// names an unknown sheet.
+    /// [`ErrorKind::Processing`] if an edit names an unknown sheet.
+    ///
+    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     fn edits_by_part<'a>(&'a self, edits: &'a [CellEdit]) -> Result<EditsByPart<'a>> {
         let mut by_part: EditsByPart<'a> = HashMap::new();
         for edit in edits {
@@ -397,10 +413,10 @@ impl Xlsx {
 
     /// Blank every shared-string entry that, after the de-share edits in
     /// `by_part` over the cell parts' current text (`spliced`, or as the
-    /// package holds it), no `t="s"` cell references any longer, so an
-    /// orphaned pooled value cannot survive in the output. Returns the
-    /// shared-string part and its rewritten text, or `None` if nothing is
-    /// orphaned (or the workbook has no shared-string table).
+    /// package holds it), no `t="s"` cell references any longer, so an orphaned
+    /// pooled value cannot survive in the output. Returns the shared-string
+    /// part and its rewritten text, or `None` if nothing is orphaned (or the
+    /// workbook has no shared-string table).
     ///
     /// An orphaned entry is blanked to an empty `<si><t></t></si>` in place, so
     /// every other entry keeps its index and the still-referenced strings are

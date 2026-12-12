@@ -1,5 +1,5 @@
-//! [`Truncate`]: physically remove the middle of a value, keeping a
-//! prefix and/or suffix. Distinct from [`Mask`], which preserves length.
+//! [`Truncate`]: physically remove the middle of a value, keeping a prefix
+//! and/or suffix. Distinct from [`Mask`], which preserves length.
 //!
 //! [`Mask`]: crate::operators::Mask
 
@@ -25,12 +25,11 @@ use crate::operators::{Attempt, TryOperator};
 ///
 /// A value the kept regions already cover (or overlap) cannot be truncated
 /// without revealing all of it, so [`Truncate`] is a [`TryOperator`] and
-/// *declines* it. Used directly as an [`Operator`] it erases a declined
-/// value (the safe default); wrap it in [`WithFallback`] to choose a
-/// different treatment.
+/// *declines* it. Used directly as an [`Operator`] it erases a declined value
+/// (the safe default); wrap it in [`WithFallback`] to choose a different
+/// treatment.
 ///
 /// [`WithFallback`]: crate::operators::WithFallback
-///
 /// [`Mask`]: crate::operators::Mask
 #[derive(Debug, Clone, Copy, Default, Component)]
 #[component(name = "truncate", version = "1.0.0")]
@@ -56,8 +55,8 @@ pub struct Truncate {
 }
 
 impl Truncate {
-    /// Keep the first `keep_prefix` and last `keep_suffix` characters,
-    /// dropping the middle.
+    /// Keep the first `keep_prefix` and last `keep_suffix` characters, dropping
+    /// the middle.
     pub fn new(keep_prefix: usize, keep_suffix: usize) -> Self {
         Self {
             keep_prefix,

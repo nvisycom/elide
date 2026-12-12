@@ -11,8 +11,8 @@ use exifkit::{Exif, Strip};
 ///
 /// Only fields whose value is text a recognizer can read are surfaced. A
 /// vendor's binary maker note cannot be, so it is never surfaced and is
-/// stripped under every disposition. How a field renders is in `value`, and
-/// the entity label it carries in `entity`.
+/// stripped under every disposition. How a field renders is in `value`, and the
+/// entity label it carries in `entity`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Field {
     GpsLatitude,
@@ -121,8 +121,8 @@ impl Field {
         }
     }
 
-    /// Remove from `exif` everything a redaction of the field must: its
-    /// group, or its own tag.
+    /// Remove from `exif` everything a redaction of the field must: its group,
+    /// or its own tag.
     pub(super) fn clear(self, exif: &mut Exif) {
         match self.group() {
             Some(group) => {
@@ -134,8 +134,8 @@ impl Field {
         }
     }
 
-    /// Whether the field holds arbitrary ASCII text, so a redaction can write
-    /// a replacement: not a coordinate, a timestamp in its fixed format, or a
+    /// Whether the field holds arbitrary ASCII text, so a redaction can write a
+    /// replacement: not a coordinate, a timestamp in its fixed format, or a
     /// user comment with its character-code prefix. Such a field is removed
     /// instead of overwritten.
     const fn takes_text(self) -> bool {
@@ -145,13 +145,13 @@ impl Field {
         )
     }
 
-    /// The text that holds `value` as the field's new value, or `None` when
-    /// the field cannot hold arbitrary text ([`takes_text`]) or `value` is
-    /// blank, which is no field at all.
+    /// The text that holds `value` as the field's new value, or `None` when the
+    /// field cannot hold arbitrary text ([`takes_text`]) or `value` is blank,
+    /// which is no field at all.
     ///
-    /// The fields hold ASCII (EXIF 2.32, 4.6.2), so a covered value's marks
-    /// are written as `X`, and a value that is still not ASCII, which the
-    /// field can't hold as written, removes it too.
+    /// The fields hold ASCII (EXIF 2.32, 4.6.2), so a covered value's marks are
+    /// written as `X`, and a value that is still not ASCII, which the field
+    /// can't hold as written, removes it too.
     ///
     /// [`takes_text`]: Self::takes_text
     pub(super) fn written(self, value: &str) -> Option<String> {
@@ -164,12 +164,11 @@ impl Field {
 }
 
 /// Whether `tag` stays when an image's metadata is reduced: it lays out,
-/// orients or colours the pixels, holds the EXIF structure together, or is
-/// read by one of the `surfaced` fields. Every other tag cannot reach
-/// detection, so it goes: a maker note, vendor and unknown tags, and the
-/// members of a field's group no field reads (a lens serial beside a camera's
-/// make, a destination beside a position, a modify date beside a capture
-/// time).
+/// orients or colours the pixels, holds the EXIF structure together, or is read
+/// by one of the `surfaced` fields. Every other tag cannot reach detection, so
+/// it goes: a maker note, vendor and unknown tags, and the members of a field's
+/// group no field reads (a lens serial beside a camera's make, a destination
+/// beside a position, a modify date beside a capture time).
 ///
 /// A surfaced tag stays only in the IFD it belongs to, the one its field is
 /// read from: a copy elsewhere (misplaced, or on another TIFF page) reached no

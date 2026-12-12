@@ -1,11 +1,10 @@
 //! Shared audio redaction over a decoded interleaved sample buffer.
 //!
-//! Both formats decode to interleaved samples, redact, then re-encode.
-//! The redaction itself is format- and sample-type-agnostic: given a
-//! [`TimeSpan`], it silences or removes the corresponding span of the
-//! buffer. Callers must apply a batch in descending time order so a
-//! [`Removed`] span doesn't shift the indices
-//! of spans not yet applied.
+//! Both formats decode to interleaved samples, redact, then re-encode. The
+//! redaction itself is format- and sample-type-agnostic: given a [`TimeSpan`],
+//! it silences or removes the corresponding span of the buffer. Callers must
+//! apply a batch in descending time order so a [`Removed`] span doesn't shift
+//! the indices of spans not yet applied.
 //!
 //! [`Removed`]: AudioReplacement::Removed
 
@@ -22,8 +21,8 @@ const MICROS_PER_SECOND: u128 = 1_000_000;
 /// Maps a normalized amplitude in `-1.0..=1.0` onto the concrete sample
 /// representation, so tone synthesis stays format-agnostic.
 pub(crate) trait ToneSample {
-    /// Convert a normalized `-1.0..=1.0` amplitude to this sample type,
-    /// scaled so that `1.0` maps to `full_scale`.
+    /// Convert a normalized `-1.0..=1.0` amplitude to this sample type, scaled
+    /// so that `1.0` maps to `full_scale`.
     ///
     /// `full_scale` is the container's peak magnitude, which is not always the
     /// Rust type's `MAX`: a 24-bit WAV decodes into `i32` but a written sample
@@ -85,12 +84,12 @@ impl<S> Pcm<S> {
     /// Frame-aligned interleaved-sample index for a microsecond offset.
     ///
     /// `micros * sample_rate * channels / 1_000_000`, computed with the
-    /// multiplication first (in `u128`) so the per-sample resolution isn't
-    /// lost to integer truncation, then rounded down to a whole frame and
-    /// clamped to the buffer. Aligning to the channel stride keeps every
-    /// channel of a frame mapped to the same instant, so a span silences or
-    /// removes whole frames together: an index landing mid-frame would drain an
-    /// odd sample count and swap the channels for the rest of the clip.
+    /// multiplication first (in `u128`) so the per-sample resolution isn't lost
+    /// to integer truncation, then rounded down to a whole frame and clamped to
+    /// the buffer. Aligning to the channel stride keeps every channel of a
+    /// frame mapped to the same instant, so a span silences or removes whole
+    /// frames together: an index landing mid-frame would drain an odd sample
+    /// count and swap the channels for the rest of the clip.
     fn index(&self, micros: u64) -> usize {
         let stride = self.channels.max(1) as usize;
         let raw =
@@ -141,8 +140,8 @@ impl<S: Default + Clone + ToneSample> Pcm<S> {
     }
 }
 
-/// The inputs to tone synthesis, grouped so [`tone`] stays a two-argument
-/// call over the span it writes.
+/// The inputs to tone synthesis, grouped so [`tone`] stays a two-argument call
+/// over the span it writes.
 struct ToneSpec {
     hz: f32,
     amplitude: f32,
@@ -155,10 +154,10 @@ struct ToneSpec {
 
 /// Overwrite `span` with a synthesized tone.
 ///
-/// `frame_offset` is the interleaved index of the span's first sample, used
-/// so phase is continuous from the clip's start (no click at the boundary).
-/// All channels of a frame get the same value; the same instant maps to the
-/// same phase.
+/// `frame_offset` is the interleaved index of the span's first sample, used so
+/// phase is continuous from the clip's start (no click at the boundary). All
+/// channels of a frame get the same value; the same instant maps to the same
+/// phase.
 fn tone<S: ToneSample>(span: &mut [S], frame_offset: usize, spec: ToneSpec) {
     let channels = spec.channels.max(1) as usize;
     let amplitude = spec.amplitude.clamp(0.0, 1.0);

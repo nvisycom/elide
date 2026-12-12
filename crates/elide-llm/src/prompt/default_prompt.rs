@@ -1,11 +1,10 @@
-//! [`DefaultPrompt`]: the shipped [`Prompt`] impl, covering both
-//! [`Text`] and [`Image`].
+//! [`DefaultPrompt`]: the shipped [`Prompt`] impl, covering both [`Text`] and
+//! [`Image`].
 //!
-//! Each impl renders the user prompt wording: shared system instructions,
-//! the target labels, and the caller's tags. The source payload (text,
-//! image bytes) is attached to the provider message by the backend, and
-//! the structured response shape is fixed per modality, so this is pure
-//! wording.
+//! Each impl renders the user prompt wording: shared system instructions, the
+//! target labels, and the caller's tags. The source payload (text, image bytes)
+//! is attached to the provider message by the backend, and the structured
+//! response shape is fixed per modality, so this is pure wording.
 //!
 //! [`Text`]: elide_core::modality::text::Text
 //! [`Image`]: elide_image::modality::Image

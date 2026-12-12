@@ -1,6 +1,6 @@
-//! The HTML allowlist: the elements and attributes a browser renders, in
-//! HTML and in the SVG and MathML it embeds, and what anything else is
-//! recorded as when the rebuild leaves it out.
+//! The HTML allowlist: the elements and attributes a browser renders, in HTML
+//! and in the SVG and MathML it embeds, and what anything else is recorded as
+//! when the rebuild leaves it out.
 //!
 //! Element and attribute names are compared lowercased, as a browser matches
 //! them in an HTML document.
@@ -15,8 +15,8 @@ use crate::engine::meta::MetaTag;
 use crate::engine::tag::{HtmlAttribute, keyword};
 use crate::references::{CharacterReferences, decoded};
 
-/// The vocabulary an element is read in: HTML, or the SVG or MathML a
-/// document embeds with an `<svg>` or `<math>` element.
+/// The vocabulary an element is read in: HTML, or the SVG or MathML a document
+/// embeds with an `<svg>` or `<math>` element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Space {
     Html,
@@ -24,10 +24,10 @@ pub(super) enum Space {
     Math,
 }
 
-/// HTML elements that render: the document structure, the elements of a
-/// page's body, and the presentational ones a browser still renders. A
-/// `<meta>`, `<link>`, or `<style>` is kept only when it neither describes nor
-/// loads (see [`element`]).
+/// HTML elements that render: the document structure, the elements of a page's
+/// body, and the presentational ones a browser still renders. A `<meta>`,
+/// `<link>`, or `<style>` is kept only when it neither describes nor loads (see
+/// [`element`]).
 const HTML_ELEMENTS: &[&str] = &[
     "a",
     "abbr",
@@ -342,8 +342,8 @@ const HTML_GLOBAL: &[&str] = &[
     "xmlns",
 ];
 
-/// SVG presentation attributes whose value a browser reads as CSS that may
-/// name an image or a resource: a `url()` in them loads like one in a style.
+/// SVG presentation attributes whose value a browser reads as CSS that may name
+/// an image or a resource: a `url()` in them loads like one in a style.
 const SVG_CSS_ATTRIBUTES: &[&str] = &[
     "clip-path",
     "color-profile",
@@ -971,8 +971,8 @@ pub(super) fn opens(own: Space, name: &str, self_closing: bool) -> bool {
     }
 }
 
-/// Whether the element `name` in `space` ends SVG or MathML, so a browser
-/// reads it as HTML.
+/// Whether the element `name` in `space` ends SVG or MathML, so a browser reads
+/// it as HTML.
 pub(super) fn breaks_out(space: Space, name: &str, attributes: &[HtmlAttribute<'_>]) -> bool {
     if space == Space::Html {
         return false;
@@ -990,11 +990,11 @@ pub(super) fn breaks_out(space: Space, name: &str, attributes: &[HtmlAttribute<'
 /// element `element` (lowercased) read in `space` is left out as, or `None`
 /// when it is copied: an `on*` event handler or a URL that runs script, a URL
 /// the page loads from a server, a `ping` that reports a followed link, inline
-/// style or an SVG presentation attribute read as CSS that loads from a
-/// server, and anything else that no reader of the page sees.
+/// style or an SVG presentation attribute read as CSS that loads from a server,
+/// and anything else that no reader of the page sees.
 ///
-/// The value is read with its character references decoded, as a browser
-/// reads it; CSS reads its line breaks, which a URL parser drops.
+/// The value is read with its character references decoded, as a browser reads
+/// it; CSS reads its line breaks, which a URL parser drops.
 pub(super) fn attribute(
     space: Space,
     element: &str,
@@ -1033,8 +1033,8 @@ pub(super) fn attribute(
     (!allowed && !key.starts_with("aria-")).then_some(HiddenContent::ApplicationData)
 }
 
-/// The HTML elements whose body a browser reads as text with references
-/// decoded (RCDATA), never as markup.
+/// The HTML elements whose body a browser reads as text with references decoded
+/// (RCDATA), never as markup.
 const RCDATA_ELEMENTS: &[&str] = &["textarea", "title"];
 
 /// The HTML elements whose body a browser reads as text as written, never as
@@ -1059,8 +1059,8 @@ pub(super) fn rcdata_element(name: &str) -> Option<&'static str> {
         .copied()
 }
 
-/// The HTML element `name` (lowercased), when a browser reads its body as
-/// text up to its end tag: an RCDATA or a raw-text one.
+/// The HTML element `name` (lowercased), when a browser reads its body as text
+/// up to its end tag: an RCDATA or a raw-text one.
 pub(super) fn text_element(name: &str) -> Option<&'static str> {
     RCDATA_ELEMENTS
         .iter()
@@ -1069,9 +1069,9 @@ pub(super) fn text_element(name: &str) -> Option<&'static str> {
         .copied()
 }
 
-/// Whether the SVG or MathML element `name` (lowercased) read in `space` is
-/// one whose content a browser reads as HTML: an SVG `foreignObject`, `desc`,
-/// or `title`, and a MathML token element.
+/// Whether the SVG or MathML element `name` (lowercased) read in `space` is one
+/// whose content a browser reads as HTML: an SVG `foreignObject`, `desc`, or
+/// `title`, and a MathML token element.
 pub(super) fn integration_point(space: Space, name: &str) -> bool {
     match space {
         Space::Html => false,
@@ -1080,15 +1080,15 @@ pub(super) fn integration_point(space: Space, name: &str) -> bool {
     }
 }
 
-/// Whether the element `name` (lowercased), started in a MathML token
-/// element, stays MathML where any other element is read as HTML.
+/// Whether the element `name` (lowercased), started in a MathML token element,
+/// stays MathML where any other element is read as HTML.
 pub(super) fn stays_math(name: &str) -> bool {
     matches!(name, "mglyph" | "malignmark")
 }
 
 /// Whether the start tag `start` (lowercased) closes an open HTML element
-/// `open` that holds nothing else open: the end tags HTML lets a document
-/// leave out.
+/// `open` that holds nothing else open: the end tags HTML lets a document leave
+/// out.
 pub(super) fn closes(open: &str, start: &str) -> bool {
     match open {
         "p" => P_CLOSERS.contains(&start),
@@ -1184,14 +1184,14 @@ const SCOPED_ENDS: &[&str] = &[
     "ul",
 ];
 
-/// The HTML elements that bound the scope an end tag looks for its element
-/// in, and a `<select>`, whose content is read by other rules.
+/// The HTML elements that bound the scope an end tag looks for its element in,
+/// and a `<select>`, whose content is read by other rules.
 const SCOPE_BOUNDS: &[&str] = &[
     "applet", "caption", "html", "marquee", "object", "select", "table", "td", "template", "th",
 ];
 
-/// The HTML elements a browser stops at when it looks for the element an
-/// end tag outside [`SCOPED_ENDS`] closes, so the tag closes nothing.
+/// The HTML elements a browser stops at when it looks for the element an end
+/// tag outside [`SCOPED_ENDS`] closes, so the tag closes nothing.
 const SPECIAL: &[&str] = &[
     "address",
     "applet",
@@ -1279,15 +1279,15 @@ const SPECIAL: &[&str] = &[
     "xmp",
 ];
 
-/// The HTML formatting elements, which a browser reopens past an element
-/// that closed them.
+/// The HTML formatting elements, which a browser reopens past an element that
+/// closed them.
 const FORMATTING: &[&str] = &[
     "a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u",
 ];
 
-/// Whether the HTML element `inner`, open inside the HTML element whose end
-/// tag is `end` (both lowercased), keeps a browser from reading that tag as
-/// its end.
+/// Whether the HTML element `inner`, open inside the HTML element whose end tag
+/// is `end` (both lowercased), keeps a browser from reading that tag as its
+/// end.
 fn keeps_end(end: &str, inner: &str) -> bool {
     if !SCOPED_ENDS.contains(&end) {
         return SPECIAL.contains(&inner);
@@ -1297,9 +1297,9 @@ fn keeps_end(end: &str, inner: &str) -> bool {
         || (end == "li" && matches!(inner, "ol" | "ul"))
 }
 
-/// Whether the elements `above` (innermost first, each with the vocabulary
-/// it is read in), open inside the element the end tag `end` (lowercased)
-/// names, read in `target`, keep a browser from reading the tag as its end.
+/// Whether the elements `above` (innermost first, each with the vocabulary it
+/// is read in), open inside the element the end tag `end` (lowercased) names,
+/// read in `target`, keep a browser from reading the tag as its end.
 ///
 /// SVG and MathML close by name from the current element, while it and all
 /// passed are theirs. Past an HTML element, HTML's rules read the tag: an
@@ -1327,8 +1327,8 @@ pub(super) fn keeps_open<'a>(
 }
 
 /// Whether the HTML end tag `end` (lowercased), closing its element past the
-/// elements `above` it (innermost first), closes just those, as a browser
-/// does: none reopens, and none keeps the tag from closing its element.
+/// elements `above` it (innermost first), closes just those, as a browser does:
+/// none reopens, and none keeps the tag from closing its element.
 pub(super) fn closes_cleanly<'a>(end: &str, above: impl Iterator<Item = &'a str>) -> bool {
     let mut above = above.peekable();
     if above.peek().is_none() {
@@ -1371,8 +1371,8 @@ const LEGACY_NAMES: &[&str] = &[
 ];
 
 /// The text a browser reads `tail` as, a `&` and the letters, digits, or `#`
-/// after it that end a text: a number, or the longest name it reads without
-/// its `;`, decoded, the rest as written.
+/// after it that end a text: a number, or the longest name it reads without its
+/// `;`, decoded, the rest as written.
 pub(super) fn text_reference(tail: &str) -> String {
     let rest = &tail[1..];
     if rest.starts_with('#') {

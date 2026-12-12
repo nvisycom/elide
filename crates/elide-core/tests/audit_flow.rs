@@ -1,7 +1,6 @@
-//! End-to-end shape test: two recognizers find the same entity, a
-//! fusion combines them into one audited entity, exercising the
-//! modality-generic model and the audit DAG the way the toolkit
-//! fusion step would.
+//! End-to-end shape test: two recognizers find the same entity, a fusion
+//! combines them into one audited entity, exercising the modality-generic model
+//! and the audit DAG the way the toolkit fusion step would.
 
 use std::assert_matches;
 
@@ -262,8 +261,8 @@ fn operator_trait_shape() {
     use elide_core::primitive::ComponentId;
     use elide_core::redaction::{LeakProfile, Operator, Treatment};
 
-    /// A trivial `[LABEL]`-style replace operator, to exercise the
-    /// trait shape and the pure `Replacement` model.
+    /// A trivial `[LABEL]`-style replace operator, to exercise the trait shape
+    /// and the pure `Replacement` model.
     #[derive(Component)]
     #[component(name = "replace", version = "1.0.0")]
     struct Replace;

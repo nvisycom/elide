@@ -1,12 +1,11 @@
-//! Finnish Henkilötunnus (HETU) personal identity code
-//! validator.
+//! Finnish Henkilötunnus (HETU) personal identity code validator.
 //!
-//! 11 characters: 6-digit date, century separator, 3-digit
-//! serial, and a control character. The century separator
-//! encodes the century of birth (1800s, 1900s, 2000s) via the
-//! sets documented by Digi- ja väestötietovirasto. The control
-//! character is the index of `int(date concatenated with serial)
-//! mod 31` into the alphabet `0123456789ABCDEFHJKLMNPRSTUVWXY`.
+//! 11 characters: 6-digit date, century separator, 3-digit serial, and a
+//! control character. The century separator encodes the century of birth
+//! (1800s, 1900s, 2000s) via the sets documented by Digi- ja
+//! väestötietovirasto. The control character is the index of
+//! `int(date concatenated with serial) mod 31` into the alphabet
+//! `0123456789ABCDEFHJKLMNPRSTUVWXY`.
 
 const CONTROL_TABLE: &[u8; 31] = b"0123456789ABCDEFHJKLMNPRSTUVWXY";
 

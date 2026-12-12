@@ -1,14 +1,17 @@
-//! The detection layers a caller can configure on an [`Analyzer`](crate::analyzer::Analyzer).
+//! The detection layers a caller can configure on an [`Analyzer`].
 //!
 //! An analyzer runs its recognizers, then reshapes the findings through a stack
-//! of [`Layer`](elide::detection::Layer)s — reconcile (merge or arbitrate
+//! of [`Layer`][elide::detection::Layer]s — reconcile (merge or arbitrate
 //! overlaps), then filter (drop low-confidence findings). This module exposes
 //! those layers as opaque [`Layer`]s built by [`Layer::filter`],
 //! [`Layer::reconcile_same_label`], and [`Layer::reconcile_cross_label`].
 //!
-//! A [`Layer`](elide::detection::Layer) is modality-generic — one layer works on
-//! any stage — so a [`Layer`] handle is unbranded, unlike the enricher and
+//! A [`Layer`][elide::detection::Layer] is modality-generic — one layer works
+//! on any stage — so a [`Layer`] handle is unbranded, unlike the enricher and
 //! recognizer handles.
+//!
+//! [`Analyzer`]: crate::analyzer::Analyzer
+//! [elide::detection::Layer]: elide::detection::Layer
 
 use elide::detection::Analyzer;
 use elide::detection::filter::{Discard, ThresholdLayer};
@@ -46,8 +49,8 @@ pub enum ExclusiveTiebreaker {
 #[derive(Deserialize, Tsify)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CrossLabelConfig {
-    /// Structural arbitration: overlaps at or above an IoU `iou` (default `0.5`)
-    /// are a conflict, ties to the higher confidence.
+    /// Structural arbitration: overlaps at or above an IoU `iou` (default
+    /// `0.5`) are a conflict, ties to the higher confidence.
     Structural {
         /// The IoU at or above which a non-nested overlap is a conflict.
         iou: Option<f32>,
@@ -103,15 +106,18 @@ enum DiscardKind {
 ///
 /// Built with [`Layer::filter`], [`Layer::reconcile_same_label`],
 /// [`Layer::reconcile_cross_label`], [`Layer::discard_all`], or
-/// [`Layer::discard_out_of_scope`], and consumed by
-/// [`Analyzer::layer`](crate::analyzer::Analyzer::layer). One class wraps every
-/// layer kind; a layer applies to any modality, so the handle is unbranded.
+/// [`Layer::discard_out_of_scope`], and consumed by [`Analyzer::layer`]. One
+/// class wraps every layer kind; a layer applies to any modality, so the handle
+/// is unbranded.
+///
+/// [`Analyzer::layer`]: crate::analyzer::Analyzer::layer
 #[wasm_bindgen]
 pub struct Layer(LayerKind);
 
 #[wasm_bindgen]
 impl Layer {
-    /// Build a filter layer that drops findings below `threshold` (in `[0, 1]`).
+    /// Build a filter layer that drops findings below `threshold` (in
+    /// `[0, 1]`).
     ///
     /// # Errors
     ///
@@ -161,10 +167,10 @@ impl Layer {
         Ok(Self(LayerKind::CrossLabel(kind)))
     }
 
-    /// Build a layer that leaves everything the layers after it drop out of
-    /// the analysis, instead of returning it, unredacted, with a `dropped`
-    /// reason beside the findings. Like any layer, it wraps only the layers
-    /// added after it: add it first to cover every layer.
+    /// Build a layer that leaves everything the layers after it drop out of the
+    /// analysis, instead of returning it, unredacted, with a `dropped` reason
+    /// beside the findings. Like any layer, it wraps only the layers added
+    /// after it: add it first to cover every layer.
     #[wasm_bindgen(js_name = discardAll)]
     pub fn discard_all() -> Layer {
         Self(LayerKind::Discard(DiscardKind::All))
@@ -172,9 +178,9 @@ impl Layer {
 
     /// Build a layer that leaves out what the request's catalog drops (a label
     /// it does not declare), keeping what the other layers drop. The catalog
-    /// runs innermost, so it works wherever it is added. An entity another
-    /// lost an overlap to stays, so that drop's `supersededBy` names an
-    /// entity in the analysis.
+    /// runs innermost, so it works wherever it is added. An entity another lost
+    /// an overlap to stays, so that drop's `supersededBy` names an entity in
+    /// the analysis.
     #[wasm_bindgen(js_name = discardOutOfScope)]
     pub fn discard_out_of_scope() -> Layer {
         Self(LayerKind::Discard(DiscardKind::OutOfScope))
@@ -191,9 +197,10 @@ impl Layer {
     ///
     /// The analyzer stores each layer by concrete type (there is no boxed
     /// `Layer` it accepts), so this matches the kind and adds the built layer
-    /// directly. Every concrete layer implements
-    /// [`Layer`](elide::detection::Layer) for all modalities, so one handle
-    /// serves any stage.
+    /// directly. Every concrete layer implements [`Layer`] for all modalities,
+    /// so one handle serves any stage.
+    ///
+    /// [`Layer`]: elide::detection::Layer
     pub(crate) fn apply<M: Modality>(self, analyzer: Analyzer<M>) -> Analyzer<M> {
         match self.0 {
             LayerKind::Filter(threshold) => analyzer.with_layer(ThresholdLayer::new(threshold)),

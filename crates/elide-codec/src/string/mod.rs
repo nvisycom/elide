@@ -1,8 +1,8 @@
 //! String extension traits the text-shaped streams build on.
 //!
 //! Derive context words from a structural name ([`ContextWords`]), join a
-//! mark's pieces into one span ([`ContiguousSpan`]), refuse a batch whose
-//! spans overlap ([`DisjointSpans`]), and splice a redaction into a byte range
+//! mark's pieces into one span ([`ContiguousSpan`]), refuse a batch whose spans
+//! overlap ([`DisjointSpans`]), and splice a redaction into a byte range
 //! ([`RedactRange`]).
 
 mod context_words;

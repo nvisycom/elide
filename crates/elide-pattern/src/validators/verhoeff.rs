@@ -1,8 +1,7 @@
 //! Verhoeff checksum tables and helper.
 //!
-//! Verhoeff is a dihedral-group-based checksum that detects all
-//! single-digit and most transposition errors. Used by Indian
-//! Aadhaar and Nigerian NIN.
+//! Verhoeff is a dihedral-group-based checksum that detects all single-digit
+//! and most transposition errors. Used by Indian Aadhaar and Nigerian NIN.
 
 const D: [[u32; 10]; 10] = [
     [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
@@ -28,8 +27,8 @@ const P: [[u32; 10]; 8] = [
     [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
 ];
 
-/// Return `true` when `digits` (already validated as ASCII
-/// digits) passes the Verhoeff checksum.
+/// Return `true` when `digits` (already validated as ASCII digits) passes the
+/// Verhoeff checksum.
 pub(super) fn verhoeff(digits: &str) -> bool {
     let mut c = 0u32;
     for (i, ch) in digits.chars().rev().enumerate() {

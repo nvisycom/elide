@@ -1,9 +1,8 @@
 //! End-to-end MP3 codec round-trip: decode → analyze → anonymize → encode.
 //!
-//! Recognition reads a transcript an `SttEnricher` stamps onto the call;
-//! the mock STT backend transcribes nothing, so nothing is detected and the
-//! clip round-trips unchanged, exercising the whole audio path on real
-//! MP3 bytes.
+//! Recognition reads a transcript an `SttEnricher` stamps onto the call; the
+//! mock STT backend transcribes nothing, so nothing is detected and the clip
+//! round-trips unchanged, exercising the whole audio path on real MP3 bytes.
 
 use elide::Result;
 

@@ -34,10 +34,10 @@ pub(super) fn product<R: RngExt + ?Sized>(locale: Locale, rng: &mut R) -> String
 }
 
 /// Public company-registry identifier: an opaque numeric id whose width is
-/// meaningful, so preserve the original's digit count (default 8).
-/// Upper bound on a source-derived identifier width: `Original` forwards the
-/// original's digit count without a domain limit, and a pathologically long
-/// source would otherwise drive an unbounded allocation in [`digits`].
+/// meaningful, so preserve the original's digit count (default 8). Upper bound
+/// on a source-derived identifier width: `Original` forwards the original's
+/// digit count without a domain limit, and a pathologically long source would
+/// otherwise drive an unbounded allocation in [`digits`].
 const MAX_ID_WIDTH: u32 = 32;
 
 pub(super) fn company_id<R: RngExt + ?Sized>(original: &Original<'_>, rng: &mut R) -> String {

@@ -1,9 +1,10 @@
-//! JSON Schema generation smoke tests for the image modality's `schema` feature.
+//! JSON Schema generation smoke tests for the image modality's `schema`
+//! feature.
 //!
 //! Proves the `JsonSchema` derives compile and produce a usable schema for the
 //! image types, and that the generic `Entity<Image>` / `AuditLog<Image>` schema
-//! names carry the modality prefix so they don't collide with another modality's
-//! in a combined OpenAPI document.
+//! names carry the modality prefix so they don't collide with another
+//! modality's in a combined OpenAPI document.
 
 #![cfg(feature = "schema")]
 
@@ -45,8 +46,9 @@ fn geometry_schema_names_carry_coordinate_suffix() {
 }
 
 /// A document holding both coordinate variants of a primitive keeps them as
-/// distinct, coordinate-consistent `$defs`, with no schemars auto-disambiguation
-/// suffix and each box referencing its own coordinate's point.
+/// distinct, coordinate-consistent `$defs`, with no schemars
+/// auto-disambiguation suffix and each box referencing its own coordinate's
+/// point.
 #[test]
 fn geometry_variants_share_defs_without_collision() {
     #[derive(JsonSchema)]

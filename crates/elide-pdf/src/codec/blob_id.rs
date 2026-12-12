@@ -21,8 +21,8 @@ impl BlobId {
     ///
     /// # Errors
     ///
-    /// [`NotFound`] for an id that names no blob of a PDF: a part the
-    /// document never surfaced is never silently skipped on encode.
+    /// [`NotFound`] for an id that names no blob of a PDF: a part the document
+    /// never surfaced is never silently skipped on encode.
     ///
     /// [`NotFound`]: elide_core::ErrorKind::NotFound
     pub(super) fn parse(id: &str) -> Result<Self> {

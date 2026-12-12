@@ -41,8 +41,8 @@ impl AudioStream {
 
     /// Check that `location` starts within the clip.
     ///
-    /// The duration is rounded down, so a location starting in the clip's
-    /// last, partial millisecond is within it.
+    /// The duration is rounded down, so a location starting in the clip's last,
+    /// partial millisecond is within it.
     ///
     /// # Errors
     ///

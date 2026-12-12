@@ -1,9 +1,9 @@
 //! [`LlmModality`]: the per-modality binding the LLM path is generic over.
 //!
 //! Ties a [`Modality`] to its structured candidate item (the `T` rig's
-//! `Extractor` produces) and to how that batch becomes entities. The
-//! backend names the candidate shape from `M` alone; the recognizer lifts
-//! the batch into entities through `M`, so both stay fully generic.
+//! `Extractor` produces) and to how that batch becomes entities. The backend
+//! names the candidate shape from `M` alone; the recognizer lifts the batch
+//! into entities through `M`, so both stay fully generic.
 
 mod image;
 mod localize;
@@ -24,9 +24,9 @@ use crate::candidates::{Candidates, ImageCandidate, TextCandidate};
 /// Ties a modality to the candidate item the model produces and to how a
 /// candidate batch lifts into entities.
 pub trait LlmModality: Modality + Sized {
-    /// The per-candidate item the model fills in (e.g. a text candidate or
-    /// an image candidate). [`Candidates<Self::Item>`] is the structured
-    /// shape rig's `Extractor` is constrained to.
+    /// The per-candidate item the model fills in (e.g. a text candidate or an
+    /// image candidate). [`Candidates<Self::Item>`] is the structured shape
+    /// rig's `Extractor` is constrained to.
     type Item: JsonSchema + for<'a> Deserialize<'a> + Serialize + Send + Sync + 'static;
 
     /// Lift an extracted candidate batch into entities, in this modality's
@@ -40,8 +40,7 @@ pub trait LlmModality: Modality + Sized {
 
 const TARGET: &str = "elide_llm::modality";
 
-/// Default confidence assigned to a candidate when the model didn't score
-/// it.
+/// Default confidence assigned to a candidate when the model didn't score it.
 const DEFAULT_CONFIDENCE: f64 = 0.5;
 
 /// Builds the entities of one recognizer call, attributed to the call's model.
@@ -54,8 +53,8 @@ pub struct Lifter<'a> {
 }
 
 impl<'a> Lifter<'a> {
-    /// A lifter for one call, its audit events naming the `recognizer` and
-    /// the `model` it asked.
+    /// A lifter for one call, its audit events naming the `recognizer` and the
+    /// `model` it asked.
     pub fn new(recognizer: &'a ComponentId, model: &'a ModelId) -> Self {
         Self {
             recognizer,
@@ -64,9 +63,9 @@ impl<'a> Lifter<'a> {
         }
     }
 
-    /// The entity for one candidate's `finding` at `location`, or `None`
-    /// (with a warning) when its confidence is NaN. An unscored candidate
-    /// gets the default confidence; one out of `0.0..=1.0` is clamped into it.
+    /// The entity for one candidate's `finding` at `location`, or `None` (with
+    /// a warning) when its confidence is NaN. An unscored candidate gets the
+    /// default confidence; one out of `0.0..=1.0` is clamped into it.
     pub fn entity<M: Modality>(
         &self,
         finding: Finding,
@@ -134,9 +133,9 @@ impl From<ImageCandidate> for Finding {
 ///
 /// A model names its clusters with handles of its own (`c1`, `person_1`, a
 /// name), which repeat across calls. Prefixing each with a fresh id per call
-/// keeps the mentions of one call's cluster together while two calls'
-/// clusters never share an [`EntityCoRef`], so a surrogate keyed on it never
-/// links unrelated entities.
+/// keeps the mentions of one call's cluster together while two calls' clusters
+/// never share an [`EntityCoRef`], so a surrogate keyed on it never links
+/// unrelated entities.
 struct CorefScope(Uuid);
 
 impl CorefScope {

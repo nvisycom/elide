@@ -23,9 +23,9 @@ pub(super) struct Span {
 /// A decoded PDF's text pages and the redactions recorded on them.
 #[derive(Debug)]
 pub(super) struct PdfState {
-    /// Each page redacted by deleting its glyphs: its text with the map back
-    /// to the glyphs that drew it. A page redacted from its render instead
-    /// has none.
+    /// Each page redacted by deleting its glyphs: its text with the map back to
+    /// the glyphs that drew it. A page redacted from its render instead has
+    /// none.
     blocks: Vec<TextBlock>,
     /// The scale the rendered pages were rendered at.
     #[cfg(feature = "render")]
@@ -139,8 +139,8 @@ impl PdfState {
         Ok(())
     }
 
-    /// The decoded `pdf` with the recorded redactions and `plan`'s
-    /// blobs applied, as bytes; the document itself when nothing changes.
+    /// The decoded `pdf` with the recorded redactions and `plan`'s blobs
+    /// applied, as bytes; the document itself when nothing changes.
     ///
     /// # Errors
     ///

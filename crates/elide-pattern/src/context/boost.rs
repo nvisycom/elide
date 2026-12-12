@@ -1,5 +1,5 @@
-//! The context pass: lift each match whose rule's keywords or anchor are
-//! found near it.
+//! The context pass: lift each match whose rule's keywords or anchor are found
+//! near it.
 
 use std::ops::Range;
 
@@ -50,8 +50,8 @@ struct Window<'a> {
 }
 
 impl<'a> Window<'a> {
-    /// `text`, with the `tokens` in it, starting at `offset` in the
-    /// recognized text.
+    /// `text`, with the `tokens` in it, starting at `offset` in the recognized
+    /// text.
     fn new(text: &'a str, tokens: &'a [Token], offset: usize) -> Self {
         Self {
             text,
@@ -208,8 +208,8 @@ impl Booster<'_> {
             .find(|hit| !context.word_boundary || is_whole_word(window.text, hit))
     }
 
-    /// The text around `range` searched for keywords. Uses the token stream when
-    /// tokens reach the match, and Unicode word segmentation of the text
+    /// The text around `range` searched for keywords. Uses the token stream
+    /// when tokens reach the match, and Unicode word segmentation of the text
     /// otherwise.
     fn window(&self, range: &Range<usize>) -> Window<'_> {
         let tokens = self
@@ -226,8 +226,8 @@ impl Booster<'_> {
         }
     }
 
-    /// The byte range of the window around `range`, for testing whether an anchor
-    /// neighbour falls inside it.
+    /// The byte range of the window around `range`, for testing whether an
+    /// anchor neighbour falls inside it.
     fn window_bounds(&self, range: &Range<usize>) -> Range<usize> {
         let window = self.window(range);
         window.offset..window.offset + window.text.len()

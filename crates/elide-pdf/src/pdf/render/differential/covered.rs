@@ -1,5 +1,5 @@
-//! Covered text against PDFium: a covered span's glyphs are deleted, and
-//! every other character stays exactly where PDFium drew it before.
+//! Covered text against PDFium: a covered span's glyphs are deleted, and every
+//! other character stays exactly where PDFium drew it before.
 
 use elide_core::primitive::Color;
 
@@ -9,9 +9,9 @@ use crate::fixtures::{DocBuilder, Page, type1};
 use crate::pdf::Pdf;
 use crate::sanitize::Rebuild;
 
-/// PDFium draws every character a cover leaves where it drew it before,
-/// through character and word spacing, horizontal scaling, a `TJ` array's
-/// kerns and a line `'` shows; none of the covered text is left.
+/// PDFium draws every character a cover leaves where it drew it before, through
+/// character and word spacing, horizontal scaling, a `TJ` array's kerns and a
+/// line `'` shows; none of the covered text is left.
 #[test]
 #[ignore = "requires the native PDFium library at runtime"]
 fn covered_text_stays_where_pdfium_drew_it() {

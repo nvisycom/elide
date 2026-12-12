@@ -60,8 +60,8 @@ fn redacting_keeps_only_the_surfaced_fields() {
     assert!(!edited.text.contains("Jane Roe"));
 }
 
-/// A document type declaration is refused before the root and inside an
-/// element being removed alike.
+/// A document type declaration is refused before the root and inside an element
+/// being removed alike.
 #[test]
 fn stripping_refuses_a_document_type() {
     let declared = r#"<!DOCTYPE d [<!ENTITY x "Jane">]><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"/>"#;
@@ -90,10 +90,10 @@ fn strict_property_parts_keep_only_the_surfaced_fields() {
     assert!(!edited.text.contains("Unnamed"));
 }
 
-/// Every piece of text `xml` carries that no field of it reads: text,
-/// CDATA, an entity reference, or a processing instruction outside a
-/// surfaced field, or anything a field holds that its value leaves out.
-/// A heading's count is structure, written from the titles it groups.
+/// Every piece of text `xml` carries that no field of it reads: text, CDATA, an
+/// entity reference, or a processing instruction outside a surfaced field, or
+/// anything a field holds that its value leaves out. A heading's count is
+/// structure, written from the titles it groups.
 fn unread(xml: &str) -> Vec<String> {
     let read: Vec<(String, String)> = fields(xml.as_bytes())
         .into_iter()
@@ -149,8 +149,8 @@ fn unread(xml: &str) -> Vec<String> {
     unread
 }
 
-/// `raw` with its unsurfaced properties removed, asserting that what is
-/// left is all read and that removing again changes nothing.
+/// `raw` with its unsurfaced properties removed, asserting that what is left is
+/// all read and that removing again changes nothing.
 fn surfaced_only(raw: &str) -> String {
     let text = UnsurfacedProperties
         .apply(raw)
@@ -195,8 +195,8 @@ fn a_heading_entry_of_no_text_type_is_removed() {
     );
 }
 
-/// Each heading keeps its count, written as the titles it groups: the
-/// titles kept, taken in order, the last heading taking the rest.
+/// Each heading keeps its count, written as the titles it groups: the titles
+/// kept, taken in order, the last heading taking the rest.
 #[test]
 fn a_heading_keeps_a_count_of_the_titles_it_groups() {
     let app = |counts: [&str; 2], titles: &str| {
@@ -227,8 +227,8 @@ fn a_heading_keeps_a_count_of_the_titles_it_groups() {
 }
 
 /// A field is its name in its own vocabulary: the same name in another
-/// namespace is no field, and an element in an unreviewed namespace, or
-/// in none, is neither read nor kept, even inside a field.
+/// namespace is no field, and an element in an unreviewed namespace, or in
+/// none, is neither read nor kept, even inside a field.
 #[test]
 fn a_field_is_matched_by_its_namespace() {
     let core = r#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:v="urn:vendor"><v:title>Jane Roe</v:title><cp:title>John Doe</cp:title><dc:title>Plan</dc:title><dc:subject>a<v:x>Ada</v:x>b</dc:subject><dc:description>c<note xmlns="">Jane</note>d</dc:description></cp:coreProperties>"#;
@@ -266,8 +266,8 @@ fn a_heading_count_reads_its_character_data() {
     }
 }
 
-/// Where a cut joins text into a `]]>`, its `>` is written as a
-/// reference, the value read as before.
+/// Where a cut joins text into a `]]>`, its `>` is written as a reference, the
+/// value read as before.
 #[test]
 fn a_cut_joining_text_keeps_it_well_formed() {
     let core = r#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>a]]<?pi x?>>b</dc:title></cp:coreProperties>"#;
@@ -317,8 +317,7 @@ fn an_entity_no_field_resolves_is_removed() {
 }
 
 /// An HTML entity resolves to nothing, as any entity XML does not define,
-/// whatever quick-xml features the build unifies: it is neither read nor
-/// kept.
+/// whatever quick-xml features the build unifies: it is neither read nor kept.
 #[test]
 fn an_html_entity_is_read_as_nothing_and_removed() {
     let core = r#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Jos&eacute; Roe</dc:creator></cp:coreProperties>"#;
@@ -579,8 +578,8 @@ fn a_dropped_custom_property_leaves_the_rest_numbered() {
     }
 }
 
-/// An empty custom property keeps a pid of its own beside a renumbered
-/// one, and an edit naming no field leaves the pids as written.
+/// An empty custom property keeps a pid of its own beside a renumbered one, and
+/// an edit naming no field leaves the pids as written.
 #[test]
 fn custom_property_pids_never_repeat_and_stay_put_without_a_drop() {
     let custom = br#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="7" name="Client"><vt:lpwstr>Jane Roe</vt:lpwstr></property><property pid="2" name="A"/><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="5" name="B"><vt:lpwstr>x</vt:lpwstr></property></Properties>"#;
@@ -598,8 +597,8 @@ fn custom_property_pids_never_repeat_and_stay_put_without_a_drop() {
     assert_eq!(pids.len(), 2, "{text}");
 }
 
-/// An overwritten custom property with no typed value is dropped, and
-/// the next one numbered into its place.
+/// An overwritten custom property with no typed value is dropped, and the next
+/// one numbered into its place.
 #[test]
 fn an_overwritten_property_without_a_value_leaves_no_gap() {
     let custom = br#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="Client"></property><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="3" name="Team"><vt:lpwstr>Ops</vt:lpwstr></property></Properties>"#;
@@ -756,8 +755,8 @@ fn a_named_entity_reference_is_read_and_stripped() {
     assert!(!text.contains(" B"), "value text leaked past strip: {text}");
 }
 
-/// Text repeating a surfaced value is unread outside the field that
-/// surfaces it.
+/// Text repeating a surfaced value is unread outside the field that surfaces
+/// it.
 #[test]
 fn a_repeated_value_outside_its_field_is_unread() {
     let app = format!("{EXTENDED}<Company>Ada</Company>Ada</Properties>");

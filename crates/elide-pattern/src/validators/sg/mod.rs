@@ -1,7 +1,7 @@
 //! Post-match validators for Singaporean identifiers: the NRIC and the UEN.
 //!
-//! Registered under the [`ValidatorRegistry::builtin`] set with
-//! dotted names, `"sg.nric"`, `"sg.uen"`.
+//! Registered under the [`ValidatorRegistry::builtin`] set with dotted names,
+//! `"sg.nric"`, `"sg.uen"`.
 //!
 //! [`ValidatorRegistry::builtin`]: super::ValidatorRegistry::builtin
 

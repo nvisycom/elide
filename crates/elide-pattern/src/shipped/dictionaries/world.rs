@@ -1,9 +1,8 @@
-//! Universal dictionaries, apply regardless of jurisdiction or
-//! language.
+//! Universal dictionaries, apply regardless of jurisdiction or language.
 //!
-//! These are brand-name lists whose terms transcend locale.
-//! Cryptocurrency names (`Bitcoin`, `Ethereum`) and tickers
-//! (`BTC`, `ETH`) are the same string in every language.
+//! These are brand-name lists whose terms transcend locale. Cryptocurrency
+//! names (`Bitcoin`, `Ethereum`) and tickers (`BTC`, `ETH`) are the same string
+//! in every language.
 
 use super::shipped_dictionary;
 use crate::Dictionary;

@@ -47,15 +47,14 @@ impl TextRecognizable for Image {
         artifact.map(Layout::text)
     }
 
-    /// Resolve an OCR-text byte `range` to the region of the image it
-    /// covers.
+    /// Resolve an OCR-text byte `range` to the region of the image it covers.
     ///
     /// Unlike the byte-based text modalities, an image location is a 2-D
-    /// region, so `locate` resolves `range` immediately against the OCR
-    /// word boxes in the [`Layout`] rather than deferring to a lift. Returns
-    /// `None` when the range resolves to nothing (an empty layout, or out of
-    /// bounds), there is no region to address, so the caller drops the match
-    /// rather than emit a placeless entity.
+    /// region, so `locate` resolves `range` immediately against the OCR word
+    /// boxes in the [`Layout`] rather than deferring to a lift. Returns `None`
+    /// when the range resolves to nothing (an empty layout, or out of bounds),
+    /// there is no region to address, so the caller drops the match rather than
+    /// emit a placeless entity.
     fn locate(
         range: Range<usize>,
         _data: &ImageData,

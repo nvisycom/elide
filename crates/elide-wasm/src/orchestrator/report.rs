@@ -1,6 +1,8 @@
-//! The [`Report`] an [`Orchestrator`](super::Orchestrator) run hands back to
-//! JavaScript: the redacted blob and the entities it found, in `Tsify`-generated
-//! TypeScript shapes.
+//! The [`Report`] an [`Orchestrator`] run hands back to JavaScript: the
+//! redacted blob and the entities it found, in `Tsify`-generated TypeScript
+//! shapes.
+//!
+//! [`Orchestrator`]: super::Orchestrator
 
 use std::ops::Range;
 
@@ -33,9 +35,9 @@ pub enum Modality {
 /// One detected entity, in the shape the JavaScript side consumes.
 ///
 /// `Tsify` generates the matching TypeScript `interface`. `location` is a
-/// discriminated union keyed by `kind`, so a caller narrows it to the modality's
-/// coordinate space (a text byte span, an image box, an audio time span, a
-/// tabular cell).
+/// discriminated union keyed by `kind`, so a caller narrows it to the
+/// modality's coordinate space (a text byte span, an image box, an audio time
+/// span, a tabular cell).
 #[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct Entity {
@@ -49,8 +51,8 @@ pub struct Entity {
     pub label: String,
     /// Where the entity sits, in its modality's coordinate space.
     pub location: Location,
-    /// The text the entity matched, as it was before redaction: a span of
-    /// text, the part of a cell or metadata value, or the words OCR read or a
+    /// The text the entity matched, as it was before redaction: a span of text,
+    /// the part of a cell or metadata value, or the words OCR read or a
     /// transcript holds. Absent when nothing textual matched, like a region a
     /// vision model boxed.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -71,14 +73,14 @@ pub struct Entity {
     /// How the entity was redacted; absent when no rule redacted it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub redaction: Option<Redaction>,
-    /// Why detection left the entity out of its findings; absent for a
-    /// finding. A dropped entity is not redacted.
+    /// Why detection left the entity out of its findings; absent for a finding.
+    /// A dropped entity is not redacted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dropped: Option<Dropped>,
 }
 
-/// Why detection left an entity out: the layer that dropped it, and the
-/// entity that won over it.
+/// Why detection left an entity out: the layer that dropped it, and the entity
+/// that won over it.
 #[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct Dropped {
@@ -126,8 +128,8 @@ pub enum LeakProfile {
     /// The value can be recovered given the right metadata: an encryption key,
     /// or the candidates against a hash.
     Recoverable,
-    /// Part of the value survives: some of its content (masked digits, a
-    /// date's year, a blur) or its extent (a cover's length, a box's size).
+    /// Part of the value survives: some of its content (masked digits, a date's
+    /// year, a blur) or its extent (a cover's length, a box's size).
     Partial,
     /// Nothing of the value survives.
     Irrecoverable,
@@ -206,8 +208,8 @@ pub enum Location {
     Metadata {
         /// The field's key.
         key: String,
-        /// The byte span of the field's value the entity covers; absent for
-        /// the whole value.
+        /// The byte span of the field's value the entity covers; absent for the
+        /// whole value.
         #[serde(skip_serializing_if = "Option::is_none")]
         span: Option<Span>,
     },
@@ -242,8 +244,8 @@ pub struct Rendered {
     pub rects: Vec<Rect>,
 }
 
-/// A region of a page, as fractions of its width and height from its
-/// top-left corner.
+/// A region of a page, as fractions of its width and height from its top-left
+/// corner.
 #[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct Rect {
@@ -432,19 +434,20 @@ pub struct CharsetRead {
 /// The outcome of a run: the redacted blob, its findings, and what was
 /// stripped.
 ///
-/// It mirrors the toolkit's own `Report`: every entity it detected, the
-/// hidden content it stripped, and the charsets its text parts were read in.
+/// It mirrors the toolkit's own `Report`: every entity it detected, the hidden
+/// content it stripped, and the charsets its text parts were read in.
 ///
-/// `redacted` is the re-encoded document in the same format as the input, as raw
-/// bytes; the caller decodes it however it consumed the input (a `Blob`, a data
-/// URL, text). `entities` lists every entity the pipeline detected.
+/// `redacted` is the re-encoded document in the same format as the input, as
+/// raw bytes; the caller decodes it however it consumed the input (a `Blob`, a
+/// data URL, text). `entities` lists every entity the pipeline detected.
 #[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
     /// The input re-encoded with every matched entity redacted, as raw bytes.
     ///
-    /// `serde_bytes` makes this cross as a `Uint8Array` (serde's `serialize_bytes`,
-    /// which serde-wasm-bindgen renders as one) rather than a plain `number[]`.
+    /// `serde_bytes` makes this cross as a `Uint8Array` (serde's
+    /// `serialize_bytes`, which serde-wasm-bindgen renders as one) rather than
+    /// a plain `number[]`.
     #[serde(with = "serde_bytes")]
     #[tsify(type = "Uint8Array")]
     pub redacted: Vec<u8>,

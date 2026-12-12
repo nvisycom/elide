@@ -144,9 +144,9 @@ async fn a_shared_operator_serves_several_rules() {
     assert_eq!(doc.text(), " ");
 }
 
-/// Operators chosen at run time (as a policy layer would from config) attach
-/// as trait objects: a `Box<dyn DynOperator>` and an `Arc<dyn DynOperator>`
-/// are each an `Operator`.
+/// Operators chosen at run time (as a policy layer would from config) attach as
+/// trait objects: a `Box<dyn DynOperator>` and an `Arc<dyn DynOperator>` are
+/// each an `Operator`.
 #[tokio::test]
 async fn operators_chosen_at_run_time_attach_as_trait_objects() {
     let mut doc = TextDoc::new("alice bob");

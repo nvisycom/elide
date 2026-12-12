@@ -1,5 +1,5 @@
-//! [`LlmModality`] for [`Text`]: localize each text candidate into a byte
-//! range and build the entity.
+//! [`LlmModality`] for [`Text`]: localize each text candidate into a byte range
+//! and build the entity.
 
 use elide_core::entity::Entity;
 use elide_core::modality::text::{Text, TextData, TextLocation};
@@ -57,8 +57,8 @@ mod tests {
         )
     }
 
-    /// One call's mentions of a cluster share an id; the same handle in
-    /// another call is a different cluster.
+    /// One call's mentions of a cluster share an id; the same handle in another
+    /// call is a different cluster.
     #[test]
     fn coreference_ids_are_scoped_to_the_call() {
         let text = "Alice met Bob";

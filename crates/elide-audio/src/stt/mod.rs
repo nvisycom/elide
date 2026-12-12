@@ -1,23 +1,25 @@
 //! Speech-to-text: transcribe an audio clip so text recognizers can read it.
 //!
-//! Enriches the call with a
-//! [`Transcription`](crate::modality::Transcription).
+//! Enriches the call with a [`Transcription`].
 //!
-//! An STT backend is a [`Backend`](elide_core::backend::Backend) whose request is
-//! [`SttRequest`] and whose response is [`SttResponse`]. It covers every STT
-//! engine: hosted APIs that emit a single full-clip segment (OpenAI Whisper),
-//! hosted APIs that emit diarized multi-speaker segments (Deepgram, AssemblyAI),
-//! local/self-hosted inference services, and the in-process test stub. Each turns
-//! a request (audio bytes + optional hints) into a response of ordered
-//! [`TranscriptSegment`](crate::modality::TranscriptSegment)s, so its output
-//! drops straight onto the call's artifacts with no remapping. The
-//! [`SttEnricher`] drives a backend per call and stamps the recognized
-//! [`Transcription`](crate::modality::Transcription) onto the audio so a
-//! recognizer can read it. The no-op `MockBackend` is behind `mocks`.
+//! An STT backend is a [`Backend`] whose request is [`SttRequest`] and whose
+//! response is [`SttResponse`]. It covers every STT engine: hosted APIs that
+//! emit a single full-clip segment (OpenAI Whisper), hosted APIs that emit
+//! diarized multi-speaker segments (Deepgram, AssemblyAI), local/self-hosted
+//! inference services, and the in-process test stub. Each turns a request
+//! (audio bytes + optional hints) into a response of ordered
+//! [`TranscriptSegment`]s, so its output drops straight onto the call's
+//! artifacts with no remapping. The [`SttEnricher`] drives a backend per call
+//! and stamps the recognized [`Transcription`] onto the audio so a recognizer
+//! can read it. The no-op `MockBackend` is behind `mocks`.
 //!
-//! Confidence values **must** be normalised to `0.0..=1.0` before being placed on
-//! a segment or word; a backend whose upstream API uses a different scale converts
-//! before returning.
+//! Confidence values **must** be normalised to `0.0..=1.0` before being placed
+//! on a segment or word; a backend whose upstream API uses a different scale
+//! converts before returning.
+//!
+//! [`Transcription`]: crate::modality::Transcription
+//! [`Backend`]: elide_core::backend::Backend
+//! [`TranscriptSegment`]: crate::modality::TranscriptSegment
 
 mod enricher;
 #[cfg(any(test, feature = "mocks"))]

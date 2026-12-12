@@ -1,6 +1,8 @@
-//! CSV loader: decode bytes to text, auto-detect the delimiter, parse rows
-//! into a [`CsvHandler`], and strip the terminal control sequences in each
-//! cell ([`control`]).
+//! CSV loader: decode bytes to text, auto-detect the delimiter, parse rows into
+//! a [`CsvHandler`], and strip the terminal control sequences in each cell
+//! ([`control`]).
+//!
+//! [`control`]: crate::control
 
 use csv::{ReaderBuilder, StringRecord};
 use elide_codec::content::{Charset, ContentData};
@@ -11,9 +13,9 @@ use elide_core::{Error, Result};
 use super::handler::{CsvData, CsvHandler};
 use crate::loaded::Loaded;
 
-/// Loader for delimited text. Parses with the [`csv`] crate, treating the
-/// first row as headers and auto-detecting the field delimiter unless one
-/// is set. Produces one leaf document per input.
+/// Loader for delimited text. Parses with the [`csv`] crate, treating the first
+/// row as headers and auto-detecting the field delimiter unless one is set.
+/// Produces one leaf document per input.
 #[derive(Debug)]
 pub(crate) struct CsvLoader {
     /// Whether the first row is a header row. Defaults to `true`.
@@ -34,7 +36,9 @@ impl CsvLoader {
     }
 
     /// The handler over `content`'s rows, each cell without its terminal
-    /// control sequences ([`control`](crate::control)).
+    /// control sequences ([`control`]).
+    ///
+    /// [`control`]: crate::control
     pub(crate) fn load(&self, content: ContentData) -> Result<Loaded<CsvHandler>> {
         let (text, charset) = Charset::read(&content, None)?;
         let trailing_newline = text.ends_with('\n');
@@ -97,9 +101,9 @@ impl DocumentLoader for CsvLoader {
 
 /// Guess the field delimiter from the first few lines.
 ///
-/// Scores each candidate by how consistently it appears across lines
-/// (every row of a real delimited file has the same field count), then by
-/// total occurrences. Defaults to a comma when nothing stands out.
+/// Scores each candidate by how consistently it appears across lines (every row
+/// of a real delimited file has the same field count), then by total
+/// occurrences. Defaults to a comma when nothing stands out.
 fn detect_delimiter(text: &str) -> u8 {
     const CANDIDATES: [u8; 4] = *b",\t;|";
     let lines: Vec<&str> = text.lines().take(5).filter(|l| !l.is_empty()).collect();

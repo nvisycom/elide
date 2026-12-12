@@ -1,17 +1,16 @@
-//! [`NerRecognizer`]: unified NER recognizer that drives any
-//! NER backend.
+//! [`NerRecognizer`]: unified NER recognizer that drives any NER backend.
 //!
 //! Holds its NER backend `B`. On each `recognize` call it asks the backend for
-//! spans of the call's catalog labels (`None` when the catalog is empty, leaving
-//! the backend to emit what it natively produces), then emits an entity for
-//! every canonical span the backend returns. Restricting them to the catalog is
-//! the analyzer's job, after reconciliation. Which labels a model supports and
-//! which it ignores are properties of the model, so they are backend
-//! decorators ([`LabelScoped`], [`LabelExcluded`]), not recognizer settings.
+//! spans of the call's catalog labels (`None` when the catalog is empty,
+//! leaving the backend to emit what it natively produces), then emits an entity
+//! for every canonical span the backend returns. Restricting them to the
+//! catalog is the analyzer's job, after reconciliation. Which labels a model
+//! supports and which it ignores are properties of the model, so they are
+//! backend decorators ([`LabelScoped`], [`LabelExcluded`]), not recognizer
+//! settings.
 //!
-//! Implements [`Recognizer<Text>`] so it composes with the
-//! rest of the platform through the same trait every other text
-//! recognizer uses.
+//! Implements [`Recognizer<Text>`] so it composes with the rest of the platform
+//! through the same trait every other text recognizer uses.
 //!
 //! [`LabelScoped`]: crate::backend::LabelScoped
 //! [`LabelExcluded`]: crate::backend::LabelExcluded
@@ -38,8 +37,8 @@ const TARGET: &str = "elide_ner::recognition";
 ///
 /// Generic over its backend `B`: any [`Backend`] whose request is
 /// [`NerRequest`] and whose response is [`NerResponse`]. Each entity's audit
-/// event names the model its response came from, so entities stay attributed
-/// to the model that answered behind a router.
+/// event names the model its response came from, so entities stay attributed to
+/// the model that answered behind a router.
 #[derive(Clone, Component)]
 pub struct NerRecognizer<B> {
     /// Recognizer name, its id; the crate name unless set.
@@ -55,7 +54,9 @@ where
     B: Backend<Request = NerRequest, Response = NerResponse>,
 {
     /// A NER recognizer over `backend`, named after the crate until
-    /// [`with_name`](Self::with_name) sets another.
+    /// [`with_name`] sets another.
+    ///
+    /// [`with_name`]: Self::with_name
     #[must_use]
     pub fn new(backend: B) -> Self {
         Self {
@@ -75,7 +76,8 @@ where
 
 #[cfg(any(test, feature = "mocks"))]
 impl NerRecognizer<MockBackend> {
-    /// A NER recognizer over the no-op [`MockBackend`], which produces no spans.
+    /// A NER recognizer over the no-op [`MockBackend`], which produces no
+    /// spans.
     ///
     /// [`MockBackend`]: crate::backend::MockBackend
     #[cfg_attr(docsrs, doc(cfg(feature = "mocks")))]
@@ -86,8 +88,9 @@ impl NerRecognizer<MockBackend> {
 }
 
 impl<B> NerRecognizer<B> {
-    /// Recognizer name: the one set with [`with_name`](Self::with_name), or the
-    /// crate name.
+    /// Recognizer name: the one set with [`with_name`], or the crate name.
+    ///
+    /// [`with_name`]: Self::with_name
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
@@ -164,9 +167,9 @@ where
 }
 
 /// The entities for the spans of `response`, located in `subject` and
-/// attributed to the `recognizer` running the response's model. A
-/// span whose range can't be placed in the medium (an OCR/transcript range no
-/// enrichment covers) is dropped.
+/// attributed to the `recognizer` running the response's model. A span whose
+/// range can't be placed in the medium (an OCR/transcript range no enrichment
+/// covers) is dropped.
 fn entities<M: TextRecognizable>(
     response: &NerResponse,
     subject: &Subject<M>,
@@ -293,8 +296,8 @@ mod tests {
         assert!(out.iter().all(|entities| entities.len() == 1));
     }
 
-    /// Entities name the recognizer that found them, as `with_name` set it,
-    /// on the single and the batch path alike.
+    /// Entities name the recognizer that found them, as `with_name` set it, on
+    /// the single and the batch path alike.
     #[tokio::test]
     async fn entities_name_their_recognizer() {
         let recognizer = NerRecognizer::new(BatchCounting::default()).with_name("ner-clinical");
@@ -315,8 +318,8 @@ mod tests {
     }
 
     /// A backend that shorts the batch must error, not silently leave the tail
-    /// subjects unrecognized: those subjects would keep an empty entity list and
-    /// their PII would go undetected with no error.
+    /// subjects unrecognized: those subjects would keep an empty entity list
+    /// and their PII would go undetected with no error.
     #[tokio::test]
     async fn recognize_batch_rejects_a_short_response() {
         let recognizer = NerRecognizer::new(MockBackend::new().with_dropped_responses(1));

@@ -1,5 +1,5 @@
-//! What an HTML `<meta>` tag is: one that renders the page, or a metadata
-//! field labelled by its name.
+//! What an HTML `<meta>` tag is: one that renders the page, or a metadata field
+//! labelled by its name.
 
 use elide_core::entity::{LabelRef, builtins};
 
@@ -85,10 +85,11 @@ impl MetaTag {
     }
 
     /// Whether the tag renders the page: the viewport, or a tag naming no field
-    /// that sets a rendering `http-equiv` directive or only the character set. A
-    /// tag that names any other field is that field, whatever else it sets, and a
-    /// character set beside a `content` is no reason to keep that content. A tag
-    /// repeating a classifying attribute never renders, whichever copy is read.
+    /// that sets a rendering `http-equiv` directive or only the character set.
+    /// A tag that names any other field is that field, whatever else it sets,
+    /// and a character set beside a `content` is no reason to keep that
+    /// content. A tag repeating a classifying attribute never renders,
+    /// whichever copy is read.
     pub(crate) fn renders(&self) -> bool {
         if self.repeats_classifying() {
             return false;
@@ -107,9 +108,11 @@ impl MetaTag {
     /// What the tag's `content` is, or `None` when the tag renders the page
     /// rather than describing it.
     ///
-    /// The field is named by its `name`, `property`, `itemprop`, or `http-equiv`.
-    /// A name this table does not know is still a field, labelled
-    /// [`UNRESOLVED`](builtins::UNRESOLVED).
+    /// The field is named by its `name`, `property`, `itemprop`, or
+    /// `http-equiv`. A name this table does not know is still a field, labelled
+    /// [`UNRESOLVED`].
+    ///
+    /// [`UNRESOLVED`]: builtins::UNRESOLVED
     pub(crate) fn label(&self) -> Option<LabelRef> {
         if self.renders() {
             return None;

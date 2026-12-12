@@ -11,11 +11,11 @@ use crate::{Error, Result};
 
 /// A well-formed [BCP 47] language tag, such as `en`, `en-US`, or `zh-Hant-HK`.
 ///
-/// Wraps [`oxilangtag::LanguageTag`] over a [`HipStr`] backing store, so
-/// short tags (the overwhelming common case) stay inline without a heap
-/// allocation. Parsing validates the tag's structure up front, and
-/// deserializing parses the same way; the newtype therefore guarantees that
-/// any `LanguageTag` value in the model is syntactically valid.
+/// Wraps [`oxilangtag::LanguageTag`] over a [`HipStr`] backing store, so short
+/// tags (the overwhelming common case) stay inline without a heap allocation.
+/// Parsing validates the tag's structure up front, and deserializing parses the
+/// same way; the newtype therefore guarantees that any `LanguageTag` value in
+/// the model is syntactically valid.
 ///
 /// Used to record the language a recognizer is scoped to, or the detected
 /// language of a span of content.
@@ -45,8 +45,9 @@ impl LanguageTag {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::MalformedInput`](crate::ErrorKind::MalformedInput) if `tag`
-    /// is not a well-formed BCP 47 tag.
+    /// [`ErrorKind::MalformedInput`] if `tag` is not a well-formed BCP 47 tag.
+    ///
+    /// [`ErrorKind::MalformedInput`]: crate::ErrorKind::MalformedInput
     pub fn parse(tag: impl Into<HipStr<'static>>) -> Result<Self> {
         RawLanguageTag::parse(tag.into())
             .map(Self)
@@ -72,8 +73,8 @@ impl LanguageTag {
     ///
     /// The conventional default across the workspace: the language every
     /// localized [`Label`] is required to carry, and the fallback when a
-    /// requested locale is absent. English leads NER and LLM coverage, so it
-    /// is the safe universal baseline.
+    /// requested locale is absent. English leads NER and LLM coverage, so it is
+    /// the safe universal baseline.
     ///
     /// [`Label`]: crate::entity::Label
     pub fn english() -> Self {
@@ -89,10 +90,9 @@ impl LanguageTag {
     /// Whether this tag matches `other` at the primary-language level.
     ///
     /// Compares only the primary language subtag, so a broad tag matches its
-    /// regional refinements: `"en"` matches `"en-US"` and `"en-GB"` (and
-    /// vice versa), while `"en"` does not match `"fr"`. Used to decide
-    /// whether a language-scoped recognizer rule applies to a hinted content
-    /// language.
+    /// regional refinements: `"en"` matches `"en-US"` and `"en-GB"` (and vice
+    /// versa), while `"en"` does not match `"fr"`. Used to decide whether a
+    /// language-scoped recognizer rule applies to a hinted content language.
     pub fn matches(&self, other: &LanguageTag) -> bool {
         self.primary_subtag()
             .eq_ignore_ascii_case(other.primary_subtag())

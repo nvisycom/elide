@@ -1,5 +1,5 @@
-//! [`LanguageRouted`]: a [`Backend`] decorator that dispatches each request to a
-//! backend registered for its language.
+//! [`LanguageRouted`]: a [`Backend`] decorator that dispatches each request to
+//! a backend registered for its language.
 
 use elide_core::Result;
 use elide_core::backend::{Backend, BatchSplit, Request};
@@ -13,9 +13,8 @@ use elide_core::primitive::LanguageTag;
 /// Language-specific models often beat a multilingual one on their language (a
 /// Polish NER model on Polish text, an English-only Whisper on English audio),
 /// but a recognizer or enricher holds a single backend. This decorator is that
-/// single backend: it reads each request's
-/// [`language`](elide_core::backend::Request::language) and dispatches to
-/// the matching route, so the component above is unchanged.
+/// single backend: it reads each request's [`language`] and dispatches to the
+/// matching route, so the component above is unchanged.
 ///
 /// A request's route is chosen by, in order:
 ///
@@ -23,28 +22,34 @@ use elide_core::primitive::LanguageTag;
 ///    case-insensitive), so `en-GB` goes to an `en-GB` route;
 /// 2. the first-registered route whose tag shares the request's primary
 ///    language subtag (see [`LanguageTag::matches`]), so `en-GB` goes to an
-///    `en` route, and `en` to an `en-US` route when that is the only English one;
+///    `en` route, and `en` to an `en-US` route when that is the only English
+///    one;
 /// 3. the fallback, for an unhinted request or one with no matching route.
 ///
-/// A [`call_batch`](Backend::call_batch) is partitioned by route: each route
-/// receives one `call_batch` of its requests (in their original relative order),
-/// and the responses are scattered back so `responses[i]` still answers
-/// `requests[i]`. A batch whose requests all share one route passes through as a
-/// single call. Routes are called **sequentially**, like
-/// [`BatchChunked`](crate::limit::BatchChunked)'s windows.
+/// A [`call_batch`] is partitioned by route: each route receives one
+/// `call_batch` of its requests (in their original relative order), and the
+/// responses are scattered back so `responses[i]` still answers `requests[i]`.
+/// A batch whose requests all share one route passes through as a single call.
+/// Routes are called **sequentially**, like [`BatchChunked`]'s windows.
 ///
 /// All routes share one backend type `B`; to route across different backend
 /// implementations, make `B` an enum over them that implements [`Backend`].
 ///
 /// Each response names the model that produced it, so every request is
 /// attributed to the model of the route that served it.
+///
+/// [`language`]: elide_core::backend::Request::language
+/// [`call_batch`]: Backend::call_batch
+/// [`BatchChunked`]: crate::limit::BatchChunked
 pub struct LanguageRouted<B> {
     routes: Vec<(LanguageTag, B)>,
     fallback: B,
 }
 
 impl<B> LanguageRouted<B> {
-    /// Route every request to `fallback` until [`route`](Self::route)s are added.
+    /// Route every request to `fallback` until [`route`]s are added.
+    ///
+    /// [`route`]: Self::route
     #[must_use]
     pub fn new(fallback: B) -> Self {
         Self {
@@ -164,8 +169,8 @@ mod tests {
             .collect()
     }
 
-    /// A backend over a named model that records the size of every
-    /// `call_batch` it receives.
+    /// A backend over a named model that records the size of every `call_batch`
+    /// it receives.
     struct Named {
         model: ModelId,
         batch_sizes: Mutex<Vec<usize>>,

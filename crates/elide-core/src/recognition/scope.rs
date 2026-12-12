@@ -1,5 +1,5 @@
-//! [`Scope`]: the caller-asserted, modality-independent scope of one
-//! analysis, and its free-form [`ScopeMetadata`].
+//! [`Scope`]: the caller-asserted, modality-independent scope of one analysis,
+//! and its free-form [`ScopeMetadata`].
 
 use hipstr::HipStr;
 #[cfg(feature = "serde")]
@@ -39,9 +39,8 @@ pub struct ScopeMetadata {
     /// terms; those that don't ignore the field.
     ///
     /// Named `tags`, not `labels`, to keep "label" reserved for the entity
-    /// taxonomy ([`LabelRef`]/[`LabelCatalog`]): these classify the
-    /// *document*, whereas the scope's catalog names the entity *types* to
-    /// emit.
+    /// taxonomy ([`LabelRef`]/[`LabelCatalog`]): these classify the *document*,
+    /// whereas the scope's catalog names the entity *types* to emit.
     ///
     /// [`LabelRef`]: crate::entity::LabelRef
     /// [`LabelCatalog`]: crate::entity::LabelCatalog
@@ -123,10 +122,12 @@ impl ScopeMetadata {
     )
 )]
 pub struct Scope {
-    /// Caller-asserted languages for the analysis, read through
-    /// [`languages`](Self::languages). Every claim is asserted: the builders
-    /// record each tag with [`LanguageClaim::asserted`], and serde carries the
-    /// bare tags, so a deserialized scope cannot smuggle in a detected claim.
+    /// Caller-asserted languages for the analysis, read through [`languages`].
+    /// Every claim is asserted: the builders record each tag with
+    /// [`LanguageClaim::asserted`], and serde carries the bare tags, so a
+    /// deserialized scope cannot smuggle in a detected claim.
+    ///
+    /// [`languages`]: Self::languages
     #[cfg_attr(feature = "serde", serde(with = "asserted_tags"))]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
     #[cfg_attr(
@@ -134,24 +135,24 @@ pub struct Scope {
         schemars(description = "The languages the caller asserts for the analysis, as tags.")
     )]
     languages: Vec<LanguageClaim>,
-    /// Caller-asserted jurisdictions. When non-empty, recognizers that
-    /// carry per-rule country scopes skip rules that match none of them.
-    /// An empty list means "any": rules that declare countries still run
-    /// as a permissive fallback so callers who don't assert a jurisdiction
-    /// don't lose detections. A document spanning several jurisdictions
-    /// can assert all of them; a rule runs when any one matches.
+    /// Caller-asserted jurisdictions. When non-empty, recognizers that carry
+    /// per-rule country scopes skip rules that match none of them. An empty
+    /// list means "any": rules that declare countries still run as a permissive
+    /// fallback so callers who don't assert a jurisdiction don't lose
+    /// detections. A document spanning several jurisdictions can assert all of
+    /// them; a rule runs when any one matches.
     pub countries: Vec<CountryCode>,
     /// Free-form request context, document tags, request purpose, and the
     /// output audience. See [`ScopeMetadata`].
     pub metadata: ScopeMetadata,
-    /// The entity types to detect, the caller's request. A zero-shot NER
-    /// model requests exactly this set; an LLM prompt lists it as the labels
-    /// to find; every detection is culled to it. **Empty means detect
-    /// nothing**: an empty catalog requests no types, so the analyzer
-    /// short-circuits before any recognizer runs. Pass an explicit set, or
+    /// The entity types to detect, the caller's request. A zero-shot NER model
+    /// requests exactly this set; an LLM prompt lists it as the labels to find;
+    /// every detection is culled to it. **Empty means detect nothing**: an
+    /// empty catalog requests no types, so the analyzer short-circuits before
+    /// any recognizer runs. Pass an explicit set, or
     /// [`LabelCatalog::with_builtins`], to detect anything. A label in the
-    /// catalog is only asked for: a recognizer finds the labels it can, so
-    /// one no recognizer produces is never found.
+    /// catalog is only asked for: a recognizer finds the labels it can, so one
+    /// no recognizer produces is never found.
     #[cfg_attr(
         feature = "schema",
         schemars(
@@ -162,25 +163,28 @@ pub struct Scope {
         )
     )]
     pub catalog: LabelCatalog,
-    /// Correlation UUID propagated through the tracing span for this
-    /// analysis.
+    /// Correlation UUID propagated through the tracing span for this analysis.
     pub correlation_id: Option<Uuid>,
 }
 
 impl Scope {
-    /// Empty scope: nothing asserted. Its [`catalog`](Self::catalog) is empty,
-    /// so a bare `Scope::new()` **detects nothing**, set a catalog (e.g.
+    /// Empty scope: nothing asserted. Its [`catalog`] is empty, so a bare
+    /// `Scope::new()` **detects nothing**, set a catalog (e.g.
     /// `.with_catalog(`[`LabelCatalog::with_builtins`]`())`) to detect.
+    ///
+    /// [`catalog`]: Self::catalog
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Assert a `language` for the analysis, returning `self` for chaining.
     ///
-    /// The tag is recorded as a caller [`asserted`](LanguageClaim::asserted)
-    /// claim (full confidence, outranks any detection). Taking a bare
-    /// [`LanguageTag`] keeps the scope's languages *asserted* by construction —
-    /// a detected claim can never leak in and suppress a locale filter.
+    /// The tag is recorded as a caller [`asserted`] claim (full confidence,
+    /// outranks any detection). Taking a bare [`LanguageTag`] keeps the scope's
+    /// languages *asserted* by construction — a detected claim can never leak
+    /// in and suppress a locale filter.
+    ///
+    /// [`asserted`]: LanguageClaim::asserted
     #[must_use]
     pub fn with_language(mut self, language: impl Into<LanguageTag>) -> Self {
         self.languages
@@ -189,8 +193,10 @@ impl Scope {
     }
 
     /// Replace the asserted languages with `languages`, each recorded as a
-    /// caller [`asserted`](LanguageClaim::asserted) claim like
-    /// [`with_language`](Self::with_language).
+    /// caller [`asserted`] claim like [`with_language`].
+    ///
+    /// [`asserted`]: LanguageClaim::asserted
+    /// [`with_language`]: Self::with_language
     #[must_use]
     pub fn with_languages(mut self, languages: impl IntoIterator<Item = LanguageTag>) -> Self {
         self.languages = languages.into_iter().map(LanguageClaim::asserted).collect();
@@ -206,8 +212,8 @@ impl Scope {
         &self.languages
     }
 
-    /// Assert a jurisdiction. May be called more than once to assert
-    /// several; a rule runs when any one matches.
+    /// Assert a jurisdiction. May be called more than once to assert several; a
+    /// rule runs when any one matches.
     #[must_use]
     pub fn with_country(mut self, country: CountryCode) -> Self {
         self.countries.push(country);
@@ -221,24 +227,29 @@ impl Scope {
         self
     }
 
-    /// Attach document-level classification [tags](ScopeMetadata::tags)
-    /// (e.g. `"medical"`).
+    /// Attach document-level classification [tags] (e.g. `"medical"`).
+    ///
+    /// [tags]: ScopeMetadata::tags
     #[must_use]
     pub fn with_tags(mut self, tags: impl IntoIterator<Item = impl Into<HipStr<'static>>>) -> Self {
         self.metadata.tags = tags.into_iter().map(Into::into).collect();
         self
     }
 
-    /// Assert the business [purpose](ScopeMetadata::purpose) driving this
-    /// request (e.g. `"fraud_detection"`).
+    /// Assert the business [purpose] driving this request (e.g.
+    /// `"fraud_detection"`).
+    ///
+    /// [purpose]: ScopeMetadata::purpose
     #[must_use]
     pub fn with_purpose(mut self, purpose: impl Into<HipStr<'static>>) -> Self {
         self.metadata.purpose = Some(purpose.into());
         self
     }
 
-    /// Set the [audience](ScopeMetadata::audience) the redacted output is for
-    /// (e.g. `"auditor"`), the axis a per-audience redaction branches on.
+    /// Set the [audience] the redacted output is for (e.g. `"auditor"`), the
+    /// axis a per-audience redaction branches on.
+    ///
+    /// [audience]: ScopeMetadata::audience
     #[must_use]
     pub fn with_audience(
         mut self,
@@ -257,13 +268,12 @@ impl Scope {
 
     /// Set the [`LabelCatalog`] of entity types to detect, the request.
     ///
-    /// Threaded onto every [`Context`]; a zero-shot NER model
-    /// requests exactly these labels, an LLM prompt lists them as the types to
-    /// find, and every detection is culled to this set. An empty catalog
-    /// requests nothing, so the analyzer detects nothing,
-    /// [`LabelCatalog::with_builtins`] is the ready-made "detect every built-in
-    /// type" set. A label in the catalog is only asked for: a recognizer finds
-    /// the labels it can.
+    /// Threaded onto every [`Context`]; a zero-shot NER model requests exactly
+    /// these labels, an LLM prompt lists them as the types to find, and every
+    /// detection is culled to this set. An empty catalog requests nothing, so
+    /// the analyzer detects nothing, [`LabelCatalog::with_builtins`] is the
+    /// ready-made "detect every built-in type" set. A label in the catalog is
+    /// only asked for: a recognizer finds the labels it can.
     ///
     /// [`Context`]: super::Context
     #[must_use]

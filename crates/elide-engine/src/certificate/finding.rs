@@ -1,5 +1,4 @@
-//! A finding as a certificate shows it: [`Withheld`] or [`Disclosed`], and
-//! why.
+//! A finding as a certificate shows it: [`Withheld`] or [`Disclosed`], and why.
 
 use std::num::NonZeroU32;
 
@@ -40,11 +39,11 @@ pub struct Withheld {
     /// The finding.
     #[serde(flatten)]
     pub finding: Finding,
-    /// The decision that hid it: the operator, the rule that chose it, and
-    /// the policy's reason.
+    /// The decision that hid it: the operator, the rule that chose it, and the
+    /// policy's reason.
     pub selection: Selected,
-    /// How much what was written in its place leaks. It can leak less than
-    /// the selection's profile, when the operator's fallback did not run.
+    /// How much what was written in its place leaks. It can leak less than the
+    /// selection's profile, when the operator's fallback did not run.
     pub leak_profile: LeakProfile,
 }
 
@@ -64,9 +63,11 @@ pub struct Disclosed {
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Disclosure {
-    /// A reviewer marked it a false positive: its latest
-    /// [suppression](super::Action::Suppress) among the certificate's
-    /// [decisions](super::Certificate::decisions) says who, why, and when.
+    /// A reviewer marked it a false positive: its latest [suppression] among
+    /// the certificate's [decisions] says who, why, and when.
+    ///
+    /// [suppression]: super::Action::Suppress
+    /// [decisions]: super::Certificate::decisions
     Suppressed,
     /// The policy chose an operator that leaves it as it was, such as `Keep`.
     #[cfg_attr(
@@ -138,8 +139,8 @@ mod tests {
         )
     }
 
-    /// An entity whose redaction a later decision to keep it superseded is
-    /// left visible: only a redaction of the current decision withholds.
+    /// An entity whose redaction a later decision to keep it superseded is left
+    /// visible: only a redaction of the current decision withholds.
     #[test]
     fn a_redaction_of_a_superseded_decision_withholds_nothing() {
         let at = TextLocation::inline(0..4);

@@ -24,8 +24,8 @@ pub(crate) fn span(location: &TextLocation) -> Result<&Range<usize>> {
 ///
 /// # Errors
 ///
-/// [`MalformedInput`] if the range is reversed, runs past the end, or splits
-/// a UTF-8 character.
+/// [`MalformedInput`] if the range is reversed, runs past the end, or splits a
+/// UTF-8 character.
 ///
 /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn slice<'a>(text: &'a str, range: &Range<usize>) -> Result<&'a str> {

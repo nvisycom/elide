@@ -13,10 +13,10 @@ use elide_core::{Error, Result};
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Recognition`](elide_core::ErrorKind::Recognition) when the count
-/// differs.
+/// [`ErrorKind::Recognition`] when the count differs.
 ///
 /// [`Recognizer::recognize_batch`]: elide_core::recognition::Recognizer::recognize_batch
+/// [`ErrorKind::Recognition`]: elide_core::ErrorKind::Recognition
 pub(crate) fn expect_one_per_input<M: Modality>(
     recognizer: ComponentId,
     found: Vec<Vec<Entity<M>>>,

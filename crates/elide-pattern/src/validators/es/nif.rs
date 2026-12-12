@@ -1,10 +1,9 @@
 //! Spanish NIF / DNI checksum validator.
 //!
-//! 8 digits + control letter computed as `LETTERS[n mod 23]` over
-//! the table `TRWAGMYFPDXBNJZSQVHLCKE` (Real Decreto 338/1990).
-//! Older DNIs may be issued with a leading `0` truncated, so 7
-//! digits + letter is also accepted; the modulo is taken over the
-//! numeric value, so leading zeros don't matter.
+//! 8 digits + control letter computed as `LETTERS[n mod 23]` over the table
+//! `TRWAGMYFPDXBNJZSQVHLCKE` (Real Decreto 338/1990). Older DNIs may be issued
+//! with a leading `0` truncated, so 7 digits + letter is also accepted; the
+//! modulo is taken over the numeric value, so leading zeros don't matter.
 
 pub(super) const LETTERS: &[u8; 23] = b"TRWAGMYFPDXBNJZSQVHLCKE";
 

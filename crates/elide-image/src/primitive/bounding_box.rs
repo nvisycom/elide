@@ -8,18 +8,19 @@ use super::{Coordinate, Dimensions, Point, Polygon};
 
 /// Axis-aligned rectangle, given by its minimum and maximum corners.
 ///
-/// Generic over the coordinate scalar (a [`Coordinate`]): `BoundingBox<f64>` is a
-/// fractional geometric *claim* (a recognizer's or model's possibly-out-of-bounds
-/// region), while `BoundingBox<u32>` is a concrete set of image pixels, the corners
-/// are exact indices, `min` inclusive and `max` exclusive, as an image crop reads
-/// or paints. The two share the corner representation and the pure-comparison
-/// operations ([`overlaps`], [`contains`]); the rest is scalar-specific, the float
-/// box carries geometry (IoU, polygon, pixel clamping) and the pixel box the
-/// integer indexing helpers.
+/// Generic over the coordinate scalar (a [`Coordinate`]): `BoundingBox<f64>` is
+/// a fractional geometric *claim* (a recognizer's or model's
+/// possibly-out-of-bounds region), while `BoundingBox<u32>` is a concrete set
+/// of image pixels, the corners are exact indices, `min` inclusive and `max`
+/// exclusive, as an image crop reads or paints. The two share the corner
+/// representation and the pure-comparison operations ([`overlaps`],
+/// [`contains`]); the rest is scalar-specific, the float box carries geometry
+/// (IoU, polygon, pixel clamping) and the pixel box the integer indexing
+/// helpers.
 ///
 /// [`min`] is the top-left corner and [`max`] the bottom-right under the usual
-/// screen convention (y grows downward), though the box is agnostic to coordinate
-/// orientation.
+/// screen convention (y grows downward), though the box is agnostic to
+/// coordinate orientation.
 ///
 /// [`min`]: Self::min
 /// [`max`]: Self::max
@@ -83,14 +84,14 @@ impl BoundingBox<f64> {
     /// Clamp this box to the integer-pixel box lying inside an image of `dims`.
     ///
     /// Rounds *outward* — floors the minimum corner, ceils the maximum — then
-    /// intersects with `[0, width) x [0, height)` and returns the resulting pixel
-    /// box. Outward rounding is deliberate: this is what a redaction paints, so
-    /// any pixel the float box touches at all must be covered; truncating instead
-    /// could leave a fractional edge pixel visible. Returns `None` when the
-    /// intersection is empty (the box lies past an edge, or spans no whole pixel),
-    /// or the box itself has no area, which rounding outward would otherwise
-    /// widen to a pixel, so a caller can `let region = bbox.to_pixels(dims)?;`
-    /// and skip it.
+    /// intersects with `[0, width) x [0, height)` and returns the resulting
+    /// pixel box. Outward rounding is deliberate: this is what a redaction
+    /// paints, so any pixel the float box touches at all must be covered;
+    /// truncating instead could leave a fractional edge pixel visible. Returns
+    /// `None` when the intersection is empty (the box lies past an edge, or
+    /// spans no whole pixel), or the box itself has no area, which rounding
+    /// outward would otherwise widen to a pixel, so a caller can
+    /// `let region = bbox.to_pixels(dims)?;` and skip it.
     #[must_use]
     pub fn to_pixels(&self, dims: Dimensions<u32>) -> Option<BoundingBox<u32>> {
         if !(self.max.x > self.min.x && self.max.y > self.min.y) {
@@ -124,8 +125,8 @@ impl BoundingBox<f64> {
         self.width() * self.height()
     }
 
-    /// How this box sits against `other`, disjoint, one containing the other, or
-    /// crossing with an area-IoU measure.
+    /// How this box sits against `other`, disjoint, one containing the other,
+    /// or crossing with an area-IoU measure.
     pub fn overlap(&self, other: &Self) -> Overlap {
         if !self.overlaps(other) {
             return Overlap::Disjoint;
@@ -157,8 +158,8 @@ impl BoundingBox<f64> {
         )
     }
 
-    /// Box as a four-vertex [`Polygon`] (clockwise from the top-left corner under
-    /// the usual screen convention).
+    /// Box as a four-vertex [`Polygon`] (clockwise from the top-left corner
+    /// under the usual screen convention).
     ///
     /// Lets a box be compared against a rotated or quadrilateral region through
     /// [`Polygon::overlaps`].

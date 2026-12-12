@@ -2,18 +2,18 @@
 //! written back as bytes in the same charset.
 //!
 //! A text format (plain text, CSV, JSON, HTML, XML) works on UTF-8 text, but
-//! its content may be in any charset. Read finds which: a byte-order mark,
-//! the `charset` its content type declares, the declaration the document
-//! makes of itself (an HTML `<meta charset>`, an XML declaration), UTF-8 when
-//! the bytes are valid UTF-8, and else a guess from the bytes. Write puts the
-//! text back in that charset, the byte-order mark included, so a document
-//! comes out in the charset it came in, its own declaration still true.
+//! its content may be in any charset. Read finds which: a byte-order mark, the
+//! `charset` its content type declares, the declaration the document makes of
+//! itself (an HTML `<meta charset>`, an XML declaration), UTF-8 when the bytes
+//! are valid UTF-8, and else a guess from the bytes. Write puts the text back
+//! in that charset, the byte-order mark included, so a document comes out in
+//! the charset it came in, its own declaration still true.
 //!
 //! A redaction can write a character the charset lacks. A format escapes it
 //! where it lands, asking [`Charset::has`]: markup writes a character
-//! reference, JSON a `\u` escape. Text still holding one (plain text, which
-//! has no escape) is written in UTF-8 only when it came with a content type,
-//! which can then declare the new charset.
+//! reference, JSON a `\u` escape. Text still holding one (plain text, which has
+//! no escape) is written in UTF-8 only when it came with a content type, which
+//! can then declare the new charset.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -51,8 +51,8 @@ const ASCII_LABELS: [&str; 7] = [
     "csascii",
 ];
 
-/// The charset of a text format's content: how it was read, and how its text
-/// is written back.
+/// The charset of a text format's content: how it was read, and how its text is
+/// written back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Charset {
     /// The encoding the bytes are in.
@@ -63,8 +63,8 @@ pub struct Charset {
     bom: bool,
     /// How the charset was found.
     source: CharsetSource,
-    /// The content type the content was declared with, if any: written back
-    /// as declared, or declaring UTF-8 when the text moved to it.
+    /// The content type the content was declared with, if any: written back as
+    /// declared, or declaring UTF-8 when the text moved to it.
     content_type: Option<String>,
 }
 
@@ -181,8 +181,10 @@ impl Charset {
         Ok(Self::of(encoding, ascii && bytes.is_ascii(), source))
     }
 
-    /// Whether `label` names a charset [`read`](Self::read) decodes, so a
-    /// declaration of it is one to follow.
+    /// Whether `label` names a charset [`read`] decodes, so a declaration of it
+    /// is one to follow.
+    ///
+    /// [`read`]: Self::read
     #[must_use]
     pub fn reads(label: &str) -> bool {
         encoding_for(label).is_some()
@@ -204,17 +206,17 @@ impl Charset {
         self.source
     }
 
-    /// Whether the text was read after a byte-order mark, which is written
-    /// back before it and outranks any charset it declares.
+    /// Whether the text was read after a byte-order mark, which is written back
+    /// before it and outranks any charset it declares.
     #[must_use]
     pub fn has_bom(&self) -> bool {
         self.bom
     }
 
-    /// Whether `label` names this charset, so a declaration of it agrees
-    /// with how the text is written. An ASCII label names it only while the
-    /// text is ASCII: bytes past it are windows-1252, which a strict reader
-    /// of the label does not read.
+    /// Whether `label` names this charset, so a declaration of it agrees with
+    /// how the text is written. An ASCII label names it only while the text is
+    /// ASCII: bytes past it are windows-1252, which a strict reader of the
+    /// label does not read.
     #[must_use]
     pub fn is_named(&self, label: &str) -> bool {
         if is_ascii_label(label) {
@@ -265,15 +267,17 @@ impl Charset {
     /// content was declared with.
     ///
     /// Text holding a character the charset lacks (one its format could not
-    /// escape) is written in UTF-8 instead when the content came with a
-    /// content type, which the output's then declares UTF-8 in.
+    /// escape) is written in UTF-8 instead when the content came with a content
+    /// type, which the output's then declares UTF-8 in.
     ///
     /// # Errors
     ///
-    /// [`Redaction`](elide_core::ErrorKind::Redaction) for a character the
-    /// charset lacks when the content came with no content type, as nothing
-    /// could tell a reader the charset changed; and, the charset guessed, for
-    /// text a reader would not guess back.
+    /// [`Redaction`] for a character the charset lacks when the content came
+    /// with no content type, as nothing could tell a reader the charset
+    /// changed; and, the charset guessed, for text a reader would not guess
+    /// back.
+    ///
+    /// [`Redaction`]: elide_core::ErrorKind::Redaction
     pub fn write(&self, text: &str) -> Result<ContentData> {
         let (bytes, utf8) = match self.encoded(text) {
             Ok(bytes) => (bytes, false),
@@ -389,8 +393,8 @@ fn is_utf16(encoding: &'static Encoding) -> bool {
 }
 
 /// Whether `bytes` holds a control character no text uses (NUL, and every C0
-/// control but tab, the line breaks, form feed, and the escape ISO-2022
-/// shifts with), so is not text to guess a charset for.
+/// control but tab, the line breaks, form feed, and the escape ISO-2022 shifts
+/// with), so is not text to guess a charset for.
 fn is_binary(bytes: &[u8]) -> bool {
     bytes
         .iter()
@@ -406,12 +410,12 @@ fn decode(encoding: &'static Encoding, bytes: &[u8]) -> Result<String> {
 }
 
 /// The encoding `label` names, and whether it names US-ASCII (read as
-/// windows-1252, the superset the Encoding Standard takes it for); `None`
-/// for a label no decoder reads.
+/// windows-1252, the superset the Encoding Standard takes it for); `None` for a
+/// label no decoder reads.
 ///
 /// `UTF-16` alone is big-endian (RFC 2781 §4.3), where the Encoding Standard
-/// takes it for little-endian: a byte-order mark, read before any label,
-/// tells the two apart.
+/// takes it for little-endian: a byte-order mark, read before any label, tells
+/// the two apart.
 fn encoding_for(label: &str) -> Option<(&'static Encoding, bool)> {
     let label = label.trim();
     if is_ascii_label(label) {
@@ -678,8 +682,8 @@ mod tests {
         );
     }
 
-    /// `bytes`, read in the charset `label` names, written back as read
-    /// with a change beside them.
+    /// `bytes`, read in the charset `label` names, written back as read with a
+    /// change beside them.
     fn written_back(label: &str, bytes: &'static [u8]) {
         let content = ContentData::new(Bytes::from_static(bytes))
             .with_content_type(format!("text/plain; charset={label}"));

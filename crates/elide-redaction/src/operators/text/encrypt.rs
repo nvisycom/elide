@@ -23,11 +23,11 @@ const NONCE_LEN: usize = 12;
 /// Reversibly replace the matched value with an AES-256-GCM ciphertext.
 ///
 /// The replacement is self-contained, base64 of `nonce ++ ciphertext` (the
-/// authentication tag is part of the ciphertext), so [`deanonymize`] needs
-/// only the key, no out-of-band state. A fresh random nonce per call keeps
-/// equal plaintexts from producing equal ciphertexts. The redaction is
-/// recoverable by whoever holds the key, the basis for "redact for storage,
-/// decrypt for authorized viewing" flows.
+/// authentication tag is part of the ciphertext), so [`deanonymize`] needs only
+/// the key, no out-of-band state. A fresh random nonce per call keeps equal
+/// plaintexts from producing equal ciphertexts. The redaction is recoverable by
+/// whoever holds the key, the basis for "redact for storage, decrypt for
+/// authorized viewing" flows.
 ///
 /// Key material comes from a [`KeyProvider`] wired at construction (from a
 /// secret store, an env var read at startup, a per-tenant KMS), never from a
@@ -35,17 +35,17 @@ const NONCE_LEN: usize = 12;
 /// by [`LabelRef`], so a deployment can encrypt distinct label classes under
 /// distinct keys; [`deanonymize`] resolves the same entity's label, so it
 /// recovers under the same key. AES-256 needs a 32-byte key: a provider that
-/// returns any other length is a
-/// [`Redaction`](elide_core::ErrorKind::Redaction) error at apply time, not a
+/// returns any other length is a [`Redaction`] error at apply time, not a
 /// silent truncation.
 ///
-/// `AesEncrypt` carries no policy config: its whole behavior is the secret
-/// key, which never serializes. It therefore serializes to an empty object,
-/// and the [`KeyProvider`] is re-wired at construction when a selection is
-/// rebuilt. `Serialize` only: the skipped provider has no default to
-/// deserialize back into.
+/// `AesEncrypt` carries no policy config: its whole behavior is the secret key,
+/// which never serializes. It therefore serializes to an empty object, and the
+/// [`KeyProvider`] is re-wired at construction when a selection is rebuilt.
+/// `Serialize` only: the skipped provider has no default to deserialize back
+/// into.
 ///
 /// [`deanonymize`]: ReversibleOperator::deanonymize
+/// [`Redaction`]: elide_core::ErrorKind::Redaction
 #[derive(Clone, Component)]
 #[component(name = "encrypt", version = "1.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize))]
@@ -77,14 +77,18 @@ impl AesEncrypt {
     /// An encryptor backed by a single fixed 32-byte `key` for every label.
     ///
     /// The common single-key case; for per-label keys pass a custom
-    /// [`KeyProvider`] to [`new`](Self::new). The length is validated at
-    /// apply time, when the key is resolved.
+    /// [`KeyProvider`] to [`new`]. The length is validated at apply time, when
+    /// the key is resolved.
+    ///
+    /// [`new`]: Self::new
     pub fn with_key(key: impl Into<Vec<u8>>) -> Self {
         Self::new(Arc::new(StaticKey::new(key)))
     }
 
-    /// The cipher for `label`'s key, or a [`Redaction`](elide_core::ErrorKind::Redaction)
-    /// error if the provider returns a key that isn't 32 bytes.
+    /// The cipher for `label`'s key, or a [`Redaction`] error if the provider
+    /// returns a key that isn't 32 bytes.
+    ///
+    /// [`Redaction`]: elide_core::ErrorKind::Redaction
     fn cipher(&self, label: &LabelRef) -> Result<Aes256Gcm> {
         let key = self.keys.key(label)?;
         Aes256Gcm::new_from_slice(&key).map_err(|_| {
@@ -110,9 +114,9 @@ impl AesEncrypt {
         Ok(BASE64.encode(blob))
     }
 
-    /// Recover the plaintext from a text `replacement` this operator made
-    /// under `label`'s key, or `None` if it isn't recoverable (not a
-    /// substitution, not our blob, or the wrong key).
+    /// Recover the plaintext from a text `replacement` this operator made under
+    /// `label`'s key, or `None` if it isn't recoverable (not a substitution,
+    /// not our blob, or the wrong key).
     fn decrypt_replacement(
         &self,
         label: &LabelRef,

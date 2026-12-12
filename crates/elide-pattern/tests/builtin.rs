@@ -1,12 +1,11 @@
-//! End-to-end: shipped patterns + dictionaries against the
-//! cross-jurisdiction (`world`) fixtures.
+//! End-to-end: shipped patterns + dictionaries against the cross-jurisdiction
+//! (`world`) fixtures.
 //!
-//! Each test scans one `testdata/inputs/<domain>.txt` fixture
-//! through a recognizer wired with every shipped pattern and
-//! dictionary, then asserts the entities a real document of that
-//! domain is expected to surface (substring + label, not
-//! byte-offset, so fixtures and regexes can evolve without
-//! brittle churn).
+//! Each test scans one `testdata/inputs/<domain>.txt` fixture through a
+//! recognizer wired with every shipped pattern and dictionary, then asserts the
+//! entities a real document of that domain is expected to surface (substring +
+//! label, not byte-offset, so fixtures and regexes can evolve without brittle
+//! churn).
 
 mod fixtures;
 

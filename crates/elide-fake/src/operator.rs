@@ -1,5 +1,5 @@
-//! [`Fake`]: locale-aware [`Operator`] that swaps detected
-//! entities for plausible fake values.
+//! [`Fake`]: locale-aware [`Operator`] that swaps detected entities for
+//! plausible fake values.
 //!
 //! [`Operator`]: elide_core::redaction::Operator
 
@@ -14,28 +14,26 @@ use crate::synth::Draw;
 
 /// An operator that replaces an entity with locale-aware fake data.
 ///
-/// Picks a locale from the entity's BCP-47 `language` field, falling
-/// back to the `default_language` (English unless overridden) when
-/// the entity carries no tag. RNG state is derived per-call from
-/// the entity's coreference id (or its UUID when there is none),
-/// so coreferent mentions of the same real-world entity collapse to
-/// the same fake value within a run.
+/// Picks a locale from the entity's BCP-47 `language` field, falling back to
+/// the `default_language` (English unless overridden) when the entity carries
+/// no tag. RNG state is derived per-call from the entity's coreference id (or
+/// its UUID when there is none), so coreferent mentions of the same real-world
+/// entity collapse to the same fake value within a run.
 ///
 /// Serves every [`TextRedactable`] modality: text, table cells, and metadata
 /// fields. Entity labels outside the core PII catalogue delegate to the
-/// `fallback` operator passed at construction, which needs to serve only
-/// the modality `Fake` runs in; every built-in text operator (`Mask`,
-/// `Replace`, `Remove`, `Sha2Hash`, …) serves them all.
+/// `fallback` operator passed at construction, which needs to serve only the
+/// modality `Fake` runs in; every built-in text operator (`Mask`, `Replace`,
+/// `Remove`, `Sha2Hash`, …) serves them all.
 ///
-/// Structured labels (IBAN, payment card, postal code, phone,
-/// date-of-birth, etc.) always pattern-preserve the original, the
-/// output's length and character-class layout matches the input,
-/// only the digits and letters are randomised. Free-form labels
-/// (names, addresses, organisations) emit a fresh locale-aware
-/// fake whose length doesn't need to match.
+/// Structured labels (IBAN, payment card, postal code, phone, date-of-birth,
+/// etc.) always pattern-preserve the original, the output's length and
+/// character-class layout matches the input, only the digits and letters are
+/// randomised. Free-form labels (names, addresses, organisations) emit a fresh
+/// locale-aware fake whose length doesn't need to match.
 ///
-/// Generic over the fallback operator type, so each `Fake` binds one
-/// concrete fallback at construction.
+/// Generic over the fallback operator type, so each `Fake` binds one concrete
+/// fallback at construction.
 #[derive(Clone, Debug, Component)]
 #[component(name = "fake", version = "1.0.0")]
 pub struct Fake<F> {
@@ -44,8 +42,8 @@ pub struct Fake<F> {
 }
 
 impl<F> Fake<F> {
-    /// Build a `Fake` operator with `fallback` as the operator
-    /// used for entity labels outside the core PII catalogue.
+    /// Build a `Fake` operator with `fallback` as the operator used for entity
+    /// labels outside the core PII catalogue.
     pub fn new(fallback: F) -> Self {
         Self {
             fallback,
@@ -53,16 +51,16 @@ impl<F> Fake<F> {
         }
     }
 
-    /// Override the default language used when the entity carries
-    /// no `language` tag. Initial value is `"en"`.
+    /// Override the default language used when the entity carries no `language`
+    /// tag. Initial value is `"en"`.
     #[must_use]
     pub fn with_default_language(mut self, language: LanguageTag) -> Self {
         self.draw.default_language = language;
         self
     }
 
-    /// Salt the per-call RNG with `seed`. Two operators with the
-    /// same seed produce the same fake value for the same entity.
+    /// Salt the per-call RNG with `seed`. Two operators with the same seed
+    /// produce the same fake value for the same entity.
     #[must_use]
     pub fn with_seed(mut self, seed: u64) -> Self {
         self.draw.seed = seed;
@@ -70,8 +68,8 @@ impl<F> Fake<F> {
     }
 
     /// Mint a fake value for `entity`, reading `source` to pattern-preserve
-    /// structured labels; `None` when the label is outside the catalogue, so the
-    /// caller delegates to its fallback.
+    /// structured labels; `None` when the label is outside the catalogue, so
+    /// the caller delegates to its fallback.
     fn try_generate(&self, entity: &Entity<impl Modality>, source: &str) -> Option<String> {
         self.draw.value(entity, source)
     }
@@ -112,9 +110,9 @@ mod tests {
 
     use super::*;
 
-    /// Built-in label refs the tests assert against. Names mirror
-    /// the old `nvisy_core::entity::builtins::*` constants so
-    /// behavioural tests remain readable.
+    /// Built-in label refs the tests assert against. Names mirror the old
+    /// `nvisy_core::entity::builtins::*` constants so behavioural tests remain
+    /// readable.
     fn person_name() -> LabelRef {
         LabelRef::new("person_name")
     }
@@ -127,8 +125,8 @@ mod tests {
         Fake::new(Mask::stars())
     }
 
-    /// Build a Text entity over the full span of `source` so
-    /// offsets are self-documenting.
+    /// Build a Text entity over the full span of `source` so offsets are
+    /// self-documenting.
     fn entity_over(label: LabelRef, source: &str) -> Entity<Text> {
         Entity::fixture_at(label, TextLocation::inline(0..source.len()))
     }

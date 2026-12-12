@@ -7,10 +7,10 @@ use elide_core::{Error, Result};
 /// Check that a batch's byte ranges do not overlap, so it applies right to
 /// left.
 ///
-/// A text stream applies a batch right to left, so an edit never moves the
-/// ones still to come. Two edits over the same bytes break that: the second
-/// would splice into the first's replacement. The anonymizer merges
-/// overlapping findings, so only a batch built by hand has them.
+/// A text stream applies a batch right to left, so an edit never moves the ones
+/// still to come. Two edits over the same bytes break that: the second would
+/// splice into the first's replacement. The anonymizer merges overlapping
+/// findings, so only a batch built by hand has them.
 pub trait DisjointSpans {
     /// Whether no two spans overlap. Spans that touch are disjoint.
     ///

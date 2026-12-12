@@ -1,5 +1,5 @@
-//! Plain-text loader: validates raw text, strips the terminal control
-//! sequences in it, and parses the rest into a [`TxtHandler`].
+//! Plain-text loader: validates raw text, strips the terminal control sequences
+//! in it, and parses the rest into a [`TxtHandler`].
 
 use elide_codec::content::ContentData;
 use elide_codec::{Decoded, DocumentLoader};
@@ -16,9 +16,9 @@ use crate::loaded::{Loaded, ReadText};
 pub(crate) struct TxtLoader;
 
 impl TxtLoader {
-    /// The handler over `content`'s text without its terminal control
-    /// sequences ([`control`]), each stretch of it mapped back onto the bytes
-    /// it was read from.
+    /// The handler over `content`'s text without its terminal control sequences
+    /// ([`control`]), each stretch of it mapped back onto the bytes it was read
+    /// from.
     pub(crate) fn load(&self, content: ContentData) -> Result<Loaded<TxtHandler>> {
         let read = ReadText::of(&content)?;
         let stripped = control::strip_mapped(read.text);
