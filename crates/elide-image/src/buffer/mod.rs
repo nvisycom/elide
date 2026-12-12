@@ -358,6 +358,10 @@ fn outside_the_image() -> Error {
 
 #[cfg(all(test, feature = "png"))]
 mod tests {
+    #[cfg(feature = "exif")]
+    use exifkit::value::Rational;
+    #[cfg(feature = "exif")]
+    use exifkit::{Exif, ExifReader, ExifWriter};
     use image::{GenericImageView, ImageFormat as ImgFormat, RgbImage, Rgba};
 
     use super::*;
@@ -523,36 +527,30 @@ mod tests {
 
     /// The EXIF `bytes` carry, read straight from exifkit.
     #[cfg(feature = "exif")]
-    fn exif_of(bytes: &[u8]) -> exifkit::Exif {
-        exifkit::ExifReader::new()
-            .read(bytes)
-            .expect("parse output exif")
-            .0
+    fn exif_of(bytes: &[u8]) -> Exif {
+        ExifReader::new().read(bytes).expect("parse output exif").0
     }
 
     /// A 4x4 solid image encoded as `format`, carrying the EXIF `build` adds
     /// (for a TIFF, onto the file's own IFD).
     #[cfg(feature = "exif")]
-    fn image_with(format: ImgFormat, build: impl FnOnce(&mut exifkit::Exif)) -> Vec<u8> {
+    fn image_with(format: ImgFormat, build: impl FnOnce(&mut Exif)) -> Vec<u8> {
         let mut bytes = Vec::new();
         image::DynamicImage::ImageRgb8(RgbImage::from_pixel(4, 4, image::Rgb([200, 30, 30])))
             .write_to(&mut std::io::Cursor::new(&mut bytes), format)
             .expect("encode image");
-        let mut exif = match exifkit::ExifReader::new().read(&bytes) {
+        let mut exif = match ExifReader::new().read(&bytes) {
             Ok((exif, _)) => exif,
-            Err(_) => exifkit::Exif::new(),
+            Err(_) => Exif::new(),
         };
         build(&mut exif);
-        exifkit::ExifWriter::new()
-            .write(&exif, &bytes)
-            .expect("write exif")
+        ExifWriter::new().write(&exif, &bytes).expect("write exif")
     }
 
     /// Set a GPS latitude of 51° 0' 0".
     #[cfg(feature = "exif")]
-    fn set_gps(exif: &mut exifkit::Exif) {
+    fn set_gps(exif: &mut Exif) {
         use exifkit::tag;
-        use exifkit::value::Rational;
         let degrees = [
             Rational::new(51, 1),
             Rational::new(0, 1),
