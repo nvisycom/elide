@@ -2,131 +2,182 @@
 //! string unwrapped, a user comment decoded from its character code, a GPS
 //! coordinate in decimal degrees with its hemisphere.
 
-use little_exif::exif_tag::ExifTag;
-use little_exif::metadata::Metadata as ExifMetadata;
-use little_exif::rational::uR64;
+use exifkit::Exif;
+use exifkit::tag::{self, Tag};
+use exifkit::value::{Value, ValueError};
 
-use super::tags::read_tags;
+use super::tags::Field;
 
-/// The value of the surfaced field `key` in `exif` as text, or `None` when the
-/// image carries no readable value for it.
-pub(super) fn render(key: &str, exif: &ExifMetadata) -> Option<String> {
-    match key {
-        "GPSLatitude" => coordinate(
-            exif,
-            &ExifTag::GPSLatitude(Vec::new()),
-            &ExifTag::GPSLatitudeRef(String::new()),
-        ),
-        "GPSLongitude" => coordinate(
-            exif,
-            &ExifTag::GPSLongitude(Vec::new()),
-            &ExifTag::GPSLongitudeRef(String::new()),
-        ),
-        _ => read_tags(key)
-            .iter()
-            .find_map(|tag| exif.get_tag(tag).next().and_then(text)),
+impl Field {
+    /// The field's value in `exif` as text, or `None` when the image carries
+    /// no readable value for it.
+    pub(super) fn render(self, exif: &Exif) -> Option<String> {
+        match self {
+            Self::GpsLatitude => coordinate(
+                exif,
+                exif.gps().latitude(),
+                Tag::GPS_LATITUDE_REF,
+                ['N', 'S'],
+            ),
+            Self::GpsLongitude => coordinate(
+                exif,
+                exif.gps().longitude(),
+                Tag::GPS_LONGITUDE_REF,
+                ['E', 'W'],
+            ),
+            Self::UserComment => user_comment(exif),
+            _ => text(exif.entry(self.tag())?.value()),
+        }
     }
 }
 
-/// The text of a string or comment tag, trimmed of padding, or `None` when it
-/// is empty or not a text tag.
-fn text(tag: &ExifTag) -> Option<String> {
-    let raw = match tag {
-        ExifTag::DateTimeOriginal(s)
-        | ExifTag::Make(s)
-        | ExifTag::Model(s)
-        | ExifTag::SerialNumber(s)
-        | ExifTag::Artist(s)
-        | ExifTag::OwnerName(s)
-        | ExifTag::Copyright(s)
-        | ExifTag::ImageDescription(s)
-        | ExifTag::Software(s)
-        | ExifTag::ImageUniqueID(s)
-        | ExifTag::GPSLatitudeRef(s)
-        | ExifTag::GPSLongitudeRef(s) => s.clone(),
-        ExifTag::UserComment(bytes) => user_comment(bytes)?,
-        _ => return None,
-    };
-    let trimmed = raw.trim_matches(|c: char| c == '\0' || c.is_whitespace());
+/// The text of a text value, or `None` when it is empty or not text.
+///
+/// A TIFF text value may hold several strings, each ended by a NUL. Every one
+/// is rendered, a line each, so text after the first NUL cannot hide from
+/// detection.
+fn text(value: &Value) -> Option<String> {
+    lines(value.strings()?)
+}
+
+/// The user comment decoded from its character code. It may hold several
+/// strings, as a text value may, and every one is rendered; JIS cannot be
+/// decoded, so it renders as nothing and a reduction removes it.
+fn user_comment(exif: &Exif) -> Option<String> {
+    lines(exif.get(tag::USER_COMMENT).ok()??.strings()?)
+}
+
+/// Each of `strings` trimmed, a line each, or `None` when none is left.
+fn lines(strings: impl IntoIterator<Item = impl AsRef<str>>) -> Option<String> {
+    let lines: Vec<String> = strings
+        .into_iter()
+        .filter_map(|part| trimmed(part.as_ref()))
+        .collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// `raw` trimmed of whitespace, or `None` when nothing is left.
+fn trimmed(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-/// A user comment's text: its first eight bytes name the character code
-/// (`UNICODE`, `ASCII`, `JIS`, or undefined) and the rest is the comment.
-fn user_comment(bytes: &[u8]) -> Option<String> {
-    let (code, body) = bytes.split_at_checked(8)?;
-    Some(match code {
-        b"UNICODE\0" => utf16(body),
-        _ => String::from_utf8_lossy(body).into_owned(),
-    })
-}
-
-/// UTF-16 `body` of unknown byte order (the comment carries none of its own):
-/// the order whose high bytes are mostly zero is taken, as text in any Latin
-/// script reads that way.
-fn utf16(body: &[u8]) -> String {
-    let (pairs, _) = body.as_chunks::<2>();
-    let low_first = pairs.iter().filter(|[_, high]| *high == 0).count()
-        >= pairs.iter().filter(|[high, _]| *high == 0).count();
-    let body = &body[..pairs.len() * 2];
-    if low_first {
-        String::from_utf16le_lossy(body)
-    } else {
-        String::from_utf16be_lossy(body)
-    }
-}
-
 /// A GPS coordinate as decimal degrees with its hemisphere (`51.500700 N`),
-/// from its degree, minute, and second rationals and its reference tag.
-fn coordinate(exif: &ExifMetadata, tag: &ExifTag, reference: &ExifTag) -> Option<String> {
-    let parts = match exif.get_tag(tag).next()? {
-        ExifTag::GPSLatitude(parts) | ExifTag::GPSLongitude(parts) => parts,
-        _ => return None,
-    };
-    let degrees: f64 = parts
-        .iter()
-        .zip([1.0, 60.0, 3600.0])
-        .map(|(part, scale)| ratio(part) / scale)
-        .sum();
-    Some(match exif.get_tag(reference).next().and_then(text) {
-        Some(hemisphere) => format!("{degrees:.6} {hemisphere}"),
-        None => format!("{degrees:.6}"),
-    })
-}
-
-/// A rational's value, zero when its denominator is.
-fn ratio(part: &uR64) -> f64 {
-    if part.denominator == 0 {
-        0.0
-    } else {
-        f64::from(part.nominator) / f64::from(part.denominator)
+/// from exifkit's signed `degrees` and the `[positive, negative]` hemisphere
+/// letters. A coordinate that does not decode (a zero denominator, a
+/// hemisphere that is neither letter) renders as nothing, so a reduction
+/// removes it; one without a reference tag renders without a hemisphere.
+///
+/// The reference must be the hemisphere letter alone: exifkit reads only its
+/// first letter, so text after it would be kept by a reduction without
+/// detection seeing it.
+fn coordinate(
+    exif: &Exif,
+    degrees: Result<Option<f64>, ValueError>,
+    reference: Tag,
+    [positive, negative]: [char; 2],
+) -> Option<String> {
+    let degrees = degrees.ok()??;
+    if exif.entry(reference).is_none() {
+        return Some(format!("{degrees:.6}"));
     }
+    let hemisphere = if degrees.is_sign_negative() {
+        negative
+    } else {
+        positive
+    };
+    Some(format!("{:.6} {hemisphere}", degrees.abs()))
 }
 
 #[cfg(test)]
 mod tests {
+    use exifkit::ifd::Entry;
+    use exifkit::tag::TagOf;
+    use exifkit::value::Rational;
+
     use super::*;
 
     #[test]
-    fn a_user_comment_is_decoded_from_its_character_code() {
+    fn a_string_value_is_unwrapped_and_trimmed() {
         assert_eq!(
-            user_comment(b"ASCII\0\0\0Jane Roe").as_deref(),
+            text(&Value::Ascii(b"Jane Roe\0".to_vec())).as_deref(),
             Some("Jane Roe")
         );
-        let mut unicode = b"UNICODE\0".to_vec();
-        unicode.extend("Jane".encode_utf16().flat_map(u16::to_le_bytes));
-        assert_eq!(user_comment(&unicode).as_deref(), Some("Jane"));
-        let mut big_endian = b"UNICODE\0".to_vec();
-        big_endian.extend("Jane".encode_utf16().flat_map(u16::to_be_bytes));
-        assert_eq!(user_comment(&big_endian).as_deref(), Some("Jane"));
+        assert_eq!(text(&Value::Ascii(b"\0".to_vec())), None);
     }
 
+    /// An ASCII user comment's second string is rendered too.
     #[test]
-    fn a_string_tag_is_unwrapped_and_trimmed() {
+    fn every_string_of_a_user_comment_is_rendered() {
+        let mut exif = Exif::new();
+        exif.set(
+            TagOf::<Value>::new(Tag::USER_COMMENT),
+            Value::Undefined(b"ASCII\0\0\0Jane Roe\0Ann Lee\0".to_vec()),
+        )
+        .unwrap();
         assert_eq!(
-            text(&ExifTag::Artist("Jane Roe\0".to_owned())).as_deref(),
-            Some("Jane Roe")
+            Field::UserComment.render(&exif).as_deref(),
+            Some("Jane Roe\nAnn Lee")
         );
-        assert_eq!(text(&ExifTag::Artist("\0".to_owned())), None);
+    }
+
+    fn gps(build: impl FnOnce(&mut Exif)) -> Exif {
+        let mut exif = Exif::new();
+        build(&mut exif);
+        exif
+    }
+
+    fn dms(d: u32, m: u32, s: u32) -> Value {
+        Value::Rational(vec![
+            Rational::new(d, 1),
+            Rational::new(m, 1),
+            Rational::new(s, 1),
+        ])
+    }
+
+    fn insert(exif: &mut Exif, tag: Tag, value: Value) {
+        exif.insert(Entry::new(tag, value)).unwrap();
+    }
+
+    /// A coordinate renders in decimal degrees with its hemisphere, which
+    /// the sign picks.
+    #[test]
+    fn a_coordinate_renders_with_its_hemisphere() {
+        let exif = gps(|exif| {
+            insert(exif, Tag::GPS_LATITUDE, dms(33, 51, 54));
+            insert(exif, Tag::GPS_LATITUDE_REF, Value::ascii("S"));
+            insert(exif, Tag::GPS_LONGITUDE, dms(151, 12, 0));
+        });
+        assert_eq!(
+            Field::GpsLatitude.render(&exif).as_deref(),
+            Some("33.865000 S")
+        );
+        assert_eq!(
+            Field::GpsLongitude.render(&exif).as_deref(),
+            Some("151.200000")
+        );
+    }
+
+    /// A coordinate that does not decode is not surfaced, so a reduction
+    /// removes it rather than keep a value detection never saw.
+    #[test]
+    fn an_undecodable_coordinate_renders_as_nothing() {
+        let zero = gps(|exif| {
+            insert(
+                exif,
+                Tag::GPS_LATITUDE,
+                Value::Rational(vec![
+                    Rational::new(51, 0),
+                    Rational::new(0, 1),
+                    Rational::new(0, 1),
+                ]),
+            );
+        });
+        assert_eq!(Field::GpsLatitude.render(&zero), None);
+        let hemisphere = gps(|exif| {
+            insert(exif, Tag::GPS_LATITUDE, dms(51, 0, 0));
+            insert(exif, Tag::GPS_LATITUDE_REF, Value::ascii("X"));
+        });
+        assert_eq!(Field::GpsLatitude.render(&hemisphere), None);
     }
 }

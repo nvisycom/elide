@@ -81,6 +81,8 @@ mod tests {
     use elide_core::modality::text::TextReplacement;
     use elide_core::modality::{ChunkReader as _, DataReader as _, DataWriter as _};
     use elide_core::redaction::Redactions;
+    use exifkit::tag::{self, Orientation};
+    use exifkit::{Exif, ExifWriter};
     use image::GenericImageView;
 
     use super::*;
@@ -249,6 +251,46 @@ mod tests {
         let mut doc = decode(JPEG, Disposition::ScanAsContent, fixtures::jpeg_with_gps()).await;
         let chunks = exif(&mut doc).chunks().unwrap();
         assert!(chunks.iter().any(|chunk| chunk.data.key == "GPSLatitude"));
+    }
+
+    /// Removing a field clears its group from the image, and the `#exif`
+    /// stream follows: a sibling no redaction named is gone from it too, so a
+    /// later edit cannot write its old value back.
+    #[tokio::test]
+    async fn the_exif_stream_drops_a_cleared_sibling() {
+        let jpeg = fixtures::jpeg_with_tags(false, &[("Make", "Nvisy"), ("Model", "Lens 1")]);
+        let mut doc = decode(JPEG, Disposition::ScanAsContent, jpeg).await;
+        edit_field(&mut doc, "Make", TextReplacement::Removed).await;
+        let chunks = exif(&mut doc).chunks().unwrap();
+        assert!(chunks.iter().all(|chunk| chunk.data.key != "Model"));
+        // A later redaction of the cleared field holds as it is.
+        edit_field(&mut doc, "Model", TextReplacement::Removed).await;
+        let out = doc.encode().unwrap();
+        assert_eq!(fixtures::text_tag(out.as_bytes(), "Model"), None);
+    }
+
+    /// An unredacted image whose EXIF holds bytes no tag references is
+    /// returned without them, and passes the output check.
+    #[tokio::test]
+    async fn an_unredacted_image_drops_unreferenced_exif_bytes() {
+        // Only the orientation, which a strip keeps, so it removes no tag; then
+        // bytes no tag references, grown into the segment.
+        let mut exif = Exif::new();
+        exif.set(tag::ORIENTATION, Orientation::Rotate90).unwrap();
+        let base = fixtures::jpeg_with_tags(false, &[]);
+        let jpeg = ExifWriter::new().write(&exif, &base).unwrap();
+        let start = jpeg.windows(6).position(|w| w == b"Exif\0\0").unwrap() - 4;
+        let length = usize::from(u16::from_be_bytes([jpeg[start + 2], jpeg[start + 3]]));
+        let junk = b"hidden note of Jane";
+        let mut bytes = jpeg[..start + 2].to_vec();
+        bytes.extend_from_slice(&u16::try_from(length + junk.len()).unwrap().to_be_bytes());
+        bytes.extend_from_slice(&jpeg[start + 4..start + 2 + length]);
+        bytes.extend_from_slice(junk);
+        bytes.extend_from_slice(&jpeg[start + 2 + length..]);
+        let jpeg = Bytes::from(bytes);
+        let doc = decode(JPEG, Disposition::KeepOnlyEssential, jpeg).await;
+        let out = doc.encode().expect("encode passes the output check");
+        assert!(!out.as_bytes().windows(6).any(|w| w == b"hidden"));
     }
 
     /// Under `ScanAsContent` a field nothing redacts stays.

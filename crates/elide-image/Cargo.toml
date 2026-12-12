@@ -36,9 +36,9 @@ tiff = ["image/tiff"]
 
 ## EXIF metadata: read the privacy-relevant fields, strip them, and surface each
 ## as a labelled metadata field so it flows through the same detect/audit
-## pipeline as a redacted text span. Pulls in `little_exif`; a bytes-only
+## pipeline as a redacted text span. Pulls in `exifkit`; a bytes-only
 ## consumer (pixel decode without metadata) needn't enable it.
-exif = ["dep:little_exif"]
+exif = ["dep:exifkit"]
 
 ## Adapt the image formats to the `elide-codec` `Stream`/`Loader` contracts:
 ## the per-format loaders (PNG, JPEG, TIFF), each decoding into a pixel stream
@@ -50,7 +50,7 @@ codec = ["dep:elide-codec", "exif"]
 
 ## Expose `fixtures`: build small in-memory image fixtures (a JPEG carrying a
 ## GPS EXIF tag) and inspect them, so a downstream crate can exercise the EXIF
-## path without depending on `image`/`little_exif` itself. Implies `exif`.
+## path without depending on `image`/`exifkit` itself. Implies `exif`.
 fixtures = ["exif", "jpeg", "png"]
 
 ## Derive `serde::{Serialize, Deserialize}` on the metadata model, so a caller
@@ -102,7 +102,7 @@ uuid = { workspace = true, features = ["v7"], optional = true }
 # Image processing
 image = { workspace = true, features = [] }
 imageproc = { workspace = true, features = ["rayon"] }
-little_exif = { workspace = true, features = [], optional = true }
+exifkit = { workspace = true, features = [], optional = true }
 
 # OCR engine (optional; the `ocrs` feature)
 ocrs = { workspace = true, features = [], optional = true }

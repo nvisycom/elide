@@ -56,7 +56,7 @@ impl Native for ImageDocument {
     }
 
     fn validate(&self, output: &ContentData) -> Result<()> {
-        let source = Source::new(output.as_bytes(), self.format.to_exif());
+        let source = Source::new(output.as_bytes(), self.format);
         source.check_stripped(self.metadata.treats_as_content())
     }
 }

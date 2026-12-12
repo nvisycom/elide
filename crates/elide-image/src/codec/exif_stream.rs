@@ -13,6 +13,7 @@ use elide_core::modality::metadata::{Metadata, MetadataData, MetadataLocation};
 use elide_core::modality::{Chunk, DataReader, DataWriter};
 use elide_core::redaction::Redactions;
 use elide_core::{Component, Result};
+use hipstr::HipStr;
 
 use super::image_state::ImageState;
 
@@ -25,6 +26,9 @@ pub(super) struct ExifStream {
     format_id: FormatId,
     /// Every surfaced field, read once at decode and kept in document order.
     fields: MetadataFields,
+    /// The keys of fields an edit removed with another field's group: gone
+    /// from the image already, so a later redaction of one holds as it is.
+    cleared: Vec<HipStr<'static>>,
 }
 
 impl ExifStream {
@@ -35,6 +39,7 @@ impl ExifStream {
             state,
             format_id,
             fields,
+            cleared: Vec::new(),
         })
     }
 }
@@ -57,15 +62,31 @@ impl DataReader<Metadata> for ExifStream {
 
 impl DataWriter<Metadata> for ExifStream {
     async fn write_at(&mut self, redactions: Redactions<Metadata>) -> Result<()> {
-        // The fields change only once the image takes the edits too.
+        let redactions: Redactions<Metadata> = redactions
+            .into_iter()
+            .filter(|(location, _)| !self.cleared.contains(&location.key))
+            .collect();
+        // The fields change only once the image takes the edits too, and are
+        // then read back from it: clearing a field's group removes fields no
+        // redaction named.
         let mut fields = self.fields.clone();
         let edits = fields.redact(redactions)?;
-        let edits: Vec<(&str, &str)> = edits
+        let edited: Vec<(&str, &str)> = edits
             .iter()
             .map(|(key, value)| (key.as_str(), value.as_str()))
             .collect();
-        self.state.edit_metadata(&edits)?;
-        self.fields = fields;
+        self.state.edit_metadata(&edited)?;
+        let read = MetadataFields::new(self.state.metadata_fields()?);
+        for chunk in self.fields.chunks() {
+            let key = chunk.data.key;
+            let named = edits
+                .iter()
+                .any(|(edited, _)| edited.as_str() == key.as_str());
+            if !named && read.chunks().iter().all(|kept| kept.data.key != key) {
+                self.cleared.push(key);
+            }
+        }
+        self.fields = read;
         Ok(())
     }
 }

@@ -102,19 +102,6 @@ impl ImageFormat {
             ImageFormat::Tiff => image::ImageFormat::Tiff,
         }
     }
-
-    /// The `little_exif` file type this maps to, for the metadata calls.
-    #[cfg(feature = "exif")]
-    pub(crate) fn to_exif(self) -> little_exif::filetype::FileExtension {
-        use little_exif::filetype::FileExtension;
-        match self {
-            ImageFormat::Png => FileExtension::PNG {
-                as_zTXt_chunk: false,
-            },
-            ImageFormat::Jpeg => FileExtension::JPEG,
-            ImageFormat::Tiff => FileExtension::TIFF,
-        }
-    }
 }
 
 #[cfg(test)]

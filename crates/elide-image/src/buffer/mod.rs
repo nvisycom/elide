@@ -146,7 +146,7 @@ impl ImageBuffer {
     /// The source container as an EXIF [`Source`], the receiver for metadata ops.
     #[cfg(feature = "exif")]
     fn exif_source(&self) -> Source<'_> {
-        Source::new(&self.source, self.format().to_exif())
+        Source::new(&self.source, self.format())
     }
 
     /// Each privacy-relevant EXIF field as a [`MetadataData`] labelled with
@@ -215,18 +215,16 @@ impl ImageBuffer {
         Ok(self.replace_source(scrubbed))
     }
 
-    /// Replace the source container with the `scrubbed` one when it removed
-    /// anything, returning what it removed.
+    /// Replace the source container with the `scrubbed` one, returning what it
+    /// removed. A scrub that removed nothing can still have rewritten the EXIF
+    /// block, leaving out bytes no tag references.
     #[cfg(feature = "exif")]
     fn replace_source(&mut self, scrubbed: Scrubbed) -> StrippedMetadata {
-        let stripped = StrippedMetadata {
+        self.source = Bytes::from(scrubbed.bytes);
+        StrippedMetadata {
             properties: scrubbed.removed,
             thumbnails: scrubbed.thumbnails,
-        };
-        if stripped != StrippedMetadata::default() {
-            self.source = Bytes::from(scrubbed.bytes);
         }
-        stripped
     }
 
     /// Re-encode the image, returning the container bytes with the source's
@@ -360,6 +358,10 @@ fn outside_the_image() -> Error {
 
 #[cfg(all(test, feature = "png"))]
 mod tests {
+    #[cfg(feature = "exif")]
+    use exifkit::value::Rational;
+    #[cfg(feature = "exif")]
+    use exifkit::{Exif, ExifReader, ExifWriter};
     use image::{GenericImageView, ImageFormat as ImgFormat, RgbImage, Rgba};
 
     use super::*;
@@ -523,30 +525,53 @@ mod tests {
         assert_eq!(pixel_at(&out, 5, 1), Rgba([200, 30, 30, 255]));
     }
 
+    /// The EXIF `bytes` carry, read straight from exifkit.
+    #[cfg(feature = "exif")]
+    fn exif_of(bytes: &[u8]) -> Exif {
+        ExifReader::new().read(bytes).expect("parse output exif").0
+    }
+
+    /// A 4x4 solid image encoded as `format`, carrying the EXIF `build` adds
+    /// (for a TIFF, onto the file's own IFD).
+    #[cfg(feature = "exif")]
+    fn image_with(format: ImgFormat, build: impl FnOnce(&mut Exif)) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        image::DynamicImage::ImageRgb8(RgbImage::from_pixel(4, 4, image::Rgb([200, 30, 30])))
+            .write_to(&mut std::io::Cursor::new(&mut bytes), format)
+            .expect("encode image");
+        let mut exif = match ExifReader::new().read(&bytes) {
+            Ok((exif, _)) => exif,
+            Err(_) => Exif::new(),
+        };
+        build(&mut exif);
+        ExifWriter::new().write(&exif, &bytes).expect("write exif")
+    }
+
+    /// Set a GPS latitude of 51° 0' 0".
+    #[cfg(feature = "exif")]
+    fn set_gps(exif: &mut Exif) {
+        use exifkit::tag;
+        let degrees = [
+            Rational::new(51, 1),
+            Rational::new(0, 1),
+            Rational::new(0, 1),
+        ];
+        exif.set(tag::GPS_LATITUDE, degrees).expect("set gps");
+    }
+
     /// A stripped then redacted image keeps the render-critical Orientation and
     /// drops everything else (GPS): the re-encode carries exactly what the strip
     /// left onto the redacted pixels.
     #[cfg(all(feature = "jpeg", feature = "exif"))]
     #[test]
     fn strip_then_redact_keeps_only_the_orientation() {
-        use little_exif::exif_tag::ExifTag;
-        use little_exif::filetype::FileExtension;
-        use little_exif::metadata::Metadata as ExifMetadata;
+        use exifkit::tag::{self, Orientation, Tag};
 
-        // A JPEG carrying a benign Orientation and a sensitive GPS latitude.
-        let mut bytes = Vec::new();
-        image::DynamicImage::ImageRgb8(RgbImage::from_pixel(4, 4, image::Rgb([10, 20, 30])))
-            .write_to(&mut std::io::Cursor::new(&mut bytes), ImgFormat::Jpeg)
-            .expect("encode jpeg");
-        let mut exif = ExifMetadata::new();
-        exif.set_tag(ExifTag::Orientation(vec![1]));
-        exif.set_tag(ExifTag::GPSLatitude(vec![little_exif::rational::uR64 {
-            nominator: 51,
-            denominator: 1,
-        }]));
-        exif.write_to_vec(&mut bytes, FileExtension::JPEG)
-            .expect("write exif");
-
+        let bytes = image_with(ImgFormat::Jpeg, |exif| {
+            exif.set(tag::ORIENTATION, Orientation::Normal)
+                .expect("set orientation");
+            set_gps(exif);
+        });
         let mut buffer = ImageBuffer::open(&bytes, ImageFormat::Jpeg).expect("open");
         assert!(buffer.strip_metadata().expect("strip").properties > 0);
         // Redact a pixel so the buffer is dirty (forces the re-encode path).
@@ -556,22 +581,13 @@ mod tests {
                 color: Color::BLACK,
             },
         );
-        let out = buffer.encode().expect("encode");
-
-        let out_exif = ExifMetadata::new_from_vec(&out.to_vec(), FileExtension::JPEG)
-            .expect("parse output exif");
+        let out = exif_of(&buffer.encode().expect("encode"));
         assert!(
-            out_exif
-                .get_tag(&ExifTag::GPSLatitude(Vec::new()))
-                .next()
-                .is_none(),
+            out.entry(Tag::GPS_LATITUDE).is_none(),
             "GPS survived the strip"
         );
         assert!(
-            out_exif
-                .get_tag(&ExifTag::Orientation(Vec::new()))
-                .next()
-                .is_some(),
+            out.entry(Tag::ORIENTATION).is_some(),
             "Orientation was dropped by the strip"
         );
     }
@@ -582,15 +598,10 @@ mod tests {
     #[cfg(all(feature = "tiff", feature = "exif"))]
     #[test]
     fn strip_gps_without_redaction_round_trips_tiff() {
-        use little_exif::exif_tag::ExifTag;
-        use little_exif::filetype::FileExtension;
-        use little_exif::metadata::Metadata as ExifMetadata;
+        use exifkit::tag::Tag;
 
-        let bytes = crate::fixtures::tiff_with_gps();
-        assert!(
-            crate::fixtures::has_gps_tiff(&bytes),
-            "fixture should carry GPS before the strip"
-        );
+        let bytes = image_with(ImgFormat::Tiff, set_gps);
+        assert!(exif_of(&bytes).entry(Tag::GPS_LATITUDE).is_some());
 
         // No pixel redaction: the lossless strip path.
         let mut buffer = ImageBuffer::open(&bytes, ImageFormat::Tiff).expect("open");
@@ -604,28 +615,20 @@ mod tests {
             "pixels changed"
         );
         assert!(
-            ExifMetadata::new_from_vec(&out.to_vec(), FileExtension::TIFF)
-                .expect("parse output")
-                .get_tag(&ExifTag::GPSLatitude(Vec::new()))
-                .next()
-                .is_none(),
+            exif_of(&out).entry(Tag::GPS_LATITUDE).is_none(),
             "GPS survived the TIFF strip"
         );
     }
 
-    /// Pixel redaction + metadata on a TIFF: the re-encode path. `little_exif`'s
-    /// TIFF writer serializes a whole TIFF from the parsed metadata, so the
-    /// transfer path transplants the source's kept tags onto the freshly-encoded
-    /// (redacted) container. Both the pixel redaction and the kept EXIF must
-    /// survive one encode.
+    /// Pixel redaction + metadata on a TIFF: the re-encode path. The source's
+    /// metadata is merged into the freshly-encoded (redacted) container's own,
+    /// so both the pixel redaction and the kept EXIF survive one encode.
     #[cfg(all(feature = "tiff", feature = "exif"))]
     #[test]
     fn redact_then_keep_metadata_tiff() {
-        use little_exif::exif_tag::ExifTag;
-        use little_exif::filetype::FileExtension;
-        use little_exif::metadata::Metadata as ExifMetadata;
+        use exifkit::tag::Tag;
 
-        let bytes = crate::fixtures::tiff_with_gps();
+        let bytes = image_with(ImgFormat::Tiff, set_gps);
         let mut buffer = ImageBuffer::open(&bytes, ImageFormat::Tiff).expect("open");
         buffer.redact(
             BoundingBox::from_origin(Point::new(0, 0), Dimensions::new(2, 2)),
@@ -647,11 +650,7 @@ mod tests {
         );
         // And the unstripped EXIF (GPS) is carried onto the redacted TIFF.
         assert!(
-            ExifMetadata::new_from_vec(&out.to_vec(), FileExtension::TIFF)
-                .expect("parse output")
-                .get_tag(&ExifTag::GPSLatitude(Vec::new()))
-                .next()
-                .is_some(),
+            exif_of(&out).entry(Tag::GPS_LATITUDE).is_some(),
             "kept GPS was dropped on the TIFF transfer"
         );
     }
@@ -659,31 +658,18 @@ mod tests {
     /// Metadata strip + pixel redaction on a TIFF, the leak-safety contract:
     /// every identifying field (GPS in its sub-IFD, a device Make in IFD0) is
     /// gone, the redacted pixels survive, and the render-critical Orientation is
-    /// retained — proving the sub-IFD transfer and the IFD0 allowlist neither
-    /// leak PII nor drop render-critical metadata.
+    /// retained.
     #[cfg(all(feature = "tiff", feature = "exif"))]
     #[test]
     fn strip_then_redact_tiff() {
-        use little_exif::exif_tag::ExifTag;
-        use little_exif::filetype::FileExtension;
-        use little_exif::metadata::Metadata as ExifMetadata;
+        use exifkit::tag::{self, Orientation, Tag};
 
-        // A TIFF carrying GPS (sensitive, GPS sub-IFD), Make (sensitive, IFD0),
-        // and Orientation (benign, IFD0).
-        let mut bytes = Vec::new();
-        image::DynamicImage::ImageRgb8(RgbImage::from_pixel(4, 4, image::Rgb([200, 30, 30])))
-            .write_to(&mut std::io::Cursor::new(&mut bytes), ImgFormat::Tiff)
-            .expect("encode tiff");
-        let mut exif = ExifMetadata::new_from_vec(&bytes, FileExtension::TIFF).expect("parse ifd");
-        exif.set_tag(ExifTag::GPSLatitude(vec![little_exif::rational::uR64 {
-            nominator: 51,
-            denominator: 1,
-        }]));
-        exif.set_tag(ExifTag::Make("Nvisy".into()));
-        exif.set_tag(ExifTag::Orientation(vec![1]));
-        exif.write_to_vec(&mut bytes, FileExtension::TIFF)
-            .expect("write exif");
-
+        let bytes = image_with(ImgFormat::Tiff, |exif| {
+            set_gps(exif);
+            exif.set(tag::MAKE, "Nvisy").expect("set make");
+            exif.set(tag::ORIENTATION, Orientation::Normal)
+                .expect("set orientation");
+        });
         let mut buffer = ImageBuffer::open(&bytes, ImageFormat::Tiff).expect("open");
         buffer.strip_metadata().expect("strip");
         buffer.redact(
@@ -693,9 +679,7 @@ mod tests {
             },
         );
         let out = buffer.encode().expect("encode");
-        let out_exif =
-            ExifMetadata::new_from_vec(&out.to_vec(), FileExtension::TIFF).expect("parse output");
-        let has = |tag: &ExifTag| out_exif.get_tag(tag).next().is_some();
+        let out_exif = exif_of(&out);
 
         // Pixels redacted, and still a valid TIFF.
         assert_eq!(
@@ -708,18 +692,17 @@ mod tests {
             Rgba([200, 30, 30, 255]),
             "untargeted pixel changed"
         );
-        // Every sensitive field is gone.
+        // Every sensitive field is gone, and the benign one is retained.
         assert!(
-            !has(&ExifTag::GPSLatitude(Vec::new())),
+            out_exif.entry(Tag::GPS_LATITUDE).is_none(),
             "sensitive GPS survived"
         );
         assert!(
-            !has(&ExifTag::Make(String::new())),
+            out_exif.entry(Tag::MAKE).is_none(),
             "sensitive Make survived"
         );
-        // The benign field is retained.
         assert!(
-            has(&ExifTag::Orientation(Vec::new())),
+            out_exif.entry(Tag::ORIENTATION).is_some(),
             "benign Orientation was dropped"
         );
     }
