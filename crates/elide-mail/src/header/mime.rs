@@ -15,7 +15,7 @@ use winnow::token::take_till;
 use super::lex::{self, Delimiter, Token, is, special};
 use super::text::{Context, Decoded};
 use super::{Item, Slot, comments};
-use crate::encoding;
+use crate::encoding::{self, Form};
 
 /// The specials a MIME value is lexed with.
 const SPECIALS: &[u8] = b";=/";
@@ -69,18 +69,6 @@ impl Params {
     }
 }
 
-/// How a parameter is written: `name=`, `name*=`, or in sections
-/// `name*0=`, `name*1*=` (RFC 2231).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Form {
-    /// `name=value`.
-    Plain,
-    /// `name*=charset'language'value`.
-    Extended,
-    /// `name*0=…; name*1=…`.
-    Continued,
-}
-
 /// One section of a parameter: the whole of a plain one, or one of an RFC
 /// 2231 continued one's.
 struct Section {
@@ -130,7 +118,7 @@ pub(crate) fn mime(raw: &[u8], range: Range<usize>) -> Mime {
     // as `name`, `name*`, and `name*0` are three parameters. A section
     // repeating one already read is a parameter of its own, so it is read too.
     let mut named: BTreeMap<(String, Form), BTreeMap<u32, Section>> = BTreeMap::new();
-    let mut repeats: Vec<(String, Section)> = Vec::new();
+    let mut repeats: Vec<(String, Form, Section)> = Vec::new();
     for (separator, segment) in parameters(&tokens) {
         let solid: Vec<&Token> = segment.iter().filter(|token| !token.is_space()).collect();
         let [Token::Word(name), Token::Special(b'=', _), first, rest @ ..] = solid.as_slice()
@@ -186,19 +174,34 @@ pub(crate) fn mime(raw: &[u8], range: Range<usize>) -> Mime {
                 Entry::Vacant(entry) => {
                     entry.insert(section);
                 }
-                Entry::Occupied(_) => repeats.push((base, section)),
+                Entry::Occupied(_) => repeats.push((base, form, section)),
             }
         }
     }
+    // The forms each name is written in, which another parameter of it,
+    // written again whole, must not take.
+    let forms: Vec<(String, Form)> = named
+        .keys()
+        .cloned()
+        .chain(repeats.iter().map(|(name, form, _)| (name.clone(), *form)))
+        .collect();
     let mut items: Vec<Item> = named
         .into_iter()
-        .map(|((name, _), sections)| (name, sections.into_values().collect()))
+        .map(|((name, form), sections)| (name, form, sections.into_values().collect()))
         .chain(
             repeats
                 .into_iter()
-                .map(|(name, section)| (name, vec![section])),
+                .map(|(name, form, section)| (name, form, vec![section])),
         )
-        .filter_map(|(name, sections)| parameter(raw, name, &sections))
+        .filter_map(|(name, form, sections)| {
+            let mut item = parameter(raw, name, &sections)?;
+            item.taken = forms
+                .iter()
+                .filter(|(other, taken)| Some(other) == item.param.as_ref() && *taken != form)
+                .map(|(_, taken)| *taken)
+                .collect();
+            Some(item)
+        })
         .collect();
     // A comment inside an unquoted value is read as part of it; one beside
     // the value (between the name and `=`) is not, so is an item of its own.
@@ -292,6 +295,7 @@ fn parameter(raw: &[u8], name: String, sections: &[Section]) -> Option<Item> {
             .map(|section| section.separator..section.value.range().end)
             .collect(),
         param: Some(name),
+        taken: Vec::new(),
     })
 }
 
@@ -525,6 +529,21 @@ mod tests {
     }
 
     #[test]
+    fn words_in_sections_out_of_order_read_in_index_order() {
+        let raw = "attachment; filename*1=\"=?UTF-8?Q?Doe?=\"; filename*0=\"=?UTF-8?Q?Jane?=\"";
+        let (mime, items) = read(raw);
+        assert_eq!(items[0].0, "JaneDoe");
+        // Each word maps onto its own bytes, in source order.
+        let raws: Vec<_> = mime.items[0]
+            .decoded
+            .pieces
+            .iter()
+            .map(|piece| &raw[piece.raw.clone()])
+            .collect();
+        assert_eq!(raws, ["=?UTF-8?Q?Doe?=", "=?UTF-8?Q?Jane?="]);
+    }
+
+    #[test]
     fn a_parameter_between_sections_is_its_own() {
         let raw = "text/plain; name*0=\"Jane\"; charset=iso-8859-1; name*1=\".txt\"";
         let (mime, _) = read(raw);
@@ -534,7 +553,7 @@ mod tests {
         assert_eq!(&raw[item.sections[0].clone()], "; name*1=\".txt\"");
         assert_eq!(&raw[mime.params.charset.unwrap()], "iso-8859-1");
         // Written again whole, the charset between its sections stays.
-        let edits = item.rewritten("Jo\u{e9}.txt", LineEnding::Crlf);
+        let edits = item.rewritten(raw.as_bytes(), "Jo\u{e9}.txt", LineEnding::Crlf);
         let out = edit::apply(raw.as_bytes(), edits).unwrap();
         assert_eq!(
             str::from_utf8(&out).unwrap(),
@@ -596,7 +615,7 @@ mod tests {
         let offsets = mime.items[0].decoded.offsets();
         assert_eq!(offsets.raw_ranges(0..4), vec![word..raw.len() - 1]);
         // Written again, it replaces the encoded word's bytes.
-        let edits = mime.items[0].rewritten("[NAME].pdf", LineEnding::Crlf);
+        let edits = mime.items[0].rewritten(raw.as_bytes(), "[NAME].pdf", LineEnding::Crlf);
         let out = edit::apply(raw.as_bytes(), edits).unwrap();
         assert_eq!(
             str::from_utf8(&out).unwrap(),

@@ -696,6 +696,17 @@ Content-Type: multipart/related; boundary=r; start=\"<jane@example.com>\"\r\n\r\
 }
 
 #[test]
+fn a_related_roots_id_is_not_the_one_its_comment_holds() {
+    let message = "MIME-Version: 1.0\r\n\
+Content-Type: multipart/related; boundary=r; start=\"<real@x>\"\r\n\r\n\
+--r\r\nContent-Type: text/html\r\nContent-ID: (see <decoy@x>) <real@x>\r\n\r\n<p>Hi</p>\r\n\
+--r\r\nContent-Type: image/png\r\nContent-ID: <decoy@x>\r\n\r\nPNG\r\n\
+--r--\r\n";
+    let doc = Doc::load(message);
+    assert_eq!(doc.encoded(), message);
+}
+
+#[test]
 fn a_forwarded_message_may_not_write_a_delimiter_around_it() {
     let mut doc = Doc::load(
         "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\

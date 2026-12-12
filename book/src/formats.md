@@ -26,7 +26,7 @@ changes depends on the format:
 | DOCX | `codec-docx` | Body, header, footer, note, chart, and SmartArt text, and embedded images |
 | PPTX | `codec-pptx` | Slide, notes, chart, and SmartArt text, and embedded images |
 | PDF | `codec-pdf` | The text layer and attached files; `codec-pdf-render` adds rendered pages |
-| EML, mbox | `codec-eml`, `codec-mbox` | Header fields a reader shows (but `Date` and `Resent-Date`, kept as written until #469), and each body and attachment as its own format reads it (register `codec-html` and `codec-txt` for bodies); `codec-mbox` implies `codec-eml` |
+| EML, mbox | `codec-eml`, `codec-mbox` | Header fields a reader shows (the dates of `Date` and `Resent-Date` kept as written until #469, though their comments are read), and each body and attachment as its own format reads it (register `codec-html` and `codec-txt` for bodies), but of the versions a `multipart/alternative` offers only the last that holds HTML, the one a reader shows, when one does; `codec-mbox` implies `codec-eml` |
 | PNG, JPEG, TIFF | `codec-png`, `codec-jpeg`, `codec-tiff` | Pixels and EXIF metadata |
 | WAV, MP3 | `codec-wav`, `codec-mp3` | Intervals of audio |
 

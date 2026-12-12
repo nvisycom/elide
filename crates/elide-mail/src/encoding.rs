@@ -29,6 +29,10 @@ const LABEL: usize = 63;
 /// The longest line, its line break excluded, a body is sent as written in.
 const SEVEN_BIT_LINE: usize = 998;
 
+/// The characters a header line may hold, its line break aside (RFC 5322
+/// §2.1.1).
+pub(crate) const HEADER_LINE: usize = 998;
+
 /// The uppercase hex digits a `%` or quoted-printable escape is written with.
 /// `byte` as two uppercase hex digits, as an escape writes it.
 fn hex(byte: u8) -> [u8; 2] {
@@ -93,13 +97,14 @@ fn single_line(text: &str) -> String {
         .collect()
 }
 
-/// `text` as encoded words (RFC 2047, UTF-8, base64), folded with `le` so
-/// no line passes [`WORD_LINE`] characters.
-fn encoded_words(text: &str, le: LineEnding) -> String {
+/// `text` as encoded words (RFC 2047, UTF-8, base64), written from `column`
+/// of its line (past the field's name) and folded with `le` so no line
+/// passes [`WORD_LINE`] characters.
+fn encoded_words(text: &str, column: usize, le: LineEnding) -> String {
     let separator = format!("{} ", le.as_str());
     let fold = Fold::new(WORD_LINE, separator.as_bytes(), 1);
     let mut out = String::with_capacity(text.len() * 2);
-    let mut column = 0;
+    let mut column = column;
     rfc2047::B.encode_words("UTF-8", text, &mut column, fold, &mut out);
     out
 }
@@ -124,14 +129,21 @@ pub(crate) fn may_form_encoded_word(text: &str) -> bool {
     text.contains("=?") || text.contains("?=")
 }
 
-/// `text` as an unstructured header value (a subject): as written when it is
-/// ASCII that reads as itself, else as encoded words.
-pub(crate) fn unstructured(text: &str, le: LineEnding) -> String {
+/// Whether `written`, from `column` of its line, ends it within the
+/// [`HEADER_LINE`] characters a header line may hold.
+fn fits_line(written: &str, column: usize) -> bool {
+    column + written.len() <= HEADER_LINE
+}
+
+/// `text` as an unstructured header value (a subject), from `column` of its
+/// line: as written when it is ASCII that reads as itself and fits the line,
+/// else as encoded words.
+pub(crate) fn unstructured(text: &str, column: usize, le: LineEnding) -> String {
     let text = single_line(text);
-    if text.is_ascii() && !holds_encoded_word(&text) {
+    if text.is_ascii() && !holds_encoded_word(&text) && fits_line(&text, column) {
         text
     } else {
-        encoded_words(&text, le)
+        encoded_words(&text, column, le)
     }
 }
 
@@ -159,41 +171,65 @@ pub(crate) fn percent_encoded(text: &str) -> String {
     PERCENT.encode(text)
 }
 
-/// `text` as a display name: a quoted string when it is ASCII, else encoded
-/// words.
-pub(crate) fn phrase(text: &str, le: LineEnding) -> String {
+/// `text` as a display name, from `column` of its line: a quoted string when
+/// it is ASCII that fits the line, else encoded words.
+pub(crate) fn phrase(text: &str, column: usize, le: LineEnding) -> String {
     let text = single_line(text);
-    if !text.is_ascii() {
-        return encoded_words(&text, le);
+    let quoted = format!("\"{}\"", backslashed(&text, QUOTED_SPECIALS));
+    if text.is_ascii() && fits_line(&quoted, column) {
+        quoted
+    } else {
+        encoded_words(&text, column, le)
     }
-    format!("\"{}\"", backslashed(&text, QUOTED_SPECIALS))
 }
 
-/// `text` as a comment's text, inside its parentheses: escaped when it is
-/// ASCII that reads as itself, else as encoded words.
-pub(crate) fn comment(text: &str, le: LineEnding) -> String {
+/// `text` as a comment's text, inside its parentheses, from `column` of its
+/// line: escaped when it is ASCII that reads as itself and fits the line,
+/// else as encoded words.
+pub(crate) fn comment(text: &str, column: usize, le: LineEnding) -> String {
     let text = single_line(text);
-    if !text.is_ascii() || holds_encoded_word(&text) {
-        return encoded_words(&text, le);
+    let escaped = backslashed(&text, COMMENT_SPECIALS);
+    if text.is_ascii() && !holds_encoded_word(&text) && fits_line(&escaped, column) {
+        escaped
+    } else {
+        encoded_words(&text, column, le)
     }
-    backslashed(&text, COMMENT_SPECIALS)
 }
 
-/// The parameter `name` with `value` (a filename), quoted when it is ASCII
+/// The parameter `naming` with `value` (a filename), quoted when it is ASCII
 /// that reads as itself, else in RFC 2231's extended form: a reader decodes
 /// an encoded word in a quoted value, but not in an extended one.
 ///
 /// A value longer than [`SECTION`] characters as written is continued in
 /// numbered sections (RFC 2231 §3), one a line, each holding whole
 /// characters, so no line nears the limit on a header line's length.
-pub(crate) fn parameter(name: &str, value: &str, le: LineEnding) -> String {
+///
+/// It takes no form another parameter of its name in its field is written
+/// in: two read as one name, a reader would read them together or take
+/// either.
+pub(crate) fn parameter(naming: &Naming<'_>, value: &str, le: LineEnding) -> String {
+    let name = naming.name;
     let value = single_line(value);
-    let mut quoted = value.is_ascii() && !holds_encoded_word(&value);
+    let quotable = value.is_ascii() && !holds_encoded_word(&value);
+    let mut quoted = quotable;
     let mut sections = split(&value, quoted);
     // Split, quoted text can open an encoded word at a section's start,
     // which a reader would decode: then it is written extended instead.
     if quoted && sections.iter().any(|section| holds_encoded_word(section)) {
         quoted = false;
+        sections = split(&value, quoted);
+    }
+    let natural = match (sections.as_slice(), quoted) {
+        ([_], true) => Form::Plain,
+        ([_], false) => Form::Extended,
+        _ => Form::Continued,
+    };
+    let form = [natural, Form::Extended, Form::Plain, Form::Continued]
+        .into_iter()
+        .find(|form| !naming.taken.contains(form) && (*form != Form::Plain || quotable))
+        .unwrap_or(natural);
+    if form != natural {
+        quoted = form == Form::Plain;
         sections = split(&value, quoted);
     }
     let written = |section: &str| {
@@ -204,9 +240,14 @@ pub(crate) fn parameter(name: &str, value: &str, le: LineEnding) -> String {
         }
     };
     let charset = if quoted { "" } else { "utf-8''" };
-    match sections.as_slice() {
-        [whole] => format!("{name}{}", written(&format!("{charset}{whole}"))),
-        _ => sections
+    match form {
+        Form::Plain | Form::Extended => {
+            format!(
+                "{name}{}",
+                written(&format!("{charset}{}", sections.concat()))
+            )
+        }
+        Form::Continued => sections
             .iter()
             .enumerate()
             .map(|(at, section)| {
@@ -216,6 +257,27 @@ pub(crate) fn parameter(name: &str, value: &str, le: LineEnding) -> String {
             .collect::<Vec<_>>()
             .join(&format!(";{} ", le.as_str())),
     }
+}
+
+/// How a parameter is written: `name=`, `name*=`, or in sections
+/// `name*0=`, `name*1*=` (RFC 2231).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Form {
+    /// `name=value`.
+    Plain,
+    /// `name*=charset'language'value`.
+    Extended,
+    /// `name*0=…; name*1=…`.
+    Continued,
+}
+
+/// A parameter naming the part to be written: its name, and the forms other
+/// parameters of that name in its field are written in.
+pub(crate) struct Naming<'a> {
+    /// The parameter's name.
+    pub(crate) name: &'a str,
+    /// The forms it must not take.
+    pub(crate) taken: &'a [Form],
 }
 
 /// `value` as written in a parameter, quoted or percent-encoded, in
@@ -501,6 +563,12 @@ fn quoted_printable_lines<'a>(
 mod tests {
     use super::*;
 
+    /// A filename no other parameter of its name stands beside.
+    const FILENAME: Naming<'static> = Naming {
+        name: "filename",
+        taken: &[],
+    };
+
     #[test]
     fn line_ending_follows_the_first_line() {
         assert_eq!(LineEnding::of(b"a: b\r\nc"), LineEnding::Crlf);
@@ -510,45 +578,48 @@ mod tests {
     #[test]
     fn phrase_quotes_ascii_and_encodes_the_rest() {
         assert_eq!(
-            phrase("Smith, \"J\"", LineEnding::Crlf),
+            phrase("Smith, \"J\"", 0, LineEnding::Crlf),
             "\"Smith, \\\"J\\\"\""
         );
-        assert_eq!(phrase("Jöe", LineEnding::Crlf), "=?UTF-8?B?SsO2ZQ==?=");
+        assert_eq!(phrase("Jöe", 0, LineEnding::Crlf), "=?UTF-8?B?SsO2ZQ==?=");
     }
 
     #[test]
     fn long_text_folds_into_several_words() {
         let text = "é".repeat(40);
-        let words = unstructured(&text, LineEnding::Lf);
+        let words = unstructured(&text, 0, LineEnding::Lf);
         assert_eq!(words.matches("=?UTF-8?B?").count(), 2);
         assert!(words.split("\n ").all(|word| word.len() <= 75));
     }
 
     #[test]
     fn controls_cannot_break_a_header_line() {
-        assert_eq!(unstructured("a\r\nBcc: x", LineEnding::Crlf), "a  Bcc: x");
+        assert_eq!(
+            unstructured("a\r\nBcc: x", 0, LineEnding::Crlf),
+            "a  Bcc: x"
+        );
     }
 
     #[test]
     fn parameter_extends_non_ascii() {
         assert_eq!(
-            parameter("filename", "a \"b\".pdf", LineEnding::Crlf),
+            parameter(&FILENAME, "a \"b\".pdf", LineEnding::Crlf),
             "filename=\"a \\\"b\\\".pdf\""
         );
         assert_eq!(
-            parameter("filename", "é.pdf", LineEnding::Crlf),
+            parameter(&FILENAME, "é.pdf", LineEnding::Crlf),
             "filename*=utf-8''%C3%A9.pdf"
         );
         // Quoted, a reader would decode it.
         assert_eq!(
-            parameter("filename", "=?UTF-8?B?SmFuZQ==?=", LineEnding::Crlf),
+            parameter(&FILENAME, "=?UTF-8?B?SmFuZQ==?=", LineEnding::Crlf),
             "filename*=utf-8''%3D%3FUTF-8%3FB%3FSmFuZQ%3D%3D%3F%3D"
         );
         // A long value is continued, an escape never split from its
         // character.
         let long = "a\"".repeat(30);
         assert_eq!(
-            parameter("filename", &long, LineEnding::Lf),
+            parameter(&FILENAME, &long, LineEnding::Lf),
             format!(
                 "filename*0=\"{}a\";\n filename*1=\"{}\\\"\"",
                 "a\\\"".repeat(21),
@@ -666,9 +737,9 @@ mod tests {
     #[test]
     fn ascii_that_reads_as_an_encoded_word_is_encoded() {
         let literal = "=?UTF-8?B?SmFuZQ==?=";
-        assert_ne!(unstructured(literal, LineEnding::Crlf), literal);
-        assert!(!comment(literal, LineEnding::Crlf).contains(literal));
-        assert_eq!(unstructured("a =? b", LineEnding::Crlf), "a =? b");
+        assert_ne!(unstructured(literal, 0, LineEnding::Crlf), literal);
+        assert!(!comment(literal, 0, LineEnding::Crlf).contains(literal));
+        assert_eq!(unstructured("a =? b", 0, LineEnding::Crlf), "a =? b");
     }
 
     #[test]

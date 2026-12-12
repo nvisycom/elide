@@ -90,7 +90,9 @@ declares, and is refused without one; in a markup comment it is always refused,
 as the document's own declaration would disagree with the bytes. A charset other
 than UTF-8 is recorded on the report with how it was found, so a text read on a
 guess is visible to review. Bytes not valid in their charset, or a charset no
-decoder reads, are refused rather than read as something else.
+decoder reads, are refused rather than read as something else; only text
+declared US-ASCII that holds bytes past ASCII is read as windows-1252, the
+superset its label is taken for, and recorded as such.
 
 ## 3. Format Resolution
 

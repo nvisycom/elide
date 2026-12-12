@@ -42,7 +42,7 @@ impl HeaderSpan {
     /// the bytes around it; else the item is written again whole, a name as
     /// a quoted string or encoded words. An address a redaction left
     /// unreadable is written as the stand-in its value derives.
-    fn edits(&self, value: &str, le: LineEnding) -> Vec<Edit> {
+    fn edits(&self, bytes: &[u8], value: &str, le: LineEnding) -> Vec<Edit> {
         if value == self.read {
             return Vec::new();
         }
@@ -63,11 +63,24 @@ impl HeaderSpan {
             && !self.item.decoded.escapes_across(&raw)
             && !self.item.decoded.borders_word(&raw)
             && let Some(text) = self.item.fit(&raw, text)
+            && fits_line(bytes, &raw, &text)
         {
             return vec![Edit::new(raw, text)];
         }
-        self.item.rewritten(value, le)
+        self.item.rewritten(bytes, value, le)
     }
+}
+
+/// Whether `text` written over the bytes `range` of the message `raw` leaves
+/// their line within the [`HEADER_LINE`](encoding::HEADER_LINE) characters
+/// a header line may hold.
+fn fits_line(raw: &[u8], range: &Range<usize>, text: &str) -> bool {
+    let start = range.start - header::column(raw, range.start);
+    let end = raw[range.end..]
+        .iter()
+        .position(|&b| b == b'\r' || b == b'\n')
+        .map_or(raw.len(), |at| range.end + at);
+    end - start - range.len() + text.len() <= encoding::HEADER_LINE
 }
 
 /// Maps a header item's text to and from the raw bytes of the message as it
@@ -317,18 +330,18 @@ pub(super) fn charset_value(charset: &str) -> String {
     }
 }
 
-/// The edits that write each of `items` a redaction changed back. One
-/// inside another's goes with it: a name, an address, or a parameter
-/// written again whole is followed by the comments within it, each as it
-/// now reads, changed or not, and one whose change in place would cover a
-/// comment is written again whole.
-pub(super) fn edits(items: &[HeaderItem], le: LineEnding) -> Vec<Edit> {
+/// The edits that write each of `items` of the message `raw` a redaction
+/// changed back. One inside another's goes with it: a name, an address, or
+/// a parameter written again whole is followed by the comments within it,
+/// blank ones too, each as written unless a redaction changed it, and one
+/// whose change in place would cover a comment is written again whole.
+pub(super) fn edits(raw: &[u8], items: &[HeaderItem], le: LineEnding) -> Vec<Edit> {
     let mut edits: Vec<Edit> = Vec::new();
     // Indexed once, and only when a name or an address changed.
     let mut comments: Option<Comments<'_>> = None;
     for item in items {
         let read = &item.address.item;
-        let mut written = item.address.edits(&item.value, le);
+        let mut written = item.address.edits(raw, &item.value, le);
         if !written.is_empty()
             && (matches!(read.slot, Slot::Name | Slot::Param) || read.slot.is_address())
         {
@@ -341,16 +354,35 @@ pub(super) fn edits(items: &[HeaderItem], le: LineEnding) -> Vec<Edit> {
                     .iter()
                     .any(|edit| comments.within(&edit.range).next().is_some())
             {
-                written = read.rewritten(&item.value, le);
+                written = read.rewritten(raw, &item.value, le);
             }
             if let Some(edit) = written.first_mut()
                 && edit.range == read.extent
             {
-                for comment in read.stretches().flat_map(|range| comments.within(range)) {
-                    let text = encoding::comment(&comment.value, le);
-                    edit.bytes.extend_from_slice(b" (");
-                    edit.bytes.extend_from_slice(text.as_bytes());
-                    edit.bytes.push(b')');
+                for stretch in read.stretches() {
+                    for inside in header::comment_insides(raw, stretch.clone()) {
+                        let changed = comments
+                            .within(stretch)
+                            .find(|comment| comment.address.item.extent == inside)
+                            .filter(|comment| comment.value != comment.address.read);
+                        edit.bytes.extend_from_slice(b" (");
+                        match changed {
+                            Some(comment) => {
+                                // Its column: past what the edit writes on
+                                // the line it starts on.
+                                let column = match edit.bytes.iter().rposition(|&b| b == b'\n') {
+                                    Some(newline) => edit.bytes.len() - newline - 1,
+                                    None => {
+                                        header::column(raw, read.extent.start) + edit.bytes.len()
+                                    }
+                                };
+                                let text = encoding::comment(&comment.value, column, le);
+                                edit.bytes.extend_from_slice(text.as_bytes());
+                            }
+                            None => edit.bytes.extend_from_slice(&raw[inside]),
+                        }
+                        edit.bytes.push(b')');
+                    }
                 }
             }
         }
@@ -390,7 +422,7 @@ mod tests {
                 item.value = (*value).to_owned();
             }
         }
-        let edits = edits(&items, LineEnding::Crlf);
+        let edits = edits(raw.as_bytes(), &items, LineEnding::Crlf);
         let out = edit::apply(raw.as_bytes(), edits).unwrap();
         (read, String::from_utf8(out).unwrap())
     }
@@ -503,7 +535,11 @@ x",
             .find(|item| item.value.starts_with('a'))
             .unwrap();
         item.value = "Zoë.pdf".to_owned();
-        let out = edit::apply(raw.as_bytes(), edits(&items, LineEnding::Lf)).unwrap();
+        let out = edit::apply(
+            raw.as_bytes(),
+            edits(raw.as_bytes(), &items, LineEnding::Lf),
+        )
+        .unwrap();
         let out = String::from_utf8(out).unwrap();
         assert!(out.contains("\nSubject: x\n"), "{out}");
     }
@@ -627,7 +663,14 @@ Cc: tok_1@redacted.invalid\r\n\r\nx"
     #[test]
     fn a_split_never_opens_an_encoded_word() {
         let value = "x".repeat(64) + "=?UTF-8?Q?Jane?=";
-        let parameter = encoding::parameter("filename", &value, LineEnding::Crlf);
+        let parameter = encoding::parameter(
+            &encoding::Naming {
+                name: "filename",
+                taken: &[],
+            },
+            &value,
+            LineEnding::Crlf,
+        );
         assert!(parameter.starts_with("filename*0*="), "{parameter}");
         let raw = format!("Content-Disposition: attachment; {parameter}\r\n\r\nx");
         let (read, _) = written(&raw, &[]);
@@ -718,6 +761,44 @@ Content-Type: text/plain (made by [NAME]); charset=utf-8\r\n\r\nx"
     }
 
     #[test]
+    fn a_name_written_again_keeps_its_comments_as_written() {
+        // One unchanged keeps its bytes, a blank one too.
+        let raw = "From: Jane (on\\ call) () Doe <j@x.org>\r\n\r\nx";
+        let (read, out) = written(raw, &[Some("[NAME]")]);
+        assert_eq!(read, ["Jane Doe", "on call", "j@x.org"]);
+        assert_eq!(out, "From: \"[NAME]\" (on\\ call) () <j@x.org>\r\n\r\nx");
+    }
+
+    #[test]
+    fn a_rewritten_value_keeps_its_line_short() {
+        // Encoded words count the field's name on their first line.
+        let (_, out) = written("Subject: Hi\r\n\r\nx", &[Some(&"\u{e9}".repeat(40))]);
+        assert!(out.lines().all(|line| line.len() <= 76), "{out}");
+        // ASCII past a header line's 998 characters is folded as words.
+        let long = "x".repeat(999);
+        for raw in ["Subject: Hi\r\n\r\nx", "Subject: Hi there\r\n\r\nx"] {
+            let values = [Some(long.as_str())];
+            let (_, out) = written(raw, &values);
+            assert!(out.lines().all(|line| line.len() <= 998), "{out}");
+            let (reread, _) = written(&out, &[]);
+            assert_eq!(reread, [long.as_str()]);
+        }
+        let (_, out) = written("Subject: Hi there\r\n\r\nx", &[Some(&format!("Hi {long}"))]);
+        assert!(out.lines().all(|line| line.len() <= 998), "{out}");
+    }
+
+    #[test]
+    fn a_filename_written_again_takes_no_form_another_is_in() {
+        let raw = "Content-Disposition: attachment; filename=\"Jane.pdf\"; \
+filename*0=\"old\"; filename*1=\".pdf\"\r\n\r\nx";
+        let long = "\u{e9}".repeat(40) + ".pdf";
+        let (read, out) = written(raw, &[Some(&long)]);
+        assert_eq!(read, ["Jane.pdf", "old.pdf"]);
+        let (reread, _) = written(&out, &[]);
+        assert_eq!(reread, [long.as_str(), "old.pdf"], "{out}");
+    }
+
+    #[test]
     fn an_address_written_again_keeps_its_comments() {
         let (read, out) = written(
             "To: <jane(note)@example.org>\r\n\r\nx",
@@ -750,7 +831,11 @@ Content-Type: text/plain (made by [NAME]); charset=utf-8\r\n\r\nx"
         assert_eq!(items[0].address.item.slot, Slot::Address);
         assert!(items[0].flag.is_some());
         items[0].value = "[EMAIL_ADDRESS]".to_owned();
-        let out = edit::apply(raw.as_bytes(), edits(&items, LineEnding::Crlf)).unwrap();
+        let out = edit::apply(
+            raw.as_bytes(),
+            edits(raw.as_bytes(), &items, LineEnding::Crlf),
+        )
+        .unwrap();
         assert_eq!(
             String::from_utf8(out).unwrap(),
             "Return-Path: <EMAIL_ADDRESS@redacted.invalid>\r\nDelivered-To: <>\r\n\r\nx"

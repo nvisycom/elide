@@ -27,7 +27,7 @@ use super::FORMAT_ID;
 use super::headers::{self, HeaderAddresser, HeaderSpan, Headers};
 use crate::edit::{self, Edit, Traced};
 use crate::encoding::{self, LineEnding};
-use crate::message::{Content, Leaf, LeafKind, Node, Outline, Transfer, bare_id};
+use crate::message::{Content, Leaf, LeafKind, Node, Outline, Transfer, bare_id, id_span};
 use crate::sanitize::MailSanitizer;
 
 /// The id of a message's header stream.
@@ -219,8 +219,11 @@ impl Start {
             let bytes = edit::apply_within(raw, id.clone(), within.cloned())?.bytes;
             Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
         };
-        let root = written(&self.root_id)?;
-        let id = bare_id(root.as_deref().unwrap_or(&read(&self.root_id)));
+        let rewritten = written(&self.root_id)?;
+        let edited = rewritten.is_some();
+        let mut root = rewritten.unwrap_or_else(|| read(&self.root_id));
+        let span = id_span(&root);
+        let id = root[span.clone()].to_owned();
         let mut taken = HashSet::new();
         for other in self.others.iter().filter(|other| !gone(other)) {
             taken.insert(bare_id(&written(other)?.unwrap_or_else(|| read(other))));
@@ -231,13 +234,11 @@ impl Start {
                 .map(|n| suffixed(&id, n))
                 .find(|unique| !taken.contains(unique))
                 .unwrap_or_default();
-            let value = root.unwrap_or_else(|| read(&self.root_id));
-            out.push(Edit::new(
-                self.root_id.clone(),
-                value.replacen(&id, &unique, 1),
-            ));
+            // Over the identifier itself, not a comment that holds its text.
+            root.replace_range(span, &unique);
+            out.push(Edit::new(self.root_id.clone(), root));
             unique
-        } else if root.is_some() {
+        } else if edited {
             id
         } else {
             return Ok(out);
@@ -710,7 +711,7 @@ impl Native for EmlDocument {
         let removed_bodies: HashSet<usize> = (0..self.bodies.len())
             .filter(|&i| context.removed.contains(&self.bodies[i].id))
             .collect();
-        let mut edits = headers::edits(self.stream.items(), self.le);
+        let mut edits = headers::edits(&self.raw, self.stream.items(), self.le);
         let removals = self.removals(&removed_bodies);
         let roots = self.related_edits(&edits, &removals)?;
         // A root's `Content-ID` written again takes the place of its edits.

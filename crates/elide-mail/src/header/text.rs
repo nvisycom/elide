@@ -172,13 +172,21 @@ impl Decoded {
                 run.bytes.extend(bytes);
                 match run.raw.last_mut() {
                     Some(last)
-                        if raw[last.end..range.start]
-                            .iter()
-                            .all(u8::is_ascii_whitespace) =>
+                        if raw
+                            .get(last.end..range.start)
+                            .is_some_and(|gap| gap.iter().all(u8::is_ascii_whitespace)) =>
                     {
                         last.end = range.end;
                     }
-                    _ => run.raw.push(range),
+                    // A parameter's sections are read by index, so a word
+                    // may be written before the one read last: its bytes
+                    // stay apart, and in source order.
+                    _ => {
+                        let at = run
+                            .raw
+                            .partition_point(|fragment| fragment.start < range.start);
+                        run.raw.insert(at, range);
+                    }
                 }
             }
             _ => {
@@ -265,20 +273,33 @@ impl Decoded {
     /// the word to what follows it (`=?…?=Doe`), which then reads as
     /// written, or leave only space between two words, which a reader drops.
     pub(crate) fn borders_word(&self, raw: &Range<usize>) -> bool {
+        // Only space lies between a word and `raw` when nothing else reaches
+        // past the word towards it: of what starts before `raw`, the last
+        // end, and of what ends after it, the first start. Pieces need not
+        // be in source order (a parameter's sections are read by index).
+        let solid = self
+            .pieces
+            .iter()
+            .filter(|piece| !self.text[piece.decoded.clone()].trim().is_empty());
+        let before = solid
+            .clone()
+            .filter(|piece| piece.raw.start < raw.start)
+            .map(|piece| piece.raw.end)
+            .max();
+        let after = solid
+            .filter(|piece| piece.raw.end > raw.end)
+            .map(|piece| piece.raw.start)
+            .min();
         let mut words = self
             .pieces
             .iter()
             .filter(|piece| piece.context == Context::Word);
         words.any(|word| {
-            let between = if word.raw.end <= raw.start {
-                word.raw.end..raw.start
+            if word.raw.end <= raw.start {
+                word.raw.end == raw.start || before.is_none_or(|end| end <= word.raw.end)
             } else {
-                raw.end.min(word.raw.start)..word.raw.start
-            };
-            self.pieces
-                .iter()
-                .filter(|piece| piece.raw.start < between.end && between.start < piece.raw.end)
-                .all(|piece| self.text[piece.decoded.clone()].trim().is_empty())
+                word.raw.start <= raw.end || after.is_none_or(|start| word.raw.start <= start)
+            }
         })
     }
 
@@ -435,6 +456,54 @@ mod tests {
     #[test]
     fn an_unreadable_word_stays_as_written() {
         assert_eq!(read("=?x-nope?B?YQ==?=").decoded.text, "=?x-nope?B?YQ==?=");
+    }
+
+    #[test]
+    fn a_word_borders_what_only_space_parts_it_from() {
+        // Every word checked against every piece between it and the bytes.
+        fn by_scan(decoded: &Decoded, raw: &Range<usize>) -> bool {
+            let mut words = decoded
+                .pieces
+                .iter()
+                .filter(|piece| piece.context == Context::Word);
+            words.any(|word| {
+                let between = if word.raw.end <= raw.start {
+                    word.raw.end..raw.start
+                } else {
+                    raw.end.min(word.raw.start)..word.raw.start
+                };
+                decoded
+                    .pieces
+                    .iter()
+                    .filter(|piece| piece.raw.start < between.end && between.start < piece.raw.end)
+                    .all(|piece| decoded.text[piece.decoded.clone()].trim().is_empty())
+            })
+        }
+        let mut values: Vec<(String, Decoded)> = [
+            "Jane =?UTF-8?Q?Doe?= x",
+            "=?UTF-8?Q?A?= \r\n =?UTF-8?Q?_?=  b =?ISO-2022-JP?Q?=1B$B;3=1B(B?=",
+            "Re: =?UTF-8?B?Sm9zw6k=?= =?iso-8859-1?Q?_M=FCller?= now",
+            "plain text only",
+        ]
+        .into_iter()
+        .map(|raw| (raw.to_owned(), read(raw).decoded))
+        .collect();
+        // A parameter's sections are read by index, not in source order.
+        let raw = "text/plain; name*1=\"=?UTF-8?Q?B?= c\"; name*0=\"a =?UTF-8?Q?A?=\"";
+        for item in super::super::mime(raw.as_bytes(), 0..raw.len()).items {
+            values.push((raw.to_owned(), item.decoded));
+        }
+        for (raw, decoded) in &values {
+            for start in 0..=raw.len() {
+                for end in start..=raw.len() {
+                    assert_eq!(
+                        decoded.borders_word(&(start..end)),
+                        by_scan(decoded, &(start..end)),
+                        "{raw:?} at {start}..{end}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

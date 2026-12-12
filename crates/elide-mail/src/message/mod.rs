@@ -365,17 +365,46 @@ fn node(part: &MessagePart<'_>, section: String, within: Within) -> Node {
 }
 
 /// The identifier `id` names, as a `Content-ID` and the `start` naming one
-/// are compared: what its angle brackets hold, without the space or comments
-/// around them, else all of it without a stray bracket at either end.
+/// are compared.
 pub(crate) fn bare_id(id: &str) -> String {
-    id.split_once('<')
-        .and_then(|(_, rest)| rest.split_once('>'))
-        .map_or_else(
-            || id.trim().trim_start_matches('<').trim_end_matches('>'),
-            |(inner, _)| inner,
-        )
-        .trim()
-        .to_owned()
+    id[id_span(id)].to_owned()
+}
+
+/// Where in `id` the identifier it names sits, as mail-parser reads it: what
+/// the last pair of angle brackets holds (a `<` within a pair taken as text),
+/// without the space around it, else all of it without the space or a stray
+/// bracket at either end. Comments are not told apart, so one holding a
+/// bracketed identifier before the real one names no other.
+pub(crate) fn id_span(id: &str) -> Range<usize> {
+    let trim = |range: Range<usize>, strip: &dyn Fn(char) -> bool| {
+        let text = &id[range.clone()];
+        let start = range.start + (text.len() - text.trim_start_matches(strip).len());
+        let end = range.end - (text.len() - text.trim_end_matches(strip).len());
+        start..end.max(start)
+    };
+    let space = |c: char| c.is_ascii_whitespace();
+    let mut open = None;
+    let mut last = None;
+    for (at, byte) in id.bytes().enumerate() {
+        match (open, byte) {
+            (None, b'<') => open = Some(at + 1),
+            (Some(start), b'>') => {
+                let inner = trim(start..at, &|c| space(c) || c == '<');
+                if !inner.is_empty() {
+                    last = Some(inner);
+                }
+                open = None;
+            }
+            _ => (),
+        }
+    }
+    last.unwrap_or_else(|| {
+        let bare = trim(0..id.len(), &space);
+        let text = &id[bare.clone()];
+        let start = bare.start + (text.len() - text.trim_start_matches('<').len());
+        let end = bare.end - (text.len() - text.trim_end_matches('>').len());
+        trim(start..end.max(start), &space)
+    })
 }
 
 /// The leaf body of `part`, of type `mime_type`.

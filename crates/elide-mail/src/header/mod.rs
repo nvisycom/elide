@@ -17,7 +17,7 @@ use self::lex::{Delimiter, Token};
 pub(crate) use self::mime::{Params, mime};
 pub(crate) use self::text::{Decoded, is_token, unstructured};
 use crate::edit::{self, Edit};
-use crate::encoding::{self, LineEnding};
+use crate::encoding::{self, Form, LineEnding, Naming};
 
 /// What a header item is within its field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +63,9 @@ pub(crate) struct Item {
     pub(crate) sections: Vec<Range<usize>>,
     /// A parameter's name.
     pub(crate) param: Option<String>,
+    /// The forms other parameters of a parameter's name are written in, so
+    /// one it is written again whole in would be read among them.
+    pub(crate) taken: Vec<Form>,
 }
 
 impl Item {
@@ -74,6 +77,7 @@ impl Item {
             extent,
             sections: Vec::new(),
             param: None,
+            taken: Vec::new(),
         }
     }
 
@@ -105,15 +109,22 @@ impl Item {
         iter::once(&self.extent).chain(&self.sections)
     }
 
-    /// The edits writing `value` whole in this item's place: over its extent,
-    /// its later sections removed.
-    pub(crate) fn rewritten(&self, value: &str, le: LineEnding) -> Vec<Edit> {
+    /// The edits writing `value` whole in this item's place in the message
+    /// `raw`: over its extent, its later sections removed.
+    pub(crate) fn rewritten(&self, raw: &[u8], value: &str, le: LineEnding) -> Vec<Edit> {
+        let column = column(raw, self.extent.start);
         let text = match self.slot {
-            Slot::Name => encoding::phrase(value, le),
+            Slot::Name => encoding::phrase(value, column, le),
             Slot::Address | Slot::Identifier => value.to_owned(),
-            Slot::Comment => encoding::comment(value, le),
-            Slot::Text => encoding::unstructured(value, le),
-            Slot::Param => encoding::parameter(self.param.as_deref().unwrap_or("name"), value, le),
+            Slot::Comment => encoding::comment(value, column, le),
+            Slot::Text => encoding::unstructured(value, column, le),
+            Slot::Param => {
+                let naming = Naming {
+                    name: self.param.as_deref().unwrap_or("name"),
+                    taken: &self.taken,
+                };
+                encoding::parameter(&naming, value, le)
+            }
         };
         iter::once(Edit::new(self.extent.clone(), text))
             .chain(
@@ -145,10 +156,36 @@ fn comments<'a>(raw: &'a [u8], tokens: &'a [Token]) -> impl Iterator<Item = Item
         if decoded.text.trim().is_empty() {
             return None;
         }
-        let closed = lex::is_closed(raw, range.clone());
-        let inner = range.start + 1..range.end - usize::from(closed);
-        Some(Item::new(Slot::Comment, decoded, inner))
+        Some(Item::new(Slot::Comment, decoded, inside(raw, range)))
     })
+}
+
+/// The inside of each comment in the raw bytes `range` of `raw`, blank ones
+/// too, in source order.
+pub(crate) fn comment_insides(raw: &[u8], range: Range<usize>) -> Vec<Range<usize>> {
+    lex::tokens(raw, range, b"")
+        .iter()
+        .filter_map(|token| match token {
+            Token::Comment(range) => Some(inside(raw, range)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The inside of the comment at the raw bytes `range`: its text, without
+/// its parentheses (one left open has none to close it).
+fn inside(raw: &[u8], range: &Range<usize>) -> Range<usize> {
+    let closed = lex::is_closed(raw, range.clone());
+    range.start + 1..range.end - usize::from(closed)
+}
+
+/// The column of the byte `at` of `raw` on its line: how many bytes stand
+/// before it there.
+pub(crate) fn column(raw: &[u8], at: usize) -> usize {
+    at - raw[..at]
+        .iter()
+        .rposition(|&b| b == b'\n')
+        .map_or(0, |newline| newline + 1)
 }
 
 /// Whether `b` is folding white space: a space, a tab, or a line break.

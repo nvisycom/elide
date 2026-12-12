@@ -118,4 +118,6 @@ fn a_bare_id_is_what_its_brackets_hold() {
     assert_eq!(bare_id(" <a@b> (note)"), "a@b");
     assert_eq!(bare_id("a@b"), "a@b");
     assert_eq!(bare_id("<a@b"), "a@b");
+    // The last pair, as mail-parser reads it, past one a comment holds.
+    assert_eq!(bare_id("(see <decoy@x>) <real@x>"), "real@x");
 }
