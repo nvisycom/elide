@@ -101,13 +101,22 @@ impl Polygon<f64> {
     /// Twice the polygon's signed area: positive for one winding, negative for
     /// the other, and zero for a polygon that encloses none (fewer than three
     /// vertices, or all of them on one line).
+    ///
+    /// Each vertex is measured from the first, so a small polygon far from the
+    /// origin keeps its area rather than losing it to the cancellation of
+    /// large products.
     fn doubled_area(&self) -> f64 {
         let n = self.0.len();
         if n < 3 {
             return 0.0;
         }
+        let origin = self.0[0];
         (0..n)
-            .map(|i| self.0[i].perp().dot(self.0[(i + 1) % n]))
+            .map(|i| {
+                (self.0[i] - origin)
+                    .perp()
+                    .dot(self.0[(i + 1) % n] - origin)
+            })
             .sum()
     }
 
@@ -190,6 +199,15 @@ mod tests {
         ]);
         assert!(repeated.overlaps(&repeated));
         assert!(repeated.overlaps(&square(1.0, 5.0, 2.0)));
+    }
+
+    /// A small polygon far from the origin keeps its area, and so overlaps
+    /// itself and contains itself.
+    #[test]
+    fn a_polygon_far_from_the_origin_keeps_its_area() {
+        let far = square(134_217_728.0, 134_217_728.0, 1.0);
+        assert!(far.overlaps(&far));
+        assert!(far.contains(&far));
     }
 
     /// A polygon with no area, its vertices repeated or on one line, overlaps
