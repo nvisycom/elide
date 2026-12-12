@@ -19,8 +19,9 @@ dependency.
 - **`AuditHash`** — the stable byte encoding an audit hash covers: a
   struct's fields in declaration order, or an enum's tag byte and then its
   variant's fields. `#[audit_hash(skip)]` leaves a field out, and
-  `#[audit_hash(tag = ...)]` fixes a variant's tag, which is otherwise its
-  explicit discriminant or its position.
+  `#[audit_hash(tag = N)]` fixes a variant's tag, which is otherwise its
+  explicit discriminant or the tag before it plus one. Tags are integer
+  literals that fit in a byte, and no two variants share one.
 - **`Request`** — a backend request, its language read from the field
   marked `#[backend(language)]`.
 - **`Response`** — a backend response, the model that produced it read

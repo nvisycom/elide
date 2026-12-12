@@ -12,8 +12,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 pub use self::threshold::ConfidenceThreshold;
-use super::Multiplier;
-use super::fixed::{MICROS, to_micros};
+use super::{FixedScale, Multiplier};
 use crate::audit::AuditHash;
 
 /// How sure a detection is: a score in the closed range `0.0..=1.0`.
@@ -68,7 +67,7 @@ impl Confidence {
     /// `0.0..=1.0` or not finite.
     pub const fn new(score: f32) -> Option<Self> {
         if is_unit_interval(score) {
-            Some(Self(to_micros(score as f64) as u32))
+            Some(Self(FixedScale::MICROS.nearest(score as f64) as u32))
         } else {
             None
         }
@@ -82,13 +81,13 @@ impl Confidence {
         if score.is_nan() {
             Self::MIN
         } else {
-            Self(to_micros(f64::from(score.clamp(0.0, 1.0))) as u32)
+            Self(FixedScale::MICROS.nearest(f64::from(score.clamp(0.0, 1.0))) as u32)
         }
     }
 
     /// Score as a bare `f32`.
     pub const fn get(self) -> f32 {
-        self.0 as f32 / MICROS as f32
+        self.0 as f32 / FixedScale::MICROS.steps_per_unit() as f32
     }
 
     /// The score in whole millionths, the steps it is stored and hashed as.

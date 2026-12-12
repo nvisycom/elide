@@ -41,8 +41,10 @@ and this project adheres to
   annotation names no one, and `AuditEvent::actor` reads any of them
 - A trail read back from JSON verifies whatever parser read it: confidences,
   thresholds, calibration multipliers, and normalized boxes are kept in whole
-  millionths and image coordinates in thousandths of a pixel. A multiplier is
-  capped at `1e6`, past which every factor scales every score the same
+  millionths and image coordinates in thousandths of a pixel, the steps of a
+  `FixedScale`. A box is rounded outward to those steps, so it still covers
+  every pixel the original touched. A multiplier is capped at `1e6`, past
+  which every factor scales every score the same
 - Audit hashes, and the digests a stored report, review, or artifact set is
   checked against, cover values through `AuditHash`: a stable byte encoding
   that every location, audit payload, and enrichment artifact implements and no

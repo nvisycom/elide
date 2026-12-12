@@ -20,10 +20,11 @@ use super::AuditDigest;
 ///
 /// Derive it with `#[derive(AuditHash)]`: a struct writes its fields in
 /// declaration order, and an enum writes a tag byte, then its variant's fields.
-/// The tag is the variant's `#[audit_hash(tag = ...)]`, else its explicit
-/// discriminant, else its position. A field marked `#[audit_hash(skip)]` is
-/// left out. Reordering fields or variants without a pinned tag changes the
-/// hash.
+/// The tag is the variant's `#[audit_hash(tag = N)]`, else its explicit
+/// discriminant, else the tag of the variant before it plus one, from `0`; it
+/// is an integer literal that fits in a byte, and no two variants share one. A
+/// field marked `#[audit_hash(skip)]` is left out. Reordering fields, or
+/// variants whose tags are not pinned, changes the hash.
 ///
 /// The encoding is self-delimiting, so values written one after another never
 /// run together:
@@ -251,5 +252,24 @@ mod tests {
     #[test]
     fn an_absent_value_differs_from_a_present_zero() {
         assert_ne!(None::<u32>.digest(), Some(0u32).digest());
+    }
+
+    /// A derived enum writes its tag, then its fields; a field named `hasher`
+    /// is hashed like any other.
+    #[test]
+    fn a_derived_variant_writes_its_tag_then_its_fields() {
+        #[derive(AuditHash)]
+        enum Kind {
+            Entry {
+                hasher: u8,
+            },
+            #[audit_hash(tag = 7)]
+            Other,
+        }
+
+        let mut expected = AuditHasher::new();
+        expected.write(&0u8).write(&3u8);
+        assert_eq!(Kind::Entry { hasher: 3 }.digest(), expected.finish());
+        assert_eq!(Kind::Other.digest(), 7u8.digest());
     }
 }

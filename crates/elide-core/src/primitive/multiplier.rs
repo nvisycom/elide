@@ -5,7 +5,7 @@ use std::fmt;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use super::fixed::{from_micros, to_micros};
+use super::FixedScale;
 use crate::audit::AuditHash;
 
 /// A confidence multiplier, checked on construction to be finite and
@@ -58,7 +58,7 @@ impl Multiplier {
         if !factor.is_finite() || factor < 0.0 {
             return None;
         }
-        let micros = to_micros(factor) as u64;
+        let micros = FixedScale::MICROS.nearest(factor) as u64;
         if micros > Self::MAX.0 {
             Some(Self::MAX)
         } else {
@@ -68,7 +68,7 @@ impl Multiplier {
 
     /// The factor.
     pub const fn get(self) -> f64 {
-        from_micros(self.0 as i64)
+        FixedScale::MICROS.value(self.0 as i64)
     }
 
     /// The factor in whole millionths, the steps it is stored and hashed as.

@@ -5,6 +5,7 @@ use std::num::NonZeroU32;
 
 use elide_core::audit::AuditHash;
 use elide_core::modality::{ModalityLocation, Overlap};
+use elide_core::primitive::FixedScale;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
@@ -19,8 +20,11 @@ use crate::primitive::{BoundingBox, Point, Polygon};
 ///
 /// Coordinates are held in whole thousandths of a pixel, the steps an audit
 /// hash covers, so a location verifies after a trip through any serialized
-/// form. Each coordinate is rounded to a step as the location is made or read,
-/// and kept within a billion pixels of the origin; a NaN reads as `0`.
+/// form. Each is rounded to a step as the location is made or read: the
+/// bounding box outward, its top-left corner down and its bottom-right corner
+/// up, so it still covers every pixel the original touched, and a polygon
+/// vertex to the nearest step. Coordinates are kept within a billion pixels of
+/// the origin; a NaN reads as `0`.
 #[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(from = "Repr", into = "Repr"))]
@@ -44,11 +48,11 @@ pub struct ImageLocation {
     page: Option<NonZeroU32>,
 }
 
-/// Steps per pixel: coordinates are held in thousandths of a pixel.
+/// Thousandths of a pixel, the steps coordinates are held in.
 ///
 /// Part of the audit hash format: changing it changes the hash of every image
 /// location.
-const STEPS_PER_PIXEL: f64 = 1_000.0;
+const MILLIPIXELS: FixedScale = FixedScale::new(1_000.0);
 
 /// The farthest a coordinate sits from the origin, in pixels. Keeps every step
 /// exactly representable as an `f64`.
@@ -58,8 +62,8 @@ impl ImageLocation {
     /// Location from the bounding box alone, every optional field unset.
     pub fn new(bounding_box: BoundingBox<f64>) -> Self {
         Self {
-            min: Step::from(bounding_box.min),
-            max: Step::from(bounding_box.max),
+            min: Step::new(bounding_box.min, FixedScale::floor),
+            max: Step::new(bounding_box.max, FixedScale::ceil),
             polygon: None,
             page: None,
         }
@@ -87,7 +91,12 @@ impl ImageLocation {
     /// Set the region polygon.
     #[must_use]
     pub fn with_polygon(mut self, polygon: Polygon<f64>) -> Self {
-        self.polygon = Some(polygon.vertices().iter().copied().map(Step::from).collect());
+        let vertices = polygon.vertices().iter();
+        self.polygon = Some(
+            vertices
+                .map(|&vertex| Step::new(vertex, FixedScale::nearest))
+                .collect(),
+        );
         self
     }
 
@@ -175,11 +184,11 @@ struct Step {
     y: i64,
 }
 
-impl From<Point<f64>> for Step {
-    /// `point` rounded to the nearest step on each axis.
-    fn from(point: Point<f64>) -> Self {
-        let steps =
-            |value: f64| (value.clamp(-MAX_PIXELS, MAX_PIXELS) * STEPS_PER_PIXEL).round() as i64;
+impl Step {
+    /// `point` in whole steps on each axis, rounded by `round`, within
+    /// [`MAX_PIXELS`] of the origin.
+    fn new(point: Point<f64>, round: fn(FixedScale, f64) -> i64) -> Self {
+        let steps = |value: f64| round(MILLIPIXELS, value.clamp(-MAX_PIXELS, MAX_PIXELS));
         Self {
             x: steps(point.x),
             y: steps(point.y),
@@ -189,8 +198,7 @@ impl From<Point<f64>> for Step {
 
 impl From<Step> for Point<f64> {
     fn from(step: Step) -> Self {
-        let pixels = |steps: i64| steps as f64 / STEPS_PER_PIXEL;
-        Point::new(pixels(step.x), pixels(step.y))
+        Point::new(MILLIPIXELS.value(step.x), MILLIPIXELS.value(step.y))
     }
 }
 
@@ -288,16 +296,35 @@ mod tests {
     }
 
     #[test]
-    fn coordinates_round_to_the_grid() {
-        let location = loc([0.1234, 2.0, 1.0004, 1.0]).with_polygon(Polygon::new(vec![
+    fn the_box_rounds_outward_and_a_vertex_to_the_nearest_step() {
+        let location = loc([0.1236, 2.0, 1.0, 1.0]).with_polygon(Polygon::new(vec![
             Point::new(0.0006, f64::NAN),
             Point::new(1e12, -1e12),
         ]));
         assert_eq!(location.bounding_box().min, Point::new(0.123, 2.0));
-        assert_eq!(location.bounding_box().max.x, 1.124);
+        assert_eq!(location.bounding_box().max, Point::new(1.124, 3.0));
         let polygon = location.polygon().unwrap();
         assert_eq!(polygon.vertices()[0], Point::new(0.001, 0.0));
         assert_eq!(polygon.vertices()[1], Point::new(MAX_PIXELS, -MAX_PIXELS));
+    }
+
+    /// An edge just past a pixel boundary still covers the pixel it reaches
+    /// into, and an edge on the boundary does not reach past it.
+    #[test]
+    fn an_edge_by_a_pixel_boundary_keeps_its_pixel() {
+        let dims = Dimensions::new(20, 20);
+        let pixels = |min: Point<f64>, max: Point<f64>| {
+            ImageLocation::new(BoundingBox::new(min, max))
+                .bounding_box()
+                .to_pixels(dims)
+                .unwrap()
+        };
+        let past = pixels(Point::new(5.0, 5.0), Point::new(10.0004, 6.0));
+        assert_eq!(past.max.x, 11);
+        let short = pixels(Point::new(10.9996, 5.0), Point::new(12.0, 6.0));
+        assert_eq!(short.min.x, 10);
+        let on = pixels(Point::new(10.0, 5.0), Point::new(12.0, 6.0));
+        assert_eq!((on.min.x, on.max.x), (10, 12));
     }
 
     #[cfg(feature = "serde")]

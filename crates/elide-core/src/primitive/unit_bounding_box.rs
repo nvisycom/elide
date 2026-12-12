@@ -4,7 +4,7 @@
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use super::fixed::{from_micros, to_micros};
+use super::FixedScale;
 use crate::audit::AuditHash;
 
 /// An axis-aligned box in normalized `0.0..=1.0` coordinates, from the
@@ -27,8 +27,9 @@ use crate::audit::AuditHash;
 ///
 /// Stored in whole millionths of the medium, the steps an audit hash covers,
 /// so a box verifies after a trip through any serialized form. A box made
-/// from floats is rounded to the nearest step; a non-finite value reads as
-/// `0` or the farthest step on its side.
+/// from floats is rounded outward to whole steps, its origin down and its far
+/// edges up, so it still covers everything the floats did; a non-finite value
+/// reads as `0` or the farthest step on its side.
 #[derive(
     Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, AuditHash
 )]
@@ -47,36 +48,38 @@ impl UnitBoundingBox {
     /// `0.0..=1.0` fractions.
     #[must_use]
     pub const fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
+        let left = FixedScale::MICROS.floor(x);
+        let top = FixedScale::MICROS.floor(y);
         Self {
-            x: step(x),
-            y: step(y),
-            width: step(width),
-            height: step(height),
+            x: narrow(left),
+            y: narrow(top),
+            width: narrow(FixedScale::MICROS.ceil(x + width).saturating_sub(left)),
+            height: narrow(FixedScale::MICROS.ceil(y + height).saturating_sub(top)),
         }
     }
 
     /// Left edge, as a fraction of the medium width (top-left origin).
     #[must_use]
     pub const fn x(&self) -> f64 {
-        from_micros(self.x as i64)
+        FixedScale::MICROS.value(self.x as i64)
     }
 
     /// Top edge, as a fraction of the medium height (`y` increases downward).
     #[must_use]
     pub const fn y(&self) -> f64 {
-        from_micros(self.y as i64)
+        FixedScale::MICROS.value(self.y as i64)
     }
 
     /// Width, as a fraction of the medium width.
     #[must_use]
     pub const fn width(&self) -> f64 {
-        from_micros(self.width as i64)
+        FixedScale::MICROS.value(self.width as i64)
     }
 
     /// Height, as a fraction of the medium height.
     #[must_use]
     pub const fn height(&self) -> f64 {
-        from_micros(self.height as i64)
+        FixedScale::MICROS.value(self.height as i64)
     }
 
     /// The smallest box covering both `self` and `other` (their union), the
@@ -113,11 +116,6 @@ impl UnitBoundingBox {
     fn bottom(&self) -> i64 {
         i64::from(self.y) + i64::from(self.height)
     }
-}
-
-/// `value` in whole millionths, saturating at the `i32` bounds.
-const fn step(value: f64) -> i32 {
-    narrow(to_micros(value))
 }
 
 /// `micros` saturated into the `i32` range.
@@ -168,6 +166,7 @@ impl From<UnitBoundingBox> for Repr {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audit::AuditHash;
 
     #[test]
     fn union_covers_both_boxes() {
@@ -193,6 +192,38 @@ mod tests {
         );
         let back: UnitBoundingBox = serde_json::from_value(json).expect("deserialize");
         assert_eq!(back, unit);
+    }
+
+    /// A box made from fractions between steps grows to the steps around it,
+    /// so it covers all of the original.
+    #[test]
+    fn a_box_rounds_outward() {
+        let unit = UnitBoundingBox::new(0.100_000_4, 0.2, 0.299_999_2, 0.1);
+        assert_eq!((unit.x(), unit.y()), (0.1, 0.2));
+        assert_eq!((unit.width(), unit.height()), (0.3, 0.1));
+    }
+
+    /// A box made from fractions of a page, as a PDF's text boxes are, reads
+    /// back as itself, and so keeps its digest, even when each edge is read
+    /// one unit in the last place off.
+    #[test]
+    fn a_box_read_back_one_unit_off_is_itself() {
+        for (x, y, width, height) in [
+            (72.0 / 612.0, 100.5 / 792.0, 133.37 / 612.0, 11.9 / 792.0),
+            (0.1 + 0.2, 1.0 / 3.0, 2.0 / 7.0, 0.999_999_9 - 0.5),
+        ] {
+            let unit = UnitBoundingBox::new(x, y, width, height);
+            for nudge in [f64::next_down, f64::next_up] {
+                let back = UnitBoundingBox::new(
+                    nudge(unit.x()),
+                    nudge(unit.y()),
+                    nudge(unit.width()),
+                    nudge(unit.height()),
+                );
+                assert_eq!(back, unit);
+                assert_eq!(back.digest(), unit.digest());
+            }
+        }
     }
 
     #[test]

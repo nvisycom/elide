@@ -6,7 +6,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use super::{Confidence, is_unit_interval};
-use crate::primitive::fixed::{MICROS, to_micros};
+use crate::primitive::FixedScale;
 
 /// A minimum-confidence cutoff in the closed range `0.0..=1.0`.
 ///
@@ -40,7 +40,7 @@ impl ConfidenceThreshold {
     /// `0.0..=1.0` or not finite.
     pub const fn new(threshold: f32) -> Option<Self> {
         if is_unit_interval(threshold) {
-            Some(Self(to_micros(threshold as f64) as u32))
+            Some(Self(FixedScale::MICROS.nearest(threshold as f64) as u32))
         } else {
             None
         }
@@ -57,7 +57,7 @@ impl ConfidenceThreshold {
         if threshold.is_nan() {
             Self::MIN
         } else {
-            Self(to_micros(f64::from(threshold.clamp(0.0, 1.0))) as u32)
+            Self(FixedScale::MICROS.nearest(f64::from(threshold.clamp(0.0, 1.0))) as u32)
         }
     }
 
@@ -68,7 +68,7 @@ impl ConfidenceThreshold {
 
     /// Threshold as a bare `f32`.
     pub const fn get(self) -> f32 {
-        self.0 as f32 / MICROS as f32
+        self.0 as f32 / FixedScale::MICROS.steps_per_unit() as f32
     }
 }
 
