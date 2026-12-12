@@ -2,6 +2,7 @@
 
 use std::cmp::Ordering;
 
+use elide_core::audit::AuditHash;
 use elide_core::modality::{ModalityLocation, Overlap};
 use hipstr::HipStr;
 #[cfg(feature = "serde")]
@@ -17,7 +18,7 @@ use crate::primitive::TimeSpan;
 /// time, so the speaker is carried for provenance but excluded from comparison.
 ///
 /// [`speaker_id`]: Self::speaker_id
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AudioLocation {
@@ -93,23 +94,6 @@ impl ModalityLocation for AudioLocation {
         // Playback order: by start, then by end so a shorter span at the
         // same start sorts before a longer one.
         self.span.position_cmp(&other.span)
-    }
-
-    fn hash(&self) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(&self.span.start_micros().to_le_bytes());
-        bytes.extend_from_slice(&self.span.end_micros().to_le_bytes());
-        match &self.speaker_id {
-            Some(speaker) => {
-                // Length-prefix so the variable-length speaker id cannot be
-                // confused with any following field's bytes.
-                bytes.push(1);
-                bytes.extend_from_slice(&(speaker.len() as u64).to_le_bytes());
-                bytes.extend_from_slice(speaker.as_bytes());
-            }
-            None => bytes.push(0),
-        }
-        bytes
     }
 }
 

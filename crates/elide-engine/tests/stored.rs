@@ -2,7 +2,7 @@
 //! beside what its second pass replays, digested as one and read back under the
 //! registry it is handed.
 
-use elide_core::audit::AuditHash;
+use elide_core::audit::{AuditDigest, AuditHash, AuditHasher};
 use elide_core::entity::Entity;
 use elide_core::modality::text::Text;
 use elide_core::{Error, ErrorKind, Result};
@@ -33,11 +33,8 @@ struct AuditWire {
 impl Stored for Audit {
     const NAME: &'static str = "elide-engine-tests/audit";
 
-    fn digest_fields(&self) -> Vec<Vec<u8>> {
-        vec![
-            self.source.as_bytes().to_vec(),
-            digest(&self.report).as_bytes().to_vec(),
-        ]
+    fn digest_fields(&self, hasher: &mut AuditHasher) {
+        hasher.write(&self.source).write(&digest(&self.report));
     }
 
     fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self> {
@@ -64,7 +61,7 @@ impl StoredSchema for Audit {
 fn audit() -> Audit {
     Audit {
         source: "sha256:abc".to_owned(),
-        report: Report::new(AuditHash::of_fields([b"a.txt"]))
+        report: Report::new("a.txt".digest())
             .insert_part::<Text>(PartId::root(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]),
     }
 }
@@ -72,7 +69,7 @@ fn audit() -> Audit {
 #[test]
 fn a_downstream_value_reads_back_against_its_digest() -> Result<()> {
     let audit = audit();
-    let expected: AuditHash = digest(&audit);
+    let expected: AuditDigest = digest(&audit);
     let json = serde_json::to_value(&audit).unwrap();
     let schema = Schema::new().with_modality::<Text>();
 

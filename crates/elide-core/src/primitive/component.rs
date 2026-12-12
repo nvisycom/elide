@@ -6,6 +6,8 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+use crate::audit::AuditHash;
+
 /// A pipeline component's name and version: a recognizer, enricher, or
 /// operator.
 ///
@@ -14,7 +16,7 @@ use serde::{Deserialize, Serialize};
 /// against an updated ruleset or model is then distinguishable from the
 /// original. The version is opaque text (a semver, a checkpoint hash, a ruleset
 /// date); the core attaches no ordering or comparison semantics to it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ComponentId {

@@ -4,17 +4,16 @@
 //! before overlaps are fused and arbitrated.
 
 mod calibration;
-mod multiplier;
 
 use elide_core::audit::AuditEvent;
 use elide_core::audit::detection::Calibrated as CalibratedEvent;
 use elide_core::entity::Entity;
 use elide_core::modality::Modality;
+use elide_core::primitive::Multiplier;
 use elide_core::recognition::{Context, Recognizer, Subject};
 use elide_core::{Component, Result};
 
 pub use self::calibration::Calibration;
-pub use self::multiplier::Multiplier;
 
 /// Scales each finding of a [`Recognizer`] by its [`Calibration`].
 ///
@@ -58,8 +57,8 @@ impl<R> Calibrated<R> {
         for entity in &mut entities {
             let factor = self.calibration.factor(entity.label());
             if factor != Multiplier::IDENTITY {
-                let scaled = entity.confidence().saturating_mul(factor.get());
-                let calibrated = CalibratedEvent::new(self.inner.id(), factor.get());
+                let scaled = entity.confidence().saturating_mul(factor);
+                let calibrated = CalibratedEvent::new(self.inner.id(), factor);
                 entity.record(AuditEvent::new(scaled, calibrated));
             }
         }

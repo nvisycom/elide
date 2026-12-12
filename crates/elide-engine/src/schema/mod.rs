@@ -26,10 +26,6 @@ mod serde;
 #[cfg(feature = "schema")]
 pub use self::digest::StoredSchema;
 pub use self::digest::{Stored, digest};
-pub(crate) use self::digest::{
-    charset_fields, coverage_fields, part_fields, stripped_fields, walk_fields,
-};
 pub use self::modality::SerdeModality;
 pub use self::nested::{SchemaPending, StoredSeed};
 pub use self::registry::Schema;
-pub(crate) use self::serde::Erased;

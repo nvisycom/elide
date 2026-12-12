@@ -4,7 +4,7 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use crate::audit::{AuditHash, AuditHasher};
+use crate::audit::AuditHash;
 
 /// Author-supplied rationale for a redaction: *under what authority* it was
 /// made.
@@ -32,7 +32,7 @@ use crate::audit::{AuditHash, AuditHasher};
 /// [`Selected`]: crate::audit::AuditKind::Selected
 /// [`Freeform`]: Attribution::Freeform
 /// [`Cited`]: Attribution::Cited
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -61,7 +61,7 @@ pub enum Attribution {
 /// It may carry a human description too.
 ///
 /// [`Freeform`]: Attribution::Freeform
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(
@@ -98,14 +98,6 @@ impl FreeformAttribution {
         self.description = Some(description.into());
         self
     }
-
-    /// Fold this shape's identifying bytes into the audit hash: its
-    /// discriminant byte, then each field. See [`Attribution::hash_into`].
-    fn hash_into(&self, out: &mut AuditHasher) {
-        out.byte(0);
-        out.bytes(self.name.as_bytes());
-        out.opt(self.description.as_ref().map(|s| s.as_bytes()));
-    }
 }
 
 /// A [`Cited`] rationale: an authority and a citation in it.
@@ -113,7 +105,7 @@ impl FreeformAttribution {
 /// It may also carry a rationale for why the citation applies.
 ///
 /// [`Cited`]: Attribution::Cited
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(
@@ -158,15 +150,6 @@ impl CitedAttribution {
         self.rationale = Some(rationale.into());
         self
     }
-
-    /// Fold this shape's identifying bytes into the audit hash: its
-    /// discriminant byte, then each field. See [`Attribution::hash_into`].
-    fn hash_into(&self, out: &mut AuditHasher) {
-        out.byte(1);
-        out.bytes(self.authority.as_bytes());
-        out.bytes(self.citation.as_bytes());
-        out.opt(self.rationale.as_ref().map(|s| s.as_bytes()));
-    }
 }
 
 impl Attribution {
@@ -199,25 +182,6 @@ impl Attribution {
     ) -> CitedAttribution {
         CitedAttribution::new(authority, citation)
     }
-
-    /// The attribution's digest: the bytes an audit event folds in for it,
-    /// hashed on their own, for a record that names one outside a trail.
-    pub fn digest(&self) -> AuditHash {
-        let mut hasher = AuditHasher::new();
-        self.hash_into(&mut hasher);
-        hasher.finish()
-    }
-
-    /// Fold this attribution's identifying bytes into the audit hash,
-    /// dispatching to the shape's own `hash_into`: a discriminant byte tags the
-    /// kind, then each field, so any edit to the recorded rationale breaks the
-    /// tamper-evident chain.
-    pub(crate) fn hash_into(&self, out: &mut AuditHasher) {
-        match self {
-            Attribution::Freeform(freeform) => freeform.hash_into(out),
-            Attribution::Cited(cited) => cited.hash_into(out),
-        }
-    }
 }
 
 impl From<FreeformAttribution> for Attribution {
@@ -232,30 +196,9 @@ impl From<CitedAttribution> for Attribution {
     }
 }
 
-/// Fold an optional [`Attribution`] into `out`: a presence byte, then the
-/// attribution's own bytes if present. Shared by every payload that carries
-/// one.
-pub(crate) fn hash_opt(out: &mut AuditHasher, attribution: Option<&Attribution>) {
-    match attribution {
-        Some(attribution) => {
-            out.byte(1);
-            attribution.hash_into(out);
-        }
-        None => {
-            out.byte(0);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn hashed(a: &Attribution) -> AuditHash {
-        let mut hasher = AuditHasher::new();
-        a.hash_into(&mut hasher);
-        hasher.finish()
-    }
 
     #[test]
     fn freeform_builder_sets_the_description() {
@@ -294,7 +237,7 @@ mod tests {
         // were to line up, so a tamper cannot swap one shape for the other.
         let free: Attribution = Attribution::freeform("GDPR").into();
         let cited: Attribution = Attribution::cited("GDPR", "").into();
-        assert_ne!(hashed(&free), hashed(&cited));
+        assert_ne!(free.digest(), cited.digest());
     }
 
     #[test]
@@ -307,7 +250,7 @@ mod tests {
         let b: Attribution = Attribution::freeform("p")
             .with_description("routine cleanup")
             .into();
-        assert_ne!(hashed(&a), hashed(&b));
+        assert_ne!(a.digest(), b.digest());
     }
 
     #[cfg(feature = "serde")]

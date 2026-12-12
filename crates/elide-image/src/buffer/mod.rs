@@ -346,7 +346,7 @@ impl ImageBuffer {
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn read_at(&self, location: &ImageLocation) -> Result<ImageData> {
         let cropped = location
-            .bounding_box
+            .bounding_box()
             .to_pixels(self.dimensions())
             .and_then(|region| self.crop(region))
             .ok_or_else(outside_the_image)?;
@@ -372,7 +372,7 @@ impl ImageBuffer {
             .into_iter()
             .map(|(location, replacement)| {
                 let region = location
-                    .bounding_box
+                    .bounding_box()
                     .to_pixels(size)
                     .ok_or_else(outside_the_image)?;
                 Ok((region, replacement))

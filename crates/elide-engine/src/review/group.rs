@@ -1,6 +1,7 @@
 //! [`EditGroup`]: one part's edits, a `Vec<Edit<M>>` behind one type, each
 //! checked against a policy and applied in turn.
 
+use elide_core::audit::AuditHash;
 use elide_core::audit::review::{Included, Manual, ManualIntent};
 use elide_core::entity::Entity;
 use elide_core::modality::{Modality, ModalityLocation};
@@ -17,9 +18,7 @@ use crate::report::{EntityGroup, ErasedGroup, GroupItem};
 
 /// A group of one modality's review edits, a `Vec<Edit<M>>` behind one type,
 /// held erased like a report's entities.
-pub(crate) trait EditGroup: ErasedGroup {
-    /// Each edit's fields, in order, for the review's digest.
-    fn fields(&self, out: &mut Vec<Vec<u8>>);
+pub(crate) trait EditGroup: ErasedGroup + AuditHash {
     /// The ids the group's includes give their entities.
     fn included(&self) -> Vec<Uuid>;
     /// An empty entity group of this modality, for a part the report does not
@@ -53,12 +52,6 @@ impl<M: Modality> EditGroup for Vec<Edit<M>>
 where
     M::Location: Serialize + DeserializeOwned,
 {
-    fn fields(&self, out: &mut Vec<Vec<u8>>) {
-        for edit in self {
-            edit.fields(out);
-        }
-    }
-
     fn included(&self) -> Vec<Uuid> {
         self.iter()
             .filter_map(|edit| match edit.change {

@@ -6,10 +6,9 @@
 use std::collections::HashMap;
 
 use elide_core::entity::LabelRef;
+use elide_core::primitive::Multiplier;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
-
-use super::Multiplier;
 
 /// A recognizer's confidence multipliers: a default, and overrides per label.
 ///
@@ -27,7 +26,8 @@ use super::Multiplier;
 ///
 /// ```
 /// use elide_core::entity::builtins;
-/// use elide_detection::decorator::calibrated::{Calibration, Multiplier};
+/// use elide_core::primitive::Multiplier;
+/// use elide_detection::decorator::calibrated::Calibration;
 ///
 /// const REGEX: Multiplier = Multiplier::new(0.8).unwrap();
 /// const ORGANIZATIONS: Multiplier = Multiplier::new(0.6).unwrap();

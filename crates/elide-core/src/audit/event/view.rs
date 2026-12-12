@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::{Actor, AuditEvent, AuditKind};
-use crate::audit::AuditHash;
+use crate::audit::AuditDigest;
 use crate::audit::review::{Manual, ManualIntent};
 use crate::entity::LabelRef;
 use crate::modality::Modality;
@@ -185,7 +185,7 @@ pub struct AuditEventView<'a> {
     confidence: Confidence,
     timestamp: Timestamp,
     attribution: Option<&'a Attribution>,
-    hash: AuditHash,
+    hash: AuditDigest,
 }
 
 impl<M: Modality> AuditEvent<M> {
@@ -286,7 +286,7 @@ impl<'a> AuditEventView<'a> {
 
     /// The event's tamper-evident hash.
     #[must_use]
-    pub fn hash(&self) -> AuditHash {
+    pub fn hash(&self) -> AuditDigest {
         self.hash
     }
 }

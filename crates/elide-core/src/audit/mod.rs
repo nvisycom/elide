@@ -12,6 +12,7 @@
 //! - [`redaction`]: the operator picked to hide it, and its execution.
 
 pub mod detection;
+mod digest;
 mod event;
 mod hash;
 mod log;
@@ -24,8 +25,8 @@ mod standing;
 mod tests;
 mod verify;
 
+pub use self::digest::AuditDigest;
 pub use self::event::{Actor, AuditEvent, AuditEventView, AuditKind, AuditKindTag};
-pub use self::hash::AuditHash;
-pub(crate) use self::hash::AuditHasher;
+pub use self::hash::{AuditHash, AuditHasher};
 pub use self::log::AuditLog;
 pub use self::standing::Standing;

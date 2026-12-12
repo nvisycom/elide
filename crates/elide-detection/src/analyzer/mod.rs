@@ -380,7 +380,7 @@ mod tests {
     use elide_core::mocks::MockRecognizer;
     use elide_core::modality::Chunk;
     use elide_core::modality::text::{Text, TextData, TextLocation};
-    use elide_core::primitive::{ComponentId, Confidence};
+    use elide_core::primitive::{ComponentId, Confidence, Multiplier};
     use elide_core::{Component, ErrorKind};
 
     use super::*;
@@ -686,7 +686,10 @@ mod tests {
     fn weakened(mut entity: Entity<Text>, confidence: f32) -> Entity<Text> {
         entity.record(AuditEvent::new(
             Confidence::new(confidence).unwrap(),
-            Calibrated::new(ComponentId::new("calibration", "1"), f64::from(confidence)),
+            Calibrated::new(
+                ComponentId::new("calibration", "1"),
+                Multiplier::new(f64::from(confidence)).unwrap(),
+            ),
         ));
         entity
     }

@@ -9,7 +9,7 @@ use super::*;
 use crate::entity::{Entity, EntityCoRef, LabelRef};
 use crate::modality::Hint;
 use crate::modality::text::{Text, TextLocation};
-use crate::primitive::{ComponentId, Confidence};
+use crate::primitive::{ComponentId, Confidence, Multiplier};
 use crate::redaction::{Attribution, HiddenContentKind, LeakProfile};
 
 /// `event` stamped at the Unix epoch, so its hash is reproducible.
@@ -83,7 +83,10 @@ fn every_kind() -> AuditLog<Text> {
         ),
         AuditEvent::new(
             conf,
-            Calibrated::new(ComponentId::new("calibration", "1"), 0.5),
+            Calibrated::new(
+                ComponentId::new("calibration", "1"),
+                Multiplier::new(0.5).unwrap(),
+            ),
         ),
         AuditEvent::new(
             conf,
@@ -156,23 +159,23 @@ fn every_kind_hashes_to_its_pinned_digest() {
 
 /// The digests of [`every_kind`]'s events, in order.
 const PINNED: [&str; 17] = [
-    "5364bbbf2978490c02cbc6e2523062b80ed647f8dc2da68c1eee3bb10653d199", // pattern
-    "8a8a420e0372c5d17979a9980dc13833f90a59fb753fff1b73e105540450106e", // model
-    "361b00d6edfdcd059aba830596bfe5664eb5b12b27332c0f7c693f798af6c7cb", // flagged
-    "a8b947729254a5c549c9822c6f2afb7b82ae59d4d73f05eef58e5b20f5220325", // fused
-    "4fce5993d05b0bfc7fed2467d0939b9217908ceacacc56ecb11ea999979f5f48", // resolved
-    "b4113bebb3017512ed3d1c54c4b9acb84579146562b8231c1bad2da343a319ec", // contested
-    "c329b980514479ea43c950bfaf9ea77bf6de78b66328f48390e01ad424b29e65", // calibrated
-    "b592be88fecbacc023d89af9ee79c622dd40859156af0bb2c6e6686e150e9db1", // refined
-    "bdf46e52a6464a89da992b840da73b135d1265e7e8e074d8450f41bd2ed4702f", // selected
-    "35d407b62edadfbb4a5bdd79ab9964a0a71bfc4624f83a629ef83db23e01af20", // redacted
-    "c1487343e94a33987e6392023691a3713d5e4f40540d14d7771c1f8528a7955d", // included
-    "a252245c2c1eea7e36c7c2672e95e492d95348e7c3cc7a97fdd419057ac4bdbc", // relabel
-    "383cd6e676465b3a15063c165856a6dc8a1ff997d3310f0b3177a1c15fb291de", // relocate
-    "4f2eca9e7e825a2e06818fe6711991aa63349636a83d242f6f142af7a9427d0c", // suppress
-    "49eed6aba9e2a41590ea9e3db8487b7e5afbeb011d9aacddb0f47bb3224497d1", // confirm
-    "ffc730400d3ca72de1861987f3a79bfb376804f8853ba4baa44128172b2a4cce", // annotated
-    "f4aa9dd68bc2589ce8abafbd2177581087440624b2ae2d51f85d328420aabf8a", // dropped
+    "54e8c45612c659383381683a845b616c13ee3f23453a2651d4a7177200b7755f", // pattern
+    "5f969c5ff1b8fe7b06d8554d81d936db45fbba46d29e156f876a644ddda03511", // model
+    "3d6f9307f498b6e8a04208029b9f01f610ca059e5e631ea1421a058647d5a1f4", // flagged
+    "3b0b9ed8b4f228585a610d90454cf384877650d8aa48f26ff57ef0f1adcffa30", // fused
+    "74fc4afcfa11b685fb3df8339b8a46d6f139e18e1c1fef70a33b4075d21a0a68", // resolved
+    "2f51472eff79dd8aa0b2ed5e1d7dd43efce1889326eb5b6ef8ca6be50465a013", // contested
+    "ff3bddb1d53a3e643c70317613ec9d243181e90eb8c931e744f86ab759009aa5", // calibrated
+    "2ff88dc76627a8e271af22fcf3844cbe9310b126be5e43a5222cd8ceecd76647", // refined
+    "fa40c28f9dbed1c789319578f3c336fb9996d30cad4e33a8f2baea78a09f22e4", // selected
+    "13d8bf6ba93f5579b62866737002c44a16d1547f03ba3ed26c1c22056b53e936", // redacted
+    "6e637590ccf2a0df5a5d5e1ad7702614f7c51254ddb92b48752aa3449309ac42", // included
+    "538f75d58efd453cf9c1376b29b73f1f3f23b49a44df7643a6c163105bcb0b66", // relabel
+    "6f40365ce983114e825d8661646f5741e555338fd13cade3343b68d4758efccf", // relocate
+    "58b7210fcc306e2627c157cbde33d0b1982f94ed35e8e0aee4250fb0eaef456b", // suppress
+    "9856bd447d336c565ffcb189a3a5be3592c6c8bb803d099199544c9c66ec81a7", // confirm
+    "61fdc43ac546ea4d87ebd350fc82563a228d4a614f63a254ae4253e67a700d55", // annotated
+    "10ee7c7578bc95090ef167af6b455262808909eac4ed9d4d270a71dcaaf53ce6", // dropped
 ];
 
 /// Every event names who acted, typed to what can act there: a component for a

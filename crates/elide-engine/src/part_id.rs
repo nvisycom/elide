@@ -13,6 +13,7 @@
 use std::fmt;
 
 use elide_codec::LocalId;
+use elide_core::audit::{AuditHash, AuditHasher};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use smallvec::SmallVec;
 
@@ -102,6 +103,13 @@ impl PartId {
     #[must_use]
     pub fn contains(&self, part: &PartId) -> bool {
         part.0.starts_with(&self.0)
+    }
+}
+
+/// Digested as its segments, in order.
+impl AuditHash for PartId {
+    fn hash_into(&self, hasher: &mut AuditHasher) {
+        hasher.write(self.0.as_slice());
     }
 }
 

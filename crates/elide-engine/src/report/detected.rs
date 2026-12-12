@@ -30,7 +30,7 @@
 use std::collections::BTreeMap;
 
 use elide_codec::Document;
-use elide_core::audit::AuditHash;
+use elide_core::audit::AuditDigest;
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::Modality;
 use elide_core::redaction::HiddenContentPolicy;
@@ -43,9 +43,7 @@ use super::group::EntityGroup;
 use super::parts::Parts;
 use super::walk::WalkRecord;
 use crate::PartId;
-use crate::schema::{
-    charset_fields, coverage_fields, digest, part_fields, stripped_fields, walk_fields,
-};
+use crate::schema::digest;
 
 /// The detected entities of one document, reviewed before it is applied.
 ///
@@ -86,7 +84,7 @@ pub struct Report {
     /// share a digest, and a review of one never applies to the other.
     pub(crate) id: Uuid,
     /// Its document's source.
-    pub(crate) source: AuditHash,
+    pub(crate) source: AuditDigest,
     /// Every part's entities (a `Vec<Entity<M>>` of the part's modality), keyed
     /// by its [`PartId`] path. The document's own content is the root;
     /// container parts nest below.
@@ -109,7 +107,7 @@ impl Report {
     /// [`insert_part`]: Self::insert_part
     /// [`analyze`]: crate::Orchestrator::analyze
     /// [source]: Document::source
-    pub fn new(source: AuditHash) -> Self {
+    pub fn new(source: AuditDigest) -> Self {
         Self {
             id: Uuid::now_v7(),
             source,
@@ -124,7 +122,7 @@ impl Report {
     ///
     /// [source]: Document::source
     #[must_use]
-    pub fn source(&self) -> AuditHash {
+    pub fn source(&self) -> AuditDigest {
         self.source
     }
 
@@ -211,7 +209,7 @@ impl Report {
     /// [`Review`]: crate::review::Review
     /// [`Schema`]: crate::schema::Schema
     /// [verifies]: elide_core::audit::AuditLog::verify
-    /// [entity]: Entity::digest
+    /// [entity]: elide_core::audit::AuditHash::digest
     /// [review]: crate::review::Review
     /// [stripped]: Parts::stripped
     /// [policy]: Self::policy
@@ -221,7 +219,7 @@ impl Report {
     /// [analyzed]: Self::analyzed
     /// [unanalyzed]: Parts::unanalyzed
     #[must_use]
-    pub fn digest(&self) -> AuditHash {
+    pub fn digest(&self) -> AuditDigest {
         digest(self)
     }
 
@@ -230,29 +228,6 @@ impl Report {
     #[must_use]
     pub fn id(&self) -> Uuid {
         self.id
-    }
-
-    /// The fields the report's digest covers: its id and its source, then each
-    /// part with entities, by path, with its modality and its entities' digests
-    /// by id, then the stripped section, then what else the walk saw and how
-    /// far the analysis reached.
-    pub(crate) fn digest_fields(&self) -> Vec<Vec<u8>> {
-        let mut fields = vec![self.id.as_bytes().to_vec(), self.source.as_bytes().to_vec()];
-        fields.extend(part_fields(
-            self.parts
-                .iter()
-                .filter(|(_, entities)| !entities.is_empty())
-                .map(|(id, entities)| {
-                    let digests = entities.digests();
-                    let body = digests.iter().map(|d| d.as_bytes().to_vec()).collect();
-                    (id, entities.modality_name(), body)
-                }),
-        ));
-        fields.extend(stripped_fields(self.parts().stripped()));
-        fields.extend(walk_fields(&self.walk));
-        fields.extend(charset_fields(self.parts().charsets()));
-        fields.extend(coverage_fields(&self.coverage));
-        fields
     }
 
     /// Set the entities of the part `id` as modality `P`, replacing any.

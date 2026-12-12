@@ -27,6 +27,8 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::num::NonZeroU32;
 
+use crate::audit::AuditHash;
+
 pub mod metadata;
 #[cfg(feature = "tabular")]
 pub mod tabular;
@@ -93,10 +95,14 @@ pub enum Overlap {
 /// applies redactions in a stable document order). All are intrinsic to what a
 /// location *is*, so they live here rather than in a separate trait.
 ///
+/// A location is also [`AuditHash`], so an entity's audit trail covers where
+/// each step matched: the fields that define the location (offsets, box
+/// corners, a time range) in a fixed order.
+///
 /// [*overlaps*]: ModalityLocation::overlap
 /// [`compares`]: ModalityLocation::span_cmp
 /// [*positionally*]: ModalityLocation::position_cmp
-pub trait ModalityLocation: Clone + fmt::Debug + Send + Sync + 'static {
+pub trait ModalityLocation: Clone + fmt::Debug + AuditHash + Send + Sync + 'static {
     /// How this location sits against `other`, disjoint, one containing the
     /// other, or crossing with an [`iou`] measure.
     ///
@@ -132,7 +138,7 @@ pub trait ModalityLocation: Clone + fmt::Debug + Send + Sync + 'static {
     ///
     /// [contains]: Overlap::Contains
     fn covers(&self, other: &Self) -> bool {
-        self.overlap(other) == Overlap::Contains || self.hash() == other.hash()
+        self.overlap(other) == Overlap::Contains || self.digest() == other.digest()
     }
 
     /// The smallest single location covering both `self` and `other`, or `None`
@@ -171,16 +177,6 @@ pub trait ModalityLocation: Clone + fmt::Debug + Send + Sync + 'static {
     /// [`span_cmp`]: ModalityLocation::span_cmp
     fn position_cmp(&self, other: &Self) -> Ordering;
 
-    /// This location's identifying coordinates as a stable byte string.
-    ///
-    /// Lets an entity's audit trail hash *where* a detection matched without
-    /// serializing the location, so the tamper-evident digest covers the
-    /// modality's coordinates (a text span, a pixel box, a time range) with no
-    /// `serde` bound. Implementations encode the fields that define the
-    /// location (start/end offsets, box corners, …) in a fixed order, so the
-    /// same location always yields the same bytes.
-    fn hash(&self) -> Vec<u8>;
-
     /// The 1-based page this location sits on, for a modality whose documents
     /// are paged, such as a rendered PDF page or a scan.
     ///
@@ -215,17 +211,21 @@ pub trait ModalityReplacement: Clone + fmt::Debug + Send + Sync + 'static {}
 /// [`PartialEq`] lets a streaming analysis tell a fresh artifact from the seed
 /// it was re-run with; whether a payload *was* enriched is tracked as presence,
 /// not emptiness, so an empty artifact is a valid result, not a "not enriched"
-/// sentinel.
+/// sentinel. [`AuditHash`] lets a stored artifact set be checked when it is
+/// read back, since what re-analysis reads from it must be what was written.
 ///
 /// [`Enricher`]: crate::enrichment::Enricher
-pub trait ModalityArtifact: Clone + fmt::Debug + PartialEq + Send + Sync + 'static {}
+pub trait ModalityArtifact:
+    Clone + fmt::Debug + PartialEq + AuditHash + Send + Sync + 'static
+{
+}
 
 /// The artifact of a medium with nothing to enrich, such as metadata.
 ///
 /// It has no values, so such a medium never has an artifact: an
 /// `Option<NoArtifact>` is always [`None`], no enricher can produce one, and an
 /// analysis records none.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(

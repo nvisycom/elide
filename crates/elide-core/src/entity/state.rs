@@ -8,11 +8,11 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use super::{EntityCoRef, LabelRef};
+#[cfg(feature = "serde")]
+use crate::audit::AuditHash;
 use crate::audit::review::ManualIntent;
 use crate::audit::{AuditEvent, AuditKind};
 use crate::modality::Modality;
-#[cfg(feature = "serde")]
-use crate::modality::ModalityLocation;
 use crate::primitive::{Confidence, LanguageTag};
 
 /// What an entity says, read from its trail: set at its origin, and changed by
@@ -151,7 +151,7 @@ impl<M: Modality> State<M> {
     #[cfg(feature = "serde")]
     pub(crate) fn agrees(&self, other: &Self) -> bool {
         self.label == other.label
-            && self.location.hash() == other.location.hash()
+            && self.location.digest() == other.location.digest()
             && self.confidence == other.confidence
             && self.coref == other.coref
             && self.language == other.language

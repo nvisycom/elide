@@ -27,7 +27,7 @@ mod stripped;
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use elide_core::audit::{AuditHash, AuditKind};
+use elide_core::audit::{AuditDigest, AuditKind};
 use elide_core::entity::Entity;
 use elide_core::modality::{Modality, ModalityLocation};
 use elide_core::redaction::HiddenContent;
@@ -88,7 +88,7 @@ pub struct Certificate {
     /// The [digest] of that applied report.
     ///
     /// [digest]: crate::report::AppliedReport::digest
-    pub digest: AuditHash,
+    pub digest: AuditDigest,
     /// When its last finding was redacted, or `None` when none was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]

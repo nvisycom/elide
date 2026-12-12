@@ -15,7 +15,7 @@
 
 use std::any::{Any, TypeId};
 
-use elide_core::audit::AuditHash;
+use elide_core::audit::{AuditDigest, AuditHash};
 use elide_core::entity::{Entity, EntityView};
 use elide_core::modality::{Modality, ModalityArtifact};
 use serde::Serialize;
@@ -85,8 +85,8 @@ where
 pub(crate) trait EntityGroup: ErasedGroup {
     /// Each entity's [`digest`], ordered by entity id.
     ///
-    /// [`digest`]: Entity::digest
-    fn digests(&self) -> Vec<AuditHash>;
+    /// [`digest`]: AuditHash::digest
+    fn digests(&self) -> Vec<AuditDigest>;
     /// Each entity's id.
     fn ids(&self) -> Vec<Uuid>;
     /// Each entity read without naming its modality, in the group's order.
@@ -99,10 +99,10 @@ impl<M: Modality> EntityGroup for Vec<Entity<M>>
 where
     M::Location: Serialize + DeserializeOwned,
 {
-    fn digests(&self) -> Vec<AuditHash> {
+    fn digests(&self) -> Vec<AuditDigest> {
         let mut entities: Vec<&Entity<M>> = self.iter().collect();
         entities.sort_unstable_by_key(|entity| entity.id());
-        entities.into_iter().map(Entity::digest).collect()
+        entities.into_iter().map(AuditHash::digest).collect()
     }
 
     fn ids(&self) -> Vec<Uuid> {
@@ -130,7 +130,7 @@ where
 ///
 /// [`M::Artifact`]: elide_core::modality::Modality::Artifact
 /// [`Artifacts`]: crate::report::Artifacts
-pub(crate) trait ArtifactGroup: Send + Sync + erased_serde::Serialize {
+pub(crate) trait ArtifactGroup: AuditHash + Send + Sync + erased_serde::Serialize {
     /// The artifact as `&dyn Any`, to `downcast_ref` to an `M::Artifact`.
     fn as_any(&self) -> &dyn Any;
 }

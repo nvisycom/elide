@@ -38,7 +38,7 @@ use std::any::TypeId;
 use std::borrow::Cow;
 use std::marker::PhantomData;
 
-use elide_core::audit::AuditHash;
+use elide_core::audit::AuditDigest;
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::NoArtifact;
 use elide_core::redaction::{HiddenContent, HiddenContentKind, HiddenContentPolicy};
@@ -205,7 +205,7 @@ pub(super) fn report(registry: &Schema, generator: &mut SchemaGenerator) -> Json
         "type": "object",
         "properties": {
             "id": { "type": "string", "format": "uuid" },
-            "source": generator.subschema_for::<AuditHash>(),
+            "source": generator.subschema_for::<AuditDigest>(),
             "policy": generator.subschema_for::<HiddenContentPolicy>(),
             "format": { "type": "string" },
             "engine": { "type": "string" },
@@ -240,7 +240,7 @@ pub(super) fn review(registry: &Schema, generator: &mut SchemaGenerator) -> Json
     json_schema!({
         "type": "object",
         "properties": {
-            "against": generator.subschema_for::<AuditHash>(),
+            "against": generator.subschema_for::<AuditDigest>(),
             "parts": { "type": "array", "items": part },
         },
         "required": ["against", "parts"],
@@ -256,7 +256,7 @@ pub(super) fn artifact_set(registry: &Schema, generator: &mut SchemaGenerator) -
     json_schema!({
         "type": "object",
         "properties": {
-            "source": generator.subschema_for::<AuditHash>(),
+            "source": generator.subschema_for::<AuditDigest>(),
             "parts": { "type": "array", "items": part },
         },
         "required": ["source", "parts"],

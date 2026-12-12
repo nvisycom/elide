@@ -1,7 +1,7 @@
 //! [`AppliedReport`]: a report once it has been applied to its document, the
 //! record of what was redacted.
 
-use elide_core::audit::AuditHash;
+use elide_core::audit::AuditDigest;
 use elide_core::entity::LabelRef;
 use elide_core::redaction::HiddenContentPolicy;
 use uuid::Uuid;
@@ -46,7 +46,7 @@ impl AppliedReport {
     /// [`Schema`]: crate::schema::Schema
     /// [report's digest]: Report::digest
     #[must_use]
-    pub fn digest(&self) -> AuditHash {
+    pub fn digest(&self) -> AuditDigest {
         digest(self)
     }
 
@@ -54,7 +54,7 @@ impl AppliedReport {
     ///
     /// [source]: elide_codec::Document::source
     #[must_use]
-    pub fn source(&self) -> AuditHash {
+    pub fn source(&self) -> AuditDigest {
         self.0.source()
     }
 

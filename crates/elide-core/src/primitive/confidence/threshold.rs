@@ -6,20 +6,23 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use super::{Confidence, is_unit_interval};
+use crate::primitive::fixed::{MICROS, to_micros};
 
 /// A minimum-confidence cutoff in the closed range `0.0..=1.0`.
 ///
 /// A [`Confidence`] at or above the threshold *passes*; below it is filtered
 /// out. Kept a separate type from [`Confidence`] so a cutoff can never be
-/// passed where a score is expected, or vice versa.
+/// passed where a score is expected, or vice versa. Stored in the same whole
+/// millionths as a score, so [`passes`] compares exactly.
 ///
 /// [`Confidence`]: crate::primitive::Confidence
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+/// [`passes`]: Self::passes
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "f32", into = "f32"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(with = "f32"))]
-pub struct ConfidenceThreshold(f32);
+pub struct ConfidenceThreshold(u32);
 
 impl ConfidenceThreshold {
     /// Sensible default cutoff, `0.35`.
@@ -27,17 +30,17 @@ impl ConfidenceThreshold {
     /// Mirrors Presidio's default acceptance level: low enough to retain
     /// weak-but-plausible detections for a later layer to confirm, high enough
     /// to drop near-noise.
-    pub const BASELINE: Self = Self(0.35);
+    pub const BASELINE: Self = Self(350_000);
     /// Maximum threshold, `1.0`; accepts only full confidence.
-    pub const MAX: Self = Self(1.0);
+    pub const MAX: Self = Self(1_000_000);
     /// Minimum threshold, `0.0`; accepts everything.
-    pub const MIN: Self = Self(0.0);
+    pub const MIN: Self = Self(0);
 
     /// Construct a threshold, returning [`None`] if the value is outside
     /// `0.0..=1.0` or not finite.
     pub const fn new(threshold: f32) -> Option<Self> {
         if is_unit_interval(threshold) {
-            Some(Self(threshold))
+            Some(Self(to_micros(threshold as f64) as u32))
         } else {
             None
         }
@@ -54,18 +57,18 @@ impl ConfidenceThreshold {
         if threshold.is_nan() {
             Self::MIN
         } else {
-            Self(threshold.clamp(0.0, 1.0))
+            Self(to_micros(f64::from(threshold.clamp(0.0, 1.0))) as u32)
         }
     }
 
     /// Whether `confidence` meets or exceeds this threshold.
     pub fn passes(self, confidence: Confidence) -> bool {
-        confidence.get() >= self.0
+        confidence.micros() >= self.0
     }
 
     /// Threshold as a bare `f32`.
     pub const fn get(self) -> f32 {
-        self.0
+        self.0 as f32 / MICROS as f32
     }
 }
 
@@ -80,13 +83,13 @@ impl TryFrom<f32> for ConfidenceThreshold {
 
 impl From<ConfidenceThreshold> for f32 {
     fn from(threshold: ConfidenceThreshold) -> Self {
-        threshold.0
+        threshold.get()
     }
 }
 
 impl fmt::Display for ConfidenceThreshold {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:.3}", self.0)
+        write!(f, "{:.3}", self.get())
     }
 }
 

@@ -22,13 +22,12 @@ use std::any::TypeId;
 use std::collections::BTreeMap;
 
 use elide_codec::Document;
-use elide_core::audit::AuditHash;
+use elide_core::audit::AuditDigest;
 use elide_core::modality::Modality;
-use serde_value::Value;
 
 use super::group::{ArtifactGroup, ErasedGroup};
 use crate::PartId;
-use crate::schema::{Erased, digest, part_fields};
+use crate::schema::digest;
 
 /// One group's enrichment artifact plus its modality routing, the artifact-side
 /// mirror of a report entry.
@@ -80,9 +79,7 @@ impl ModalityTag {
 /// consumed by [`re_analyze`]. A part is in the set only when it was enriched
 /// or restored, even to an empty artifact (an image OCR'd to no text); a part
 /// of a modality with nothing to enrich (metadata, whose artifact is
-/// [`NoArtifact`]) has no entry. An artifact whose type serializes to `null` is
-/// held in memory, but is written as `null` and so reads back as no entry; the
-/// digest leaves it out to match.
+/// [`NoArtifact`]) has no entry.
 ///
 /// [`Report`]: crate::report::Report
 /// [source]: Self::source
@@ -93,7 +90,7 @@ impl ModalityTag {
 /// [`NoArtifact`]: elide_core::modality::NoArtifact
 pub struct Artifacts {
     /// Its document's source.
-    pub(crate) source: AuditHash,
+    pub(crate) source: AuditDigest,
     pub(crate) parts: BTreeMap<PartId, ArtifactEntry>,
 }
 
@@ -102,7 +99,7 @@ impl Artifacts {
     ///
     /// [source]: Document::source
     #[must_use]
-    pub fn new(source: AuditHash) -> Self {
+    pub fn new(source: AuditDigest) -> Self {
         Self {
             source,
             parts: BTreeMap::new(),
@@ -114,7 +111,7 @@ impl Artifacts {
     ///
     /// [source]: Document::source
     #[must_use]
-    pub fn source(&self) -> AuditHash {
+    pub fn source(&self) -> AuditDigest {
         self.source
     }
 
@@ -172,126 +169,39 @@ impl Artifacts {
     ///
     /// [`Schema`]: crate::schema::Schema
     #[must_use]
-    pub fn digest(&self) -> AuditHash {
+    pub fn digest(&self) -> AuditDigest {
         digest(self)
-    }
-
-    /// The fields the set's digest covers: its source, then each part by path,
-    /// with its modality and its artifact.
-    ///
-    /// An artifact is covered by its serialized form, so the digest holds every
-    /// field the set carries across a review gap, whatever its type. One that
-    /// serializes to nothing (`null`) is left out, as reading the set back
-    /// drops it: the set reads back with the digest it was written with.
-    pub(crate) fn digest_fields(&self) -> Vec<Vec<u8>> {
-        let mut fields = vec![self.source.as_bytes().to_vec()];
-        fields.extend(part_fields(self.parts.iter().filter_map(|(id, entry)| {
-            // An artifact that cannot serialize cannot be written either; it is
-            // still covered, by its error, so the digest never skips it.
-            let bytes = match serde_value::to_value(Erased(entry.artifact.as_ref())) {
-                Ok(Value::Unit | Value::Option(None)) => return None,
-                Ok(value) => {
-                    let mut bytes = Vec::new();
-                    encode(&value, &mut bytes);
-                    bytes
-                }
-                Err(error) => [&[u8::MAX], error.to_string().as_bytes()].concat(),
-            };
-            Some((id, entry.modality.name, vec![bytes]))
-        })));
-        fields
-    }
-}
-
-/// Write `value` to `out` unambiguously: a tag byte per variant, and a length
-/// before every string, byte string, sequence, and map. A map's entries are in
-/// key order, so the same value always writes the same bytes.
-fn encode(value: &Value, out: &mut Vec<u8>) {
-    let len = |out: &mut Vec<u8>, len: usize| out.extend_from_slice(&(len as u64).to_le_bytes());
-    match value {
-        Value::Bool(v) => out.extend([0, u8::from(*v)]),
-        Value::U8(v) => out.extend([1, *v]),
-        Value::U16(v) => {
-            out.push(2);
-            out.extend_from_slice(&v.to_le_bytes());
-        }
-        Value::U32(v) => {
-            out.push(3);
-            out.extend_from_slice(&v.to_le_bytes());
-        }
-        Value::U64(v) => {
-            out.push(4);
-            out.extend_from_slice(&v.to_le_bytes());
-        }
-        Value::I8(v) => out.extend([5, v.to_le_bytes()[0]]),
-        Value::I16(v) => {
-            out.push(6);
-            out.extend_from_slice(&v.to_le_bytes());
-        }
-        Value::I32(v) => {
-            out.push(7);
-            out.extend_from_slice(&v.to_le_bytes());
-        }
-        Value::I64(v) => {
-            out.push(8);
-            out.extend_from_slice(&v.to_le_bytes());
-        }
-        Value::F32(v) => {
-            out.push(9);
-            out.extend_from_slice(&v.to_bits().to_le_bytes());
-        }
-        Value::F64(v) => {
-            out.push(10);
-            out.extend_from_slice(&v.to_bits().to_le_bytes());
-        }
-        Value::Char(v) => {
-            out.push(11);
-            out.extend_from_slice(&u32::from(*v).to_le_bytes());
-        }
-        Value::String(v) => {
-            out.push(12);
-            len(out, v.len());
-            out.extend_from_slice(v.as_bytes());
-        }
-        Value::Unit => out.push(13),
-        Value::Option(None) => out.push(14),
-        Value::Option(Some(v)) => {
-            out.push(15);
-            encode(v, out);
-        }
-        Value::Newtype(v) => {
-            out.push(16);
-            encode(v, out);
-        }
-        Value::Seq(items) => {
-            out.push(17);
-            len(out, items.len());
-            for item in items {
-                encode(item, out);
-            }
-        }
-        Value::Map(entries) => {
-            out.push(18);
-            len(out, entries.len());
-            for (key, value) in entries {
-                encode(key, out);
-                encode(value, out);
-            }
-        }
-        Value::Bytes(v) => {
-            out.push(19);
-            len(out, v.len());
-            out.extend_from_slice(v);
-        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use elide_core::modality::text::{Text, Tokens};
+    use elide_core::primitive::Confidence;
+    use elide_image::modality::{Image, ImageLocation, Layout, LayoutRegion};
+    use elide_image::primitive::{BoundingBox, Point};
 
     use super::*;
     use crate::report::test_support::SOURCE;
+
+    #[test]
+    fn a_layout_read_back_keeps_its_digest() {
+        let region = ImageLocation::new(BoundingBox::new(
+            Point::new(0.1 + 0.2, 1.0 / 3.0),
+            Point::new(640.0 / 7.0, 99.999_95),
+        ));
+        let confidence = Confidence::new(0.1 + 0.7).unwrap();
+        let layout = Layout::new(vec![
+            LayoutRegion::new(region, "Alice").with_confidence(confidence),
+        ]);
+        let back: Layout = serde_json::from_str(&serde_json::to_string(&layout).unwrap()).unwrap();
+        let digest = |layout: Layout| {
+            Artifacts::new(SOURCE)
+                .insert_part::<Image>(PartId::leaf("scan.png"), layout)
+                .digest()
+        };
+        assert_eq!(digest(back), digest(layout));
+    }
 
     #[test]
     fn a_set_with_an_empty_artifact_is_not_empty() {

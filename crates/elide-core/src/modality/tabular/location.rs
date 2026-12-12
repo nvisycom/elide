@@ -7,6 +7,7 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+use crate::audit::AuditHash;
 use crate::modality::{ModalityLocation, Overlap};
 
 /// A cell in tabular content by row and column, optionally a byte range in it.
@@ -25,7 +26,7 @@ use crate::modality::{ModalityLocation, Overlap};
 /// [`column_index`]: Self::column_index
 /// [`sheet_name`]: Self::sheet_name
 /// [`column_name`]: Self::column_name
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TabularLocation {
@@ -177,40 +178,6 @@ impl ModalityLocation for TabularLocation {
             .then(self.row_index.cmp(&other.row_index))
             .then(self.column_index.cmp(&other.column_index))
             .then(span(self).cmp(&span(other)))
-    }
-
-    fn hash(&self) -> Vec<u8> {
-        fn span(bytes: &mut Vec<u8>, span: &Option<Range<usize>>) {
-            match span {
-                Some(span) => {
-                    bytes.push(1);
-                    bytes.extend_from_slice(&(span.start as u64).to_le_bytes());
-                    bytes.extend_from_slice(&(span.end as u64).to_le_bytes());
-                }
-                None => bytes.push(0),
-            }
-        }
-        fn name(bytes: &mut Vec<u8>, n: &Option<HipStr<'static>>) {
-            match n {
-                Some(value) => {
-                    // Length-prefix the string so two adjacent names cannot be
-                    // re-split into the same bytes (e.g. `("a", "bc")` vs
-                    // `("a\x01b", "c")`); a bare presence byte is ambiguous when
-                    // the value itself can contain that byte.
-                    bytes.push(1);
-                    bytes.extend_from_slice(&(value.len() as u64).to_le_bytes());
-                    bytes.extend_from_slice(value.as_bytes());
-                }
-                None => bytes.push(0),
-            }
-        }
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(&self.row_index.to_le_bytes());
-        bytes.extend_from_slice(&self.column_index.to_le_bytes());
-        span(&mut bytes, &self.span);
-        name(&mut bytes, &self.column_name);
-        name(&mut bytes, &self.sheet_name);
-        bytes
     }
 }
 

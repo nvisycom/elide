@@ -2,8 +2,8 @@
 
 [![Build](https://img.shields.io/github/actions/workflow/status/nvisycom/elide/build.yml?branch=main&label=build%20%26%20test&style=flat-square)](https://github.com/nvisycom/elide/actions/workflows/build.yml)
 
-Derive macros for the Elide toolkit: component identity and the backend
-request/response contract.
+Derive macros for the Elide toolkit: component identity, the audit hash
+encoding, and the backend request/response contract.
 
 ## Overview
 
@@ -16,6 +16,11 @@ dependency.
   `#[component(name = "...", version = "...")]` fixes either, a field marked
   `#[component(name)]` supplies the name, and a field marked
   `#[component(delegate)]` supplies the whole identity of a wrapped component.
+- **`AuditHash`** — the stable byte encoding an audit hash covers: a
+  struct's fields in declaration order, or an enum's tag byte and then its
+  variant's fields. `#[audit_hash(skip)]` leaves a field out, and
+  `#[audit_hash(tag = ...)]` fixes a variant's tag, which is otherwise its
+  explicit discriminant or its position.
 - **`Request`** — a backend request, its language read from the field
   marked `#[backend(language)]`.
 - **`Response`** — a backend response, the model that produced it read

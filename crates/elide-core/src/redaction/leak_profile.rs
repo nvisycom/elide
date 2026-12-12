@@ -3,6 +3,8 @@
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+use crate::audit::AuditHash;
+
 /// What a redacted output leaks about the original it replaced.
 ///
 /// It measures what survives of the value itself: its content, or its extent.
@@ -16,11 +18,10 @@ use serde::{Deserialize, Serialize};
 /// [`Operator::leak_profile`]: crate::redaction::Operator::leak_profile
 // Explicit discriminants: the variant order is the leak ordering (`Exposed <
 // Recoverable < Partial < Irrecoverable`, via `Ord`, driving safest-operator
-// arbitration)
-// *and* a `Selected` event's audit hash folds `profile as u8`. Both the order
+// arbitration) *and* a profile is digested as its discriminant. Both the order
 // and the values are load-bearing, so pin them, keep the ascending
 // least-to-most-redacted order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, AuditHash)]
 #[repr(u8)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]

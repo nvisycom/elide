@@ -3,6 +3,7 @@
 //! - [`Color`], an 8-bit RGB color a cover is drawn in;
 //! - [`Confidence`] (a produced score) and [`ConfidenceThreshold`] (a
 //!   configured cutoff), range-checked over `0.0..=1.0`;
+//! - [`Multiplier`], a checked factor a confidence is scaled by;
 //! - [`LanguageTag`], a validated BCP 47 language tag;
 //! - [`CountryCode`], an ISO 3166-1 country;
 //! - [`UnitBoundingBox`], a `0.0..=1.0` normalized box locating an entity on a
@@ -17,7 +18,9 @@
 mod color;
 mod component;
 mod confidence;
+mod fixed;
 mod language;
+mod multiplier;
 mod region;
 mod unit_bounding_box;
 
@@ -25,5 +28,6 @@ pub use self::color::Color;
 pub use self::component::ComponentId;
 pub use self::confidence::{Confidence, ConfidenceThreshold};
 pub use self::language::{LanguageClaim, LanguageSource, LanguageTag, LocalizedText};
+pub use self::multiplier::Multiplier;
 pub use self::region::CountryCode;
 pub use self::unit_bounding_box::UnitBoundingBox;

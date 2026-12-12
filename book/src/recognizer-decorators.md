@@ -12,7 +12,8 @@ wraps, innermost first, as `BackendExt` does for backends:
 ```rust
 use elide::prelude::*;
 use elide::recognition::decorator::RecognizerExt;
-use elide::recognition::decorator::calibrated::{Calibration, Multiplier};
+use elide::primitive::Multiplier;
+use elide::recognition::decorator::calibrated::Calibration;
 use elide::recognition::decorator::chunked::CharWindows;
 use elide::recognition::pattern::PatternRecognizer;
 
@@ -104,9 +105,10 @@ where a model runs hot or cold on some labels, one per label, so its findings
 compare fairly with the others' when overlaps are fused and arbitrated. Each
 rescaled finding records the multiplier on its audit trail.
 
-A `Multiplier` is checked as it is made (finite and non-negative), so building
-a `Calibration` cannot fail; `Multiplier::new` is a `const fn`, so a literal
-one is checked when the program compiles. A label is named by its `LabelRef`, from
+A `Multiplier` is checked as it is made (finite and non-negative, capped at
+`1e6`, past which every factor scales every score the same), so building a
+`Calibration` cannot fail; `Multiplier::new` is a `const fn`, so a literal one
+is checked when the program compiles. A label is named by its `LabelRef`, from
 `builtins` or your catalog, never a bare string: label ids are lowercase
 (`phone_number`), and a misspelt one would never match.
 
@@ -114,7 +116,8 @@ one is checked when the program compiles. A label is named by its `LabelRef`, fr
 use elide::entity::builtins;
 use elide::prelude::*;
 use elide::recognition::decorator::RecognizerExt;
-use elide::recognition::decorator::calibrated::{Calibration, Multiplier};
+use elide::primitive::Multiplier;
+use elide::recognition::decorator::calibrated::Calibration;
 use elide::recognition::pattern::PatternRecognizer;
 
 # fn main() -> Result<()> {

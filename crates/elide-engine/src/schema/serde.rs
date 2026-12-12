@@ -25,8 +25,8 @@
 //! reviewer edits that silently dropping the group would lose, and an
 //! absent/null `entities` field is likewise rejected. An artifact carries no
 //! reviewer-editable state, so anything that reconstructs to nothing, an
-//! unregistered modality, or an absent/null `artifact` field, is simply
-//! dropped, and a re-run re-enriches.
+//! unregistered modality, or an absent/null `artifact` field the modality's
+//! artifact does not read from, is simply dropped, and a re-run re-enriches.
 //!
 //! [`Report`]: crate::report::Report
 //! [`Artifacts`]: crate::report::Artifacts
@@ -36,7 +36,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::marker::PhantomData;
 
-use elide_core::audit::AuditHash;
+use elide_core::audit::AuditDigest;
 use elide_core::entity::LabelRef;
 use elide_core::redaction::HiddenContentPolicy;
 use serde::de::{
@@ -88,7 +88,7 @@ struct ArtifactEntry<'a> {
 #[serde(rename = "Report")]
 struct ReportWire<'a> {
     id: Uuid,
-    source: AuditHash,
+    source: AuditDigest,
     policy: HiddenContentPolicy,
     format: &'a str,
     engine: &'a str,
@@ -113,7 +113,7 @@ struct UnanalyzedEntry {
 #[derive(serde::Serialize)]
 #[serde(rename = "Artifacts")]
 struct ArtifactSetWire<'a> {
-    source: AuditHash,
+    source: AuditDigest,
     parts: Vec<ArtifactEntry<'a>>,
 }
 
@@ -180,7 +180,7 @@ struct EditEntry<'a> {
 #[derive(serde::Serialize)]
 #[serde(rename = "Review")]
 struct ReviewWire<'a> {
-    against: AuditHash,
+    against: AuditDigest,
     parts: Vec<EditEntry<'a>>,
 }
 
@@ -396,17 +396,20 @@ impl Leaf for ArtifactLeaf {
         value: Value,
     ) -> Result<Option<ParsedArtifact>, E> {
         // A dropped artifact loses no work (a re-run re-enriches), so anything
-        // that leaves nothing to reconstruct is skipped rather than rejected: an
-        // unregistered modality (no parser), or an absent/null `artifact` field
-        // (`Value::Unit`, a payload that was never enriched).
-        if matches!(value, Value::Unit) {
-            return Ok(None);
-        }
+        // that leaves nothing to reconstruct is skipped rather than rejected:
+        // an unregistered modality (no parser), or an absent/null `artifact`
+        // field (`Value::Unit`, a payload that was never enriched) that the
+        // modality's artifact does not itself read from.
         let Some((name, entry)) = entry else {
             return Ok(None);
         };
+        let null = matches!(value, Value::Unit);
         let mut erased = <dyn erased_serde::Deserializer<'_>>::erase(value.into_deserializer());
-        let artifact = (entry.parse_artifact)(&mut erased).map_err(E::custom)?;
+        let artifact = match (entry.parse_artifact)(&mut erased) {
+            Ok(artifact) => artifact,
+            Err(_) if null => return Ok(None),
+            Err(error) => return Err(E::custom(error)),
+        };
         Ok(Some(ParsedArtifact {
             entry,
             name,
@@ -626,7 +629,7 @@ impl<'de> Visitor<'de> for ArtifactSetSeed<'_> {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Artifacts, A::Error> {
-        let mut source: Option<AuditHash> = None;
+        let mut source: Option<AuditDigest> = None;
         let mut parts: Option<ArtifactParts> = None;
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
@@ -684,7 +687,7 @@ impl<'de> Visitor<'de> for ReportSeed<'_> {
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Report, A::Error> {
         let mut id: Option<Uuid> = None;
-        let mut source: Option<AuditHash> = None;
+        let mut source: Option<AuditDigest> = None;
         let mut policy: Option<HiddenContentPolicy> = None;
         let mut format: Option<String> = None;
         let mut engine: Option<String> = None;
@@ -798,7 +801,7 @@ impl<'de> Visitor<'de> for ReviewSeed<'_> {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Review, A::Error> {
-        let mut against: Option<AuditHash> = None;
+        let mut against: Option<AuditDigest> = None;
         let mut parts: Option<ReviewParts> = None;
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
@@ -825,6 +828,7 @@ impl<'de> Visitor<'de> for ReviewSeed<'_> {
 mod tests {
     use elide_codec::content::CharsetSource;
     use elide_core::ErrorKind;
+    use elide_core::audit::AuditHash;
     use elide_core::audit::review::{Manual, ManualIntent};
     use elide_core::entity::{Entity, LabelRef};
     use elide_core::modality::metadata::Metadata;
@@ -1656,12 +1660,18 @@ mod tests {
         assert!(set.is_empty());
     }
 
-    /// An artifact that serializes to `null` reads back as no entry, and the
-    /// digest leaves it out to match, so an unchanged set restores against the
-    /// digest it was written with.
+    /// An artifact that serializes to `null` reads back as itself, so an
+    /// unchanged set restores against the digest it was written with.
     #[test]
     fn a_null_serializing_artifact_restores_against_its_digest() {
-        #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+        #[derive(
+            Debug,
+            Clone,
+            PartialEq,
+            AuditHash,
+            serde::Serialize,
+            serde::Deserialize
+        )]
         #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
         struct Nothing;
         impl ModalityArtifact for Nothing {}
@@ -1685,6 +1695,6 @@ mod tests {
         let back: Artifacts = registry
             .read(&set.digest(), &mut de)
             .expect("an unchanged set restores");
-        assert!(back.is_empty());
+        assert_eq!(back.part::<Bare>(&doc()), Some(&Nothing));
     }
 }

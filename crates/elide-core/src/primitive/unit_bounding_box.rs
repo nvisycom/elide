@@ -4,6 +4,9 @@
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+use super::fixed::{from_micros, to_micros};
+use crate::audit::AuditHash;
+
 /// An axis-aligned box in normalized `0.0..=1.0` coordinates, from the
 /// top-left.
 ///
@@ -16,23 +19,27 @@ use serde::{Deserialize, Serialize};
 /// divides device coordinates by the medium's dimensions; the consumer
 /// multiplies back by whatever size it renders at.
 ///
-/// Stored and serialized as the flat `{ x, y, width, height }` a renderer wants
-/// (`x`/`y` the top-left origin, both in fractions). Field values are not
-/// clamped to `0.0..=1.0`: the type carries the *intent* of unit-square
-/// coordinates, not a hard invariant, and a box may legitimately sit slightly
-/// outside the medium.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+/// Serialized as the flat `{ x, y, width, height }` a renderer wants (`x`/`y`
+/// the top-left origin, both in fractions). Values are not clamped to
+/// `0.0..=1.0`: the type carries the *intent* of unit-square coordinates, not
+/// a hard invariant, and a box may legitimately sit slightly outside the
+/// medium.
+///
+/// Stored in whole millionths of the medium, the steps an audit hash covers,
+/// so a box verifies after a trip through any serialized form. A box made
+/// from floats is rounded to the nearest step; a non-finite value reads as
+/// `0` or the farthest step on its side.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, AuditHash
+)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "serde", serde(from = "Repr", into = "Repr"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct UnitBoundingBox {
-    /// Left edge, as a fraction of the medium width (top-left origin).
-    pub x: f64,
-    /// Top edge, as a fraction of the medium height (`y` increases downward).
-    pub y: f64,
-    /// Width, as a fraction of the medium width.
-    pub width: f64,
-    /// Height, as a fraction of the medium height.
-    pub height: f64,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
 }
 
 impl UnitBoundingBox {
@@ -41,11 +48,35 @@ impl UnitBoundingBox {
     #[must_use]
     pub const fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
         Self {
-            x,
-            y,
-            width,
-            height,
+            x: step(x),
+            y: step(y),
+            width: step(width),
+            height: step(height),
         }
+    }
+
+    /// Left edge, as a fraction of the medium width (top-left origin).
+    #[must_use]
+    pub const fn x(&self) -> f64 {
+        from_micros(self.x as i64)
+    }
+
+    /// Top edge, as a fraction of the medium height (`y` increases downward).
+    #[must_use]
+    pub const fn y(&self) -> f64 {
+        from_micros(self.y as i64)
+    }
+
+    /// Width, as a fraction of the medium width.
+    #[must_use]
+    pub const fn width(&self) -> f64 {
+        from_micros(self.width as i64)
+    }
+
+    /// Height, as a fraction of the medium height.
+    #[must_use]
+    pub const fn height(&self) -> f64 {
+        from_micros(self.height as i64)
     }
 
     /// The smallest box covering both `self` and `other` (their union), the
@@ -54,9 +85,83 @@ impl UnitBoundingBox {
     pub fn union(self, other: Self) -> Self {
         let x = self.x.min(other.x);
         let y = self.y.min(other.y);
-        let right = (self.x + self.width).max(other.x + other.width);
-        let bottom = (self.y + self.height).max(other.y + other.height);
-        Self::new(x, y, right - x, bottom - y)
+        let right = self.right().max(other.right());
+        let bottom = self.bottom().max(other.bottom());
+        Self {
+            x,
+            y,
+            width: narrow(right - i64::from(x)),
+            height: narrow(bottom - i64::from(y)),
+        }
+    }
+
+    /// Whether `other` lies wholly inside this box, edges included.
+    #[must_use]
+    pub fn contains(&self, other: &Self) -> bool {
+        self.x <= other.x
+            && self.y <= other.y
+            && other.right() <= self.right()
+            && other.bottom() <= self.bottom()
+    }
+
+    /// The right edge, in millionths.
+    fn right(&self) -> i64 {
+        i64::from(self.x) + i64::from(self.width)
+    }
+
+    /// The bottom edge, in millionths.
+    fn bottom(&self) -> i64 {
+        i64::from(self.y) + i64::from(self.height)
+    }
+}
+
+/// `value` in whole millionths, saturating at the `i32` bounds.
+const fn step(value: f64) -> i32 {
+    narrow(to_micros(value))
+}
+
+/// `micros` saturated into the `i32` range.
+const fn narrow(micros: i64) -> i32 {
+    if micros > i32::MAX as i64 {
+        i32::MAX
+    } else if micros < i32::MIN as i64 {
+        i32::MIN
+    } else {
+        micros as i32
+    }
+}
+
+/// The serialized form of a [`UnitBoundingBox`]: its fractions as numbers.
+#[cfg(feature = "serde")]
+#[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+struct Repr {
+    /// Left edge, as a fraction of the medium width (top-left origin).
+    x: f64,
+    /// Top edge, as a fraction of the medium height (`y` increases downward).
+    y: f64,
+    /// Width, as a fraction of the medium width.
+    width: f64,
+    /// Height, as a fraction of the medium height.
+    height: f64,
+}
+
+#[cfg(feature = "serde")]
+impl From<Repr> for UnitBoundingBox {
+    fn from(repr: Repr) -> Self {
+        Self::new(repr.x, repr.y, repr.width, repr.height)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl From<UnitBoundingBox> for Repr {
+    fn from(unit: UnitBoundingBox) -> Self {
+        Self {
+            x: unit.x(),
+            y: unit.y(),
+            width: unit.width(),
+            height: unit.height(),
+        }
     }
 }
 
@@ -70,8 +175,11 @@ mod tests {
         let b = UnitBoundingBox::new(0.4, 0.2, 0.2, 0.1);
         let u = a.union(b);
         let close = |x: f64, y: f64| (x - y).abs() < 1e-9;
-        assert!(close(u.x, 0.1) && close(u.y, 0.2), "origin: {u:?}");
-        assert!(close(u.width, 0.5) && close(u.height, 0.1), "size: {u:?}");
+        assert!(close(u.x(), 0.1) && close(u.y(), 0.2), "origin: {u:?}");
+        assert!(
+            close(u.width(), 0.5) && close(u.height(), 0.1),
+            "size: {u:?}"
+        );
     }
 
     #[cfg(feature = "serde")]
@@ -85,5 +193,20 @@ mod tests {
         );
         let back: UnitBoundingBox = serde_json::from_value(json).expect("deserialize");
         assert_eq!(back, unit);
+    }
+
+    #[test]
+    fn a_box_outside_the_medium_keeps_its_place() {
+        let unit = UnitBoundingBox::new(-0.25, 0.9, 0.5, 0.2);
+        assert_eq!((unit.x(), unit.y()), (-0.25, 0.9));
+        assert_eq!((unit.width(), unit.height()), (0.5, 0.2));
+    }
+
+    #[test]
+    fn containment_includes_shared_edges() {
+        let outer = UnitBoundingBox::new(0.1, 0.1, 0.5, 0.5);
+        assert!(outer.contains(&outer));
+        assert!(outer.contains(&UnitBoundingBox::new(0.3, 0.3, 0.3, 0.3)));
+        assert!(!outer.contains(&UnitBoundingBox::new(0.3, 0.3, 0.3, 0.31)));
     }
 }

@@ -22,6 +22,7 @@ use hipstr::HipStr;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+use crate::audit::AuditHash;
 use crate::modality::ModalityArtifact;
 
 /// One token an upstream tokenizer produced: its text, lemma, span, and flags.
@@ -29,7 +30,7 @@ use crate::modality::ModalityArtifact;
 /// `lemma` falls back to `text` when the producer has no lemmatizer, so callers
 /// that want lemma-aware matching can read `token.lemma` uniformly without
 /// checking which engine produced the artifact.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Token {
@@ -100,7 +101,7 @@ impl Token {
 ///
 /// [`Text`]: super::Text
 /// [`as_slice`]: Tokens::as_slice
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(

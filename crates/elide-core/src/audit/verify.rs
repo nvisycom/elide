@@ -1,6 +1,6 @@
 //! [`AuditLog::verify`]: the tamper check on a trail.
 
-use super::{AuditHash, AuditKind, AuditLog};
+use super::{AuditDigest, AuditKind, AuditLog};
 use crate::modality::Modality;
 use crate::{Error, Result};
 
@@ -44,10 +44,10 @@ impl<M: Modality> AuditLog<M> {
     /// [`hash`]: super::AuditEvent::hash
     /// [`ErrorKind::Integrity`]: crate::ErrorKind::Integrity
     pub fn verify(&self) -> Result<()> {
-        let mut seen: Vec<AuditHash> = Vec::with_capacity(self.events.len());
+        let mut seen: Vec<AuditDigest> = Vec::with_capacity(self.events.len());
         // Which earlier events are named as a parent by some later event; the
         // events NOT in here at the end are the sinks.
-        let mut referenced: Vec<AuditHash> = Vec::with_capacity(self.events.len());
+        let mut referenced: Vec<AuditDigest> = Vec::with_capacity(self.events.len());
 
         for (index, event) in self.events.iter().enumerate() {
             for parent in &event.parents {

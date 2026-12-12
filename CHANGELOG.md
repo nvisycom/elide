@@ -39,6 +39,16 @@ and this project adheres to
   (with its version) for a recognition, a reconciliation, a drop, or an
   operator's pick, the reviewer for an inclusion or a decision; an
   annotation names no one, and `AuditEvent::actor` reads any of them
+- A trail read back from JSON verifies whatever parser read it: confidences,
+  thresholds, calibration multipliers, and normalized boxes are kept in whole
+  millionths and image coordinates in thousandths of a pixel. A multiplier is
+  capped at `1e6`, past which every factor scales every score the same
+- Audit hashes, and the digests a stored report, review, or artifact set is
+  checked against, cover values through `AuditHash`: a stable byte encoding
+  that every location, audit payload, and enrichment artifact implements and no
+  float does, written through a public `AuditHasher`. `#[derive(AuditHash)]`
+  writes a struct's fields in order, or an enum's tag and then its fields
+- A stored artifact that serializes to `null` reads back as itself
 - A text location is a span found over decoded text or a reviewer's mark,
   each a `kind`-tagged shape that admits no other field, so a value on the
   wire reads as exactly one of them; a page, in text and image locations
@@ -265,7 +275,7 @@ and this project adheres to
   reads under the same registry, in place through `Schema::seed`, or held as a
   `SchemaPending` read once the schema is at hand (a self-describing format).
   A localized label writes its locales sorted by tag, so a digest over it
-  holds. An `AuditHash` reads back from its hex (`parse`) or its 32 bytes
+  holds. An `AuditDigest` reads back from its hex (`parse`) or its 32 bytes
   (`from_bytes`)
 - A `Schema` registers any `SerdeModality` under its name, which is unique:
   registering another modality type under a name already taken panics. With

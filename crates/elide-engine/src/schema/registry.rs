@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 #[cfg(feature = "audio")]
 use elide_audio::modality::Audio;
-use elide_core::audit::AuditHash;
+use elide_core::audit::{AuditDigest, AuditHasher};
 use elide_core::entity::Entity;
 use elide_core::modality::metadata::Metadata;
 #[cfg(feature = "tabular")]
@@ -31,7 +31,7 @@ use serde::de::{DeserializeSeed, Deserializer};
 use super::SerdeModality;
 #[cfg(feature = "schema")]
 use super::digest::StoredSchema;
-use super::digest::{Stored, digest};
+use super::digest::{Stored, digest, write_parts};
 #[cfg(feature = "schema")]
 use super::json::{self, Describe};
 use super::nested::StoredSeed;
@@ -86,7 +86,7 @@ pub(super) struct ModalityEntry {
 ///     .with_modality::<Text>()
 ///     .with_modality::<Metadata>();
 ///
-/// let written = Report::new(AuditHash::of_fields([b"the document's bytes"]));
+/// let written = Report::new("the document's bytes".digest());
 /// let digest = written.digest();
 /// let json = serde_json::to_string(&written)?;
 ///
@@ -240,7 +240,7 @@ impl Schema {
     /// [`analyze`]: crate::Orchestrator::analyze
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     /// [`Integrity`]: elide_core::ErrorKind::Integrity
-    pub fn read<'de, T, D>(&self, expected: &AuditHash, deserializer: D) -> Result<T>
+    pub fn read<'de, T, D>(&self, expected: &AuditDigest, deserializer: D) -> Result<T>
     where
         T: Stored,
         D: Deserializer<'de>,
@@ -331,8 +331,25 @@ where
 impl Stored for Report {
     const NAME: &'static str = "report";
 
-    fn digest_fields(&self) -> Vec<Vec<u8>> {
-        Report::digest_fields(self)
+    /// Fold the fields the report's digest covers into `hasher`: its id and
+    /// its source, then each part with entities, by path, with its modality
+    /// and its entities' digests by id, then what the walk saw and how far the
+    /// analysis reached.
+    fn digest_fields(&self, hasher: &mut AuditHasher) {
+        hasher.write(&self.id).write(&self.source);
+        let parts: Vec<_> = self
+            .parts
+            .iter()
+            .filter(|(_, entities)| !entities.is_empty())
+            .map(|(id, entities)| (id, entities.modality_name(), entities.digests()))
+            .collect();
+        write_parts(
+            hasher,
+            parts
+                .iter()
+                .map(|(id, modality, digests)| (*id, *modality, digests)),
+        );
+        hasher.write(&self.walk).write(&self.coverage);
     }
 
     fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self> {
@@ -350,8 +367,8 @@ impl StoredSchema for Report {
 impl Stored for AppliedReport {
     const NAME: &'static str = "applied report";
 
-    fn digest_fields(&self) -> Vec<Vec<u8>> {
-        self.0.digest_fields()
+    fn digest_fields(&self, hasher: &mut AuditHasher) {
+        <Report as Stored>::digest_fields(&self.0, hasher);
     }
 
     fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self> {
@@ -369,8 +386,20 @@ impl StoredSchema for AppliedReport {
 impl Stored for Review {
     const NAME: &'static str = "review";
 
-    fn digest_fields(&self) -> Vec<Vec<u8>> {
-        Review::digest_fields(self)
+    /// Fold the fields the review's digest covers into `hasher`: the report's
+    /// digest, then each part by path with its modality and its edits in
+    /// order. Parts are ordered by path, as they apply independently.
+    fn digest_fields(&self, hasher: &mut AuditHasher) {
+        hasher.write(&self.against);
+        // An empty group is left out, as a schema drops one whose modality
+        // it does not know.
+        write_parts(
+            hasher,
+            self.parts
+                .iter()
+                .filter(|(_, edits)| !edits.is_empty())
+                .map(|(id, edits)| (id, edits.modality_name(), &**edits)),
+        );
     }
 
     fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self> {
@@ -388,8 +417,16 @@ impl StoredSchema for Review {
 impl Stored for Artifacts {
     const NAME: &'static str = "artifact set";
 
-    fn digest_fields(&self) -> Vec<Vec<u8>> {
-        Artifacts::digest_fields(self)
+    /// Fold the fields the set's digest covers into `hasher`: its source, then
+    /// each part by path, with its modality and its artifact.
+    fn digest_fields(&self, hasher: &mut AuditHasher) {
+        hasher.write(&self.source);
+        write_parts(
+            hasher,
+            self.parts
+                .iter()
+                .map(|(id, entry)| (id, entry.modality.name, &*entry.artifact)),
+        );
     }
 
     fn parse<'de, D: Deserializer<'de>>(registry: &Schema, de: D) -> Result<Self> {

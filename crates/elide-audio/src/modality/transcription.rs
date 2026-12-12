@@ -11,6 +11,7 @@
 
 use std::ops::Range;
 
+use elide_core::audit::AuditHash;
 use elide_core::modality::ModalityArtifact;
 use elide_core::primitive::{Confidence, LanguageTag};
 use hipstr::HipStr;
@@ -34,7 +35,7 @@ const SEGMENT_SEPARATOR: &str = " ";
 ///
 /// [`text`]: Self::text
 /// [`resolve`]: Self::resolve
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(
@@ -70,7 +71,7 @@ pub struct Transcription {
 /// backend reports one; `words` when it emits a word-level breakdown (which is
 /// what lets a sub-segment range resolve to a tighter span than the whole
 /// segment).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TranscriptSegment {
@@ -208,7 +209,7 @@ impl TranscriptSegment {
 }
 
 /// One word within a [`TranscriptSegment`], with its own time span.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, AuditHash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TranscriptWord {

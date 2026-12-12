@@ -2,6 +2,7 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![doc = include_str!("../README.md")]
 
+mod audit_hash;
 mod backend;
 mod component;
 mod krate;
@@ -20,6 +21,21 @@ use syn::{DeriveInput, parse_macro_input};
 pub fn derive_component(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     component::derive(&input)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// Derive `AuditHash`: the stable byte encoding an audit hash covers.
+///
+/// A struct writes each field in declaration order. An enum writes a tag byte,
+/// then the variant's fields: the tag is the variant's
+/// `#[audit_hash(tag = ...)]`, else its explicit discriminant, else its
+/// position. A field marked `#[audit_hash(skip)]` is left out. No bounds are
+/// added: every written field's type must be `AuditHash` itself.
+#[proc_macro_derive(AuditHash, attributes(audit_hash))]
+pub fn derive_audit_hash(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    audit_hash::derive(&input)
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }

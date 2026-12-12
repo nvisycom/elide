@@ -17,7 +17,7 @@ mod stripped;
 
 use std::fmt;
 
-use elide_core::audit::AuditHash;
+use elide_core::audit::AuditDigest;
 use elide_core::modality::Modality;
 use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
@@ -49,7 +49,7 @@ pub struct Document {
     /// The policy the document's hidden content was handled under.
     policy: HiddenContentPolicy,
     /// The digest of the bytes and policy it was decoded from.
-    source: AuditHash,
+    source: AuditDigest,
     /// The charset its text was read in, for a text format.
     charset: Option<Charset>,
 }
@@ -124,7 +124,7 @@ impl Document {
     ///
     /// [policy]: Self::hidden_content_policy
     #[must_use]
-    pub fn source(&self) -> AuditHash {
+    pub fn source(&self) -> AuditDigest {
         self.source
     }
 
@@ -261,6 +261,7 @@ impl fmt::Debug for Blob {
 mod tests {
     use bytes::Bytes;
     use elide_core::ErrorKind;
+    use elide_core::audit::AuditHash;
     use elide_core::modality::tabular::Tabular;
     use elide_core::modality::text::Text;
 
@@ -273,7 +274,7 @@ mod tests {
 
     /// The document of `decoded`, as a format would make it.
     fn document(decoded: Decoded) -> Document {
-        let source = AuditHash::of_fields([b"test".as_slice()]);
+        let source = "test".digest();
         decoded.into_document(
             FormatId::new("elide.test"),
             source,
