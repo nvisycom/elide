@@ -8,7 +8,7 @@
 use std::io::Cursor;
 
 use bytes::Bytes;
-use exifkit::tag::Tag;
+use exifkit::tag::{self, Tag, TagOf};
 use exifkit::value::Rational;
 use exifkit::{Exif, ExifReader, ExifWriter};
 use image::GenericImageView;
@@ -84,7 +84,7 @@ pub fn jpeg_with_tags(gps: bool, tags: &[(&str, &str)]) -> Bytes {
         set_gps_latitude(&mut exif);
     }
     for &(name, value) in tags {
-        exif.set(text_tag_named(name), value)
+        exif.set(TagOf::<String>::new(text_tag_named(name)), value)
             .expect("set exif fixture tag");
     }
     Bytes::from(write(&exif, &bytes))
@@ -107,7 +107,7 @@ pub fn description(jpeg: &[u8]) -> Option<String> {
 pub fn text_tag(jpeg: &[u8], name: &str) -> Option<String> {
     let tag = text_tag_named(name);
     let (exif, _) = ExifReader::new().read(jpeg).ok()?;
-    exif.get::<String>(tag).ok().flatten()
+    exif.get(TagOf::<String>::new(tag)).ok().flatten()
 }
 
 /// The RGBA pixel at (`x`, `y`) of the image `bytes` decode to, if any.
@@ -137,7 +137,7 @@ fn set_gps_latitude(exif: &mut Exif) {
         Rational::new(0, 1),
         Rational::new(0, 1),
     ];
-    exif.set(Tag::GPS_LATITUDE, degrees)
+    exif.set(tag::GPS_LATITUDE, degrees)
         .expect("set gps fixture tag");
 }
 

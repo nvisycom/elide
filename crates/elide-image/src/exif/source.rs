@@ -5,11 +5,12 @@ use elide_core::{Error, Result};
 #[cfg(feature = "codec")]
 use exifkit::container::blocks;
 use exifkit::container::{BlockKind, retain_blocks};
-use exifkit::ifd::IfdKind;
-use exifkit::tag::{Category, Tag};
+use exifkit::diagnostic::Diagnostics;
+use exifkit::ifd::{IfdKind, Owner};
+use exifkit::tag::{Category, Tag, TagOf};
 use exifkit::{Exif, ExifReader, ExifWriter, MakerNotePolicy};
 
-use super::tags::{FIELD_KEYS, clear, keeps, written_tag};
+use super::tags::{FIELD_KEYS, clear, keeps, read_tags, written_tag};
 use super::value::render;
 use crate::modality::ImageFormat;
 
@@ -47,16 +48,29 @@ impl<'a> Source<'a> {
         self.format == ImageFormat::Tiff
     }
 
-    /// Parse the source's EXIF, or `None` when it carries none.
+    /// The source's EXIF and what reading it found, or `None` when it carries
+    /// none.
+    fn read(&self) -> exifkit::Result<Option<(Exif, Diagnostics)>> {
+        match ExifReader::new().read(self.bytes) {
+            Ok(read) => Ok(Some(read)),
+            Err(exifkit::Error::NoExif) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Parse the source's EXIF, or `None` when it carries none or, outside a
+    /// TIFF, none that can be read. An unreadable EXIF block surfaces nothing,
+    /// so it goes with every other block a strip does not keep; the container
+    /// around it is still checked when its blocks are listed.
     ///
     /// # Errors
     ///
     /// [`ErrorKind::MalformedInput`](elide_core::ErrorKind::MalformedInput) if
-    /// the container cannot be read.
-    fn parse(&self) -> Result<Option<Exif>> {
-        match ExifReader::new().read(self.bytes) {
-            Ok((exif, _)) => Ok(Some(exif)),
-            Err(exifkit::Error::NoExif) => Ok(None),
+    /// a TIFF's IFDs cannot be read.
+    fn parse(&self) -> Result<Option<(Exif, Diagnostics)>> {
+        match self.read() {
+            Ok(exif) => Ok(exif),
+            Err(_) if !self.is_tiff() => Ok(None),
             Err(error) => Err(exif_error(&error)),
         }
     }
@@ -65,7 +79,7 @@ impl<'a> Source<'a> {
     /// in [`FIELD_KEYS`] order, each rendered as the text a reader would see.
     /// Empty when the image carries no EXIF (the common case for PNG).
     pub(crate) fn values(&self) -> Result<Vec<(&'static str, String)>> {
-        let Some(exif) = self.parse()? else {
+        let Some((exif, _)) = self.parse()? else {
             return Ok(Vec::new());
         };
         Ok(FIELD_KEYS
@@ -101,7 +115,11 @@ impl<'a> Source<'a> {
     /// [`reduce_to_surfaced`](Self::reduce_to_surfaced): keep only the tags
     /// [`keeps`] names, with the surfaced fields when `keep_fields`.
     fn reduce(&self, keep_fields: bool) -> Result<Scrubbed> {
-        let mut exif = self.parse()?;
+        let parsed = self.parse()?;
+        let clean = parsed
+            .as_ref()
+            .is_none_or(|(_, diagnostics)| diagnostics.unreferenced() == Some(0));
+        let mut exif = parsed.map(|(exif, _)| exif);
         let mut removed = 0;
         let mut thumbnails = 0;
         if let Some(exif) = exif.as_mut() {
@@ -111,11 +129,16 @@ impl<'a> Source<'a> {
                 Vec::new()
             };
             if !self.is_tiff() {
+                // The other images' tags count as removed, so their IFDs
+                // going forces the rewrite even when no tag of their own
+                // stood for an image.
+                let before = exif.entries().count();
                 thumbnails = remove_other_images(exif);
+                removed = before - exif.entries().count();
             }
-            removed = exif.retain(|_, entry| keeps(entry.tag(), &surfaced));
+            removed += exif.retain(|ifd, entry| keeps(ifd, entry.tag(), &surfaced));
         }
-        self.rewrite(exif.as_ref(), false, removed, thumbnails)
+        self.rewrite(exif.as_ref(), clean, removed, thumbnails)
     }
 
     /// Write each field's new value (keyed by an EXIF field key such as
@@ -132,37 +155,47 @@ impl<'a> Source<'a> {
     /// for a device), and a new value is then written back alone; a field that
     /// cannot hold text is only cleared. A field not edited goes with its group
     /// when another field of the group is: clearing the group is what makes the
-    /// redaction hold. A key not present, or not one this crate maps to a tag,
-    /// is skipped. The blocks outside EXIF (XMP, IPTC, comments, text chunks,
-    /// and a TIFF's XMP, IPTC and Photoshop tags) cannot be addressed as
-    /// fields, so they are always removed, even when nothing is edited. The
-    /// maker note is dropped with any edit, as its vendor offsets cannot be
-    /// kept valid.
+    /// redaction hold. A key the image does not carry, or not one this crate
+    /// maps to a tag, is skipped: it neither clears a group nor is written.
+    /// The blocks outside EXIF (XMP, IPTC, comments, text chunks, and a TIFF's
+    /// XMP, IPTC and Photoshop tags) cannot be addressed as fields, so they are
+    /// always removed, even when nothing is edited. The maker note is dropped
+    /// with any edit, as its vendor offsets cannot be kept valid.
     pub(crate) fn edit(&self, fields: &[(&str, &str)]) -> Result<Scrubbed> {
-        let mut exif = self.parse()?;
+        let mut exif = self.parse()?.map(|(exif, _)| exif);
         let mut removed = 0;
         if let Some(exif) = exif.as_mut() {
-            for (key, _) in fields {
+            let fields: Vec<_> = fields
+                .iter()
+                .filter(|(key, _)| {
+                    read_tags(key)
+                        .into_iter()
+                        .any(|tag| exif.copies(tag).next().is_some())
+                })
+                .collect();
+            for (key, _) in &fields {
                 clear(exif, key);
             }
             for (key, value) in fields {
                 // A value the tag cannot hold (a fixed-length ID of another
                 // length) is refused, and the field stays removed.
                 if let Some((tag, value)) = written_tag(key, value) {
-                    exif.set(tag, value).ok();
+                    exif.set(TagOf::<String>::new(tag), value).ok();
                 }
             }
             removed = exif.retain(|_, entry| entry.tag().category() != Some(Category::Embedded));
         }
-        let mut scrubbed = self.rewrite(exif.as_ref(), !fields.is_empty(), removed, 0)?;
+        let mut scrubbed = self.rewrite(exif.as_ref(), false, removed, 0)?;
         scrubbed.thumbnails = 0;
         Ok(scrubbed)
     }
 
     /// Write `exif`, as an operation left it, back into the container, and cut
-    /// every block outside EXIF but what renders the image. `dirty` says the
-    /// model changed even when nothing was counted as `removed`; with neither,
-    /// and no thumbnail, the source is returned as it is.
+    /// every block outside EXIF but what renders the image. `clean` says the
+    /// model is the block as read and the block holds no byte that no tag
+    /// references; with nothing removed and no thumbnail either, the source is
+    /// returned as it is. Otherwise the model is written, which leaves such
+    /// bytes out.
     ///
     /// A TIFF's metadata is its IFDs, so the model is written back in place.
     /// Any other container keeps the EXIF block a reader takes, rewritten from
@@ -171,13 +204,13 @@ impl<'a> Source<'a> {
     fn rewrite(
         &self,
         exif: Option<&Exif>,
-        dirty: bool,
+        clean: bool,
         mut removed: usize,
         mut thumbnails: usize,
     ) -> Result<Scrubbed> {
         if self.is_tiff() {
             let bytes = match exif {
-                Some(exif) if dirty || removed > 0 => write(exif, self.bytes)?,
+                Some(exif) if !clean || removed > 0 => write(exif, self.bytes)?,
                 _ => self.bytes.to_vec(),
             };
             return Ok(Scrubbed {
@@ -200,7 +233,7 @@ impl<'a> Source<'a> {
                 _ => removed += 1,
             }
         }
-        if !dirty && removed == 0 && thumbnails == 0 {
+        if clean && removed == 0 && thumbnails == 0 {
             return Ok(Scrubbed {
                 bytes: self.bytes.to_vec(),
                 removed,
@@ -219,10 +252,11 @@ impl<'a> Source<'a> {
     }
 
     /// Check that this container carries no metadata a decode-time strip would
-    /// remove: no block outside EXIF (a duplicate EXIF block included), no embedded
-    /// thumbnail, and no EXIF tag beyond what the image needs to render and,
-    /// when `fields_allowed`, what its surfaced fields read. The check run on
-    /// an encoded image before it is returned.
+    /// remove: no block outside EXIF (a duplicate EXIF block included), no
+    /// embedded thumbnail, no EXIF byte that no tag references, and no EXIF tag
+    /// beyond what the image needs to render and, when `fields_allowed`, what
+    /// its surfaced fields read where they read it. The check run on an encoded
+    /// image before it is returned.
     ///
     /// # Errors
     ///
@@ -237,11 +271,17 @@ impl<'a> Source<'a> {
         {
             return Err(survived(&format!("a {:?} block outside EXIF", block.kind)));
         }
-        let Some(exif) = self.parse()? else {
-            return Ok(());
+        let (exif, diagnostics) = match self.read() {
+            Ok(Some(read)) => read,
+            Ok(None) => return Ok(()),
+            Err(_) if !self.is_tiff() => return Err(survived("an unreadable EXIF block")),
+            Err(error) => return Err(exif_error(&error)),
         };
         if !self.is_tiff() && has_other_images(&exif) {
             return Err(survived("an embedded thumbnail"));
+        }
+        if diagnostics.unreferenced() != Some(0) {
+            return Err(survived("EXIF data no tag references"));
         }
         let surfaced = if fields_allowed {
             surfaced(&exif)
@@ -250,7 +290,7 @@ impl<'a> Source<'a> {
         };
         match exif
             .entries()
-            .find(|(_, entry)| !keeps(entry.tag(), &surfaced))
+            .find(|(ifd, entry)| !keeps(*ifd, entry.tag(), &surfaced))
         {
             Some((ifd, entry)) => Err(survived(&format!("EXIF tag {} in {ifd}", entry.tag()))),
             None => Ok(()),
@@ -266,12 +306,12 @@ impl<'a> Source<'a> {
     /// at the wrong pixels. A maker note, a thumbnail, and unknown IFD0 tags
     /// belong to the source file and are not carried.
     pub(crate) fn transfer(&self, dest: Vec<u8>) -> Result<Vec<u8>> {
-        let Some(source) = self.parse()? else {
+        let Some((source, _)) = self.parse()? else {
             return Ok(dest);
         };
         let mut target = Source::new(&dest, self.format)
             .parse()?
-            .unwrap_or_else(Exif::new);
+            .map_or_else(Exif::new, |(exif, _)| exif);
         if target.merge(&source, |_, _| true) == 0 {
             return Ok(dest);
         }
@@ -312,17 +352,32 @@ fn remove_other_images(exif: &mut Exif) -> usize {
                 || ifd.entry(Tag::STRIP_OFFSETS).is_some()
         });
     exif.set_thumbnail(None);
-    let others: Vec<IfdKind> = exif
+    let kinds: Vec<IfdKind> = exif
         .ifds()
         .iter()
         .map(|ifd| ifd.kind())
-        .filter(|&kind| is_other_image(kind) && kind != IfdKind::Thumbnail)
+        .filter(|&kind| is_other_image(kind) || is_other_images_set(kind))
         .collect();
-    exif.remove_ifd(IfdKind::Thumbnail);
-    for kind in &others {
-        exif.remove_ifd(*kind);
+    let images = kinds
+        .iter()
+        .filter(|&&kind| is_other_image(kind) && kind != IfdKind::Thumbnail)
+        .count();
+    for kind in kinds {
+        exif.remove_ifd(kind);
     }
-    usize::from(had_thumbnail) + others.len()
+    usize::from(had_thumbnail) + images
+}
+
+/// Whether `ifd` is the Exif, GPS or Interoperability IFD of an image other
+/// than the main one. It goes with its image: the writer refuses an IFD whose
+/// owner is gone.
+fn is_other_images_set(ifd: IfdKind) -> bool {
+    match ifd {
+        IfdKind::Exif(owner) | IfdKind::Gps(owner) | IfdKind::Interop(owner) => {
+            owner != Owner::Primary
+        }
+        _ => false,
+    }
 }
 
 /// Write `exif` into `container`, keeping nothing of its old EXIF block the
@@ -358,6 +413,7 @@ fn survived(what: &str) -> Error {
 #[cfg(all(test, feature = "jpeg"))]
 mod tests {
     use exifkit::ifd::Entry;
+    use exifkit::tag::{self, Orientation};
     use exifkit::value::{EncodedText, Rational, Value};
 
     use super::*;
@@ -370,11 +426,11 @@ mod tests {
     /// The EXIF `bytes` carry, read straight from exifkit so no tag the field
     /// table omits can hide.
     fn exif(bytes: &[u8]) -> Option<Exif> {
-        source(bytes).parse().expect("parse")
+        source(bytes).parse().expect("parse").map(|(exif, _)| exif)
     }
 
     fn carries(bytes: &[u8], tag: Tag) -> bool {
-        exif(bytes).is_some_and(|exif| exif.entry(tag).is_some())
+        exif(bytes).is_some_and(|exif| exif.copies(tag).next().is_some())
     }
 
     /// The surfaced field keys `bytes` carries.
@@ -396,7 +452,7 @@ mod tests {
     }
 
     fn set(exif: &mut Exif, tag: Tag, value: &str) {
-        exif.set(tag, value).expect("set");
+        exif.set(TagOf::<String>::new(tag), value).expect("set");
     }
 
     /// A JPEG segment: marker, big-endian length (payload + 2), payload.
@@ -418,9 +474,9 @@ mod tests {
     #[test]
     fn a_tag_no_surfaced_field_reads_is_stripped() {
         let bytes = jpeg_with(|exif| {
-            exif.set(Tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
+            exif.set(tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
             set(exif, Tag::GPS_LATITUDE_REF, "N");
-            exif.set(Tag::GPS_DEST_LATITUDE, degrees(52, 0)).unwrap();
+            exif.set(tag::GPS_DEST_LATITUDE, degrees(52, 0)).unwrap();
             set(exif, Tag::MAKE, "Nvisy");
             set(exif, Tag::LENS_SERIAL_NUMBER, "LS-7");
             set(exif, Tag::DATE_TIME_ORIGINAL, "2024:01:02 03:04:05");
@@ -475,9 +531,9 @@ mod tests {
     fn surfaced_values_read_as_text() {
         let bytes = jpeg_with(|exif| {
             set(exif, Tag::ARTIST, "Jane Roe");
-            exif.set(Tag::GPS_LATITUDE, degrees(51, 30)).unwrap();
+            exif.set(tag::GPS_LATITUDE, degrees(51, 30)).unwrap();
             set(exif, Tag::GPS_LATITUDE_REF, "N");
-            exif.set(Tag::USER_COMMENT, EncodedText::new("meet at noon"))
+            exif.set(tag::USER_COMMENT, EncodedText::new("meet at noon"))
                 .unwrap();
         });
         let values = source(&bytes).values().expect("read");
@@ -506,8 +562,8 @@ mod tests {
         let bytes = jpeg_with(|exif| {
             set(exif, Tag::MAKE, "Nvisy");
             set(exif, Tag::ARTIST, "Jane Roe");
-            exif.set(Tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
-            exif.set(Tag::ORIENTATION, 6u16).unwrap();
+            exif.set(tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
+            exif.set(tag::ORIENTATION, Orientation::Rotate90).unwrap();
         });
         let stripped = source(&bytes).strip().expect("strip");
         assert!(
@@ -592,7 +648,7 @@ mod tests {
     fn strip_cuts_an_appended_image_with_gps() {
         let mut bytes = bare_jpeg();
         bytes.extend(jpeg_with(|exif| {
-            exif.set(Tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
+            exif.set(tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
             set(exif, Tag::GPS_LATITUDE_REF, "N");
         }));
         assert!(source(&bytes).check_stripped(false).is_err());
@@ -602,6 +658,55 @@ mod tests {
         source(&stripped.bytes)
             .check_stripped(false)
             .expect("a stripped image passes");
+    }
+
+    /// A thumbnail's own GPS IFD goes with the thumbnail: left behind, it
+    /// would hang off nothing and the write would fail.
+    #[test]
+    fn strip_cuts_a_thumbnails_own_gps() {
+        let bytes = jpeg_with(|exif| {
+            set(exif, Tag::MAKE, "Nvisy");
+            exif.ifd_mut(IfdKind::Thumbnail)
+                .insert(Entry::new(
+                    Tag::X_RESOLUTION,
+                    Value::Rational(vec![Rational::new(72, 1)]),
+                ))
+                .unwrap();
+            exif.ifd_mut(IfdKind::Gps(Owner::Thumbnail))
+                .insert(Entry::new(
+                    Tag::GPS_LATITUDE_REF,
+                    Value::Ascii(b"N\0".to_vec()),
+                ))
+                .unwrap();
+        });
+        let kinds: Vec<_> = exif(&bytes)
+            .unwrap()
+            .ifds()
+            .iter()
+            .map(|ifd| ifd.kind())
+            .collect();
+        assert!(kinds.contains(&IfdKind::Gps(Owner::Thumbnail)));
+
+        for (scrubbed, keep_fields) in [
+            (source(&bytes).strip(), false),
+            (source(&bytes).reduce_to_surfaced(), true),
+        ] {
+            let scrubbed = scrubbed.expect("scrub");
+            assert_eq!(scrubbed.thumbnails, 0);
+            let left = exif(&scrubbed.bytes);
+            assert!(
+                left.is_none_or(|exif| exif
+                    .ifds()
+                    .iter()
+                    .all(|ifd| ifd.kind() == IfdKind::Primary))
+            );
+            #[cfg(feature = "codec")]
+            source(&scrubbed.bytes)
+                .check_stripped(keep_fields)
+                .expect("a stripped image passes");
+            #[cfg(not(feature = "codec"))]
+            let _ = keep_fields;
+        }
     }
 
     #[test]
@@ -653,12 +758,84 @@ mod tests {
             .expect("edit")
             .bytes;
         assert!(!contains(&edited, b"0123456789abcdef"));
+        assert!(!carries(&edited, Tag::IMAGE_UNIQUE_ID));
+    }
+
+    /// Removing a field the image does not carry clears nothing of its group.
+    #[test]
+    fn removing_an_absent_key_keeps_its_group() {
+        let bytes = jpeg_with(|exif| set(exif, Tag::SOFTWARE, "Nvisy Editor"));
+        let edited = source(&bytes).edit(&[("Make", "")]).expect("edit").bytes;
+        assert_eq!(keys(&edited), ["Software"]);
+    }
+
+    /// An EXIF block whose TIFF header is unreadable surfaces nothing: a strip
+    /// cuts it, a transfer leaves the fresh pixels as they are, and the output
+    /// check refuses a file that still carries it.
+    #[test]
+    fn an_unreadable_exif_block_is_cut() {
+        let bytes = with_segment(&bare_jpeg(), &segment(0xE1, b"Exif\0\0XX*\0junk of Jane"));
+        assert!(source(&bytes).values().expect("values").is_empty());
+        let stripped = source(&bytes).strip().expect("strip");
+        assert_eq!(stripped.bytes, bare_jpeg());
+        assert_eq!(
+            source(&bytes).transfer(bare_jpeg()).expect("transfer"),
+            bare_jpeg()
+        );
+        #[cfg(feature = "codec")]
+        assert!(source(&bytes).check_stripped(false).is_err());
+    }
+
+    /// A strip that removes no tag still rewrites a block holding bytes no tag
+    /// references, so they go, and the output check refuses them.
+    #[test]
+    fn strip_drops_unreferenced_bytes_when_no_tag_goes() {
+        let jpeg = jpeg_with(|exif| {
+            exif.set(tag::ORIENTATION, Orientation::Rotate90)
+                .map(drop)
+                .unwrap()
+        });
+        let start = jpeg.windows(6).position(|w| w == b"Exif\0\0").unwrap() - 4;
+        let length = usize::from(u16::from_be_bytes([jpeg[start + 2], jpeg[start + 3]]));
+        let mut bytes = jpeg[..start + 2].to_vec();
+        let junk = b"hidden note of Jane";
+        bytes.extend_from_slice(&u16::try_from(length + junk.len()).unwrap().to_be_bytes());
+        bytes.extend_from_slice(&jpeg[start + 4..start + 2 + length]);
+        bytes.extend_from_slice(junk);
+        bytes.extend_from_slice(&jpeg[start + 2 + length..]);
+        assert!(source(&bytes).values().is_ok());
+
+        #[cfg(feature = "codec")]
+        assert!(source(&bytes).check_stripped(false).is_err());
+
+        let stripped = source(&bytes).strip().expect("strip");
+        assert_eq!(stripped.removed, 0);
+        assert!(!contains(&stripped.bytes, junk));
+        assert!(carries(&stripped.bytes, Tag::ORIENTATION));
+        #[cfg(feature = "codec")]
+        source(&stripped.bytes)
+            .check_stripped(false)
+            .expect("a stripped image passes");
+    }
+
+    /// A strip with nothing to remove, from a block holding only what no tag
+    /// leaves unreferenced, returns the image as it is.
+    #[test]
+    fn strip_with_nothing_to_remove_returns_the_image() {
+        let bytes = jpeg_with(|exif| {
+            exif.set(tag::ORIENTATION, Orientation::Rotate90)
+                .map(drop)
+                .unwrap()
+        });
+        let stripped = source(&bytes).strip().expect("strip");
+        assert_eq!(stripped.removed, 0);
+        assert_eq!(stripped.bytes, bytes);
     }
 
     #[test]
     fn overwriting_a_coordinate_removes_it() {
         let bytes = jpeg_with(|exif| {
-            exif.set(Tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
+            exif.set(tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
             set(exif, Tag::GPS_LATITUDE_REF, "N");
         });
         let edited = source(&bytes)
@@ -675,11 +852,11 @@ mod tests {
     #[test]
     fn removing_a_gps_key_clears_the_whole_gps_ifd() {
         let bytes = jpeg_with(|exif| {
-            exif.set(Tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
+            exif.set(tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
             set(exif, Tag::GPS_LATITUDE_REF, "N");
-            exif.set(Tag::GPS_LONGITUDE, degrees(0, 7)).unwrap();
+            exif.set(tag::GPS_LONGITUDE, degrees(0, 7)).unwrap();
             set(exif, Tag::GPS_LONGITUDE_REF, "W");
-            exif.set(Tag::GPS_ALTITUDE, Rational::new(100, 1)).unwrap();
+            exif.set(tag::GPS_ALTITUDE, Rational::new(100, 1)).unwrap();
             set(exif, Tag::GPS_DATE_STAMP, "2024:01:02");
             set(exif, Tag::MAKE, "Nvisy");
         });
@@ -688,7 +865,7 @@ mod tests {
             .expect("edit")
             .bytes;
         let exif = exif(&edited).expect("exif");
-        assert!(exif.ifd(IfdKind::Gps).is_none(), "the GPS IFD survived");
+        assert!(exif.ifd(IfdKind::GPS).is_none(), "the GPS IFD survived");
         assert!(exif.entry(Tag::MAKE).is_some());
         assert!(!contains(&edited, b"2024:01:02"));
     }
@@ -733,7 +910,7 @@ mod tests {
                 Value::Undefined(b"body serial 1234".to_vec()),
             ))
             .unwrap();
-            exif.set(Tag::EXPOSURE_TIME, Rational::new(1, 100)).unwrap();
+            exif.set(tag::EXPOSURE_TIME, Rational::new(1, 100)).unwrap();
         });
         assert!(source(&bytes).check_stripped(true).is_err());
 
@@ -746,6 +923,32 @@ mod tests {
             .check_stripped(true)
             .expect("a reduced image passes");
         assert!(source(&reduced.bytes).check_stripped(false).is_err());
+    }
+
+    /// Under `ScanAsContent` a surfaced tag stays only where its field reads
+    /// it: a second copy in another IFD reached no detection, so it goes, and
+    /// the output check refuses it.
+    #[cfg(feature = "codec")]
+    #[test]
+    fn scan_as_content_drops_a_misplaced_copy_of_a_field() {
+        let bytes = jpeg_with(|exif| {
+            set(exif, Tag::ARTIST, "Jane Roe");
+            exif.ifd_mut(IfdKind::EXIF)
+                .insert(Entry::new(Tag::ARTIST, Value::Ascii(b"Ann Lee\0".to_vec())))
+                .unwrap();
+        });
+        assert_eq!(
+            source(&bytes).values().expect("values"),
+            [("Artist", "Jane Roe".to_owned())]
+        );
+        assert!(source(&bytes).check_stripped(true).is_err());
+
+        let reduced = source(&bytes).reduce_to_surfaced().expect("reduce");
+        assert!(!contains(&reduced.bytes, b"Ann Lee"));
+        assert!(contains(&reduced.bytes, b"Jane Roe"));
+        source(&reduced.bytes)
+            .check_stripped(true)
+            .expect("a reduced image passes");
     }
 
     /// An embedded thumbnail is a preview of the unredacted pixels:

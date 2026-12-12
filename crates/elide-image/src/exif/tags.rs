@@ -73,7 +73,7 @@ pub(super) fn read_tags(key: &str) -> Vec<Tag> {
 pub(super) fn clear(exif: &mut Exif, key: &str) {
     let category = match key {
         "GPSLatitude" | "GPSLongitude" => {
-            exif.remove_ifd(IfdKind::Gps);
+            exif.remove_ifd(IfdKind::GPS);
             return;
         }
         "DateTimeOriginal" => Category::Time,
@@ -95,11 +95,20 @@ pub(super) fn clear(exif: &mut Exif, key: &str) {
 /// members of a field's group no field reads (a lens serial beside a camera's
 /// make, a destination beside a position, a modify date beside a capture
 /// time).
-pub(super) fn keeps(tag: Tag, surfaced: &[&str]) -> bool {
+///
+/// A surfaced tag stays only in the IFD it belongs to, the one its field is
+/// read from: a copy elsewhere (misplaced, or on another TIFF page) reached no
+/// detection.
+pub(super) fn keeps(ifd: IfdKind, tag: Tag, surfaced: &[&str]) -> bool {
     matches!(
         tag.category(),
         Some(Category::Layout | Category::Image | Category::Structure)
-    ) || surfaced.iter().any(|key| read_tags(key).contains(&tag))
+    ) || (is_home(ifd, tag) && surfaced.iter().any(|key| read_tags(key).contains(&tag)))
+}
+
+/// Whether `ifd` is the IFD `tag` belongs to.
+fn is_home(ifd: IfdKind, tag: Tag) -> bool {
+    tag.info().is_some_and(|info| info.ifd() == ifd)
 }
 
 /// The tag and text that hold `value` as the field `key`'s new value, or

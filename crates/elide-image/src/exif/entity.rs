@@ -47,7 +47,7 @@ impl Source<'_> {
 
 #[cfg(all(test, feature = "jpeg"))]
 mod tests {
-    use exifkit::tag::Tag;
+    use exifkit::tag;
     use exifkit::value::Rational;
 
     use super::*;
@@ -58,15 +58,15 @@ mod tests {
     #[test]
     fn one_field_per_present_tag_labelled_by_kind() {
         let bytes = jpeg_with(|exif| {
-            exif.set(Tag::MAKE, "Nvisy").unwrap();
-            exif.set(Tag::DATE_TIME_ORIGINAL, "2024:01:02 03:04:05")
+            exif.set(tag::MAKE, "Nvisy").unwrap();
+            exif.set(tag::DATE_TIME_ORIGINAL, "2024:01:02 03:04:05")
                 .unwrap();
             let degrees = [
                 Rational::new(51, 1),
                 Rational::new(0, 1),
                 Rational::new(0, 1),
             ];
-            exif.set(Tag::GPS_LATITUDE, degrees).unwrap();
+            exif.set(tag::GPS_LATITUDE, degrees).unwrap();
         });
         let fields = Source::new(&bytes, ImageFormat::Jpeg)
             .fields()

@@ -215,18 +215,16 @@ impl ImageBuffer {
         Ok(self.replace_source(scrubbed))
     }
 
-    /// Replace the source container with the `scrubbed` one when it removed
-    /// anything, returning what it removed.
+    /// Replace the source container with the `scrubbed` one, returning what it
+    /// removed. A scrub that removed nothing can still have rewritten the EXIF
+    /// block, leaving out bytes no tag references.
     #[cfg(feature = "exif")]
     fn replace_source(&mut self, scrubbed: Scrubbed) -> StrippedMetadata {
-        let stripped = StrippedMetadata {
+        self.source = Bytes::from(scrubbed.bytes);
+        StrippedMetadata {
             properties: scrubbed.removed,
             thumbnails: scrubbed.thumbnails,
-        };
-        if stripped != StrippedMetadata::default() {
-            self.source = Bytes::from(scrubbed.bytes);
         }
-        stripped
     }
 
     /// Re-encode the image, returning the container bytes with the source's
@@ -553,14 +551,14 @@ mod tests {
     /// Set a GPS latitude of 51° 0' 0".
     #[cfg(feature = "exif")]
     fn set_gps(exif: &mut exifkit::Exif) {
+        use exifkit::tag;
         use exifkit::value::Rational;
         let degrees = [
             Rational::new(51, 1),
             Rational::new(0, 1),
             Rational::new(0, 1),
         ];
-        exif.set(exifkit::tag::Tag::GPS_LATITUDE, degrees)
-            .expect("set gps");
+        exif.set(tag::GPS_LATITUDE, degrees).expect("set gps");
     }
 
     /// A stripped then redacted image keeps the render-critical Orientation and
@@ -569,10 +567,11 @@ mod tests {
     #[cfg(all(feature = "jpeg", feature = "exif"))]
     #[test]
     fn strip_then_redact_keeps_only_the_orientation() {
-        use exifkit::tag::Tag;
+        use exifkit::tag::{self, Orientation, Tag};
 
         let bytes = image_with(ImgFormat::Jpeg, |exif| {
-            exif.set(Tag::ORIENTATION, 1u16).expect("set orientation");
+            exif.set(tag::ORIENTATION, Orientation::Normal)
+                .expect("set orientation");
             set_gps(exif);
         });
         let mut buffer = ImageBuffer::open(&bytes, ImageFormat::Jpeg).expect("open");
@@ -665,12 +664,13 @@ mod tests {
     #[cfg(all(feature = "tiff", feature = "exif"))]
     #[test]
     fn strip_then_redact_tiff() {
-        use exifkit::tag::Tag;
+        use exifkit::tag::{self, Orientation, Tag};
 
         let bytes = image_with(ImgFormat::Tiff, |exif| {
             set_gps(exif);
-            exif.set(Tag::MAKE, "Nvisy").expect("set make");
-            exif.set(Tag::ORIENTATION, 1u16).expect("set orientation");
+            exif.set(tag::MAKE, "Nvisy").expect("set make");
+            exif.set(tag::ORIENTATION, Orientation::Normal)
+                .expect("set orientation");
         });
         let mut buffer = ImageBuffer::open(&bytes, ImageFormat::Tiff).expect("open");
         buffer.strip_metadata().expect("strip");
