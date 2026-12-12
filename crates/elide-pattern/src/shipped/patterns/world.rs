@@ -51,6 +51,11 @@ shipped_pattern!(
     fn monetary_amount from "../../../assets/patterns/world/finance/monetary_amount.toml"
 );
 shipped_pattern!(
+    /// The pattern for currency symbols (`$`, `€`, `£`, …), accepted only beside
+    /// a monetary amount.
+    fn currency_symbol from "../../../assets/patterns/world/finance/currency_symbol.toml"
+);
+shipped_pattern!(
     /// The pattern for payment card numbers, kept only when they pass the Luhn
     /// check.
     fn credit_card from "../../../assets/patterns/world/finance/credit_card.toml"
@@ -115,6 +120,7 @@ pub fn all() -> Vec<Pattern> {
         private_key(),
         stripe_key(),
         monetary_amount(),
+        currency_symbol(),
         bitcoin_address(),
         credit_card(),
         ethereum_address(),

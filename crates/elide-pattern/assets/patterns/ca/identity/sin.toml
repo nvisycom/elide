@@ -1,6 +1,10 @@
 # Canadian Social Insurance Number (SIN): 9 digits issued by
 # Employment and Social Development Canada. First digit must be
 # in `[1-7, 9]` (0 and 8 reserved). Luhn checksum.
+#
+# One in ten 9-digit numbers passes Luhn, and `123 456 789` grouping is common
+# (phone numbers, order and account numbers), so even the grouped forms score
+# below the acceptance threshold and need a SIN keyword nearby to clear it.
 
 name = "ca-sin"
 labels = ["government_id"]
@@ -20,12 +24,12 @@ keywords = [
 
 [[variants]]
 regex = '\b[1-79]\d{2} \d{3} \d{3}\b'
-score = 0.5
+score = 0.3
 validator = "ca.sin"
 
 [[variants]]
 regex = '\b[1-79]\d{2}-\d{3}-\d{3}\b'
-score = 0.5
+score = 0.3
 validator = "ca.sin"
 
 [[variants]]

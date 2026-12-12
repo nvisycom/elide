@@ -1,0 +1,19 @@
+# Currency symbol: a single-character sign that marks a number as money
+# (`$`, `€`, `£`, `¥`, `₹`, …). Language-agnostic, like the ISO 4217 codes.
+#
+# A symbol is weak evidence on its own: `$` also opens shell prompts, template
+# variables and regex anchors. So, like the currency codes, its base score sits
+# below the acceptance threshold and it is lifted only when a monetary amount
+# sits beside it (`$14.127`, `€ 5`), anchoring at a low floor so the weak number
+# candidate that exists before either side is confirmed can seed the pair. Once
+# lifted it is a `currency` entity, which in turn lifts the number.
+
+name = "currency-symbol"
+labels = ["currency"]
+
+[context]
+anchor = { label = "monetary_amount", min_confidence = 0.1 }
+
+[[variants]]
+regex = '[$¢£¥€₡₦₩₪₫₮₱₲₴₵₸₹₺₽₿฿]'
+score = 0.3
