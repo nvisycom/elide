@@ -10,20 +10,23 @@ use elide_core::entity::{LabelRef, builtins};
 use elide_core::modality::metadata::MetadataData;
 
 use super::Source;
+use super::tags::Field;
 
-/// What the EXIF field `key` is, or `None` when the tag is not one this crate
-/// surfaces.
-fn label_for(key: &str) -> Option<LabelRef> {
-    let label = match key {
-        "GPSLatitude" | "GPSLongitude" => &builtins::GEOLOCATION_METADATA,
-        "DateTimeOriginal" => &builtins::DATE_TIME,
-        "Make" | "Model" | "SerialNumber" | "ImageUniqueID" => &builtins::DEVICE_ID,
-        "Artist" | "OwnerName" | "Copyright" => &builtins::PERSON_NAME,
-        "ImageDescription" | "UserComment" => &builtins::COMMUNICATIONS_CONTENT,
-        "Software" => &builtins::PRODUCT,
-        _ => return None,
-    };
-    Some(LabelRef::from(&**label))
+impl Field {
+    /// What the field is.
+    fn label(self) -> LabelRef {
+        let label = match self {
+            Self::GpsLatitude | Self::GpsLongitude => &builtins::GEOLOCATION_METADATA,
+            Self::DateTimeOriginal => &builtins::DATE_TIME,
+            Self::Make | Self::Model | Self::SerialNumber | Self::ImageUniqueId => {
+                &builtins::DEVICE_ID
+            }
+            Self::Artist | Self::OwnerName | Self::Copyright => &builtins::PERSON_NAME,
+            Self::ImageDescription | Self::UserComment => &builtins::COMMUNICATIONS_CONTENT,
+            Self::Software => &builtins::PRODUCT,
+        };
+        LabelRef::from(&**label)
+    }
 }
 
 impl Source<'_> {
@@ -36,58 +39,38 @@ impl Source<'_> {
     /// the metadata is present but unparseable.
     pub(crate) fn fields(&self) -> Result<Vec<MetadataData>> {
         Ok(self
-            .values()?
+            .rendered()?
             .into_iter()
-            .filter_map(|(key, value)| {
-                label_for(key).map(|label| MetadataData::new(key.to_owned(), value, label))
-            })
+            .map(|(field, value)| MetadataData::new(field.key().to_owned(), value, field.label()))
             .collect())
     }
 }
 
 #[cfg(all(test, feature = "jpeg"))]
 mod tests {
-    use little_exif::exif_tag::ExifTag;
-    use little_exif::filetype::FileExtension;
-    use little_exif::metadata::Metadata as ExifMetadata;
+    use exifkit::tag;
+    use exifkit::value::Rational;
 
     use super::*;
-    use crate::exif::tags::FIELD_KEYS;
-
-    /// A JPEG carrying the given EXIF tags.
-    fn jpeg_with(tags: Vec<ExifTag>) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        let img = image::RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3]));
-        image::DynamicImage::ImageRgb8(img)
-            .write_to(
-                &mut std::io::Cursor::new(&mut bytes),
-                image::ImageFormat::Jpeg,
-            )
-            .expect("encode jpeg");
-        let mut exif = ExifMetadata::new();
-        for tag in tags {
-            exif.set_tag(tag);
-        }
-        exif.write_to_vec(&mut bytes, FileExtension::JPEG)
-            .expect("write exif");
-        bytes
-    }
-
-    fn source(bytes: &[u8]) -> Source<'_> {
-        Source::new(bytes, FileExtension::JPEG)
-    }
+    use crate::exif::testing::{bare_jpeg, jpeg_with};
+    use crate::modality::ImageFormat;
 
     #[test]
     fn one_field_per_present_tag_labelled_by_kind() {
-        let bytes = jpeg_with(vec![
-            ExifTag::Make("Nvisy".into()),
-            ExifTag::DateTimeOriginal("2024:01:02 03:04:05".into()),
-            ExifTag::GPSLatitude(vec![little_exif::rational::uR64 {
-                nominator: 51,
-                denominator: 1,
-            }]),
-        ]);
-        let fields = source(&bytes).fields().expect("fields");
+        let bytes = jpeg_with(|exif| {
+            exif.set(tag::MAKE, "Nvisy").unwrap();
+            exif.set(tag::DATE_TIME_ORIGINAL, "2024:01:02 03:04:05")
+                .unwrap();
+            let degrees = [
+                Rational::new(51, 1),
+                Rational::new(0, 1),
+                Rational::new(0, 1),
+            ];
+            exif.set(tag::GPS_LATITUDE, degrees).unwrap();
+        });
+        let fields = Source::new(&bytes, ImageFormat::Jpeg)
+            .fields()
+            .expect("fields");
 
         // GPS + timestamp + device make — three tags, three fields.
         assert_eq!(fields.len(), 3);
@@ -111,14 +94,10 @@ mod tests {
 
     #[test]
     fn no_fields_without_exif() {
-        let bytes = jpeg_with(Vec::new());
-        assert!(source(&bytes).fields().expect("fields").is_empty());
-    }
-
-    #[test]
-    fn every_surfaced_field_has_a_label() {
-        for key in FIELD_KEYS {
-            assert!(label_for(key).is_some(), "{key} has no label");
-        }
+        let bytes = bare_jpeg();
+        let fields = Source::new(&bytes, ImageFormat::Jpeg)
+            .fields()
+            .expect("fields");
+        assert!(fields.is_empty());
     }
 }
