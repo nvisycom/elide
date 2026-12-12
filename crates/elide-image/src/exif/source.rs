@@ -120,6 +120,7 @@ impl<'a> Source<'a> {
             .as_ref()
             .is_none_or(|(_, diagnostics)| diagnostics.unreferenced() == Some(0));
         let mut exif = parsed.map(|(exif, _)| exif);
+        let read = exif.clone();
         let mut removed = 0;
         let mut thumbnails = 0;
         if let Some(exif) = exif.as_mut() {
@@ -129,16 +130,15 @@ impl<'a> Source<'a> {
                 Vec::new()
             };
             if !self.is_tiff() {
-                // The other images' tags count as removed, so their IFDs
-                // going forces the rewrite even when no tag of their own
-                // stood for an image.
+                // The other images' tags are removed properties too.
                 let before = exif.entries().count();
                 thumbnails = remove_other_images(exif);
                 removed = before - exif.entries().count();
             }
             removed += exif.retain(|ifd, entry| keeps(ifd, entry.tag(), &surfaced));
         }
-        self.rewrite(exif.as_ref(), clean, removed, thumbnails)
+        let unchanged = clean && exif == read;
+        self.rewrite(exif.as_ref(), unchanged, removed, thumbnails)
     }
 
     /// Write each field's new value (keyed by an EXIF field key such as
@@ -191,11 +191,11 @@ impl<'a> Source<'a> {
     }
 
     /// Write `exif`, as an operation left it, back into the container, and cut
-    /// every block outside EXIF but what renders the image. `clean` says the
-    /// model is the block as read and the block holds no byte that no tag
-    /// references; with nothing removed and no thumbnail either, the source is
-    /// returned as it is. Otherwise the model is written, which leaves such
-    /// bytes out.
+    /// every block outside EXIF but what renders the image. `unchanged` says
+    /// the model equals the block as read and the block holds no byte that no
+    /// tag references; with no block cut either, the source is returned as it
+    /// is. Otherwise the model is written, which leaves such bytes out.
+    /// `removed` and `thumbnails` only count what went, for the report.
     ///
     /// A TIFF's metadata is its IFDs, so the model is written back in place.
     /// Any other container keeps the EXIF block a reader takes, rewritten from
@@ -204,13 +204,13 @@ impl<'a> Source<'a> {
     fn rewrite(
         &self,
         exif: Option<&Exif>,
-        clean: bool,
+        unchanged: bool,
         mut removed: usize,
         mut thumbnails: usize,
     ) -> Result<Scrubbed> {
         if self.is_tiff() {
             let bytes = match exif {
-                Some(exif) if !clean || removed > 0 => write(exif, self.bytes)?,
+                Some(exif) if !unchanged => write(exif, self.bytes)?,
                 _ => self.bytes.to_vec(),
             };
             return Ok(Scrubbed {
@@ -233,7 +233,7 @@ impl<'a> Source<'a> {
                 _ => removed += 1,
             }
         }
-        if clean && removed == 0 && thumbnails == 0 {
+        if unchanged && cut.is_empty() {
             return Ok(Scrubbed {
                 bytes: self.bytes.to_vec(),
                 removed,
