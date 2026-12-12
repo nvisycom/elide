@@ -16,6 +16,8 @@ mod comments;
 mod docprops;
 mod legacy_notes;
 mod redaction;
+#[cfg(feature = "operator-datetime")]
+mod typed;
 
 use crate::support::fixture::Fixture;
 

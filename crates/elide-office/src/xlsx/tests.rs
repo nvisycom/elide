@@ -494,3 +494,133 @@ fn an_entity_encoded_shared_index_keeps_its_string() {
     let pool = read_text_part(&out, SHARED_STRINGS_PART);
     assert!(pool.contains("<t>Roe</t>"), "pruned a live entry: {pool}");
 }
+
+/// A workbook whose `A1` holds 14 March 1987 as a date (style 1, built-in
+/// format 14) and whose `B1` holds the number 94, in the `epoch` its
+/// workbook declares.
+fn dated_workbook(date1904: bool) -> Vec<u8> {
+    let properties = if date1904 {
+        r#"<workbookPr date1904="1"/>"#
+    } else {
+        ""
+    };
+    let workbook = format!(
+        r#"<?xml version="1.0"?><workbook xmlns="{X}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">{properties}<sheets><sheet name="People" sheetId="1" r:id="rId1"/></sheets></workbook>"#
+    );
+    let rels = r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#;
+    let serial = if date1904 { "30388" } else { "31850" };
+    let sheet = format!(
+        r#"<?xml version="1.0"?><worksheet xmlns="{X}"><sheetData><row r="1"><c r="A1" s="1"><v>{serial}</v></c><c r="B1"><v>94</v></c></row></sheetData></worksheet>"#
+    );
+    let styles = format!(
+        r#"<?xml version="1.0"?><styleSheet xmlns="{X}"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs></styleSheet>"#
+    );
+    pack_typed(&[
+        ("_rels/.rels", "", br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>"#),
+        ("xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", workbook.as_bytes()),
+        ("xl/_rels/workbook.xml.rels", "", rels.as_bytes()),
+        ("xl/worksheets/sheet1.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml", sheet.as_bytes()),
+        ("xl/styles.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml", styles.as_bytes()),
+    ])
+}
+
+#[test]
+fn a_date_cell_reads_as_its_iso_date_and_a_number_as_written() {
+    for date1904 in [false, true] {
+        let cells = Xlsx::open(&dated_workbook(date1904))
+            .unwrap()
+            .cells()
+            .unwrap();
+        let date = cell(&cells, "People", 0, 0).unwrap();
+        assert_eq!(date.text, "1987-03-14", "1904: {date1904}");
+        assert!(matches!(date.kind, CellKind::Date(_)));
+        let number = cell(&cells, "People", 0, 1).unwrap();
+        assert_eq!(
+            (number.kind, number.text.as_str()),
+            (CellKind::Number, "94")
+        );
+    }
+}
+
+/// The sheet `edit` leaves a cell of `dated_workbook` as.
+fn written(row: u32, column: u32, text: &str) -> String {
+    let xlsx = Xlsx::open(&dated_workbook(false)).unwrap();
+    let cells = xlsx.cells().unwrap();
+    let edit = CellEdit {
+        text: text.to_owned(),
+        ..CellEdit::from(cell(&cells, "People", row, column).unwrap())
+    };
+    let out = xlsx.rewrite(&[edit], &[], &[]).unwrap();
+    read_text_part(&out, "xl/worksheets/sheet1.xml")
+}
+
+#[test]
+fn a_cell_keeps_its_number_while_the_text_written_is_one() {
+    let day = written(0, 0, "1987-03-01");
+    assert!(day.contains(r#"<c r="A1" s="1"><v>31837</v></c>"#), "{day}");
+    let year = written(0, 0, "1987");
+    assert!(
+        year.contains(r#"<c r="A1" s="1" t="inlineStr"><is><t>1987</t></is></c>"#),
+        "{year}"
+    );
+    let number = written(0, 1, "90");
+    assert!(number.contains(r#"<c r="B1"><v>90</v></c>"#), "{number}");
+    let label = written(0, 1, "90 or older");
+    assert!(
+        label.contains(r#"<c r="B1" t="inlineStr"><is><t>90 or older</t></is></c>"#),
+        "{label}"
+    );
+}
+
+/// A workbook whose `B1` is the master of a shared formula `B2` and `B3`
+/// reuse, each holding its cached value, `B3` naming the group `00`.
+fn shared_formula_workbook() -> Vec<u8> {
+    let workbook = format!(
+        r#"<?xml version="1.0"?><workbook xmlns="{X}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"#
+    );
+    let rels = r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#;
+    let sheet = format!(
+        r#"<?xml version="1.0"?><worksheet xmlns="{X}"><sheetData><row r="1"><c r="B1"><f t="shared" ref="B1:B3" si="0">A1*2</f><v>2</v></c></row><row r="2"><c r="B2"><f t="shared" si="0"/><v>4</v></c></row><row r="3"><c r="B3"><f t="shared" si="00"></f><v>6</v></c></row></sheetData></worksheet>"#
+    );
+    pack_typed(&[
+        ("_rels/.rels", "", br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>"#),
+        ("xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", workbook.as_bytes()),
+        ("xl/_rels/workbook.xml.rels", "", rels.as_bytes()),
+        ("xl/worksheets/sheet1.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml", sheet.as_bytes()),
+    ])
+}
+
+/// Rewriting a shared formula's master leaves the cells that shared it with
+/// their cached values and no formula naming a group nothing defines.
+#[test]
+fn rewriting_a_shared_formula_master_keeps_its_dependents_as_values() {
+    let xlsx = Xlsx::open(&shared_formula_workbook()).unwrap();
+    let cells = xlsx.cells().unwrap();
+    let master = CellEdit {
+        text: "[redacted]".to_owned(),
+        ..CellEdit::from(cell(&cells, "Sheet1", 0, 1).unwrap())
+    };
+    let out = xlsx.rewrite(&[master], &[], &[]).unwrap();
+    let sheet = read_text_part(&out, "xl/worksheets/sheet1.xml");
+    assert!(!sheet.contains("<f"), "{sheet}");
+    assert!(sheet.contains(r#"<c r="B2"><v>4</v></c>"#), "{sheet}");
+    assert!(sheet.contains(r#"<c r="B3"><v>6</v></c>"#), "{sheet}");
+
+    // A dependent rewritten itself in the same batch is not cut twice.
+    let both = [
+        CellEdit {
+            text: "[redacted]".to_owned(),
+            ..CellEdit::from(cell(&cells, "Sheet1", 0, 1).unwrap())
+        },
+        CellEdit {
+            text: "5".to_owned(),
+            ..CellEdit::from(cell(&cells, "Sheet1", 1, 1).unwrap())
+        },
+    ];
+    let sheet = read_text_part(
+        &xlsx.rewrite(&both, &[], &[]).unwrap(),
+        "xl/worksheets/sheet1.xml",
+    );
+    assert!(sheet.contains(r#"<c r="B2"><v>5</v></c>"#), "{sheet}");
+    assert!(sheet.contains(r#"<c r="B3"><v>6</v></c>"#), "{sheet}");
+}

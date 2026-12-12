@@ -11,8 +11,10 @@
 mod coord;
 mod names;
 mod sanitize;
+mod serial;
 mod sheet;
 mod strings;
+mod styles;
 mod workbook;
 
 use std::borrow::Cow;
@@ -24,8 +26,10 @@ use hipstr::HipStr;
 use quick_xml::escape::escape;
 
 pub(crate) use self::coord::CellCoord;
-use self::sheet::{CellValue, parse_cells};
+use self::serial::Epoch;
+use self::sheet::{CellValue, parse_cells, shared_formula_uses};
 use self::strings::{parse_shared_strings, shared_string_items};
+use self::styles::DateStyles;
 use self::workbook::{Sheet, resolve_sheets};
 use crate::opc::package::index::text;
 use crate::opc::xml::edit::{Cut, splice, splice_checked};
@@ -43,6 +47,10 @@ const WORKBOOK_RELS_PART: &str = "xl/_rels/workbook.xml.rels";
 
 /// The well-known part path of the workbook's shared-string table.
 const SHARED_STRINGS_PART: &str = "xl/sharedStrings.xml";
+
+/// The well-known part path of the workbook's styles, which say which cells
+/// show their number as a date.
+const STYLES_PART: &str = "xl/styles.xml";
 
 /// The XLSX format seam: maps each kind of part to the neutral [`PartRole`]
 /// the engine acts on.
@@ -90,16 +98,51 @@ fn decoded_attribute(raw: &str) -> Result<String> {
     attribute_value(raw).map(Cow::into_owned)
 }
 
-/// One text-bearing cell of the workbook: its sheet, its zero-based cell
-/// coordinates, and its decoded text.
+/// One cell of the workbook with a value to redact: its sheet, its zero-based
+/// cell coordinates, what it holds, and its text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Cell {
     /// The display name of the sheet the cell is on.
     pub(crate) sheet: HipStr<'static>,
     /// The cell's zero-based row and column.
     pub(crate) coord: CellCoord,
-    /// The cell's decoded text (shared or inline), as a reader sees it.
+    /// What the cell holds, which decides how its text is read and written
+    /// back.
+    pub(crate) kind: CellKind,
+    /// The cell's text as a reader sees it: decoded text, a number as written,
+    /// or a date as ISO 8601.
     pub(crate) text: String,
+}
+
+/// What a cell holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CellKind {
+    /// Text: a shared, inline, or cached-formula string.
+    Text,
+    /// A number, read as written.
+    Number,
+    /// A date: a serial number counted from the epoch, which its style shows as
+    /// a date, read as its ISO 8601 date.
+    Date(Epoch),
+}
+
+impl CellKind {
+    /// The number a cell of this kind holds for `text` written back, or `None`
+    /// when it is to be written as text: a number that still reads as one,
+    /// and a date to the day or finer as its serial number. A coarser date, a
+    /// label, or a mask is no number, and a cell can hold text.
+    fn number(self, text: &str) -> Option<String> {
+        match self {
+            Self::Text => None,
+            Self::Number => {
+                let text = text.trim();
+                text.parse::<f64>()
+                    .is_ok_and(f64::is_finite)
+                    .then(|| text.to_owned())
+            }
+            Self::Date(epoch) => epoch.number(text),
+        }
+    }
 }
 
 /// One cell edit: overwrite the cell at `coord` on `sheet` with `text`.
@@ -109,12 +152,15 @@ pub(crate) struct CellEdit {
     pub(crate) sheet: HipStr<'static>,
     /// The cell's zero-based row and column.
     pub(crate) coord: CellCoord,
+    /// What the cell held, which decides whether the text is written as a
+    /// number or as text.
+    pub(crate) kind: CellKind,
     /// The replacement text.
     pub(crate) text: String,
 }
 
 impl CellEdit {
-    /// An edit setting the cell at `coord` on `sheet` to `text`.
+    /// An edit setting the text cell at `coord` on `sheet` to `text`.
     pub(crate) fn new(
         sheet: impl Into<HipStr<'static>>,
         coord: CellCoord,
@@ -123,7 +169,21 @@ impl CellEdit {
         Self {
             sheet: sheet.into(),
             coord,
+            kind: CellKind::Text,
             text: text.into(),
+        }
+    }
+
+    /// The cell element the edit writes, with the cell's other `attributes`:
+    /// a number when the cell held one and the text still reads as one, else
+    /// a single-run inline string.
+    fn element(&self, attributes: &str) -> String {
+        match self.kind.number(&self.text) {
+            Some(number) => format!(r#"<c{attributes}><v>{number}</v></c>"#),
+            None => {
+                let safe = escape(self.text.as_str());
+                format!(r#"<c{attributes} t="inlineStr"><is><t>{safe}</t></is></c>"#)
+            }
         }
     }
 }
@@ -131,7 +191,10 @@ impl CellEdit {
 impl From<&Cell> for CellEdit {
     /// An edit setting `cell` to its current text.
     fn from(cell: &Cell) -> Self {
-        Self::new(cell.sheet.clone(), cell.coord, cell.text.clone())
+        Self {
+            kind: cell.kind,
+            ..Self::new(cell.sheet.clone(), cell.coord, cell.text.clone())
+        }
     }
 }
 
@@ -198,6 +261,8 @@ impl Xlsx {
     ///   shared-string table is not UTF-8 or is malformed.
     pub(crate) fn cells(&self) -> Result<Vec<Cell>> {
         let shared = self.shared_strings()?;
+        let dates = self.date_styles()?;
+        let epoch = self.epoch()?;
         let mut cells = Vec::new();
         for sheet in &self.sheets {
             let bytes = self.package.part_bytes(&sheet.part).ok_or_else(|| {
@@ -207,18 +272,31 @@ impl Xlsx {
                 ))
             })?;
             for cell in parse_cells(text(&sheet.part, &bytes)?)? {
-                let text = match cell.value {
+                let (kind, text) = match cell.value {
                     CellValue::Shared(index) => match shared.get(index) {
-                        Some(text) => text.clone(),
+                        Some(text) => (CellKind::Text, text.clone()),
                         // A dangling index names no string; nothing to redact.
                         None => continue,
                     },
                     // Inline and formula cells carry their already-decoded text.
-                    CellValue::Inline(text) => text,
+                    CellValue::Inline(text) => (CellKind::Text, text),
+                    CellValue::Number(number) => {
+                        // A cell without `s` has the workbook's first style.
+                        let style = cell.style.unwrap_or(0);
+                        let dated = number
+                            .trim()
+                            .parse()
+                            .is_ok_and(|value| dates.is_date(style, value));
+                        match dated.then(|| epoch.iso(&number)).flatten() {
+                            Some(date) => (CellKind::Date(epoch), date),
+                            None => (CellKind::Number, number),
+                        }
+                    }
                 };
                 cells.push(Cell {
                     sheet: sheet.name.clone(),
                     coord: cell.coord,
+                    kind,
                     text,
                 });
             }
@@ -452,6 +530,23 @@ impl Xlsx {
         Ok(Some((shared, pruned)))
     }
 
+    /// The cell styles that show a number as a date, or none when the workbook
+    /// has no styles part.
+    fn date_styles(&self) -> Result<DateStyles> {
+        match self.package.part_bytes(STYLES_PART) {
+            Some(bytes) => Ok(DateStyles::parse(text(STYLES_PART, &bytes)?)),
+            None => Ok(DateStyles::default()),
+        }
+    }
+
+    /// The day the workbook's dates count from.
+    fn epoch(&self) -> Result<Epoch> {
+        match self.package.part_bytes(WORKBOOK_PART) {
+            Some(bytes) => Ok(styles::epoch(text(WORKBOOK_PART, &bytes)?)),
+            None => Ok(Epoch::Y1900),
+        }
+    }
+
     /// The shared-string table, or an empty table if the workbook has none.
     fn shared_strings(&self) -> Result<Vec<String>> {
         match self.package.part_bytes(SHARED_STRINGS_PART) {
@@ -471,20 +566,40 @@ fn splice_sheet(part: &str, raw: &str, edits: &HashMap<CellCoord, &CellEdit>) ->
     // The edits that landed, by the cell each names: two cells at one
     // reference count once, so neither can stand in for an edit that missed.
     let mut matched = HashSet::new();
+    let mut stranded = HashSet::new();
     for cell in &cells {
         let Some(edit) = edits.get(&cell.coord) else {
             continue;
         };
         matched.insert(cell.coord);
-        let safe = escape(edit.text.as_str());
-        // Every text-bearing cell becomes a single-run inline string carrying
-        // the redacted text, rewriting the whole `<c>` element rather than one
-        // `<t>` so that no run of a multi-run value is left behind. A shared
-        // cell is thereby de-shared; a cached string-formula cell drops its
-        // `<f>` too, so the formula cannot recompute the redacted value.
-        let attributes = &cell.attributes;
-        let replacement = format!(r#"<c{attributes} t="inlineStr"><is><t>{safe}</t></is></c>"#);
-        splices.push(Cut::new(cell.span.clone(), replacement));
+        stranded.extend(cell.shared_formula);
+        // The whole `<c>` element is rewritten rather than one `<t>`, so no run
+        // of a multi-run value is left behind: a text cell becomes a
+        // single-run inline string (a shared one is de-shared), and a number
+        // cell keeps its number when the redacted text is still one. A cached
+        // formula cell drops its `<f>` too, so the formula cannot recompute
+        // the redacted value.
+        splices.push(Cut::new(cell.span.clone(), edit.element(&cell.attributes)));
+    }
+
+    // A rewritten cell that was a shared formula's master takes the formula
+    // with it, and the cells sharing it would name a group nothing defines,
+    // which Excel refuses to open. They keep their cached values instead: each
+    // loses its `<f>`, unless it is rewritten whole itself.
+    if !stranded.is_empty() {
+        // The rewritten cells are disjoint, so by start the one that could
+        // hold a formula is the last that starts at or before it.
+        let mut rewritten: Vec<_> = splices.iter().map(|cut| cut.range.clone()).collect();
+        rewritten.sort_unstable_by_key(|cell| cell.start);
+        for formula in shared_formula_uses(raw, &stranded)? {
+            let before = rewritten.partition_point(|cell| cell.start <= formula.start);
+            let inside = before
+                .checked_sub(1)
+                .is_some_and(|index| formula.end <= rewritten[index].end);
+            if !inside {
+                splices.push(Cut::new(formula, String::new()));
+            }
+        }
     }
 
     // Fail closed if any edit did not land on a text-bearing cell: a redaction

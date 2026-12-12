@@ -25,7 +25,7 @@ pub use self::clamp::Clamp;
 #[cfg(feature = "aes")]
 pub use self::encrypt::AesEncrypt;
 #[cfg(feature = "datetime")]
-pub use self::generalize_date::{DateGranularity, DateStyle, GeneralizeDate};
+pub use self::generalize_date::{DateGranularity, DateSyntax, GeneralizeDate};
 #[cfg(feature = "hmac")]
 pub use self::hmac::HmacHash;
 pub use self::mask::Mask;

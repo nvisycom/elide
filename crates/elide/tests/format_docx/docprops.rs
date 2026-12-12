@@ -222,3 +222,40 @@ async fn custom_properties_are_removed_by_default() {
     let out = document.encode().expect("encode").to_bytes();
     assert!(read_part(&out, "docProps/custom.xml").is_none());
 }
+
+/// A timestamp property is generalized in its own syntax: W3CDTF holds a year
+/// alone, so `created` and `modified` keep theirs.
+#[cfg(feature = "operator-datetime")]
+#[tokio::test]
+async fn a_timestamp_property_is_generalized_in_its_own_syntax() {
+    use elide::redaction::operators::{DateGranularity, GeneralizeDate};
+
+    let registry = FormatRegistry::with_builtin();
+    let orchestrator = Orchestrator::new()
+        .with_scope(Scope::new().with_catalog(LabelCatalog::with_builtins()))
+        .with_registry(registry.clone())
+        .with_anonymizer::<Metadata>(Anonymizer::new().with(Rule::label(
+            builtins::DATE_TIME.to_ref(),
+            GeneralizeDate::new(DateGranularity::Year),
+        )));
+    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let mut document = registry
+        .decode(bytes::Bytes::from_static(FIXTURE.source), "docx", policy)
+        .await
+        .expect("decode docx");
+    let _applied = orchestrator
+        .anonymize(&mut document)
+        .await
+        .expect("anonymize");
+    let out = document.encode().expect("encode").to_bytes();
+
+    let core = fields(&out, "docProps/core.xml");
+    assert!(
+        core.contains(&("created".to_owned(), "2021".to_owned())),
+        "{core:?}"
+    );
+    assert!(
+        core.contains(&("modified".to_owned(), "2026".to_owned())),
+        "{core:?}"
+    );
+}

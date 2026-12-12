@@ -4,13 +4,15 @@
 //! A cell is `<c r="A1" t="..">…</c>`. Three kinds hold user text: `t="s"` names
 //! a shared string by the index in its `<v>`, `t="inlineStr"` carries the text
 //! directly in `<is>…<t>..</t></is>` (across one or more rich-text runs), and
-//! `t="str"` caches the string result of a formula in `<v>`. Every other cell
-//! (numbers, booleans, errors) holds no free text and is skipped. Row and column
+//! `t="str"` caches the string result of a formula in `<v>`. A number cell (no
+//! `t`, or `t="n"`) holds its number in `<v>`, a date when its style formats it
+//! as one. Booleans and errors hold nothing to redact and are skipped. Row and column
 //! come from the `r` reference, or, when it is omitted, from the enclosing row
 //! and the preceding cell, so a sparse or reference-less sheet is placed
 //! correctly.
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::ops::Range;
 
@@ -39,6 +41,13 @@ pub(crate) struct SheetCell {
     /// The cell's attributes other than `t` (e.g. `r`, `s`), verbatim, so a
     /// rewrite preserves them and only swaps the type and body.
     pub(crate) attributes: String,
+    /// The cell's style, an index into the workbook's cell formats, when it
+    /// has one.
+    pub(crate) style: Option<u32>,
+    /// The group (`si`) of the shared formula the cell defines, when it is
+    /// one's master: the cells that share it name the group and hold no
+    /// formula of their own, so rewriting the master strands them.
+    pub(crate) shared_formula: Option<u32>,
 }
 
 /// The text a [`SheetCell`] carries.
@@ -49,6 +58,8 @@ pub(crate) enum CellValue {
     /// An inline or cached-formula cell: its own text, already decoded and
     /// concatenated across every run.
     Inline(String),
+    /// A number cell: its number as written in `<v>`.
+    Number(String),
 }
 
 impl CellValue {
@@ -56,7 +67,7 @@ impl CellValue {
     pub(crate) fn shared_index(&self) -> Option<usize> {
         match self {
             Self::Shared(index) => Some(*index),
-            Self::Inline(_) => None,
+            Self::Inline(_) | Self::Number(_) => None,
         }
     }
 
@@ -64,7 +75,7 @@ impl CellValue {
     #[cfg(test)]
     fn inline_text(&self) -> Option<&str> {
         match self {
-            Self::Shared(_) => None,
+            Self::Shared(_) | Self::Number(_) => None,
             Self::Inline(text) => Some(text),
         }
     }
@@ -123,6 +134,11 @@ pub(crate) fn parse_cells(raw: &str) -> Result<Vec<SheetCell>> {
                     cell.text_runs.push(text_start..span.start);
                 }
             }
+            Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == "f" => {
+                if let Some(cell) = open.as_mut() {
+                    cell.shared_formula = shared_master(&e)?;
+                }
+            }
             Event::Start(e) if e.local_name().as_ref() == "v" => {
                 if let Some(cell) = open.as_mut() {
                     cell.value_open = Some(span.end);
@@ -175,6 +191,10 @@ struct OpenCell {
     cell_type: CellType,
     /// Byte offset where the `<c …>` element begins.
     start: usize,
+    /// The cell's style index (`s`), when it has one.
+    style: Option<u32>,
+    /// The group of the shared formula the cell is the master of.
+    shared_formula: Option<u32>,
     /// Attributes other than `t`, verbatim (values `"`-escaped), for the rewrite.
     attributes: String,
     /// Byte offset just past a `<t>` open, while inside it.
@@ -198,7 +218,9 @@ enum CellType {
     Inline,
     /// `t="str"`: the cached text result of a string formula, in `<v>`.
     Formula,
-    /// Anything else (number, boolean, error, …): no free text.
+    /// No `t`, or `t="n"`: a number in `<v>`.
+    Number,
+    /// Anything else (boolean, error, …): nothing to redact.
     Other,
 }
 
@@ -212,7 +234,8 @@ impl OpenCell {
         default: CellCoord,
     ) -> Result<Self> {
         let mut reference = None;
-        let mut cell_type = CellType::Other;
+        let mut style = None;
+        let mut cell_type = CellType::Number;
         let mut attributes = String::new();
         for attr in e.attributes() {
             let attr = attr.map_err(|err| Error::malformed(format!("cell attribute: {err}")))?;
@@ -224,6 +247,7 @@ impl OpenCell {
                     "s" => CellType::Shared,
                     "inlineStr" => CellType::Inline,
                     "str" => CellType::Formula,
+                    "n" => CellType::Number,
                     _ => CellType::Other,
                 };
                 // The type attribute is not carried: the rewrite sets its own.
@@ -231,6 +255,9 @@ impl OpenCell {
             }
             if local.as_ref() == "r" {
                 reference = Some(decoded_attribute(&attr.value)?);
+            }
+            if local.as_ref() == "s" {
+                style = decoded_attribute(&attr.value)?.trim().parse().ok();
             }
             // Every non-`t` attribute (including `r` and any style `s`) is carried
             // verbatim, using the full qualified name so a namespaced attribute
@@ -253,6 +280,8 @@ impl OpenCell {
             coord,
             cell_type,
             start,
+            style,
+            shared_formula: None,
             attributes,
             text_open: None,
             text_runs: Vec::new(),
@@ -293,6 +322,12 @@ impl OpenCell {
                 };
                 CellValue::Inline(unescape_text(&raw[value])?)
             }
+            CellType::Number => {
+                let Some(value) = self.value else {
+                    return Ok(None);
+                };
+                CellValue::Number(unescape_text(&raw[value])?.trim().to_owned())
+            }
             CellType::Other => return Ok(None),
         };
         Ok(Some(SheetCell {
@@ -300,6 +335,8 @@ impl OpenCell {
             value,
             span: self.start..end,
             attributes: self.attributes,
+            style: self.style,
+            shared_formula: self.shared_formula,
         }))
     }
 
@@ -310,6 +347,69 @@ impl OpenCell {
             .map(|run| unescape_text(&raw[run.clone()]))
             .collect()
     }
+}
+
+/// The `si` group of the shared formula `f` defines, when it is a master
+/// (`t="shared"` with the `ref` range it fills).
+fn shared_master(f: &quick_xml::events::BytesStart<'_>) -> Result<Option<u32>> {
+    let (shared, group, master) = formula_attributes(f)?;
+    Ok(group.filter(|_| shared && master))
+}
+
+/// Whether `f` is `t="shared"`, its `si` group, and whether it names the
+/// `ref` range a master fills. A group is a number, so `0` and `00` are one.
+fn formula_attributes(f: &quick_xml::events::BytesStart<'_>) -> Result<(bool, Option<u32>, bool)> {
+    let (mut shared, mut group, mut master) = (false, None, false);
+    for attr in f.attributes() {
+        let attr = attr.map_err(|err| Error::malformed(format!("formula attribute: {err}")))?;
+        match attr.key.local_name().as_ref() {
+            "t" => shared = decoded_attribute(&attr.value)? == "shared",
+            "si" => group = decoded_attribute(&attr.value)?.trim().parse().ok(),
+            "ref" => master = true,
+            _ => {}
+        }
+    }
+    Ok((shared, group, master))
+}
+
+/// Whether `f` uses, and does not define, a shared formula of one of `groups`.
+fn uses_group(f: &quick_xml::events::BytesStart<'_>, groups: &HashSet<u32>) -> Result<bool> {
+    let (shared, group, master) = formula_attributes(f)?;
+    Ok(shared && !master && group.is_some_and(|group| groups.contains(&group)))
+}
+
+/// The byte ranges of every `<f>` in the sheet `raw` that uses (and does not
+/// define) a shared formula of one of `groups`: what to remove so the cells
+/// sharing a rewritten master keep their cached values as plain values.
+pub(crate) fn shared_formula_uses(raw: &str, groups: &HashSet<u32>) -> Result<Vec<Range<usize>>> {
+    let mut reader = SpannedReader::new(raw);
+    let mut uses = Vec::new();
+    let mut open: Option<usize> = None;
+    loop {
+        let (event, span) = reader
+            .read_event()
+            .map_err(|e| Error::malformed(format!("worksheet malformed: {e}")))?;
+        match event {
+            Event::Eof => break,
+            Event::Empty(e) if e.local_name().as_ref() == "f" => {
+                if uses_group(&e, groups)? {
+                    uses.push(span);
+                }
+            }
+            Event::Start(e) if e.local_name().as_ref() == "f" => {
+                if uses_group(&e, groups)? {
+                    open = Some(span.start);
+                }
+            }
+            Event::End(e) if e.local_name().as_ref() == "f" => {
+                if let Some(start) = open.take() {
+                    uses.push(start..span.end);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(uses)
 }
 
 /// Decode XML entities in raw cell text.

@@ -3,6 +3,7 @@
 //! metadata removal, and which are safe to transfer onto re-encoded pixels.
 
 use elide_core::modality::text::TextReplacement;
+use jiff::civil::DateTime;
 use little_exif::exif_tag::ExifTag;
 use little_exif::ifd::ExifTagGroup;
 
@@ -180,10 +181,30 @@ fn own_tag(key: &str) -> Option<ExifTag> {
     })
 }
 
+/// How EXIF writes a timestamp (EXIF 2.32, 4.6.5): `1987:03:14 09:32:15`, a
+/// full date and time with no offset.
+const TIMESTAMP: &str = "%Y:%m:%d %H:%M:%S";
+
+/// The ISO 8601 form a timestamp is surfaced in, and read back from.
+const ISO_TIMESTAMP: &str = "%Y-%m-%dT%H:%M:%S";
+
+/// The timestamp field `key`'s EXIF `value` in ISO 8601, as it is surfaced, or
+/// `value` itself for any other field or a timestamp that is no date.
+pub(super) fn surfaced(key: &str, value: String) -> String {
+    if key != "DateTimeOriginal" {
+        return value;
+    }
+    DateTime::strptime(TIMESTAMP, &value)
+        .map(|at| at.strftime(ISO_TIMESTAMP).to_string())
+        .unwrap_or(value)
+}
+
 /// The tag that holds `value` as the field `key`'s new value, or `None` when
-/// the field cannot hold arbitrary text (a coordinate, a timestamp in its fixed
-/// format, a user comment with its character-code prefix) or `value` is blank,
-/// which is no field at all. Such a field is removed instead of overwritten.
+/// the field cannot hold it (a coordinate, a user comment with its
+/// character-code prefix) or `value` is blank, which is no field at all. Such
+/// a field is removed instead of overwritten. A timestamp, surfaced in ISO
+/// 8601, takes `value` back in EXIF's syntax, which holds only a full date and
+/// time: anything else (a year alone, a label) removes it.
 ///
 /// The fields hold ASCII (EXIF 2.32, 4.6.2), so a covered value's marks are
 /// written as `X`, and a value that is still not ASCII, which the field
@@ -197,6 +218,10 @@ pub(super) fn written_tag(key: &str, value: &str) -> Option<ExifTag> {
         return None;
     }
     Some(match key {
+        "DateTimeOriginal" => {
+            let at = DateTime::strptime(ISO_TIMESTAMP, &value).ok()?;
+            ExifTag::DateTimeOriginal(at.strftime(TIMESTAMP).to_string())
+        }
         "Make" => ExifTag::Make(value),
         "Model" => ExifTag::Model(value),
         "SerialNumber" => ExifTag::SerialNumber(value),
@@ -265,6 +290,30 @@ mod tests {
             ExifTag::Artist(written) => Some(written),
             other => panic!("not the artist: {other:?}"),
         }
+    }
+
+    /// A timestamp surfaced in ISO 8601 is written back in EXIF's syntax, and
+    /// one it cannot hold (a year alone, a label) removes the tag.
+    #[test]
+    fn a_timestamp_is_written_back_in_exif_syntax_or_removed() {
+        assert_eq!(
+            surfaced("DateTimeOriginal", "2024:01:02 03:04:05".to_owned()),
+            "2024-01-02T03:04:05"
+        );
+        assert_eq!(
+            surfaced("Make", "2024:01:02 03:04:05".to_owned()),
+            "2024:01:02 03:04:05"
+        );
+        let written = |value: &str| match written_tag("DateTimeOriginal", value)? {
+            ExifTag::DateTimeOriginal(written) => Some(written),
+            other => panic!("not the timestamp: {other:?}"),
+        };
+        assert_eq!(
+            written("2024-01-02T03:04:05").as_deref(),
+            Some("2024:01:02 03:04:05")
+        );
+        assert_eq!(written("2024"), None);
+        assert_eq!(written("[date_time]"), None);
     }
 
     /// A field holds ASCII: a cover's marks are written as `X`, and a value
