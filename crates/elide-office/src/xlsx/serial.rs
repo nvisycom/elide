@@ -45,7 +45,8 @@ impl Epoch {
     }
 
     /// The ISO 8601 date `number` names, a date for a whole number and a
-    /// timestamp to the second with a fraction, or `None` when it names none.
+    /// timestamp to the second it falls in with a fraction, or `None` when it
+    /// names none.
     pub(crate) fn iso(self, number: &str) -> Option<String> {
         let number: f64 = number.trim().parse().ok().filter(|n: &f64| n.is_finite())?;
         // A serial number is a count of days, within the years a date holds.
@@ -55,8 +56,14 @@ impl Epoch {
         if fraction == 0.0 {
             return Some(on.to_string());
         }
+        // The second the instant falls in, never a later one, so a coarser
+        // generalization names the minute and hour it falls in too. A time
+        // written to the second is stored a hair off it, by up to the
+        // number's own rounding, which the slack takes back.
+        #[allow(clippy::cast_precision_loss)]
+        let slack = number.abs() * f64::EPSILON * DAY as f64;
         #[allow(clippy::cast_possible_truncation)]
-        let seconds = ((fraction * DAY as f64).round() as i64).min(DAY - 1);
+        let seconds = ((fraction * DAY as f64 + slack).floor() as i64).min(DAY - 1);
         let time = Time::midnight()
             .checked_add(Span::new().seconds(seconds))
             .ok()?;
@@ -135,6 +142,28 @@ mod tests {
             Some("31850.375")
         );
         assert_eq!(Epoch::Y1900.number("1987"), None);
+    }
+
+    #[test]
+    fn a_time_is_the_second_it_falls_in() {
+        // 09:32:59.75 is in 09:32:59, not 09:33:00.
+        assert_eq!(
+            Epoch::Y1900.iso("31850.397913773148").as_deref(),
+            Some("1987-03-14T09:32:59")
+        );
+        // Every second past midnight (a whole day reads as its date),
+        // written as a serial, reads back as itself.
+        for second in 1..DAY {
+            let time = Time::midnight()
+                .checked_add(Span::new().seconds(second))
+                .unwrap();
+            let iso = date(1987, 3, 14)
+                .to_datetime(time)
+                .strftime(TIMESTAMP)
+                .to_string();
+            let number = Epoch::Y1900.number(&iso).unwrap();
+            assert_eq!(Epoch::Y1900.iso(&number).as_deref(), Some(iso.as_str()));
+        }
         assert_eq!(Epoch::Y1900.number("1987-03"), None);
     }
 }
