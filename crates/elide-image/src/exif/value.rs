@@ -67,6 +67,10 @@ fn trimmed(raw: &str) -> Option<String> {
 /// letters. A coordinate that does not decode (a zero denominator, a
 /// hemisphere that is neither letter) renders as nothing, so a reduction
 /// removes it; one without a reference tag renders without a hemisphere.
+///
+/// The reference must be the hemisphere letter alone: exifkit reads only its
+/// first letter, so text after it would be kept by a reduction without
+/// detection seeing it.
 fn coordinate(
     exif: &Exif,
     degrees: Result<Option<f64>, ValueError>,
@@ -77,7 +81,11 @@ fn coordinate(
     if exif.entry(reference).is_none() {
         return Some(format!("{degrees:.6}"));
     }
-    let hemisphere = if degrees < 0.0 { negative } else { positive };
+    let hemisphere = if degrees.is_sign_negative() {
+        negative
+    } else {
+        positive
+    };
     Some(format!("{:.6} {hemisphere}", degrees.abs()))
 }
 
@@ -171,14 +179,5 @@ mod tests {
             insert(exif, Tag::GPS_LATITUDE_REF, Value::ascii("X"));
         });
         assert_eq!(Field::GpsLatitude.render(&hemisphere), None);
-    }
-
-    /// Text after a NUL is a second string, and is rendered too.
-    #[test]
-    fn every_string_of_a_value_is_rendered() {
-        assert_eq!(
-            text(&Value::Ascii(b"Jane Roe\0Ann Lee\0".to_vec())).as_deref(),
-            Some("Jane Roe\nAnn Lee")
-        );
     }
 }

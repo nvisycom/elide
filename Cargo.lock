@@ -1590,9 +1590,9 @@ dependencies = [
 
 [[package]]
 name = "exifkit"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9546147d18675de859e6691ce6b229b9ba1d5b57f7237838842a318122170c6"
+checksum = "cf83d79e3ce6624545afa32555d80161171e508e7123831a2dd17bab54147587"
 dependencies = [
  "jiff",
  "libm",

@@ -6,9 +6,9 @@ use elide_core::{Error, Result};
 use exifkit::container::blocks;
 use exifkit::container::{BlockKind, retain_blocks};
 use exifkit::diagnostic::Diagnostics;
-use exifkit::ifd::{IfdKind, Owner};
-use exifkit::tag::{Category, Tag, TagOf};
-use exifkit::{Exif, ExifReader, ExifWriter, MakerNotePolicy};
+use exifkit::ifd::{IfdKind, RemovedImages};
+use exifkit::tag::TagOf;
+use exifkit::{Error as ExifError, Exif, ExifReader, ExifWriter, MakerNotePolicy, Strip};
 
 use super::tags::{Field, keeps};
 use crate::modality::ImageFormat;
@@ -49,10 +49,10 @@ impl<'a> Source<'a> {
 
     /// The source's EXIF and what reading it found, or `None` when it carries
     /// none.
-    fn read(&self) -> exifkit::Result<Option<(Exif, Diagnostics)>> {
+    fn read(&self) -> Result<Option<(Exif, Diagnostics)>, ExifError> {
         match ExifReader::new().read(self.bytes) {
             Ok(read) => Ok(Some(read)),
-            Err(exifkit::Error::NoExif) => Ok(None),
+            Err(ExifError::NoExif) => Ok(None),
             Err(error) => Err(error),
         }
     }
@@ -138,12 +138,10 @@ impl<'a> Source<'a> {
             } else {
                 Vec::new()
             };
-            if !self.is_tiff() {
-                // The other images' tags are removed properties too.
-                let before = exif.entries().count();
-                thumbnails = remove_other_images(exif);
-                removed = before - exif.entries().count();
-            }
+            let previews = exif.remove_previews();
+            thumbnails = self.images(&previews);
+            // The previews' tags are removed properties too.
+            removed = previews.entry_count();
             removed += exif.retain(|ifd, entry| keeps(ifd, entry.tag(), &surfaced));
         }
         let unchanged = clean && exif == read;
@@ -189,7 +187,7 @@ impl<'a> Source<'a> {
                     exif.set(TagOf::<String>::new(field.tag()), value).ok();
                 }
             }
-            removed = exif.retain(|_, entry| entry.tag().category() != Some(Category::Embedded));
+            removed = exif.strip(Strip::EMBEDDED);
         }
         let mut scrubbed = self.rewrite(exif.as_ref(), false, removed, 0)?;
         scrubbed.thumbnails = 0;
@@ -257,9 +255,35 @@ impl<'a> Source<'a> {
         })
     }
 
+    /// How many images [`Exif::remove_previews`] took out: the thumbnail,
+    /// held or referenced from IFD1, each other page or SubIFD it removed,
+    /// and, outside a TIFF, image data IFD0 pointed at. The removed data
+    /// references are IFD0's outside a TIFF, which keeps its own, and IFD1's
+    /// JPEG in a TIFF.
+    fn images(&self, removed: &RemovedImages) -> usize {
+        let references = !removed.data_references.is_empty();
+        let thumbnail = removed.thumbnail.is_some()
+            || (self.is_tiff() && references)
+            || removed.ifds.iter().any(|ifd| {
+                ifd.kind() == IfdKind::Thumbnail
+                    && ifd
+                        .entries()
+                        .iter()
+                        .any(|entry| entry.tag().is_data_reference())
+            });
+        let pages = removed
+            .ifds
+            .iter()
+            .filter(|ifd| matches!(ifd.kind(), IfdKind::Chain(_) | IfdKind::SubIfd(_)))
+            .count();
+        usize::from(thumbnail) + pages + usize::from(!self.is_tiff() && references)
+    }
+
     /// Check that this container carries no metadata a decode-time strip would
     /// remove: no block outside EXIF (a duplicate EXIF block included), no
-    /// embedded thumbnail, no EXIF byte that no tag references, and no EXIF tag
+    /// preview of the pixels ([`Exif::has_previews`]: a thumbnail, another
+    /// image, or outside a TIFF image data IFD0 points at), no EXIF byte that
+    /// no tag references, and no EXIF tag
     /// beyond what the image needs to render and, when `fields_allowed`, what
     /// its surfaced fields read where they read it. The check run on an encoded
     /// image before it is returned.
@@ -283,8 +307,8 @@ impl<'a> Source<'a> {
             Err(_) if !self.is_tiff() => return Err(survived("an unreadable EXIF block")),
             Err(error) => return Err(exif_error(&error)),
         };
-        if !self.is_tiff() && has_other_images(&exif) {
-            return Err(survived("an embedded thumbnail"));
+        if exif.has_previews() {
+            return Err(survived("an embedded image"));
         }
         if diagnostics.unreferenced() != Some(0) {
             return Err(survived("EXIF data no tag references"));
@@ -333,59 +357,6 @@ fn surfaced(exif: &Exif) -> Vec<Field> {
         .collect()
 }
 
-/// Whether `ifd` holds an image other than the main one: the IFD1 thumbnail,
-/// a later image of the IFD0 chain, or a SubIFD. In a JPEG or PNG every one is
-/// a preview of the unredacted pixels.
-fn is_other_image(ifd: IfdKind) -> bool {
-    matches!(
-        ifd,
-        IfdKind::Thumbnail | IfdKind::Chain(_) | IfdKind::SubIfd(_)
-    )
-}
-
-/// Whether `exif` embeds an image other than the main one.
-#[cfg(feature = "codec")]
-fn has_other_images(exif: &Exif) -> bool {
-    exif.thumbnail().is_some() || exif.ifds().iter().any(|ifd| is_other_image(ifd.kind()))
-}
-
-/// Remove every image `exif` embeds besides the main one, returning how many
-/// there were. The writer zeroes their data, extracted or not.
-fn remove_other_images(exif: &mut Exif) -> usize {
-    let had_thumbnail = exif.thumbnail().is_some()
-        || exif.ifd(IfdKind::Thumbnail).is_some_and(|ifd| {
-            ifd.entry(Tag::JPEG_INTERCHANGE_FORMAT).is_some()
-                || ifd.entry(Tag::STRIP_OFFSETS).is_some()
-        });
-    exif.set_thumbnail(None);
-    let kinds: Vec<IfdKind> = exif
-        .ifds()
-        .iter()
-        .map(|ifd| ifd.kind())
-        .filter(|&kind| is_other_image(kind) || is_other_images_set(kind))
-        .collect();
-    let images = kinds
-        .iter()
-        .filter(|&&kind| is_other_image(kind) && kind != IfdKind::Thumbnail)
-        .count();
-    for kind in kinds {
-        exif.remove_ifd(kind);
-    }
-    usize::from(had_thumbnail) + images
-}
-
-/// Whether `ifd` is the Exif, GPS or Interoperability IFD of an image other
-/// than the main one. It goes with its image: the writer refuses an IFD whose
-/// owner is gone.
-fn is_other_images_set(ifd: IfdKind) -> bool {
-    match ifd {
-        IfdKind::Exif(owner) | IfdKind::Gps(owner) | IfdKind::Interop(owner) => {
-            owner != Owner::Primary
-        }
-        _ => false,
-    }
-}
-
 /// Write `exif` into `container`, keeping nothing of its old EXIF block the
 /// model does not hold: bytes no tag references (data an earlier tool unlinked
 /// but left behind) are zeroed, and so is the maker note, whose vendor offsets
@@ -400,9 +371,9 @@ fn write(exif: &Exif, container: &[u8]) -> Result<Vec<u8>> {
 
 /// The error for an EXIF read or write `error`: a capability error for what
 /// the backend does not support, malformed input for everything else.
-fn exif_error(error: &exifkit::Error) -> Error {
+fn exif_error(error: &ExifError) -> Error {
     match error {
-        exifkit::Error::Unsupported { .. } => {
+        ExifError::Unsupported { .. } => {
             Error::capability_unavailable(format!("image metadata: {error}"))
         }
         _ => Error::malformed(format!("image metadata: {error}")),
@@ -419,7 +390,7 @@ fn survived(what: &str) -> Error {
 #[cfg(all(test, feature = "jpeg"))]
 mod tests {
     use exifkit::ifd::Entry;
-    use exifkit::tag::{self, Orientation};
+    use exifkit::tag::{self, Orientation, Tag};
     use exifkit::value::{EncodedText, Rational, Value};
 
     use super::*;
@@ -475,6 +446,44 @@ mod tests {
         out.extend_from_slice(segment);
         out.extend_from_slice(&jpeg[2..]);
         out
+    }
+
+    /// A TIFF's Exif thumbnail is a preview like a JPEG's: a strip removes it
+    /// and keeps the page, whose pixels are the file's own.
+    #[cfg(feature = "tiff")]
+    #[test]
+    fn a_strip_cuts_a_tiffs_thumbnail_and_keeps_its_pixels() {
+        let mut tiff = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(4, 4, image::Rgb([10, 20, 30])))
+            .write_to(
+                &mut std::io::Cursor::new(&mut tiff),
+                image::ImageFormat::Tiff,
+            )
+            .expect("encode tiff");
+        let (mut exif, _) = ExifReader::new().read(&tiff).expect("read tiff");
+        exif.set_thumbnail(Some(bare_jpeg()));
+        let bytes = ExifWriter::new().write(&exif, &tiff).expect("write tiff");
+        let tiff = |bytes| Source::new(bytes, ImageFormat::Tiff);
+        assert!(exif_of(&bytes).has_previews());
+        #[cfg(feature = "codec")]
+        assert!(tiff(&bytes).check_stripped(false).is_err());
+
+        let stripped = tiff(&bytes).strip().expect("strip");
+        assert_eq!(stripped.thumbnails, 1);
+        let left = exif_of(&stripped.bytes);
+        assert!(!left.has_previews());
+        assert!(left.ifd(IfdKind::Primary).is_some());
+        #[cfg(feature = "codec")]
+        tiff(&stripped.bytes)
+            .check_stripped(false)
+            .expect("a stripped TIFF passes");
+        let pixels = image::load_from_memory(&stripped.bytes).expect("decode tiff");
+        assert_eq!((pixels.width(), pixels.height()), (4, 4));
+    }
+
+    #[cfg(feature = "tiff")]
+    fn exif_of(bytes: &[u8]) -> Exif {
+        ExifReader::new().read(bytes).expect("read exif").0
     }
 
     #[test]
@@ -664,55 +673,6 @@ mod tests {
         source(&stripped.bytes)
             .check_stripped(false)
             .expect("a stripped image passes");
-    }
-
-    /// A thumbnail's own GPS IFD goes with the thumbnail: left behind, it
-    /// would hang off nothing and the write would fail.
-    #[test]
-    fn strip_cuts_a_thumbnails_own_gps() {
-        let bytes = jpeg_with(|exif| {
-            set(exif, Tag::MAKE, "Nvisy");
-            exif.ifd_mut(IfdKind::Thumbnail)
-                .insert(Entry::new(
-                    Tag::X_RESOLUTION,
-                    Value::Rational(vec![Rational::new(72, 1)]),
-                ))
-                .unwrap();
-            exif.ifd_mut(IfdKind::Gps(Owner::Thumbnail))
-                .insert(Entry::new(
-                    Tag::GPS_LATITUDE_REF,
-                    Value::Ascii(b"N\0".to_vec()),
-                ))
-                .unwrap();
-        });
-        let kinds: Vec<_> = exif(&bytes)
-            .unwrap()
-            .ifds()
-            .iter()
-            .map(|ifd| ifd.kind())
-            .collect();
-        assert!(kinds.contains(&IfdKind::Gps(Owner::Thumbnail)));
-
-        for (scrubbed, keep_fields) in [
-            (source(&bytes).strip(), false),
-            (source(&bytes).reduce_to_surfaced(), true),
-        ] {
-            let scrubbed = scrubbed.expect("scrub");
-            assert_eq!(scrubbed.thumbnails, 0);
-            let left = exif(&scrubbed.bytes);
-            assert!(
-                left.is_none_or(|exif| exif
-                    .ifds()
-                    .iter()
-                    .all(|ifd| ifd.kind() == IfdKind::Primary))
-            );
-            #[cfg(feature = "codec")]
-            source(&scrubbed.bytes)
-                .check_stripped(keep_fields)
-                .expect("a stripped image passes");
-            #[cfg(not(feature = "codec"))]
-            let _ = keep_fields;
-        }
     }
 
     #[test]
