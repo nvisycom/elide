@@ -1,6 +1,6 @@
 import { elements } from "./dom";
 import { Pipeline } from "./elide";
-import { renderFindings } from "./render";
+import { linkFindings, renderResult } from "./render";
 import "./style.css";
 
 const el = elements;
@@ -15,26 +15,38 @@ el.optPatterns.addEventListener("change", () => pipeline.invalidate());
 el.optDictionaries.addEventListener("change", () => pipeline.invalidate());
 
 async function run(): Promise<void> {
+  if (el.runBtn.disabled) return;
   el.runBtn.disabled = true;
   el.status.textContent = "Redacting…";
   const t0 = performance.now();
   try {
-    const res = await pipeline.redact(el.input.value);
-    const ms = (performance.now() - t0).toFixed(1);
-
-    el.output.textContent = res.redacted;
-    el.result.hidden = false;
+    const input = el.input.value;
+    const res = await pipeline.redact(input);
+    const ms = Math.round(performance.now() - t0);
     const findings = res.entities.filter((e) => !e.dropped);
-    renderFindings(findings);
-    el.status.textContent = `Done. ${findings.length} found in ${ms} ms.`;
+    renderResult(input, res.redacted, findings);
+    el.status.textContent = `Redacted in ${ms} ms`;
   } catch (err) {
-    el.status.textContent = `Error: ${err}`;
+    el.status.textContent = `Redaction failed: ${err}`;
     console.error(err);
   } finally {
     el.runBtn.disabled = false;
   }
 }
 
+// ⌘ Enter on a Mac, Ctrl Enter elsewhere, redacts from anywhere on the page.
+const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+const kbd = el.runBtn.querySelector("kbd");
+if (kbd && !mac) kbd.textContent = "Ctrl Enter";
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (mac ? event.metaKey : event.ctrlKey)) {
+    event.preventDefault();
+    void run();
+  }
+});
+
 el.runBtn.addEventListener("click", () => void run());
-el.status.textContent = "Ready.";
+linkFindings();
+el.status.textContent = "Ready";
 el.runBtn.disabled = false;
+void run();

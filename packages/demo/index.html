@@ -7,123 +7,87 @@
     <title>Elide: in-browser redaction</title>
   </head>
   <body class="min-h-screen bg-bg text-ink antialiased">
-    <main class="mx-auto max-w-3xl px-5 pt-10 pb-16 sm:pt-16">
-      <!-- Header -->
-      <header class="mb-9">
-        <div class="mb-7 flex items-center justify-between">
-          <a
-            class="inline-flex items-center gap-2.5 no-underline"
-            href="https://github.com/nvisycom/elide"
-          >
-            <img class="block rounded-lg" src="/logo.svg" alt="" width="34" height="34" />
-            <span class="text-lg font-semibold tracking-tight">Elide</span>
-          </a>
-          <nav class="flex items-center gap-3 font-mono text-xs text-muted">
-            <a
-              class="no-underline hover:text-ink"
-              href="https://nvisy.com"
-              >nvisy.com</a
-            >
-            <span aria-hidden="true">·</span>
-            <a
-              class="no-underline hover:text-ink"
-              href="https://github.com/nvisycom/elide"
-              >GitHub</a
-            >
-          </nav>
-        </div>
-
-        <h1 class="text-3xl font-bold tracking-tight text-balance sm:text-4xl">
-          Detect and redact PII, running as
-          <span class="text-accent">WebAssembly</span> in your browser.
-        </h1>
-        <p class="mt-3 max-w-[52ch] text-[0.98rem] text-muted">
-          The text below is analysed and rewritten on this page. Nothing is
-          uploaded.
-        </p>
+    <main class="mx-auto max-w-5xl px-5 pt-8 pb-16 sm:px-8 sm:pt-12">
+      <header class="mb-12 flex items-center justify-between sm:mb-16">
+        <a class="inline-flex no-underline" href="https://github.com/nvisycom/elide">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="/logo-text-dark.svg" />
+            <img class="block" src="/logo-text.svg" alt="Elide" width="119" height="34" />
+          </picture>
+        </a>
+        <nav class="flex items-center gap-5 text-sm text-muted">
+          <a class="no-underline hover:text-ink" href="https://nvisy.com">nvisy.com</a>
+          <a class="no-underline hover:text-ink" href="https://github.com/nvisycom/elide">GitHub</a>
+        </nav>
       </header>
 
-      <!-- Input -->
-      <section class="mb-4 rounded-2xl border border-line bg-panel p-5">
-        <label
-          class="mb-2.5 block font-mono text-xs uppercase tracking-wider text-muted"
-          for="input"
-        >
-          Text to redact
-        </label>
-        <textarea
-          id="input"
-          spellcheck="false"
-          class="min-h-[132px] w-full resize-y rounded-xl border border-line bg-bg px-3.5 py-3 font-mono text-sm leading-relaxed focus:outline-2 focus:outline-offset-1 focus:outline-ink"
-        >
+      <section class="mb-10 max-w-[38rem]">
+        <h1 class="text-4xl leading-[1.08] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
+          Redact personal data without it leaving the page.
+        </h1>
+        <p class="mt-4 text-lg leading-relaxed text-muted">
+          Elide is compiled to WebAssembly and runs in this tab. Edit the text
+          on the left and redact it again.
+        </p>
+      </section>
+
+      <!-- Before and after: one sheet, split down the middle. -->
+      <section class="sheet overflow-hidden rounded-xl border border-line bg-panel">
+        <div class="grid lg:grid-cols-2">
+          <div class="flex flex-col border-b border-line lg:border-r lg:border-b-0">
+            <label for="input" class="px-5 pt-4 text-sm font-medium text-muted">Original</label>
+            <textarea
+              id="input"
+              spellcheck="false"
+              class="min-h-[220px] flex-1 resize-y bg-transparent px-5 pt-2 pb-5 font-mono text-[0.9rem] leading-[1.75] outline-none"
+            >
 Hi, this is Dana Reed. Reach me at dana.reed@example.com or +1 (415) 555-0132.
 My card is 4111 1111 1111 1111 and the docs are at https://intranet.example.com/hr.</textarea
-        >
+            >
+          </div>
+          <div class="flex flex-col" aria-live="polite">
+            <span class="px-5 pt-4 text-sm font-medium text-muted">Redacted</span>
+            <pre
+              id="output"
+              class="m-0 min-h-[220px] flex-1 px-5 pt-2 pb-5 font-mono text-[0.9rem] leading-[1.75] break-words whitespace-pre-wrap"
+            ><span class="text-muted">Redact the text to see it here.</span></pre>
+          </div>
+        </div>
 
-        <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line px-5 py-3.5">
           <button
             id="run"
             disabled
-            class="cursor-pointer rounded-full bg-ink px-6 py-2.5 text-sm font-semibold text-bg transition-opacity hover:opacity-85 disabled:cursor-default disabled:opacity-45"
+            class="inline-flex cursor-pointer items-center gap-2.5 rounded-full bg-ink py-2 pr-2 pl-5 text-sm font-semibold text-bg transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-default disabled:opacity-45"
           >
             Redact
+            <kbd class="rounded-full bg-bg/15 px-2 py-0.5 font-sans text-xs font-medium">⌘ Enter</kbd>
           </button>
-
-          <label class="inline-flex cursor-pointer items-center gap-2 font-mono text-xs text-muted select-none">
-            <input id="opt-patterns" type="checkbox" checked class="accent-ink" />
-            patterns
+          <label class="inline-flex cursor-pointer items-center gap-2 text-sm select-none">
+            <input id="opt-patterns" type="checkbox" checked class="size-4 accent-ink" />
+            Patterns
           </label>
-          <label class="inline-flex cursor-pointer items-center gap-2 font-mono text-xs text-muted select-none">
-            <input id="opt-dictionaries" type="checkbox" checked class="accent-ink" />
-            dictionaries
+          <label class="inline-flex cursor-pointer items-center gap-2 text-sm select-none">
+            <input id="opt-dictionaries" type="checkbox" checked class="size-4 accent-ink" />
+            Dictionaries
           </label>
-
-          <span id="status" class="ml-auto font-mono text-xs text-muted">Loading…</span>
+          <span id="status" class="ml-auto text-sm text-muted tabular-nums">Loading…</span>
         </div>
       </section>
 
-      <!-- Redacted output -->
-      <section
-        id="result"
-        hidden
-        class="mb-4 rounded-2xl border border-line bg-panel p-5"
-      >
-        <label class="mb-2.5 block font-mono text-xs uppercase tracking-wider text-muted">
-          Redacted output
-        </label>
-        <pre id="output" class="m-0 font-mono text-sm leading-relaxed whitespace-pre-wrap break-words"></pre>
-      </section>
-
-      <!-- Findings -->
-      <section
-        id="findings-panel"
-        hidden
-        class="rounded-2xl border border-line bg-panel p-5"
-      >
-        <label class="mb-2.5 block font-mono text-xs uppercase tracking-wider text-muted">
-          Findings
-        </label>
-        <table class="w-full border-collapse text-sm">
-          <thead>
-            <tr class="[&>th]:border-b [&>th]:border-line [&>th]:px-2.5 [&>th]:py-2 [&>th]:text-left [&>th]:font-mono [&>th]:text-[0.7rem] [&>th]:font-semibold [&>th]:uppercase [&>th]:tracking-wide [&>th]:text-muted">
-              <th>Label</th>
-              <th>Span</th>
-              <th>Confidence</th>
-            </tr>
-          </thead>
-          <tbody
-            id="findings-body"
-            class="[&>tr>td]:border-b [&>tr>td]:border-line [&>tr>td]:px-2.5 [&>tr>td]:py-2 [&>tr>td]:tabular-nums [&>tr:last-child>td]:border-0"
-          ></tbody>
-        </table>
-        <p id="no-findings" hidden class="m-0 text-sm text-muted">
-          No personal data detected.
+      <section id="findings-panel" hidden class="mt-12">
+        <h2 id="findings-title" class="mb-4 text-xl font-semibold tracking-tight"></h2>
+        <ol id="findings-body" class="m-0 list-none border-t border-line p-0"></ol>
+        <p id="no-findings" hidden class="m-0 border-t border-line pt-4 text-muted">
+          Nothing personal was found. Add a name, an email address, or a card
+          number and redact again.
         </p>
       </section>
 
-      <footer class="mt-7 text-center font-mono text-xs text-muted">
-        <span>@nvisy/elide</span> · pattern &amp; dictionary only ·
-        <a href="https://github.com/nvisycom/elide" class="text-ink no-underline">source</a>
+      <footer class="mt-16 text-sm text-muted">
+        Built with <code class="font-mono text-[0.85em]">@nvisy/elide</code>, using
+        its pattern and dictionary recognizers only.
+        <a href="https://github.com/nvisycom/elide" class="text-ink underline-offset-4 hover:underline">Read the source</a>.
       </footer>
     </main>
 

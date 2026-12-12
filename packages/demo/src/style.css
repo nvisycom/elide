@@ -1,18 +1,20 @@
 @import "tailwindcss";
 
 /* Brand palette as Tailwind theme tokens, so utilities like `bg-panel`,
-   `text-muted`, `border-line`, `text-accent` read from one place. These are the
-   light defaults. Tailwind v4 hoists every `@theme` into one `:root`, so the
-   dark variant must be a plain rule (below), not a second `@theme`. */
+   `text-muted`, `border-line` read from one place: the ink and paper of the
+   Elide mark, and nothing else. These are the light defaults. Tailwind v4
+   hoists every `@theme` into one `:root`, so the dark variant must be a plain
+   rule (below), not a second `@theme`. */
 @theme {
-  --color-bg: #fafafa;
+  --color-bg: oklch(0.99 0 0);
   --color-panel: #ffffff;
   --color-ink: #1a1c20;
-  --color-muted: #6b7280;
-  --color-line: #e6e7e9;
-  --color-accent: #2f9e6e;
-  --color-grid: rgba(26, 28, 32, 0.045);
+  --color-muted: #6b6f76;
+  --color-line: oklch(0.92 0 0);
 
+  --font-sans:
+    "Inter", "Inter Variable", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
   --font-mono:
     ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
 }
@@ -21,21 +23,111 @@
    property reassignment so it layers over the `@theme` defaults at runtime. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #131417;
-    --color-panel: #1a1c20;
+    --color-bg: oklch(0.08 0.01 260);
+    --color-panel: oklch(0.12 0.01 260);
     --color-ink: #f4f5f7;
-    --color-muted: #9aa2b1;
-    --color-line: #2a2d33;
-    --color-accent: #5fce9f;
-    --color-grid: rgba(244, 245, 247, 0.04);
+    --color-muted: #9a9fa8;
+    --color-line: oklch(0.22 0.01 260);
   }
 }
 
-/* Faint grid ground — two layered gradients a background utility can't express. */
-body {
+/* The ground, as nvisy.com's hero has it: a soft wash of ink from above and a
+   fine grid fading out from the top centre. Both scroll with the page, so an
+   overscroll shows the same ground, not a layer pinned to the window. */
+@theme {
+  --color-grid: rgba(10, 10, 30, 0.045);
+  --color-wash: rgba(10, 10, 30, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-grid: rgba(255, 255, 255, 0.04);
+    --color-wash: rgba(255, 255, 255, 0.06);
+  }
+}
+html {
   background-color: var(--color-bg);
+}
+body {
+  position: relative;
+  isolation: isolate;
+}
+body::before,
+body::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 900px;
+  z-index: -1;
+  pointer-events: none;
+}
+body::before {
+  background: radial-gradient(ellipse 80% 50% at 50% -20%, var(--color-wash), transparent);
+}
+body::after {
   background-image:
     linear-gradient(var(--color-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--color-grid) 1px, transparent 1px);
-  background-size: 46px 46px;
+  background-size: 56px 56px;
+  background-position: center top;
+  mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 30%, transparent 80%);
+}
+
+/* The sheet shows where focus is: the textarea itself draws no outline. */
+.sheet:has(textarea:focus-visible) {
+  border-color: color-mix(in srgb, var(--color-ink) 45%, var(--color-line));
+}
+
+/* What a redaction put in the text's place: ink on the paper, the way a
+   blacked-out line reads. One removed outright keeps a short bar. */
+.redaction {
+  border-radius: 3px;
+  padding: 0.1em 0.3em;
+  margin: 0 0.05em;
+  background: var(--color-ink);
+  color: var(--color-panel);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.redaction:empty {
+  display: inline-block;
+  width: 2ch;
+  height: 1.1em;
+  vertical-align: -0.2em;
+  padding: 0;
+}
+
+/* A finding and its redaction light up together on hover or focus. */
+.redaction,
+.finding {
+  transition:
+    background-color 120ms,
+    box-shadow 120ms;
+}
+.redaction.is-hot {
+  box-shadow: 0 0 0 2px var(--color-panel), 0 0 0 4px var(--color-ink);
+}
+.finding.is-hot {
+  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
+}
+
+/* Confidence as the mark's dissolving dots: more of them filled, more sure. */
+.dots {
+  display: inline-flex;
+  gap: 3px;
+}
+.dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-line);
+}
+.dots i.on {
+  background: var(--color-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .redaction,
+  .finding {
+    transition: none;
+  }
 }

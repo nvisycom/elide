@@ -58,5 +58,7 @@ CLAUDE.md
 # Example output
 examples/data/*.redacted.*
 
-# Copied from .github/assets/logo.svg
+# Copied from .github/assets/ by `make wasm-pkg`
 packages/demo/public/logo.svg
+packages/demo/public/logo-text.svg
+packages/demo/public/logo-text-dark.svg
