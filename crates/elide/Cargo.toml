@@ -108,6 +108,8 @@ codec-txt = ["dep:elide-plain", "elide-plain/txt", "elide-format/txt"]
 codec-json = ["dep:elide-plain", "elide-plain/json", "elide-format/json"]
 codec-html = ["dep:elide-markup", "elide-markup/html", "elide-format/html"]
 codec-xml = ["dep:elide-markup", "elide-markup/xml", "elide-format/xml"]
+codec-eml = ["dep:elide-mail", "elide-mail/eml", "elide-format/eml"]
+codec-mbox = ["codec-eml", "elide-mail/mbox", "elide-format/mbox"]
 codec-csv = ["tabular", "dep:elide-plain", "elide-plain/csv", "elide-format/csv"]
 codec-xlsx = ["tabular", "dep:elide-office", "elide-format/xlsx"]
 codec-png = ["image", "elide-image/codec", "elide-image/png", "elide-format/png"]
@@ -155,6 +157,7 @@ elide-audio = { workspace = true, features = [], optional = true }
 elide-image = { workspace = true, features = [], optional = true }
 elide-plain = { workspace = true, features = [], optional = true }
 elide-markup = { workspace = true, features = [], optional = true }
+elide-mail = { workspace = true, features = [], optional = true }
 elide-office = { workspace = true, features = [], optional = true }
 elide-pdf = { workspace = true, features = [], optional = true }
 elide-backend = { workspace = true, features = [], optional = true }
@@ -228,6 +231,10 @@ required-features = ["codec-html", "mocks"]
 [[test]]
 name = "format_xml"
 required-features = ["codec-xml", "mocks"]
+
+[[test]]
+name = "format_eml"
+required-features = ["codec-mbox", "codec-html", "codec-json", "codec-txt", "mocks"]
 
 [[test]]
 name = "format_csv"

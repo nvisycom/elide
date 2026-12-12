@@ -1,0 +1,57 @@
+# https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[package]
+name = "elide-mail"
+description = "Email format handlers (EML, mbox): headers, bodies, and attachments over the elide-codec contracts"
+keywords = ["elide", "codec", "email", "mime", "mbox"]
+categories = ["email", "encoding"]
+
+version = { workspace = true }
+rust-version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+publish = { workspace = true }
+
+authors = { workspace = true }
+repository = { workspace = true }
+documentation = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+## No format enabled by default.
+default = []
+
+## Single messages (`.eml`, `message/rfc822`).
+eml = [
+    "elide-codec/extract",
+    "dep:mail-parser",
+    "dep:encodify",
+    "dep:encoding_rs",
+    "dep:bytes",
+    "dep:winnow",
+]
+## Mailboxes of messages (`.mbox`), each read as an `.eml`.
+mbox = ["eml"]
+
+[dependencies]
+# Internal crates
+elide-core = { workspace = true, features = [] }
+elide-codec = { workspace = true, features = [] }
+
+# Email parsing
+mail-parser = { workspace = true, features = ["full_encoding"], optional = true }
+encodify = { workspace = true, features = [], optional = true }
+winnow = { workspace = true, features = [], optional = true }
+
+# Character encodings
+encoding_rs = { workspace = true, features = [], optional = true }
+
+# Primitive datatypes
+bytes = { workspace = true, features = [], optional = true }
+
+[dev-dependencies]
+# Async runtime & parallelism
+tokio = { workspace = true, features = ["macros", "rt"] }

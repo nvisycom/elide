@@ -1,0 +1,27 @@
+From: a@example.org
+Content-Type: multipart/signed; protocol="application/pgp-signature";
+ micalg=pgp-sha256; boundary=s
+
+--s
+Content-Type: multipart/alternative; boundary=a
+X-Mailer: Outlook
+
+This is a multi-part message in MIME format.
+--a
+Content-Type: text/plain
+
+Hi
+--a
+Content-Type: text/plain
+
+Hi again
+--a
+Content-Type: text/html
+
+<p>Hi</p>
+--a--
+--s
+Content-Type: application/pgp-signature
+
+c2ln
+--s--

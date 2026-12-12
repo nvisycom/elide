@@ -90,7 +90,9 @@ declares, and is refused without one; in a markup comment it is always refused,
 as the document's own declaration would disagree with the bytes. A charset other
 than UTF-8 is recorded on the report with how it was found, so a text read on a
 guess is visible to review. Bytes not valid in their charset, or a charset no
-decoder reads, are refused rather than read as something else.
+decoder reads, are refused rather than read as something else; only text
+declared US-ASCII that holds bytes past ASCII is read as windows-1252, the
+superset its label is taken for, and recorded as such.
 
 ## 3. Format Resolution
 
@@ -133,12 +135,17 @@ sanitizing step, not only a parsing one.
 Each format rebuilds the document from an allowlist as it decodes it: an HTML
 element is copied only if it renders, an Office part only if the schema allows
 its elements where they sit, a PDF object only if it draws a page, links one, or
-is an attached file. Whatever is left out is recorded by what it is. Two
-categories, metadata and collaboration (comments, revisions, annotations), are
-the caller's choice through a hidden-content policy: drop them, keep them for
-detection to scan as content, or flag every field so redaction decides it. The
-rest, scripts and other active content above all, is always removed. Detection
-therefore sees exactly what the redacted file will carry.
+is an attached file, an email header field only if a mail reader shows it, MIME
+needs it to assemble the message (a part's type and encoding, the `Content-ID`
+its `cid:` links resolve to, or in a `multipart/related` the `Content-Location`
+its HTML places it by), or it is metadata the policy keeps (the transport trace,
+`Received` and the delivery addresses, and the mailer and organization, which no
+reader shows). Whatever is left out is recorded by what it is. Two categories,
+metadata and collaboration (comments, revisions, annotations), are the caller's
+choice through a hidden-content policy: drop them, keep them for detection to
+scan as content, or flag every field so redaction decides it. The rest, scripts
+and other active content above all, is always removed. Detection therefore sees
+exactly what the redacted file will carry.
 
 The boundary is checked again on the way out. Before encoded bytes are
 returned, the format validates them: they must hold no hidden content the
@@ -379,7 +386,10 @@ plain text, JSON, HTML, and XML; the tabular modality covers CSV and the cells
 of an XLSX workbook; DOCX, PPTX, and XLSX are containers of text, tables,
 embedded images, and properties. PDF covers born-digital text layers, attached
 files, and embedded images; rendering scanned pages for OCR needs the native
-PDFium library. The image modality covers PNG, JPEG, and TIFF; the audio
+PDFium library. Email covers EML messages and mbox mailboxes: the header fields
+a reader shows are text, and each body and attachment is a document of its own,
+redacted by its format; encrypted mail is refused, and Outlook's MSG is not yet
+read. The image modality covers PNG, JPEG, and TIFF; the audio
 modality covers WAV and MP3. The WebAssembly build reads every format but MP3,
 and PDF without page rendering. Each format is a plug-in behind the same loader
 and document contracts, so the set is open to extension rather than fixed: a

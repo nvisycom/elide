@@ -1,0 +1,7 @@
+Content-Type: multipart/mixed; boundary=m
+
+--m
+Content-Type: text/plain
+
+Signed text
+--m--

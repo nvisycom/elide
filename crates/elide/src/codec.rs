@@ -123,6 +123,21 @@ pub mod markup {
     pub use elide_markup::xml_format;
 }
 
+/// Email codec: the EML and mbox format constructors.
+///
+/// A message's bodies and attachments are documents of their own, read by
+/// the other formats the registry holds: register the HTML and text formats
+/// with these to redact message bodies.
+#[cfg(feature = "codec-eml")]
+#[cfg_attr(docsrs, doc(cfg(feature = "codec-eml")))]
+pub mod mail {
+    #[doc(inline)]
+    pub use elide_mail::eml_format;
+    #[cfg(feature = "codec-mbox")]
+    #[doc(inline)]
+    pub use elide_mail::mbox_format;
+}
+
 /// Office-document codec: the DOCX, PPTX, and XLSX format constructors.
 ///
 /// The `*_format` constructors build the OOXML containers; none takes

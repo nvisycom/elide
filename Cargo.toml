@@ -17,6 +17,7 @@ members = [
     "./crates/elide-format",
     "./crates/elide-plain",
     "./crates/elide-markup",
+    "./crates/elide-mail",
     "./crates/elide-fake",
     "./crates/elide-redaction",
     "./crates/elide-engine",
@@ -59,6 +60,7 @@ elide-codec = { path = "./crates/elide-codec", version = "0.1.0" }
 elide-format = { path = "./crates/elide-format", version = "0.1.0" }
 elide-plain = { path = "./crates/elide-plain", version = "0.1.0" }
 elide-markup = { path = "./crates/elide-markup", version = "0.1.0" }
+elide-mail = { path = "./crates/elide-mail", version = "0.1.0" }
 elide-fake = { path = "./crates/elide-fake", version = "0.1.0" }
 elide-redaction = { path = "./crates/elide-redaction", version = "0.1.0" }
 elide-engine = { path = "./crates/elide-engine", version = "0.1.0" }
@@ -151,6 +153,11 @@ html5ever = { version = "0.40", default-features = false, features = [] }
 lopdf = { version = "0.47", default-features = false }
 hayro-cmap = { version = "0.1", default-features = false }
 read-fonts = { version = "0.47", default-features = false }
+
+# Email parsing
+mail-parser = { version = "1.0", default-features = false, features = [] }
+encodify = { version = "1.0", features = [] }
+winnow = { version = "1.0", default-features = false, features = ["alloc", "parser"] }
 
 # Character encodings
 encoding_rs = { version = "0.8", features = [] }
