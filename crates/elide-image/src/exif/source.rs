@@ -6,7 +6,6 @@ use elide_core::{Error, Result};
 use exifkit::container::blocks;
 use exifkit::container::{BlockKind, retain_blocks};
 use exifkit::diagnostic::Diagnostics;
-use exifkit::ifd::{IfdKind, RemovedImages};
 use exifkit::tag::TagOf;
 use exifkit::{Error as ExifError, Exif, ExifReader, ExifWriter, MakerNotePolicy, Strip};
 
@@ -139,10 +138,13 @@ impl<'a> Source<'a> {
                 Vec::new()
             };
             let previews = exif.remove_previews();
-            thumbnails = self.images(&previews);
+            thumbnails = previews.image_count();
             // The previews' tags are removed properties too.
             removed = previews.entry_count();
             removed += exif.retain(|ifd, entry| keeps(ifd, entry.tag(), &surfaced));
+            // What the writer leaves out (a repeated tag's later entries
+            // among it) surfaces nothing.
+            removed += exif.remove_unwritable();
         }
         let unchanged = clean && exif == read;
         self.rewrite(exif.as_ref(), unchanged, removed, thumbnails)
@@ -255,35 +257,12 @@ impl<'a> Source<'a> {
         })
     }
 
-    /// How many images [`Exif::remove_previews`] took out: the thumbnail,
-    /// held or referenced from IFD1, each other page or SubIFD it removed,
-    /// and, outside a TIFF, image data IFD0 pointed at. The removed data
-    /// references are IFD0's outside a TIFF, which keeps its own, and IFD1's
-    /// JPEG in a TIFF.
-    fn images(&self, removed: &RemovedImages) -> usize {
-        let references = !removed.data_references.is_empty();
-        let thumbnail = removed.thumbnail.is_some()
-            || (self.is_tiff() && references)
-            || removed.ifds.iter().any(|ifd| {
-                ifd.kind() == IfdKind::Thumbnail
-                    && ifd
-                        .entries()
-                        .iter()
-                        .any(|entry| entry.tag().is_data_reference())
-            });
-        let pages = removed
-            .ifds
-            .iter()
-            .filter(|ifd| matches!(ifd.kind(), IfdKind::Chain(_) | IfdKind::SubIfd(_)))
-            .count();
-        usize::from(thumbnail) + pages + usize::from(!self.is_tiff() && references)
-    }
-
     /// Check that this container carries no metadata a decode-time strip would
     /// remove: no block outside EXIF (a duplicate EXIF block included), no
     /// preview of the pixels ([`Exif::has_previews`]: a thumbnail, another
     /// image, or outside a TIFF image data IFD0 points at), no EXIF byte that
-    /// no tag references, and no EXIF tag
+    /// no tag references, no entry the writer leaves out (a repeated tag
+    /// among them), and no EXIF tag
     /// beyond what the image needs to render and, when `fields_allowed`, what
     /// its surfaced fields read where they read it. The check run on an encoded
     /// image before it is returned.
@@ -312,6 +291,9 @@ impl<'a> Source<'a> {
         }
         if diagnostics.unreferenced() != Some(0) {
             return Err(survived("EXIF data no tag references"));
+        }
+        if exif.has_unwritable() {
+            return Err(survived("an EXIF entry the writer leaves out"));
         }
         let surfaced = if fields_allowed {
             surfaced(&exif)
@@ -389,7 +371,7 @@ fn survived(what: &str) -> Error {
 
 #[cfg(all(test, feature = "jpeg"))]
 mod tests {
-    use exifkit::ifd::Entry;
+    use exifkit::ifd::{Entry, IfdKind};
     use exifkit::tag::{self, Orientation, Tag};
     use exifkit::value::{EncodedText, Rational, Value};
 
@@ -796,6 +778,39 @@ mod tests {
         let stripped = source(&bytes).strip().expect("strip");
         assert_eq!(stripped.removed, 0);
         assert_eq!(stripped.bytes, bytes);
+    }
+
+    /// A tag repeated in one IFD surfaces its first value only: the others
+    /// go, and the output check refuses them.
+    #[test]
+    fn a_repeated_tag_keeps_only_its_first_value() {
+        let artist = |count: u32, value: &[u8; 4]| {
+            let mut entry = vec![0x3B, 0x01, 2, 0];
+            entry.extend_from_slice(&count.to_le_bytes());
+            entry.extend_from_slice(value);
+            entry
+        };
+        let mut block = b"Exif\0\0II*\0\x08\0\0\0\x02\0".to_vec();
+        block.extend(artist(2, b"A\0\0\0"));
+        block.extend(artist(4, b"Jan\0"));
+        block.extend_from_slice(&[0; 4]);
+        let bytes = with_segment(&bare_jpeg(), &segment(0xE1, &block));
+        assert_eq!(
+            source(&bytes).values().expect("values"),
+            [("Artist", "A".to_owned())]
+        );
+
+        #[cfg(feature = "codec")]
+        assert!(source(&bytes).check_stripped(true).is_err());
+
+        let reduced = source(&bytes).reduce_to_surfaced().expect("reduce");
+        assert_eq!(reduced.removed, 1);
+        assert!(!contains(&reduced.bytes, b"Jan"));
+        assert_eq!(keys(&reduced.bytes), ["Artist"]);
+        #[cfg(feature = "codec")]
+        source(&reduced.bytes)
+            .check_stripped(true)
+            .expect("a reduced image passes");
     }
 
     #[test]
