@@ -1,8 +1,9 @@
 <div align="center">
 
-<img src=".github/assets/logo.png" alt="Elide" width="104" height="104" />
-
-# Elide
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-text-dark.png" />
+  <img src=".github/assets/logo-text.png" alt="Elide" width="400" height="114" />
+</picture>
 
 **Composable, multimodal toolkit for detecting and redacting sensitive data.**
 
