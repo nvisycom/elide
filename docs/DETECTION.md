@@ -193,8 +193,9 @@ not. A bare nine-digit number is a weak social security number on its own; the
 same number a few words after the phrase "SSN:" is a much stronger one.
 
 Each pattern or dictionary declares its own context: keywords, optionally per
-language, and an anchor, another label whose match nearby counts as evidence
-(a currency beside a number). The context applies to that rule's matches only,
+language, and an anchor, another label whose match beside it counts as
+evidence (a currency beside a number, with only spaces or punctuation
+between). The context applies to that rule's matches only,
 lifting a match once for a keyword and once for an anchor, and each lift is
 recorded in the entity's audit trail. Out-of-band context that has no place in
 the payload text itself, a column header or a structural key, is surfaced to
