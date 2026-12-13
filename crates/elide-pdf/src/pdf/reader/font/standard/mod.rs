@@ -304,11 +304,6 @@ impl Standard {
         }
     }
 
-    /// The face's cap height, in thousandths of an em.
-    pub(crate) fn cap_height(self) -> Option<f64> {
-        self.face.metrics().cap_height
-    }
-
     /// The face's ascender, in thousandths of an em.
     pub(crate) fn ascender(self) -> Option<f64> {
         self.face.metrics().ascender
