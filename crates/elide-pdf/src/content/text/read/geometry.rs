@@ -14,7 +14,7 @@
 //! The vocabulary follows the PDF specification (9.4): a [`Matrix`] places text
 //! space on the page; [`TextState`] is the parametric text state the `q`/`Q`
 //! graphics-state stack saves; the text matrix and line matrix are *not* part
-//! of that state (they reset at `BT` and are set by the text- positioning
+//! of that state (they reset at `BT` and are set by the text-positioning
 //! operators), so [`Cursor`] holds them separately.
 
 use crate::pdf::reader::{Matrix, Point, Vector};

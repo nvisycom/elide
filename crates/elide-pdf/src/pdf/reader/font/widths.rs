@@ -52,7 +52,7 @@ pub(crate) enum WidthSource {
     ///
     /// Ranges are kept compact rather than expanded into `w`: a `/W` entry of
     /// the form `c_first c_last w` may name an enormous CID span (it is
-    /// document- supplied, untrusted), so expanding it per CID would let a
+    /// document-supplied, untrusted), so expanding it per CID would let a
     /// hostile font exhaust memory. They are held disjoint and sorted, so a
     /// lookup is a binary search however many the font gives.
     Composite {
