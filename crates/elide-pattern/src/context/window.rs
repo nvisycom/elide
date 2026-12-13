@@ -19,7 +19,7 @@ use std::ops::Range;
 use elide_core::modality::text::Token;
 use unicode_segmentation::UnicodeSegmentation;
 
-/// Words searched before a match for its keywords and anchors.
+/// Words searched before a match for its keywords.
 const PREFIX_WORDS: usize = 5;
 
 /// Words searched after a match. Equal to [`PREFIX_WORDS`], so trailing context

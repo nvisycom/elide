@@ -4,6 +4,8 @@
 //! not a Canadian SIN without a SIN keyword, and a number is a monetary amount,
 //! read whole, beside a currency code or symbol.
 
+use std::collections::BTreeSet;
+
 use elide_core::entity::{LabelCatalog, LabelRef, builtins};
 use elide_core::modality::text::{Text, TextData};
 use elide_core::primitive::ConfidenceThreshold;
@@ -91,6 +93,23 @@ async fn a_currency_symbol_lifts_the_amount_beside_it() {
     assert_eq!(values(&found, &currency), ["€"]);
     // A sign with no number beside it is not money.
     assert!(values(&accepted("echo $HOME").await, &currency).is_empty());
+}
+
+#[tokio::test]
+async fn a_currency_lifts_only_the_amount_beside_it() {
+    // A financial table read row by row: the per-share figures sit a few words
+    // after the dollar amounts above them, but no `$` is beside them.
+    let text = "Cash dividends paid $ 1,635 $ 1,555 $ 1,500 $ 1,431 $ 1,398 $ 1,380 \
+                Per share 2.36 2.20 2.10 2.04 2.00 1.92";
+    // The grouped and bare variants both read each amount; the detection
+    // pipeline fuses them, so the distinct values are what matter here.
+    let amounts: BTreeSet<_> = values(&accepted(text).await, &builtins::MONETARY_AMOUNT.to_ref())
+        .into_iter()
+        .collect();
+    assert_eq!(
+        amounts,
+        BTreeSet::from(["1,635", "1,555", "1,500", "1,431", "1,398", "1,380"].map(String::from))
+    );
 }
 
 /// How a number is written: its digit groups, and the separator between them.

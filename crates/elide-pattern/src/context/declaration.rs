@@ -14,7 +14,7 @@ use serde::Deserialize;
 /// keywords = ["total", "balance"]       # any language
 /// dictionaries = ["currencies"]         # plus a dictionary's terms
 /// boost = 0.5                           # lift per signal (default 0.35)
-/// anchor = { label = "currency" }       # a nearby match of this label
+/// anchor = { label = "currency" }       # a match of this label beside it
 ///
 /// [context.languages]                   # keywords for one language each
 /// en = ["card", "credit"]
@@ -84,9 +84,10 @@ impl From<Vec<String>> for RuleContext {
     }
 }
 
-/// A context [`anchor`]: a neighbouring match's `label`.
+/// A context [`anchor`]: the `label` of a match beside this one.
 ///
-/// It also names the least confidence the neighbour must carry.
+/// Beside means only spaces and punctuation lie between the two (`$ 1,635`,
+/// `5000 USD`); a match a word or more away is not an anchor. It also names the least confidence the neighbour must carry.
 /// `min_confidence` defaults to the acceptance threshold, so a bare
 /// `{ label = "currency" }` requires a confirmed neighbour.
 ///

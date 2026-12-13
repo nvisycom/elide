@@ -1,11 +1,12 @@
-//! The context pass: lift each match whose rule's keywords or anchor are found
-//! near it.
+//! The context pass: lift each match whose rule's keywords are found near it,
+//! or whose anchor sits beside it.
 
 use std::ops::Range;
 
 use elide_core::modality::text::Token;
 use elide_core::primitive::{Confidence, LanguageTag};
 use hipstr::HipStr;
+use unicode_segmentation::UnicodeSegmentation;
 
 use super::compiled::CompiledContext;
 use super::matching::{KeywordMatcher, KeywordSet, is_whole_word};
@@ -127,7 +128,6 @@ impl Booster<'_> {
                 if anchored[target] {
                     continue;
                 }
-                let window = self.window_bounds(&m.range);
                 let found =
                     neighbours
                         .iter()
@@ -136,8 +136,7 @@ impl Booster<'_> {
                             other != target
                                 && *label == anchor.label
                                 && *confidence >= anchor.min_confidence
-                                && window.start <= span.start
-                                && span.end <= window.end
+                                && beside(self.around.text, &m.range, span)
                         });
                 if !found {
                     continue;
@@ -225,13 +224,18 @@ impl Booster<'_> {
             Window::new(text, tokens, offset)
         }
     }
+}
 
-    /// The byte range of the window around `range`, for testing whether an
-    /// anchor neighbour falls inside it.
-    fn window_bounds(&self, range: &Range<usize>) -> Range<usize> {
-        let window = self.window(range);
-        window.offset..window.offset + window.text.len()
-    }
+/// Whether `a` and `b` sit beside each other in `text`: they overlap or touch,
+/// or only spaces and punctuation lie between them.
+///
+/// An anchor is adjacency evidence (`$ 1,635`, `5000 USD`), so a neighbour a
+/// word or more away does not count: in a table read row by row, the `$` of
+/// one row's amount is not evidence for the bare number below it.
+fn beside(text: &str, a: &Range<usize>, b: &Range<usize>) -> bool {
+    let gap = a.end.min(b.end)..a.start.max(b.start);
+    text.get(gap)
+        .is_none_or(|gap| gap.unicode_words().next().is_none())
 }
 
 #[cfg(test)]
@@ -382,7 +386,7 @@ mod tests {
     }
 
     #[test]
-    fn an_anchor_in_the_window_lifts_the_match() {
+    fn an_anchor_beside_the_match_lifts_it() {
         let contexts = [compile(&anchored("currency", 0.35))];
         let mut matches = [
             raw("monetary_amount", 0..4, 0.1, Some(0)),
@@ -394,6 +398,37 @@ mod tests {
         assert_eq!(matches[1].confidence, Confidence::new(0.5).unwrap());
         assert_eq!(boosts[0].keyword, "currency");
         assert!(boosts[0].hint.is_none() && boosts[0].keyword_range.is_none());
+    }
+
+    #[test]
+    fn an_anchor_across_punctuation_lifts_the_match() {
+        let contexts = [compile(&anchored("currency", 0.35))];
+        let mut matches = [
+            raw("monetary_amount", 3..8, 0.1, Some(0)),
+            raw("currency", 0..1, 0.5, None),
+        ];
+        run(&around("$ (1,635)"), &mut matches, &contexts);
+
+        assert!(matches[0].confidence.get() > 0.1);
+    }
+
+    #[test]
+    fn an_anchor_a_word_away_does_not_lift() {
+        // A table read row by row: the `$` of the row above is a few words
+        // before the per-share figure, but not beside it.
+        let contexts = [compile(&anchored("currency", 0.35))];
+        //          0         1         2
+        //          0123456789012345678901234
+        let text = "$ 1,380 Per share 2.36";
+        let mut matches = [
+            raw("monetary_amount", 2..7, 0.3, Some(0)),
+            raw("currency", 0..1, 0.5, None),
+            raw("monetary_amount", 18..22, 0.2, Some(0)),
+        ];
+        run(&around(text), &mut matches, &contexts);
+
+        assert!(matches[0].confidence.get() > 0.3);
+        assert_eq!(matches[2].confidence, Confidence::new(0.2).unwrap());
     }
 
     #[test]

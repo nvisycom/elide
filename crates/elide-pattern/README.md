@@ -64,8 +64,9 @@ The crate holds:
   with a builder. A pattern holds regex `Variant`s, each with a score and an
   optional validator; a dictionary holds literal `Term`s, loaded from a list or
   a CSV, scored uniformly or per column.
-- **`context`** — a rule's `[context]`: keywords, per language or in any, and
-  an anchor label, that raise a nearby match's confidence. Keywords match as
+- **`context`** — a rule's `[context]`: keywords, per language or in any,
+  that raise a nearby match's confidence, and an anchor label whose match
+  beside it does too. Keywords match as
   case-insensitive substrings (`SubstringMatcher`), or by lemma when the text
   was tokenized (`LemmaMatcher`).
 - **`validators`** — checksum and structure checks (Luhn, IBAN, national IDs
