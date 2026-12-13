@@ -313,6 +313,34 @@ impl Schema {
     pub fn json_schema<T: StoredSchema>(&self, generator: &mut SchemaGenerator) -> Json {
         T::schema(self, generator)
     }
+
+    /// The JSON schema of a [`PartEntity`] in a report this registry reads: a
+    /// union with an arm for each registered modality, discriminated on
+    /// `modality`, each carrying that modality's entity.
+    ///
+    /// The [`JsonSchema`] impl of [`PartEntity`] describes what a [`builtin`]
+    /// schema reads.
+    ///
+    /// ```
+    /// use elide_core::modality::text::Text;
+    /// use elide_engine::schema::Schema;
+    /// use schemars::SchemaGenerator;
+    ///
+    /// let schema = Schema::new().with_modality::<Text>();
+    /// let json = schema.part_entity_schema(&mut SchemaGenerator::default());
+    /// let mapping = &json.as_value()["discriminator"]["mapping"];
+    /// assert_eq!(mapping.as_object().unwrap().len(), 1);
+    /// ```
+    ///
+    /// [`PartEntity`]: crate::report::PartEntity
+    /// [`JsonSchema`]: schemars::JsonSchema
+    /// [`builtin`]: Self::builtin
+    #[cfg(feature = "schema")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "schema")))]
+    #[must_use]
+    pub fn part_entity_schema(&self, generator: &mut SchemaGenerator) -> Json {
+        json::part_entity(self, generator)
+    }
 }
 
 /// Run `seed` over `deserializer`, a malformed payload an error of kind
