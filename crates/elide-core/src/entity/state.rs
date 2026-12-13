@@ -1,4 +1,4 @@
-//! [`State`]: what an [`Entity`] says, as its trail records it.
+//! [`EntityState`]: what an [`Entity`] says, as its trail records it.
 //!
 //! [`Entity`]: super::Entity
 
@@ -17,6 +17,15 @@ use crate::primitive::{Confidence, LanguageTag};
 
 /// What an entity says, read from its trail: set at its origin, and changed by
 /// each later event on its line.
+///
+/// An [`Entity`] is its id, this state, and the trail it is read from; read it
+/// with [`Entity::state`]. It changes only as the entity records events, so it
+/// always agrees with the trail. It serializes as the entity's own form does
+/// between its `id` and its `audit`, so a form defined elsewhere can flatten it
+/// and carry every field the entity has.
+///
+/// [`Entity`]: super::Entity
+/// [`Entity::state`]: super::Entity::state
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
@@ -26,9 +35,12 @@ use crate::primitive::{Confidence, LanguageTag};
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(
     feature = "schema",
-    schemars(bound = "M: schemars::JsonSchema, M::Location: schemars::JsonSchema")
+    schemars(
+        bound = "M: schemars::JsonSchema, M::Location: schemars::JsonSchema",
+        rename = "{M}EntityState"
+    )
 )]
-pub(crate) struct State<M: Modality> {
+pub struct EntityState<M: Modality> {
     /// What kind of sensitive information this is (resolved via a
     /// [`LabelCatalog`]).
     ///
@@ -86,7 +98,44 @@ pub(crate) struct State<M: Modality> {
     pub(crate) recognized_range: Option<Range<usize>>,
 }
 
-impl<M: Modality> State<M> {
+impl<M: Modality> EntityState<M> {
+    /// What kind of sensitive information the entity is.
+    #[must_use]
+    pub fn label(&self) -> &LabelRef {
+        &self.label
+    }
+
+    /// Where the entity sits in its medium.
+    #[must_use]
+    pub fn location(&self) -> &M::Location {
+        &self.location
+    }
+
+    /// The entity's confidence, the confidence of its trail's last event.
+    #[must_use]
+    pub fn confidence(&self) -> Confidence {
+        self.confidence
+    }
+
+    /// The coreference cluster the entity is one mention of, if resolved.
+    #[must_use]
+    pub fn coref(&self) -> Option<&EntityCoRef> {
+        self.coref.as_ref()
+    }
+
+    /// The language of the entity's surrounding text, if resolved.
+    #[must_use]
+    pub fn language(&self) -> Option<&LanguageTag> {
+        self.language.as_ref()
+    }
+
+    /// Where the entity matched in the text it was recognized in, the key back
+    /// into an OCR layout or a transcript.
+    #[must_use]
+    pub fn recognized_range(&self) -> Option<&Range<usize>> {
+        self.recognized_range.as_ref()
+    }
+
     /// An entity's state at its origin: `label` at `location`, with
     /// `confidence`, and nothing else known yet.
     pub(crate) fn new(label: LabelRef, location: M::Location, confidence: Confidence) -> Self {
@@ -156,5 +205,30 @@ impl<M: Modality> State<M> {
             && self.coref == other.coref
             && self.language == other.language
             && self.recognized_range == other.recognized_range
+    }
+}
+
+#[cfg(all(test, feature = "serde"))]
+mod tests {
+    use serde_json::Value;
+
+    use crate::entity::Entity;
+    use crate::modality::text::Text;
+
+    /// The state serializes as the entity does between its `id` and its
+    /// `audit`, so a form that flattens it carries every field the entity has.
+    #[test]
+    fn the_state_serializes_as_the_entity_does_without_id_and_audit() {
+        let entity =
+            Entity::<Text>::fixture("EMAIL_ADDRESS", 0..4).with_language("en".parse().unwrap());
+
+        let Value::Object(mut whole) = serde_json::to_value(&entity).unwrap() else {
+            panic!("an entity serializes as an object");
+        };
+        whole.remove("id");
+        whole.remove("audit");
+        let state = serde_json::to_value(entity.state()).unwrap();
+
+        assert_eq!(state, Value::Object(whole));
     }
 }
