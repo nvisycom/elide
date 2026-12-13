@@ -163,31 +163,33 @@ and this project adheres to
 
 #### Review
 
-- A `Report` and an `AppliedReport` are read the same way, through `parts()`,
-  a `Parts` view keyed by `PartId`, each part's path in the document (the
+- A `Report` and an `AppliedReport` are read the same way, through `parts()`, a
+  `Parts` view keyed by `PartId`, each part's path in the document (the
   document's own content at `PartId::root`, the empty path): `get` returns a
   typed `Part` (`entities`, `entity`, `suppressed`, `unsuppressed`), `entity`
-  finds an entity by id in any part, `ids` lists each part with its modality
-  in path order (a part before the parts nested in it), `entities` walks every
-  part's entities without naming their modality (`EntityView`: id, label,
-  confidence, coreference, whether detection dropped it and whether it is
-  suppressed, and each audit event's
-  `AuditKindTag`, actor, the label it names, the pattern or model that
-  matched, a reviewer's decision, confidence, timestamp, and attribution, read
-  as walked, over the whole trail, along the entity's line, or as its
-  detections: each recognition, flagged item, or reviewer's inclusion fused
-  into it), `reviewers`
-  names every reviewer who included an entity or decided about one, `stripped`
-  and `stripped_from` read the hidden content stripped, `charsets` the charset
-  each text part not in UTF-8 was read in, and `unanalyzed` each part no
-  pipeline analyzed, with its modality, passed through as it was. A
-  report records what its last walk saw (`policy`, `format`, and the engine's
-  version, `engine`) and how far its analysis reached: the labels the request
-  put in scope (`in_scope`, its vocabulary, not what anything could find),
-  each modality analyzed with the recognizers and enrichers that ran
-  (`analyzed`; a modality with none had nothing search it), and the parts left
-  unanalyzed. Only an analysis records coverage, and applying the report
-  carries it as it was. Its digest covers all of them
+  finds an entity by id in any part, `find` finds one by id alone without naming
+  its modality, `ids` lists each part with its modality in path order (a part
+  before the parts nested in it), `entities` walks every part's entities without
+  naming their modality, each a `PartEntity` (its part, its modality, and the
+  entity, serialized as `{ id, modality, entity }` with the entity as the report
+  writes it and described by `Schema::part_entity_schema`; the entity read as an
+  `EntityView`: id, label, confidence, coreference, whether detection dropped it
+  and whether it is suppressed, and each audit event's `AuditKindTag`, actor,
+  the label it names, the pattern or model that matched, a reviewer's decision,
+  confidence, timestamp, and attribution, read as walked, over the whole trail,
+  along the entity's line, or as its detections: each recognition, flagged item,
+  or reviewer's inclusion fused into it), `reviewers` names every reviewer who
+  included an entity or decided about one, `stripped` and `stripped_from` read
+  the hidden content stripped, `charsets` the charset each text part not in
+  UTF-8 was read in, and `unanalyzed` each part no pipeline analyzed, with its
+  modality, passed through as it was. A report records what its last walk saw
+  (`policy`, `format`, and the engine's version, `engine`) and how far its
+  analysis reached: the labels the request put in scope (`in_scope`, its
+  vocabulary, not what anything could find), each modality analyzed with the
+  recognizers and enrichers that ran (`analyzed`; a modality with none had
+  nothing search it), and the parts left unanalyzed. Only an analysis records
+  coverage, and applying the report carries it as it was. Its digest covers all
+  of them
 - A reviewer's decisions are a `Review`, made against one version of a
   report and applied by `Orchestrator::review`: `include`, `relabel`,
   `relocate`, `suppress`, `suppress_within`, and `confirm`, each with its

@@ -426,12 +426,12 @@ mod tests {
             .entities()
             .map(|found| {
                 let kinds: Vec<AuditKindTag> =
-                    found.entity.events().map(|event| event.tag()).collect();
+                    found.entity().events().map(|event| event.tag()).collect();
                 (
-                    found.part.to_string(),
-                    found.modality,
-                    found.entity.label().as_str().to_owned(),
-                    found.entity.is_suppressed(),
+                    found.part().to_string(),
+                    found.modality(),
+                    found.entity().label().as_str().to_owned(),
+                    found.entity().is_suppressed(),
                     kinds,
                 )
             })
@@ -461,7 +461,7 @@ mod tests {
         );
 
         let first = report.parts().entities().next().unwrap();
-        let events: Vec<_> = first.entity.events().collect();
+        let events: Vec<_> = first.entity().events().collect();
         assert_eq!(
             events[0].label().map(LabelRef::as_str),
             Some("EMAIL_ADDRESS")

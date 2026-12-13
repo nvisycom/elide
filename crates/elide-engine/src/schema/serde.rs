@@ -1,6 +1,8 @@
 //! The serde wire form for the analysis views: the `Serialize` impls of
 //! [`Report`] and [`Artifacts`], and the seed visitors that reconstruct them,
-//! and a [`Review`], from their `{ parts: [..] }` wire shape.
+//! and a [`Review`], from their `{ parts: [..] }` wire shape. A [`PartEntity`]
+//! serializes as one such part entry, `{ id, modality, entity }`, holding its
+//! entity as the report writes it.
 //!
 //! The serialized report is the part-list
 //! `{ id, source, parts: [ { id, modality, X } ] }` view a review layer
@@ -30,6 +32,7 @@
 //!
 //! [`Report`]: crate::report::Report
 //! [`Artifacts`]: crate::report::Artifacts
+//! [`PartEntity`]: crate::report::PartEntity
 //! [`modality`]: elide_core::modality::Modality::NAME
 
 use std::collections::{BTreeMap, HashSet};
@@ -51,7 +54,8 @@ use super::registry::{ModalityEntry, Parser, Schema};
 use crate::PartId;
 use crate::report::{
     Analyzed, AppliedReport, ArtifactGroup, Artifacts, CharsetItem, CharsetRecord, Coverage,
-    EntityGroup, ModalityTag, Report, StrippedItem, StrippedRecord, WalkRecord,
+    EntityGroup, ErasedEntity, ModalityTag, PartEntity, Report, StrippedItem, StrippedRecord,
+    WalkRecord,
 };
 use crate::review::{EditGroup, Review};
 
@@ -72,6 +76,28 @@ struct PartEntry<'a> {
     id: &'a PartId,
     modality: &'static str,
     entities: Erased<'a, dyn EntityGroup>,
+}
+
+/// A part's entity on the wire: the part it sits in, its modality, and the
+/// entity as the report writes it.
+#[derive(serde::Serialize)]
+#[serde(rename = "PartEntity")]
+struct PartEntityWire<'a> {
+    id: &'a PartId,
+    modality: &'static str,
+    entity: Erased<'a, ErasedEntity<'a>>,
+}
+
+impl Serialize for PartEntity<'_> {
+    /// Serialize to `{ id: [seg..], modality, entity }`.
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        PartEntityWire {
+            id: self.part(),
+            modality: self.modality(),
+            entity: Erased(self.erased),
+        }
+        .serialize(serializer)
+    }
 }
 
 /// One part of an artifact set on the wire. `modality` tags which `M::Artifact`
@@ -828,13 +854,19 @@ impl<'de> Visitor<'de> for ReviewSeed<'_> {
 mod tests {
     use elide_codec::content::CharsetSource;
     use elide_core::ErrorKind;
+    #[cfg(feature = "schema")]
+    use elide_core::audit::AuditEvent;
     use elide_core::audit::AuditHash;
+    #[cfg(feature = "schema")]
+    use elide_core::audit::detection::Dropped;
     use elide_core::audit::review::{Manual, ManualIntent};
     use elide_core::entity::{Entity, LabelRef};
     use elide_core::modality::metadata::Metadata;
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::modality::{Modality, ModalityArtifact};
     use elide_core::primitive::ComponentId;
+    #[cfg(feature = "schema")]
+    use elide_core::primitive::Confidence;
     #[cfg(feature = "schema")]
     use elide_core::redaction::Attribution;
     use elide_core::redaction::{Disposition, HiddenContent, HiddenContentPolicy};
@@ -1257,6 +1289,50 @@ mod tests {
                 panic!("serialized report does not match its schema: {e}\n{json:#}");
             }
         }
+    }
+
+    /// The part-entity drift guard, mirroring the report's: an entity found by
+    /// its id serializes as one part entry holding the entity exactly as the
+    /// report writes it, and validates against `schema_for!(PartEntity)`,
+    /// whether a recognizer found it, a reviewer included it, or detection
+    /// dropped it.
+    #[cfg(feature = "schema")]
+    #[test]
+    fn part_entities_serialize_as_the_report_writes_them() {
+        let schema = serde_json::to_value(schemars::schema_for!(PartEntity)).unwrap();
+        // A detection dropped is still found: its trail says why.
+        let mut dropped = Entity::fixture("PERSON_NAME", 5..9);
+        dropped.record(AuditEvent::new(
+            Confidence::MAX,
+            Dropped::rejected(ComponentId::new("threshold", "1")),
+        ));
+        let entities = vec![
+            Entity::fixture("EMAIL_ADDRESS", 0..4),
+            source_only_entity("US_SSN"),
+            dropped,
+        ];
+        let nested = doc().child("word/media/image1.png");
+        let report = Report::new(SOURCE)
+            .insert_part::<Text>(doc(), entities.clone())
+            .insert_part::<Text>(nested.clone(), vec![Entity::fixture("PHONE_NUMBER", 0..4)]);
+
+        for entity in &entities {
+            let found = report.parts().find(entity.id()).unwrap();
+            assert_eq!(found.part(), &doc());
+            assert_eq!(found.modality(), "text");
+            assert_eq!(found.entity().id(), entity.id());
+            assert_eq!(found.entity().is_dropped(), entity.is_dropped());
+
+            let json = serde_json::to_value(found).unwrap();
+            if let Err(e) = jsonschema::validate(&schema, &json) {
+                panic!("serialized part entity does not match its schema: {e}\n{json:#}");
+            }
+            assert_eq!(json["id"], serde_json::json!([]));
+            assert_eq!(json["entity"], serde_json::to_value(entity).unwrap());
+        }
+        let nested_id = report.parts().get::<Text>(&nested).unwrap().entities()[0].id();
+        assert_eq!(report.parts().find(nested_id).unwrap().part(), &nested);
+        assert!(report.parts().find(Uuid::now_v7()).is_none());
     }
 
     /// The review-side drift guard, mirroring the report's: a serialized

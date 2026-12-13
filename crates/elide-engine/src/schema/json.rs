@@ -22,8 +22,12 @@
 //! and then the union has no discriminator, which can only map to references. A
 //! modality with nothing to enrich has no artifact arm.
 //!
+//! A [`PartEntity`], one entity of a part, is a single such entry carrying its
+//! `entity`, with an arm (`TextEntityPart`, ...) per modality.
+//!
 //! The [`JsonSchema`] impls describe what [`Schema::builtin`] reads;
-//! [`Schema::json_schema`] describes what any other registry reads.
+//! [`Schema::json_schema`] and [`Schema::part_entity_schema`] describe what
+//! any other registry reads.
 //!
 //! A round-trip test (in [`serde`]'s test module) validates each serialized
 //! wire form against its schema, turning any drift into a failing test rather
@@ -32,6 +36,7 @@
 //! [`Report`]: crate::report::Report
 //! [`Review`]: crate::review::Review
 //! [`Artifacts`]: crate::report::Artifacts
+//! [`PartEntity`]: crate::report::PartEntity
 //! [`serde`]: super::serde
 
 use std::any::TypeId;
@@ -47,7 +52,9 @@ use serde_json::{Map, Value};
 
 use super::{Schema, SerdeModality};
 use crate::PartId;
-use crate::report::{Analyzed, AppliedReport, Artifacts, CharsetItem, Report, StrippedItem};
+use crate::report::{
+    Analyzed, AppliedReport, Artifacts, CharsetItem, PartEntity, Report, StrippedItem,
+};
 use crate::review::{Edit, Review};
 
 /// How a registered modality describes its part arms, one per wire form.
@@ -56,6 +63,7 @@ pub(super) struct Describe {
     report: fn(&mut SchemaGenerator) -> Json,
     review: fn(&mut SchemaGenerator) -> Json,
     artifact: fn(&mut SchemaGenerator) -> Option<Json>,
+    entity: fn(&mut SchemaGenerator) -> Json,
 }
 
 impl Describe {
@@ -70,6 +78,7 @@ impl Describe {
                 (TypeId::of::<M::Artifact>() != TypeId::of::<NoArtifact>())
                     .then(|| generator.subschema_for::<Arm<ArtifactPart, M>>())
             },
+            entity: |generator| generator.subschema_for::<Arm<EntityPart, M>>(),
         }
     }
 }
@@ -124,6 +133,18 @@ impl<M: SerdeModality> Carries<M> for ArtifactPart {
 
     fn field(generator: &mut SchemaGenerator) -> Json {
         generator.subschema_for::<M::Artifact>()
+    }
+}
+
+/// A [`PartEntity`] carries its one `entity`.
+enum EntityPart {}
+
+impl<M: SerdeModality> Carries<M> for EntityPart {
+    const FIELD: &'static str = "entity";
+    const FORM: &'static str = "Entity";
+
+    fn field(generator: &mut SchemaGenerator) -> Json {
+        generator.subschema_for::<Entity<M>>()
     }
 }
 
@@ -247,6 +268,13 @@ pub(super) fn review(registry: &Schema, generator: &mut SchemaGenerator) -> Json
     })
 }
 
+/// The schema of a [`PartEntity`] of a part `registry` reads.
+pub(super) fn part_entity(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
+    union(registry, generator, |describe, generator| {
+        Some((describe.entity)(generator))
+    })
+}
+
 /// The schema of an [`Artifacts`] whose parts `registry` reads.
 pub(super) fn artifact_set(registry: &Schema, generator: &mut SchemaGenerator) -> Json {
     let part = union(registry, generator, |describe, generator| {
@@ -331,6 +359,20 @@ impl JsonSchema for Report {
     }
 }
 
+impl JsonSchema for PartEntity<'_> {
+    fn schema_name() -> Cow<'static, str> {
+        "PartEntity".into()
+    }
+
+    fn schema_id() -> Cow<'static, str> {
+        concat!(module_path!(), "::PartEntity").into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Json {
+        Schema::builtin().part_entity_schema(generator)
+    }
+}
+
 impl JsonSchema for Review {
     fn schema_name() -> Cow<'static, str> {
         "Review".into()
@@ -382,6 +424,14 @@ mod tests {
         (schema["properties"]["parts"]["items"].clone(), definitions)
     }
 
+    /// The [`PartEntity`] union as `registry` describes it, with the
+    /// definitions it refers to, generated under `settings`.
+    fn entity_union(registry: &Schema, settings: SchemaSettings) -> (Value, Map<String, Value>) {
+        let mut generator = settings.into_generator();
+        let schema = registry.part_entity_schema(&mut generator).to_value();
+        (schema, generator.take_definitions(true))
+    }
+
     /// Whether definitions live under `$defs` or, as an OpenAPI 3.1 document
     /// keeps them, under `components/schemas`, each wire form's union maps
     /// every arm's `modality` to a reference that resolves to that arm, so a
@@ -398,7 +448,8 @@ mod tests {
             for (union, definitions) in [
                 parts_union::<Report>(&registry, settings.clone()),
                 parts_union::<Review>(&registry, settings.clone()),
-                parts_union::<Artifacts>(&registry, settings),
+                parts_union::<Artifacts>(&registry, settings.clone()),
+                entity_union(&registry, settings),
             ] {
                 let discriminator = &union["discriminator"];
                 assert_eq!(discriminator["propertyName"], "modality", "{union:#}");

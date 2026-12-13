@@ -4,6 +4,7 @@
 //! [`AppliedReport`]: super::AppliedReport
 
 use std::collections::BTreeSet;
+use std::fmt;
 
 use elide_core::entity::{Entity, EntityView};
 use elide_core::modality::Modality;
@@ -11,7 +12,7 @@ use elide_core::{Error, Result};
 use uuid::Uuid;
 
 use super::detected::Report;
-use super::group::EntityGroup;
+use super::group::{EntityGroup, ErasedEntity};
 use super::part::Part;
 use super::walk::{CharsetItem, StrippedItem};
 use crate::PartId;
@@ -90,19 +91,34 @@ impl<'r> Parts<'r> {
     ///
     /// For what does not depend on the modality (an entity's id, label,
     /// confidence, its trail's kinds and actors), so a reader walks every
-    /// modality the report holds, one added later too, without listing them. A
-    /// location depends on the modality; read it through [`get`].
+    /// modality the report holds, one added later too, without listing them.
+    /// Each serializes as the report writes it; to read its location as its
+    /// type, go through [`get`].
     ///
     /// [`get`]: Self::get
     pub fn entities(self) -> impl Iterator<Item = PartEntity<'r>> {
         self.report.parts.iter().flat_map(|(part, group)| {
             let modality = group.modality_name();
-            group.views().map(move |entity| PartEntity {
+            group.entries().map(move |(entity, erased)| PartEntity {
                 part,
                 modality,
                 entity,
+                erased,
             })
         })
+    }
+
+    /// The entity with [`id`] in any part, read without naming its modality.
+    ///
+    /// For a caller that holds only an entity's id. It finds every entity the
+    /// report holds, one detection dropped too, whose trail says why. To read
+    /// it as its type, go through [`entity`].
+    ///
+    /// [`id`]: Entity::id
+    /// [`entity`]: Self::entity
+    #[must_use]
+    pub fn find(self, id: Uuid) -> Option<PartEntity<'r>> {
+        self.entities().find(|part| part.entity().id() == id)
     }
 
     /// Every reviewer who included an entity or decided about one, by the id
@@ -110,7 +126,7 @@ impl<'r> Parts<'r> {
     pub fn reviewers(self) -> BTreeSet<&'r str> {
         let mut reviewers = BTreeSet::new();
         for part in self.entities() {
-            reviewers.extend(part.entity.events().filter_map(|event| event.reviewer()));
+            reviewers.extend(part.entity().events().filter_map(|event| event.reviewer()));
         }
         reviewers
     }
@@ -178,15 +194,54 @@ impl<'r> Parts<'r> {
 }
 
 /// An entity of a report's part, read without naming its modality: by
-/// [`Parts::entities`].
-#[derive(Debug, Clone)]
+/// [`Parts::entities`] and [`Parts::find`].
+///
+/// It reads the part the entity sits in, the entity's modality, and the entity
+/// itself. It serializes as `{ id, modality, entity }`: the part's [`PartId`],
+/// its modality's name, and the entity as the report writes it, its audit
+/// trail included. [`Schema::part_entity_schema`] describes that form.
+///
+/// [`Schema::part_entity_schema`]: crate::schema::Schema::part_entity_schema
+#[derive(Clone, Copy)]
 pub struct PartEntity<'r> {
     /// The part it was found in.
-    pub part: &'r PartId,
+    part: &'r PartId,
     /// Its modality's name ([`Modality::NAME`]).
-    pub modality: &'static str,
+    modality: &'static str,
     /// The entity.
-    pub entity: EntityView<'r>,
+    entity: EntityView<'r>,
+    /// The entity, to serialize as the report writes it.
+    pub(crate) erased: &'r ErasedEntity<'r>,
+}
+
+impl<'r> PartEntity<'r> {
+    /// The part the entity sits in.
+    #[must_use]
+    pub fn part(&self) -> &'r PartId {
+        self.part
+    }
+
+    /// The entity's modality's name ([`Modality::NAME`]).
+    #[must_use]
+    pub fn modality(&self) -> &'static str {
+        self.modality
+    }
+
+    /// The entity, read without naming its modality.
+    #[must_use]
+    pub fn entity(&self) -> EntityView<'r> {
+        self.entity
+    }
+}
+
+impl fmt::Debug for PartEntity<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PartEntity")
+            .field("part", &self.part)
+            .field("modality", &self.modality)
+            .field("entity", &self.entity)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The entities of `part` (keyed `id`), as modality `M`.
@@ -195,4 +250,17 @@ fn typed<'p, M: Modality>(id: &PartId, part: &'p dyn EntityGroup) -> Result<&'p 
         .downcast_ref::<Vec<Entity<M>>>()
         .map(Vec::as_slice)
         .ok_or_else(|| Error::not_found(format!("part `{id}` is not {}", M::NAME)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A part's entity can cross threads and be held across an `.await` in a
+    /// `Send` future, as its part, modality, and view can on their own.
+    #[test]
+    fn a_part_entity_is_send_and_sync() {
+        fn send_sync<T: Send + Sync>() {}
+        send_sync::<PartEntity<'_>>();
+    }
 }

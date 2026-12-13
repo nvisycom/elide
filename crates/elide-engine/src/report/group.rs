@@ -81,6 +81,10 @@ where
     }
 }
 
+/// An entity of any modality, to serialize as the report writes it. It keeps
+/// the group's `Send + Sync`, so what holds one can cross threads.
+pub(crate) type ErasedEntity<'a> = dyn erased_serde::Serialize + Send + Sync + 'a;
+
 /// A group of one modality's entities, a `Vec<Entity<M>>` behind one type.
 pub(crate) trait EntityGroup: ErasedGroup {
     /// Each entity's [`digest`], ordered by entity id.
@@ -89,8 +93,9 @@ pub(crate) trait EntityGroup: ErasedGroup {
     fn digests(&self) -> Vec<AuditDigest>;
     /// Each entity's id.
     fn ids(&self) -> Vec<Uuid>;
-    /// Each entity read without naming its modality, in the group's order.
-    fn views(&self) -> Box<dyn Iterator<Item = EntityView<'_>> + '_>;
+    /// Each entity in the group's order, read without naming its modality,
+    /// and to serialize as it is.
+    fn entries(&self) -> Box<dyn Iterator<Item = (EntityView<'_>, &ErasedEntity<'_>)> + '_>;
     /// Record the group, the entities of `part`, on `certificate`.
     fn certify(&self, part: &PartId, certificate: &mut Certificate);
 }
@@ -109,8 +114,11 @@ where
         self.iter().map(Entity::id).collect()
     }
 
-    fn views(&self) -> Box<dyn Iterator<Item = EntityView<'_>> + '_> {
-        Box::new(self.iter().map(Entity::view))
+    fn entries(&self) -> Box<dyn Iterator<Item = (EntityView<'_>, &ErasedEntity<'_>)> + '_> {
+        Box::new(
+            self.iter()
+                .map(|entity| (entity.view(), entity as &ErasedEntity<'_>)),
+        )
     }
 
     fn certify(&self, part: &PartId, certificate: &mut Certificate) {
