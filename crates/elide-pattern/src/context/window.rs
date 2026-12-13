@@ -46,14 +46,14 @@ pub(super) fn word_window(text: &str, range: Range<usize>) -> (&str, usize) {
     // The prefix side iterates from the *end* (the iterator is double-ended), so
     // it visits at most `PREFIX_WORDS` words rather than segmenting the whole
     // prefix, which would re-scan a growing span per entity (quadratic in
-    // document size).
+    // document size). With fewer words than that it runs to the start of the
+    // text, as the suffix side runs to its end, so a sign before the first
+    // word (the `$` of a leading `$5`) is still in the window.
     let prefix_byte = prefix_text
         .unicode_word_indices()
         .rev()
-        .take(PREFIX_WORDS)
-        .last()
-        .map(|(idx, _)| idx)
-        .unwrap_or(start.min(text.len()));
+        .nth(PREFIX_WORDS - 1)
+        .map_or(0, |(idx, _)| idx);
 
     let suffix_byte = if SUFFIX_WORDS == 0 {
         end.min(text.len())

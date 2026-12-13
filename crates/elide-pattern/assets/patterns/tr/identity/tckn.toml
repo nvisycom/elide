@@ -1,6 +1,9 @@
 # Turkish T.C. Kimlik No (TCKN): 11-digit national identifier
 # issued by Nüfus ve Vatandaşlık İşleri (NVI) with a two-step
 # weighted checksum. Required on KVKK compliance forms.
+#
+# About one in a hundred 11-digit numbers passes, so it scores below the acceptance threshold and needs a keyword
+# nearby to clear it.
 
 name = "tr-tckn"
 labels = ["government_id"]
@@ -22,5 +25,5 @@ keywords = [
 
 [[variants]]
 regex = '\b[1-9]\d{10}\b'
-score = 0.4
+score = 0.3
 validator = "tr.tckn"

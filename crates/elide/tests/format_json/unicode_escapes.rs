@@ -27,8 +27,13 @@ async fn unicode_escapes_survive_and_ascii_pii_redacts() -> Result<()> {
     assert_label_present!(outcome.entities, builtins::EMAIL_ADDRESS.to_ref());
     assert_pii_removed!(out, "alice.johnson@example.com");
 
-    // The `\uXXXX` escapes are preserved literally, not decoded to `é`/`,`/`€`.
-    assert_content_preserved!(out, "Caf\\u00e9 r\\u00e9sum\\u00e9", "\\u2014", "5\\u20ac",);
+    // The `\uXXXX` escapes are preserved literally, not decoded to `é`/`—`.
+    assert_content_preserved!(out, "Caf\\u00e9 r\\u00e9sum\\u00e9", "\\u2014");
+    // Detection reads the decoded value, so the escaped `€` (`5€`) is money and
+    // goes with the amount beside it.
+    assert_label_present!(outcome.entities, builtins::MONETARY_AMOUNT.to_ref());
+    assert_label_present!(outcome.entities, builtins::CURRENCY.to_ref());
+    assert_pii_removed!(out, "5\\u20ac");
     Ok(())
 }
 

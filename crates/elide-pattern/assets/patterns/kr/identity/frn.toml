@@ -22,8 +22,9 @@ regex = '\b\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])-[5-8]\d{6}\b'
 score = 0.5
 validator = "kr.frn"
 
-# Glued rendering.
+# Glued rendering: a bare 13-digit run, which needs a keyword nearby to
+# clear the acceptance threshold.
 [[variants]]
 regex = '\b\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[5-8]\d{6}\b'
-score = 0.4
+score = 0.3
 validator = "kr.frn"

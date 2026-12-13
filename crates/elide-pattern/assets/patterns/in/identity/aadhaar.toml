@@ -1,6 +1,10 @@
 # Indian Aadhaar number: 12-digit ID issued by UIDAI. Leading
 # digit ≥ 2 (UIDAI reserves 0xx and 1xx); the number must not be
 # a palindrome; Verhoeff checksum.
+#
+# About one in thirteen 12-digit numbers passes, and `NNNN NNNN NNNN`
+# is also how cards and account numbers are written, so it scores below the acceptance threshold and needs a keyword
+# nearby to clear it.
 
 name = "in-aadhaar"
 labels = ["government_id"]
@@ -17,12 +21,12 @@ keywords = [
 
 [[variants]]
 regex = '\b[2-9]\d{3}\s\d{4}\s\d{4}\b'
-score = 0.4
+score = 0.3
 validator = "in.aadhaar"
 
 [[variants]]
 regex = '\b[2-9]\d{3}-\d{4}-\d{4}\b'
-score = 0.4
+score = 0.3
 validator = "in.aadhaar"
 
 [[variants]]

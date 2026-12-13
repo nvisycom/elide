@@ -1,6 +1,9 @@
 # German Steueridentifikationsnummer (Steuer-IdNr): 11-digit
 # lifetime tax identifier per Bundeszentralamt für Steuern.
 # Check digit at pos 11 via ISO 7064 Mod 11, 10. No leading zero.
+#
+# About one in fourteen 11-digit numbers passes, so it scores below the acceptance threshold and needs a keyword
+# nearby to clear it.
 
 name = "de-tax-id"
 labels = ["tax_id"]
@@ -22,5 +25,5 @@ keywords = [
 
 [[variants]]
 regex = '\b[1-9]\d{10}\b'
-score = 0.4
+score = 0.3
 validator = "de.tax_id"

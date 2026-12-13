@@ -1,6 +1,9 @@
 # Polish kod pocztowy: NN-NNN format introduced by Poczta Polska
 # in 1973. The first two digits encode the postal region (00-99,
 # all values are assigned).
+#
+# No checksum, and `NN-NNN` is any range or reference (`10-100`), so it scores below the acceptance threshold and needs a keyword
+# nearby to clear it.
 
 name = "pl-kod-pocztowy"
 labels = ["postal_code"]
@@ -17,4 +20,4 @@ keywords = [
 
 [[variants]]
 regex = '\b\d{2}-\d{3}\b'
-score = 0.4
+score = 0.3
