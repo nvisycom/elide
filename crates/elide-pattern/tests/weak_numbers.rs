@@ -54,6 +54,20 @@ async fn a_grouped_sin_needs_its_keyword() {
 }
 
 #[tokio::test]
+async fn an_ssn_needs_its_keyword_unless_dashed() {
+    let id = builtins::GOVERNMENT_ID.to_ref();
+    assert_eq!(values(&accepted("123-45-6789").await, &id), ["123-45-6789"]);
+    for value in ["123 45 6789", "123.45.6789", "123-45 6789", "123 45-6789"] {
+        assert!(values(&accepted(value).await, &id).is_empty(), "{value}");
+        assert_eq!(
+            values(&accepted(&format!("SSN: {value}")).await, &id),
+            [value],
+            "{value}",
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_decimal_beside_a_currency_is_one_amount() {
     let found = accepted("1.6 USD").await;
     assert_eq!(values(&found, &builtins::MONETARY_AMOUNT.to_ref()), ["1.6"]);
