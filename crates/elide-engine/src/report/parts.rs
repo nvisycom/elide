@@ -12,7 +12,7 @@ use elide_core::{Error, Result};
 use uuid::Uuid;
 
 use super::detected::Report;
-use super::group::EntityGroup;
+use super::group::{EntityGroup, ErasedEntity};
 use super::part::Part;
 use super::walk::{CharsetItem, StrippedItem};
 use crate::PartId;
@@ -211,7 +211,7 @@ pub struct PartEntity<'r> {
     /// The entity.
     entity: EntityView<'r>,
     /// The entity, to serialize as the report writes it.
-    pub(crate) erased: &'r dyn erased_serde::Serialize,
+    pub(crate) erased: &'r ErasedEntity<'r>,
 }
 
 impl<'r> PartEntity<'r> {
@@ -250,4 +250,17 @@ fn typed<'p, M: Modality>(id: &PartId, part: &'p dyn EntityGroup) -> Result<&'p 
         .downcast_ref::<Vec<Entity<M>>>()
         .map(Vec::as_slice)
         .ok_or_else(|| Error::not_found(format!("part `{id}` is not {}", M::NAME)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A part's entity can cross threads and be held across an `.await` in a
+    /// `Send` future, as its part, modality, and view can on their own.
+    #[test]
+    fn a_part_entity_is_send_and_sync() {
+        fn send_sync<T: Send + Sync>() {}
+        send_sync::<PartEntity<'_>>();
+    }
 }

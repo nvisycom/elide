@@ -54,7 +54,8 @@ use super::registry::{ModalityEntry, Parser, Schema};
 use crate::PartId;
 use crate::report::{
     Analyzed, AppliedReport, ArtifactGroup, Artifacts, CharsetItem, CharsetRecord, Coverage,
-    EntityGroup, ModalityTag, PartEntity, Report, StrippedItem, StrippedRecord, WalkRecord,
+    EntityGroup, ErasedEntity, ModalityTag, PartEntity, Report, StrippedItem, StrippedRecord,
+    WalkRecord,
 };
 use crate::review::{EditGroup, Review};
 
@@ -84,7 +85,7 @@ struct PartEntry<'a> {
 struct PartEntityWire<'a> {
     id: &'a PartId,
     modality: &'static str,
-    entity: Erased<'a, dyn erased_serde::Serialize + 'a>,
+    entity: Erased<'a, ErasedEntity<'a>>,
 }
 
 impl Serialize for PartEntity<'_> {

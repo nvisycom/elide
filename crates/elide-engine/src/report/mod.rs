@@ -35,7 +35,7 @@ pub(crate) use self::artifacts::ModalityTag;
 pub use self::coverage::Analyzed;
 pub(crate) use self::coverage::Coverage;
 pub use self::detected::Report;
-pub(crate) use self::group::{ArtifactGroup, EntityGroup, ErasedGroup, GroupItem};
+pub(crate) use self::group::{ArtifactGroup, EntityGroup, ErasedEntity, ErasedGroup, GroupItem};
 pub use self::part::Part;
 pub use self::parts::{PartEntity, Parts};
 pub use self::walk::{CharsetItem, StrippedItem};
