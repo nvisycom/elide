@@ -22,7 +22,7 @@ use uuid::Uuid;
 pub use self::coref::EntityCoRef;
 pub use self::label::{Label, LabelCatalog, LabelLocale, LabelRef, builtins};
 pub use self::origin::Origin;
-use self::state::State;
+pub use self::state::EntityState;
 pub use self::view::EntityView;
 use crate::audit::detection::{Annotated, Fused};
 #[cfg(any(test, feature = "fixtures"))]
@@ -108,7 +108,7 @@ pub struct Entity<M: Modality> {
     /// the trail's tip covers every event it is read from.
     #[cfg_attr(feature = "serde", serde(flatten))]
     #[audit_hash(skip)]
-    pub(crate) state: State<M>,
+    pub(crate) state: EntityState<M>,
     /// Tamper-evident audit trail: every contributing detection, the fusion
     /// event if any, every decision and annotation, and the redaction that hid
     /// it, as a hash-linked DAG. The state is read from it.
@@ -131,7 +131,7 @@ pub struct Entity<M: Modality> {
 struct EntityWire<M: Modality> {
     id: Uuid,
     #[serde(flatten)]
-    state: State<M>,
+    state: EntityState<M>,
     audit: AuditLog<M>,
 }
 
@@ -166,8 +166,8 @@ impl<M: Modality> Entity<M> {
     /// [`new`]: Self::new
     pub fn with_id(id: Uuid, confidence: Confidence, origin: impl Into<Origin<M>>) -> Self {
         let event = AuditEvent::new(confidence, origin.into().into_kind());
-        let state =
-            State::originated(&event).expect("a recognition or an inclusion starts an entity");
+        let state = EntityState::originated(&event)
+            .expect("a recognition or an inclusion starts an entity");
         let mut audit = AuditLog::default();
         audit.record(event);
         Self { id, state, audit }
@@ -191,7 +191,7 @@ impl<M: Modality> Entity<M> {
                 "entity `{id}` has no audit trail"
             )));
         };
-        let Some(mut state) = State::originated(origin) else {
+        let Some(mut state) = EntityState::originated(origin) else {
             return Err(Error::integrity(format!(
                 "entity `{id}`'s trail does not start with a recognition or an inclusion"
             )));
@@ -208,41 +208,48 @@ impl<M: Modality> Entity<M> {
         self.id
     }
 
+    /// What the entity says, read from its trail: its label, location,
+    /// confidence, coreference, language, and recognized range.
+    #[must_use]
+    pub fn state(&self) -> &EntityState<M> {
+        &self.state
+    }
+
     /// What kind of sensitive information the entity is.
     #[must_use]
     pub fn label(&self) -> &LabelRef {
-        &self.state.label
+        self.state.label()
     }
 
     /// Where the entity sits in its medium.
     #[must_use]
     pub fn location(&self) -> &M::Location {
-        &self.state.location
+        self.state.location()
     }
 
     /// The entity's confidence, the confidence of its trail's last event.
     #[must_use]
     pub fn confidence(&self) -> Confidence {
-        self.state.confidence
+        self.state.confidence()
     }
 
     /// The coreference cluster the entity is one mention of, if resolved.
     #[must_use]
     pub fn coref(&self) -> Option<&EntityCoRef> {
-        self.state.coref.as_ref()
+        self.state.coref()
     }
 
     /// The language of the entity's surrounding text, if resolved.
     #[must_use]
     pub fn language(&self) -> Option<&LanguageTag> {
-        self.state.language.as_ref()
+        self.state.language()
     }
 
     /// Where the entity matched in the text it was recognized in, the key back
     /// into an OCR layout or a transcript.
     #[must_use]
     pub fn recognized_range(&self) -> Option<&Range<usize>> {
-        self.state.recognized_range.as_ref()
+        self.state.recognized_range()
     }
 
     /// The entity's audit trail.

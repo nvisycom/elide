@@ -254,8 +254,11 @@ and this project adheres to
   absorbed. It starts from an `Origin`, at a confidence: a recognition
   (`Pattern`, `Model`, `Flagged`) or a reviewer's `Included`, each naming
   who found what (`Entity::new(confidence, pattern)`, or `Entity::with_id`
-  for an id chosen beforehand). It is read through accessors, and changes only
-  by recording an event (`record`, `record_manual`, `fuse`, `annotate`). A
+  for an id chosen beforehand). It is read through accessors, its label,
+  location, confidence, coreference, language, and recognized range together
+  as an `EntityState` (`Entity::state`), which serializes as the entity does
+  between its `id` and its `audit`, and changes only by recording an event
+  (`record`, `record_manual`, `fuse`, `annotate`). A
   `Manual` decision is a verdict (`Suppress`, `Confirm`) or an amendment
   (`Relabel`, `Relocate`); an event that starts an entity changes nothing
   when it follows its origin. A recognition records where it matched in the
