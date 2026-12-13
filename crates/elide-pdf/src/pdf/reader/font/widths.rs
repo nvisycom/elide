@@ -234,9 +234,11 @@ impl GlyphMetrics {
     pub(crate) fn from_font(doc: &Document, font: &Dictionary) -> Self {
         let default = Self::default();
         let unit = if font.is_subtype(doc, b"Type3") {
+            // A matrix without a vertical scale has no glyph space to read
+            // metrics in.
             match type3_scale(doc, font) {
-                Some((_, vertical)) => vertical,
-                None => return default,
+                Some((_, vertical)) if vertical != 0.0 => vertical,
+                _ => return default,
             }
         } else {
             0.001
@@ -440,6 +442,18 @@ mod tests {
         let metrics = GlyphMetrics::from_font(&doc, &font);
         assert!((metrics.top - 0.2).abs() < 1e-6, "{metrics:?}");
         assert!((metrics.bottom + 0.7).abs() < 1e-6, "{metrics:?}");
+    }
+
+    /// A Type3 font whose matrix squashes glyphs flat, with no metrics of its
+    /// own, keeps the default box rather than a non-finite one.
+    #[test]
+    fn a_flat_type3_font_keeps_the_default_box() {
+        let doc = Document::with_version("1.4");
+        let mut font = type3([0.01, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        font.remove(b"FontDescriptor");
+        let metrics = GlyphMetrics::from_font(&doc, &font);
+        assert!((metrics.top - 0.7).abs() < 1e-6, "{metrics:?}");
+        assert!((metrics.bottom + 0.2).abs() < 1e-6, "{metrics:?}");
     }
 
     /// A Type3 font whose matrix turns its advance off the baseline, or that
