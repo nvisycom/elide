@@ -26,8 +26,9 @@ use crate::primitive::UnitBoundingBox;
 ///   decoded text (a PDF region, or a specific container part) and has none.
 /// - **Where does the text physically live?** Each level's variant says: the
 ///   span is its own source (plain text, [`Detected::Inline`]), raw bytes
-///   elsewhere (OOXML/JSON escapes, the `Source` variants), or a rendered-page
-///   region (PDF, the `Rendered` variants).
+///   elsewhere (OOXML/JSON escapes, the `Source` variants), or a rendered page
+///   (PDF, the `Rendered` variants): a detection there is read from its page's
+///   text and boxed where the page draws it, if anywhere; a mark is a region.
 ///
 /// A reviewer marking plain text gives a byte range, so it is a
 /// [`Detected::Inline`], not a `Marked` — which is why [`Marked`] has no inline
@@ -49,8 +50,10 @@ use crate::primitive::UnitBoundingBox;
         marked location, a reviewer's selection on a medium with no decoded text (a \
         PDF region, a container part), has none. Each says, by `kind`, where the \
         text physically lives: the span itself (`inline`, plain text), raw bytes \
-        elsewhere (`source`, for OOXML or JSON escapes), or a region of a rendered \
-        page (`rendered`, for PDF).\n\
+        elsewhere (`source`, for OOXML or JSON escapes), or a rendered page \
+        (`rendered`, for PDF). A rendered detection lists where its page draws it, \
+        none when the page never shows it (hidden text); a rendered mark is a \
+        region.\n\
         \n\
         Ordering, overlap, and union are defined on the decoded span, so a marked \
         location never merges with another by range."
@@ -65,9 +68,9 @@ pub enum TextLocation {
 
 /// Validating `Deserialize`: a location is read through the derived shape, then
 /// checked. The derive alone would accept an empty collection straight off the
-/// wire — a mark, or a source/rendered detection, that names nothing — but the
-/// constructors keep every `Source` anchor non-empty and every `Rendered`
-/// non-empty. Enforce the same invariant here so untrusted input cannot smuggle
+/// wire — a mark, or a source detection, that names nothing — but the
+/// constructors keep every `Source` anchor and every mark non-empty. (A
+/// rendered detection names its page, so it may list no rectangle.) Enforce the same invariant here so untrusted input cannot smuggle
 /// in the degenerate state the enum exists to forbid, and normalize the refs so
 /// a deserialized location hashes and compares like a constructed one.
 #[cfg(feature = "serde")]
@@ -80,13 +83,13 @@ impl<'de> Deserialize<'de> for TextLocation {
             Marked(Marked),
         }
 
-        const EMPTY: &str = "a source anchor needs a ref and a rendered anchor needs a rect";
+        const EMPTY: &str = "a source anchor needs a ref and a rendered mark needs a rect";
         let mut loc = match Repr::deserialize(deserializer)? {
             Repr::Detected(d) => TextLocation::Detected(d),
             Repr::Marked(m) => TextLocation::Marked(m),
         };
         match &mut loc {
-            TextLocation::Detected(Detected::Inline { .. }) => {}
+            TextLocation::Detected(Detected::Inline { .. } | Detected::Rendered { .. }) => {}
             TextLocation::Detected(Detected::Source { refs, .. })
             | TextLocation::Marked(Marked::Source { refs }) => {
                 if refs.is_empty() {
@@ -94,8 +97,7 @@ impl<'de> Deserialize<'de> for TextLocation {
                 }
                 SourceRef::normalize(refs);
             }
-            TextLocation::Detected(Detected::Rendered { rects, .. })
-            | TextLocation::Marked(Marked::Rendered { rects, .. }) => {
+            TextLocation::Marked(Marked::Rendered { rects, .. }) => {
                 if rects.is_empty() {
                     return Err(D::Error::custom(EMPTY));
                 }
@@ -140,17 +142,18 @@ pub enum Detected {
         #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
         refs: Vec<SourceRef>,
     },
-    /// PDF: the span has no flat byte coordinate, only a rendered-page region.
-    /// `rects` is non-empty.
+    /// PDF: the span has no flat byte coordinate; it is read from its page's
+    /// text, and `rects` say where the page draws it.
     Rendered {
         /// The match's byte range in the decoded (page-local) text.
         #[cfg_attr(feature = "schema", schemars(with = "Range<usize>"))]
         span: Range<usize>,
         /// 1-based page number.
         page: NonZeroU32,
-        /// The regions in page-normalized `0.0..=1.0` coordinates (top-left),
-        /// one per line the span wraps across. Non-empty.
-        #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
+        /// Where the page draws the span, in page-normalized `0.0..=1.0`
+        /// coordinates (top-left), one per line it wraps across. Empty when
+        /// the page draws none of it: text in the file that never shows, such
+        /// as an invisible or clipped-away layer.
         rects: Vec<UnitBoundingBox>,
     },
 }
@@ -212,21 +215,18 @@ impl TextLocation {
         }
     }
 
-    /// A detected location over `span`, anchored at rendered-page regions
-    /// (PDF). Empty `rects` falls back to [`inline`].
-    ///
-    /// [`inline`]: Self::inline
+    /// A detected location over `span` of `page`'s text (PDF), drawn in
+    /// `rects`; none when the page never shows it.
     pub fn rendered(
         span: Range<usize>,
         page: NonZeroU32,
         rects: impl IntoIterator<Item = UnitBoundingBox>,
     ) -> Self {
-        let rects: Vec<_> = rects.into_iter().collect();
-        if rects.is_empty() {
-            TextLocation::inline(span)
-        } else {
-            TextLocation::Detected(Detected::Rendered { span, page, rects })
-        }
+        TextLocation::Detected(Detected::Rendered {
+            span,
+            page,
+            rects: rects.into_iter().collect(),
+        })
     }
 
     /// A reviewer's mark with no decoded span, anchored at a single raw source
@@ -309,8 +309,8 @@ impl TextLocation {
         }
     }
 
-    /// The rendered-page rectangles for the span, one per line it wraps across
-    /// (empty when it has no rendered anchor).
+    /// Where the page draws the span, one rectangle per line it wraps across
+    /// (empty when it has no rendered anchor, or its page never shows it).
     #[must_use]
     pub fn rects(&self) -> &[UnitBoundingBox] {
         match self {

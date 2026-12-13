@@ -90,8 +90,6 @@ struct TextGroup<'r> {
     part: PartId,
     /// The page the text is on, for a rendered part.
     page: Option<NonZeroU32>,
-    /// A location of one of the entities, to anchor the read on its page.
-    anchor: &'r TextLocation,
     /// The entities and their spans, ascending by start.
     entities: Vec<(&'r RustEntity<Text>, Range<usize>)>,
 }
@@ -116,7 +114,6 @@ impl Reader<'_> {
                 groups.push(TextGroup {
                     part,
                     page,
-                    anchor: entity.location(),
                     entities: Vec::new(),
                 });
                 groups.len() - 1
@@ -128,10 +125,7 @@ impl Reader<'_> {
             .map(|group| {
                 group.entities.sort_by_key(|(_, span)| span.start);
                 let end = group.entities.iter().map(|(_, span)| span.end).max();
-                (
-                    group.part.clone(),
-                    prefix(group.anchor, group.page, end.unwrap_or(0)),
-                )
+                (group.part.clone(), prefix(group.page, end.unwrap_or(0)))
             })
             .collect();
         let Ok(reads) = self
@@ -204,12 +198,9 @@ impl Reader<'_> {
 
 /// The text from the start of a stream up to `end`, on `page` for a rendered
 /// one.
-///
-/// A page's text is read by its span and page; the `anchor` entity's regions
-/// only keep the location rendered, since a rendered location has at least one.
-fn prefix(anchor: &TextLocation, page: Option<NonZeroU32>, end: usize) -> TextLocation {
+fn prefix(page: Option<NonZeroU32>, end: usize) -> TextLocation {
     match page {
-        Some(page) => TextLocation::rendered(0..end, page, anchor.rects().to_vec()),
+        Some(page) => TextLocation::rendered(0..end, page, []),
         None => TextLocation::inline(0..end),
     }
 }

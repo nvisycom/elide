@@ -7,15 +7,11 @@ use elide_codec::Stream;
 use elide_codec::string::ContiguousSpan;
 use elide_core::modality::text::{Marked, Text, TextData, TextLocation, TextReplacement};
 use elide_core::modality::{Chunk, DataReader, DataWriter, ModalityLocation};
-use elide_core::primitive::UnitBoundingBox;
 use elide_core::redaction::Redactions;
 use elide_core::{Component, Error, Result};
 
 use super::page_number;
 use super::state::{PdfState, Span};
-
-/// The whole of a page, as a rendered rectangle.
-const WHOLE_PAGE: UnitBoundingBox = UnitBoundingBox::new(0.0, 0.0, 1.0, 1.0);
 
 /// The body [`Stream<Text>`] of a PDF: yields each page's text as a chunk and
 /// records per-page redactions onto the shared [`PdfState`], which the
@@ -31,19 +27,15 @@ pub(super) struct PdfStream {
 impl Stream<Text> for PdfStream {
     fn chunks(&self) -> Result<Vec<Chunk<Text>>> {
         // One chunk per page, each addressed in its *own* page-local byte space
-        // (`0..len`). A whole-page rendered anchor carries which page the chunk
-        // is on (so `lift` and redaction know it) without a document-wide offset;
+        // (`0..len`). Its rendered location carries which page the chunk is on
+        // (so `lift` and redaction know it) without a document-wide offset;
         // detection runs per chunk, so a span can never straddle a page boundary.
         self.state
             .texts()
             .into_iter()
             .map(|(number, text)| {
                 Ok(Chunk {
-                    location: TextLocation::rendered(
-                        0..text.len(),
-                        page_number(number)?,
-                        [WHOLE_PAGE],
-                    ),
+                    location: TextLocation::rendered(0..text.len(), page_number(number)?, []),
                     data: TextData::new(text),
                     hints: Vec::new(),
                 })
@@ -61,12 +53,12 @@ impl Stream<Text> for PdfStream {
         }
         let number = chunk.location.page()?;
 
-        // Resolve the entity's rendered rectangles from this page's glyph
-        // geometry. The range is byte offsets, but glyph geometry is keyed by
-        // character offset, so convert against the page text (which the chunk
-        // carries) before looking the span up. A span covering only synthetic
-        // gaps yields no boxes, so falls back to a whole-page anchor: the
-        // entity is still located on its page.
+        // Resolve where the page draws the entity from its glyph geometry. The
+        // range is byte offsets, but glyph geometry is keyed by character
+        // offset, so convert against the page text (which the chunk carries)
+        // before looking the span up. A span the page never shows (glyphs an
+        // invisible or clipped-away layer draws, or only synthetic gaps) has no
+        // rectangle, yet stays located on its page.
         let page_text = chunk.data.as_str();
         let rects = self
             .state
@@ -74,10 +66,9 @@ impl Stream<Text> for PdfStream {
             .and_then(|geometry| {
                 let char_start = page_text.get(..local_range.start)?.chars().count();
                 let char_end = page_text.get(..local_range.end)?.chars().count();
-                let boxes = geometry.rects_for(char_start..char_end);
-                (!boxes.is_empty()).then_some(boxes)
+                Some(geometry.rects_for(char_start..char_end))
             })
-            .unwrap_or_else(|| vec![WHOLE_PAGE]);
+            .unwrap_or_default();
 
         // PDF text has no flat source byte coordinate (glyph runs in content
         // streams), so no byte anchor is carried — only the page-local span and
@@ -185,6 +176,8 @@ fn page_span(location: &TextLocation) -> Result<(&Range<usize>, u32)> {
 #[cfg(test)]
 mod tests {
     use elide_core::primitive::Color;
+    use lopdf::Object;
+    use lopdf::content::Operation;
 
     use super::*;
     use crate::content::text::Text;
@@ -193,9 +186,14 @@ mod tests {
 
     /// The body stream of a one-page document showing `Jane Roe`.
     fn body() -> PdfStream {
+        drawing(shown("Jane Roe"))
+    }
+
+    /// The body stream of a one-page document drawing `ops`.
+    fn drawing(ops: Vec<Operation>) -> PdfStream {
         let mut pdf = DocBuilder::with_version("1.5");
         let font = pdf.add(type1("Helvetica"));
-        pdf.page(Page::new().font("F1", font).ops(shown("Jane Roe")));
+        pdf.page(Page::new().font("F1", font).ops(ops));
         let bytes = pdf.bytes();
         let blocks = Pdf::open(&bytes).unwrap().read(Text).unwrap();
         PdfStream {
@@ -205,9 +203,37 @@ mod tests {
 
     fn redaction(page: u32, range: Range<usize>) -> (TextLocation, TextReplacement) {
         (
-            TextLocation::rendered(range, page_number(page).unwrap(), [WHOLE_PAGE]),
+            TextLocation::rendered(range, page_number(page).unwrap(), []),
             TextReplacement::replaced("[NAME]"),
         )
+    }
+
+    /// Where `body` draws the span `range` of its one page's text.
+    fn drawn(body: &PdfStream, range: Range<usize>) -> TextLocation {
+        let chunks = body.chunks().unwrap();
+        body.lift(&chunks[0], TextLocation::inline(range)).unwrap()
+    }
+
+    /// A span the page draws is boxed where it shows; one it never shows (here
+    /// clipped away) stays on its page with no box, rather than boxing the
+    /// whole page.
+    #[test]
+    fn a_hidden_span_stays_on_its_page_unboxed() {
+        let shown_span = drawn(&body(), 0..4);
+        assert_eq!(shown_span.page(), page_number(1).ok());
+        assert_eq!(shown_span.rects().len(), 1);
+
+        // Clip to an empty rectangle, then draw the text.
+        let mut ops = vec![
+            Operation::new("re", [0, 0, 0, 0].map(Object::Integer).to_vec()),
+            Operation::new("W", vec![]),
+            Operation::new("n", vec![]),
+        ];
+        ops.extend(shown("Jane Roe"));
+        let hidden = drawn(&drawing(ops), 0..4);
+        assert_eq!(hidden.page(), page_number(1).ok());
+        assert_eq!(hidden.range(), Some(&(0..4)));
+        assert!(hidden.rects().is_empty(), "{hidden:?}");
     }
 
     /// A covered span is recorded with its color, to be covered in place.
