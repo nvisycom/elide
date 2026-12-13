@@ -106,9 +106,16 @@ fn text_location_schema() {
             }
             // An anchor array (`refs`/`rects`) must carry `minItems: 1` — the
             // non-empty invariant expressed in the schema, not just at deserialize,
-            // so a generated SDK validator rejects an empty anchor too.
+            // so a generated SDK validator rejects an empty anchor too. A rendered
+            // detection is the exception: it names its page, and lists no
+            // rectangle when the page never draws it.
+            let properties = leaf.get("properties");
+            let detected = properties.and_then(|p| p.get("span")).is_some();
             for field in ["refs", "rects"] {
-                if let Some(array) = leaf.get("properties").and_then(|p| p.get(field)) {
+                if detected && field == "rects" {
+                    continue;
+                }
+                if let Some(array) = properties.and_then(|p| p.get(field)) {
                     anchor_arrays += 1;
                     assert_eq!(
                         array.get("minItems").and_then(|m| m.as_u64()),
@@ -121,8 +128,8 @@ fn text_location_schema() {
     }
     // Inline, Source, Rendered (detected) + Source, Rendered (marked) = 5.
     assert_eq!(leaves, 5, "five concrete variant shapes");
-    // Source + Rendered on each of Detected and Marked = 4 anchor arrays.
-    assert_eq!(anchor_arrays, 4, "four non-empty anchor arrays");
+    // Source on each of Detected and Marked, and the marked Rendered = 3.
+    assert_eq!(anchor_arrays, 3, "three non-empty anchor arrays");
     // Rendered on each of Detected and Marked = 2 pages.
     assert_eq!(pages, 2, "two page numbers");
 }
@@ -142,7 +149,7 @@ fn text_location_rejects_empty_and_round_trips() {
         "{}".to_owned(),
         r#"{"kind":"source","span":{"start":0,"end":5},"refs":[]}"#.to_owned(),
         r#"{"kind":"source","refs":[]}"#.to_owned(),
-        r#"{"kind":"rendered","span":{"start":0,"end":5},"page":1,"rects":[]}"#.to_owned(),
+        r#"{"kind":"rendered","page":1,"rects":[]}"#.to_owned(),
         format!(r#"{{"kind":"rendered","page":0,"rects":[{rect}]}}"#),
         format!(r#"{{"kind":"rendered","span":{{"start":0,"end":5}},"page":0,"rects":[{rect}]}}"#),
         format!(r#"{{"kind":"rendered","page":1,"rects":[{rect}],"note":"x"}}"#),
@@ -159,6 +166,7 @@ fn text_location_rejects_empty_and_round_trips() {
         TextLocation::inline(0..5),
         TextLocation::source(0..5, [SourceRef::new(2..4)]),
         TextLocation::rendered(0..5, page(3), [full]),
+        TextLocation::rendered(0..5, page(3), []),
         TextLocation::marked_source(SourceRef::new(3..12)),
         TextLocation::marked_rendered(page(2), full),
     ] {

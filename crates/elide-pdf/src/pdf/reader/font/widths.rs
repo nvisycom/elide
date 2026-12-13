@@ -198,20 +198,19 @@ pub(crate) struct CidRange {
 /// A font's vertical glyph extent, in text-space em fractions (glyph-space
 /// thousandths / 1000), for building a glyph's box height.
 ///
-/// Read from the `/FontDescriptor` (a Type0 font's descriptor lives on its
-/// descendant CIDFont). The box top is the `/CapHeight` — the top of the drawn
-/// glyphs, which matches a viewer's tight text box better than the full
-/// `/Ascent` (which reserves room above capitals the text does not use); it
-/// falls back to `/Ascent` when a font declares no cap height. The bottom is
-/// the `/Descent`. A standard font without them takes its face's (a cap height
-/// from either ahead of an ascent from either), and anything still missing
-/// falls back to a default em box rather than failing: metrics feed only the
-/// box height, never redaction. A Type3 font's are in its glyph space, so are
-/// scaled by its `/FontMatrix`.
+/// The box is PDFium's loose character box: from the `/FontDescriptor`'s
+/// `/Descent` to its `/Ascent` (a Type0 font's descriptor lives on its
+/// descendant CIDFont), each held inside the descriptor's `/FontBBox`. The
+/// `/CapHeight` is not used: it would box tighter to capitals, but producers
+/// fill it carelessly (some write 500 for every font, cutting off the top of
+/// each glyph), and neither PDFium nor pdf.js boxes by it. A standard font
+/// without them takes its face's, and anything still missing falls back to a
+/// default em box rather than failing. A Type3 font's are in its glyph space,
+/// so are scaled by its `/FontMatrix`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct GlyphMetrics {
-    /// Top of the box above the baseline, as an em fraction (typically ~0.66
-    /// from cap height, ~0.75 from ascent).
+    /// Top of the box above the baseline, as an em fraction (typically
+    /// ~0.75 to ~0.95).
     pub(crate) top: f64,
     /// Bottom of the box below the baseline, as a (negative) em fraction
     /// (typically ~-0.2).
@@ -235,44 +234,53 @@ impl GlyphMetrics {
     pub(crate) fn from_font(doc: &Document, font: &Dictionary) -> Self {
         let default = Self::default();
         let unit = if font.is_subtype(doc, b"Type3") {
+            // A matrix without a vertical scale has no glyph space to read
+            // metrics in.
             match type3_scale(doc, font) {
-                Some((_, vertical)) => vertical,
-                None => return default,
+                Some((_, vertical)) if vertical != 0.0 => vertical,
+                _ => return default,
             }
         } else {
             0.001
         };
         let descriptor = descriptor(doc, font);
         let standard = Standard::of(doc, font);
-        // Each value with the scale into an em fraction: the descriptor's in
-        // glyph space, the standard face's in thousandths.
-        let em = |key: &[u8]| {
+        // Every value is in glyph space: the descriptor's, and a standard
+        // face's thousandths (a standard font is never Type3, so its glyph
+        // space is thousandths too).
+        let declared = |key: &[u8]| {
             descriptor?
                 .get(key)
                 .ok()
                 .map(|o| o.as_number().unwrap_or(0.0))
                 .filter(|v| *v != 0.0)
-                .map(|v| (v, unit))
         };
-        let face = |value: fn(Standard) -> Option<f64>| value(standard?).map(|v| (v, 0.001));
-        // A Type3 matrix with a negative vertical scale draws glyphs upside
-        // down, so the default box is flipped with them.
-        let flip = unit.signum();
-        // Top: a cap height (tight to the drawn glyphs) if either gives one,
-        // else an ascent.
-        let top = em(b"CapHeight")
-            .or_else(|| face(Standard::cap_height))
-            .or_else(|| em(b"Ascent"))
-            .or_else(|| face(Standard::ascender))
-            .map_or(default.top * flip, |(v, scale)| v * scale);
-        // Bottom sits *below* the baseline in glyph space, so it must be
+        // A missing end takes the default, put in glyph space so a Type3 matrix
+        // with a negative vertical scale, which draws glyphs upside down, flips
+        // it with them.
+        let fallback = |em: f64| em / unit.abs();
+        let ascent = declared(b"Ascent")
+            .or_else(|| standard.and_then(Standard::ascender))
+            .unwrap_or_else(|| fallback(default.top));
+        // Descent sits *below* the baseline in glyph space, so it must be
         // negative there. The spec says `/Descent` is typically negative, but
         // some producers (e.g. Skia) store it as a positive magnitude;
-        // normalize to `-|value|` before scaling so either convention yields a
-        // below-baseline extent.
-        let bottom = em(b"Descent")
-            .or_else(|| face(Standard::descender))
-            .map_or(default.bottom * flip, |(v, scale)| -v.abs() * scale);
+        // normalize to `-|value|` so either convention yields a below-baseline
+        // extent.
+        let descent = -declared(b"Descent")
+            .or_else(|| standard.and_then(Standard::descender))
+            .unwrap_or_else(|| fallback(default.bottom))
+            .abs();
+        // The descriptor's `/FontBBox` (left, bottom, right, top) bounds both,
+        // as PDFium bounds its loose box.
+        let (floor, ceiling) = descriptor
+            .and_then(|d| d.resolved_numbers::<4>(doc, b"FontBBox"))
+            .filter(|[_, bottom, _, top]| top > bottom)
+            .map_or((f64::NEG_INFINITY, f64::INFINITY), |[_, bottom, _, top]| {
+                (bottom, top)
+            });
+        let top = ascent.clamp(floor, ceiling) * unit;
+        let bottom = descent.clamp(floor, ceiling) * unit;
         // Under a flipped matrix the two ends swap sides of the baseline.
         let (top, bottom) = (top.max(bottom), top.min(bottom));
         Self { top, bottom }
@@ -407,7 +415,7 @@ mod tests {
             "FontMatrix" => matrix.iter().map(|&v| Object::Real(v as f32)).collect::<Vec<_>>(),
             "FirstChar" => 65,
             "Widths" => vec![50.into(), 80.into()],
-            "FontDescriptor" => dictionary! { "CapHeight" => 70, "Descent" => -20 },
+            "FontDescriptor" => dictionary! { "Ascent" => 70, "Descent" => -20 },
         }
     }
 
@@ -436,6 +444,18 @@ mod tests {
         assert!((metrics.bottom + 0.7).abs() < 1e-6, "{metrics:?}");
     }
 
+    /// A Type3 font whose matrix squashes glyphs flat, with no metrics of its
+    /// own, keeps the default box rather than a non-finite one.
+    #[test]
+    fn a_flat_type3_font_keeps_the_default_box() {
+        let doc = Document::with_version("1.4");
+        let mut font = type3([0.01, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        font.remove(b"FontDescriptor");
+        let metrics = GlyphMetrics::from_font(&doc, &font);
+        assert!((metrics.top - 0.7).abs() < 1e-6, "{metrics:?}");
+        assert!((metrics.bottom + 0.2).abs() < 1e-6, "{metrics:?}");
+    }
+
     /// A Type3 font whose matrix turns its advance off the baseline, or that
     /// has none, has no widths a reader can place glyphs by.
     #[test]
@@ -460,13 +480,50 @@ mod tests {
         assert_eq!(face.advance(u32::from(b'A')), Some(722.0));
         assert_eq!(face.advance(0x80), Some(0.0), "no glyph");
         let metrics = GlyphMetrics::from_font(&doc, &font);
-        assert!((metrics.top - 0.662).abs() < 1e-6, "{metrics:?}");
+        assert!((metrics.top - 0.683).abs() < 1e-6, "{metrics:?}");
         assert!((metrics.bottom + 0.217).abs() < 1e-6, "{metrics:?}");
 
         font.set("FirstChar", 65);
         font.set("Widths", vec![Object::Integer(100)]);
         let own = WidthSource::from_font(&doc, &font);
         assert_eq!(own.advance(u32::from(b'A')), Some(100.0));
+    }
+
+    /// The box reaches the descriptor's ascent whatever cap height it
+    /// declares (this one's from a producer writing 500 for every font), and
+    /// stays inside its `/FontBBox`.
+    #[test]
+    fn the_box_runs_from_descent_to_ascent_within_the_font_bbox() {
+        let doc = Document::with_version("1.4");
+        let truetype = |bbox: [i64; 4]| {
+            dictionary! {
+                "Type" => "Font", "Subtype" => "TrueType", "BaseFont" => "Arial",
+                "FontDescriptor" => dictionary! {
+                    "Ascent" => 905, "CapHeight" => 500, "Descent" => -212,
+                    "FontBBox" => bbox.map(Object::Integer).to_vec(),
+                },
+            }
+        };
+        let metrics = GlyphMetrics::from_font(&doc, &truetype([-628, -376, 2000, 1056]));
+        assert!((metrics.top - 0.905).abs() < 1e-6, "{metrics:?}");
+        assert!((metrics.bottom + 0.212).abs() < 1e-6, "{metrics:?}");
+        let bounded = GlyphMetrics::from_font(&doc, &truetype([0, -100, 1000, 800]));
+        assert!((bounded.top - 0.8).abs() < 1e-6, "{bounded:?}");
+        assert!((bounded.bottom + 0.1).abs() < 1e-6, "{bounded:?}");
+        // A box lying wholly above the baseline bounds the descent from below
+        // too, and a missing end's default as well.
+        let raised = GlyphMetrics::from_font(&doc, &truetype([0, 300, 1000, 800]));
+        assert!((raised.top - 0.8).abs() < 1e-6, "{raised:?}");
+        assert!((raised.bottom - 0.3).abs() < 1e-6, "{raised:?}");
+        let mut undescended = truetype([0, -100, 1000, 800]);
+        let descriptor = undescended
+            .get_mut(b"FontDescriptor")
+            .unwrap()
+            .as_dict_mut()
+            .unwrap();
+        descriptor.remove(b"Descent");
+        let defaulted = GlyphMetrics::from_font(&doc, &undescended);
+        assert!((defaulted.bottom + 0.1).abs() < 1e-6, "{defaulted:?}");
     }
 
     fn int(n: i64) -> Object {

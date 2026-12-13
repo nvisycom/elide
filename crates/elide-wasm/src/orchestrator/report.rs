@@ -240,7 +240,9 @@ impl From<Range<usize>> for Span {
 pub struct Rendered {
     /// The 1-based page number.
     pub page: u32,
-    /// The regions the span covers, one per line it wraps across.
+    /// The regions the span covers, one per line it wraps across. Empty when
+    /// the page never shows it: text in the file an invisible or clipped-away
+    /// layer draws.
     pub rects: Vec<Rect>,
 }
 
