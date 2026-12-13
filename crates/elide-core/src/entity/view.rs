@@ -11,9 +11,10 @@ use crate::primitive::Confidence;
 
 /// An [`Entity`] read without naming its modality, its location left out.
 ///
-/// It reads the entity's id, label, confidence, coreference, whether redaction
-/// leaves it alone, and its audit trail's events and line. Its location depends
-/// on the modality; read it from the typed entity.
+/// It reads the entity's id, label, confidence, coreference, whether detection
+/// dropped it and whether redaction leaves it alone, and its audit trail's
+/// events, line, and detections. Its location depends on the modality; read it
+/// from the typed entity.
 ///
 /// It borrows the entity, so reading one allocates nothing: its events are read
 /// as they are walked.
@@ -23,6 +24,7 @@ pub struct EntityView<'a> {
     label: &'a LabelRef,
     confidence: Confidence,
     coref: Option<&'a EntityCoRef>,
+    dropped: bool,
     suppressed: bool,
     trail: &'a dyn Trail,
 }
@@ -60,6 +62,7 @@ impl<M: Modality> Entity<M> {
             label: self.label(),
             confidence: self.confidence(),
             coref: self.coref(),
+            dropped: self.is_dropped(),
             suppressed: self.is_suppressed(),
             trail: self.audit(),
         }
@@ -91,6 +94,13 @@ impl<'a> EntityView<'a> {
         self.coref
     }
 
+    /// Whether detection left the entity out of its findings, as
+    /// [`Entity::is_dropped`] reads it.
+    #[must_use]
+    pub fn is_dropped(&self) -> bool {
+        self.dropped
+    }
+
     /// Whether redaction leaves the entity alone, as [`Entity::is_suppressed`]
     /// reads it.
     #[must_use]
@@ -102,6 +112,16 @@ impl<'a> EntityView<'a> {
     pub fn events(&self) -> impl ExactSizeIterator<Item = AuditEventView<'a>> + 'a {
         let trail = self.trail;
         (0..trail.len()).map(move |index| trail.event(index))
+    }
+
+    /// The events of the entity's trail that found it, in the order they were
+    /// recorded: each recognition, flagged item, or reviewer's inclusion, as
+    /// [`AuditKindTag::is_detection`] reads it. A fused entity has one for each
+    /// detection fused into it.
+    ///
+    /// [`AuditKindTag::is_detection`]: crate::audit::AuditKindTag::is_detection
+    pub fn detections(&self) -> impl Iterator<Item = AuditEventView<'a>> + 'a {
+        self.events().filter(|event| event.tag().is_detection())
     }
 
     /// The events on the entity's line, newest first, as [`AuditLog::line`]
@@ -123,6 +143,7 @@ impl fmt::Debug for EntityView<'_> {
             .field("label", &self.label)
             .field("confidence", &self.confidence)
             .field("coref", &self.coref)
+            .field("dropped", &self.dropped)
             .field("suppressed", &self.suppressed)
             .field("events", &self.trail.len())
             .finish()
@@ -131,7 +152,7 @@ impl fmt::Debug for EntityView<'_> {
 
 #[cfg(test)]
 mod tests {
-    use crate::audit::detection::Fused;
+    use crate::audit::detection::{Dropped, Fused};
     use crate::audit::redaction::{RuleMatch, Selected};
     use crate::audit::{AuditEvent, AuditKindTag};
     use crate::entity::Entity;
@@ -190,5 +211,32 @@ mod tests {
                 .next()
                 .is_some_and(|e| e.tag() == AuditKindTag::Selected)
         );
+    }
+
+    /// A fused entity lists the detection of each entity fused into it, and
+    /// nothing else on its trail.
+    #[test]
+    fn detections_list_each_fused_detection() {
+        let entity = fused_with_a_pick();
+        let detections: Vec<_> = entity.view().detections().collect();
+
+        assert_eq!(detections.len(), 2);
+        assert!(
+            detections
+                .iter()
+                .all(|e| e.tag() == AuditKindTag::Pattern && e.matched_by().is_some())
+        );
+    }
+
+    /// The view reads whether detection dropped the entity.
+    #[test]
+    fn the_view_reads_whether_detection_dropped_it() {
+        let mut entity = Entity::<Text>::fixture("NAME", 0..5);
+        assert!(!entity.view().is_dropped());
+        entity.record(AuditEvent::new(
+            Confidence::MAX,
+            Dropped::rejected(ComponentId::new("threshold", "1")),
+        ));
+        assert!(entity.view().is_dropped());
     }
 }

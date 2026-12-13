@@ -169,6 +169,22 @@ impl<M: Modality> AuditKind<M> {
     }
 }
 
+impl AuditKindTag {
+    /// Whether an event of this kind is a detection: one that can start an
+    /// entity, a recognition or a reviewer's inclusion, as an [`Origin`] is.
+    ///
+    /// A fused entity's trail holds one for each detection fused into it.
+    ///
+    /// [`Origin`]: crate::entity::Origin
+    #[must_use]
+    pub const fn is_detection(self) -> bool {
+        matches!(
+            self,
+            Self::Pattern | Self::Model | Self::Flagged | Self::Included
+        )
+    }
+}
+
 /// An [`AuditEvent`] read without naming its modality, its locations left out.
 ///
 /// It holds what kind the event is, who acted, what it named and matched by, a
