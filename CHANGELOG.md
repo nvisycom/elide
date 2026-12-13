@@ -170,10 +170,13 @@ and this project adheres to
   finds an entity by id in any part, `ids` lists each part with its modality
   in path order (a part before the parts nested in it), `entities` walks every
   part's entities without naming their modality (`EntityView`: id, label,
-  confidence, coreference, whether it is suppressed, and each audit event's
+  confidence, coreference, whether detection dropped it and whether it is
+  suppressed, and each audit event's
   `AuditKindTag`, actor, the label it names, the pattern or model that
   matched, a reviewer's decision, confidence, timestamp, and attribution, read
-  as walked, over the whole trail or along the entity's line), `reviewers`
+  as walked, over the whole trail, along the entity's line, or as its
+  detections: each recognition, flagged item, or reviewer's inclusion fused
+  into it), `reviewers`
   names every reviewer who included an entity or decided about one, `stripped`
   and `stripped_from` read the hidden content stripped, `charsets` the charset
   each text part not in UTF-8 was read in, and `unanalyzed` each part no
