@@ -243,41 +243,42 @@ impl GlyphMetrics {
         };
         let descriptor = descriptor(doc, font);
         let standard = Standard::of(doc, font);
-        // Each value with the scale into an em fraction: the descriptor's in
-        // glyph space, the standard face's in thousandths.
-        let em = |key: &[u8]| {
+        // Every value is in glyph space: the descriptor's, and a standard
+        // face's thousandths (a standard font is never Type3, so its glyph
+        // space is thousandths too).
+        let declared = |key: &[u8]| {
             descriptor?
                 .get(key)
                 .ok()
                 .map(|o| o.as_number().unwrap_or(0.0))
                 .filter(|v| *v != 0.0)
-                .map(|v| (v, unit))
         };
-        let face = |value: fn(Standard) -> Option<f64>| value(standard?).map(|v| (v, 0.001));
-        // A Type3 matrix with a negative vertical scale draws glyphs upside
-        // down, so the default box is flipped with them.
-        let flip = unit.signum();
-        // The descriptor's `/FontBBox` (left, bottom, right, top in glyph
-        // space) bounds the ascent and descent, as PDFium bounds its loose box.
+        // A missing end takes the default, put in glyph space so a Type3 matrix
+        // with a negative vertical scale, which draws glyphs upside down, flips
+        // it with them.
+        let fallback = |em: f64| em / unit.abs();
+        let ascent = declared(b"Ascent")
+            .or_else(|| standard.and_then(Standard::ascender))
+            .unwrap_or_else(|| fallback(default.top));
+        // Descent sits *below* the baseline in glyph space, so it must be
+        // negative there. The spec says `/Descent` is typically negative, but
+        // some producers (e.g. Skia) store it as a positive magnitude;
+        // normalize to `-|value|` so either convention yields a below-baseline
+        // extent.
+        let descent = -declared(b"Descent")
+            .or_else(|| standard.and_then(Standard::descender))
+            .unwrap_or_else(|| fallback(default.bottom))
+            .abs();
+        // The descriptor's `/FontBBox` (left, bottom, right, top) bounds both,
+        // as PDFium bounds its loose box.
         let (floor, ceiling) = descriptor
             .and_then(|d| d.resolved_numbers::<4>(doc, b"FontBBox"))
             .filter(|[_, bottom, _, top]| top > bottom)
             .map_or((f64::NEG_INFINITY, f64::INFINITY), |[_, bottom, _, top]| {
                 (bottom, top)
             });
-        let top = em(b"Ascent")
-            .or_else(|| face(Standard::ascender))
-            .map_or(default.top * flip, |(v, scale)| v.min(ceiling) * scale);
-        // Bottom sits *below* the baseline in glyph space, so it must be
-        // negative there. The spec says `/Descent` is typically negative, but
-        // some producers (e.g. Skia) store it as a positive magnitude;
-        // normalize to `-|value|` so either convention yields a below-baseline
-        // extent.
-        let bottom = em(b"Descent")
-            .or_else(|| face(Standard::descender))
-            .map_or(default.bottom * flip, |(v, scale)| {
-                (-v.abs()).max(floor) * scale
-            });
+        let top = ascent.clamp(floor, ceiling) * unit;
+        let bottom = descent.clamp(floor, ceiling) * unit;
         // Under a flipped matrix the two ends swap sides of the baseline.
         let (top, bottom) = (top.max(bottom), top.min(bottom));
         Self { top, bottom }
@@ -495,6 +496,20 @@ mod tests {
         let bounded = GlyphMetrics::from_font(&doc, &truetype([0, -100, 1000, 800]));
         assert!((bounded.top - 0.8).abs() < 1e-6, "{bounded:?}");
         assert!((bounded.bottom + 0.1).abs() < 1e-6, "{bounded:?}");
+        // A box lying wholly above the baseline bounds the descent from below
+        // too, and a missing end's default as well.
+        let raised = GlyphMetrics::from_font(&doc, &truetype([0, 300, 1000, 800]));
+        assert!((raised.top - 0.8).abs() < 1e-6, "{raised:?}");
+        assert!((raised.bottom - 0.3).abs() < 1e-6, "{raised:?}");
+        let mut undescended = truetype([0, -100, 1000, 800]);
+        let descriptor = undescended
+            .get_mut(b"FontDescriptor")
+            .unwrap()
+            .as_dict_mut()
+            .unwrap();
+        descriptor.remove(b"Descent");
+        let defaulted = GlyphMetrics::from_font(&doc, &undescended);
+        assert!((defaulted.bottom + 0.1).abs() < 1e-6, "{defaulted:?}");
     }
 
     fn int(n: i64) -> Object {
