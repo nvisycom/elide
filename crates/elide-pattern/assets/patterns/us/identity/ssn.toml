@@ -1,9 +1,9 @@
 # US Social Security Number.
 #
-# The separated form scores on its own; the nine digits run together are
-# too common to, so they score below the default threshold and are kept
-# only when a context keyword lifts them ("SSN: 123456789"). Off-position
-# splits are omitted.
+# The dashed form (`123-45-6789`) is the SSN's own rendering and scores on its
+# own. Spaces or dots, or the nine digits run together, are too common to, so
+# they score below the default threshold and are kept only when a context
+# keyword lifts them ("SSN: 123456789"). Off-position splits are omitted.
 
 name = "ssn"
 labels = ["government_id"]
@@ -13,8 +13,13 @@ countries = ["US"]
 keywords = ["social security", "ssn", "tax id", "taxpayer identification"]
 
 [[variants]]
-regex = '\b(\d{3})[- .](\d{2})[- .](\d{4})\b'
+regex = '\b(\d{3})-(\d{2})-(\d{4})\b'
 score = 0.5
+validator = "us.ssn"
+
+[[variants]]
+regex = '\b(\d{3})[ .](\d{2})[ .](\d{4})\b'
+score = 0.3
 validator = "us.ssn"
 
 [[variants]]

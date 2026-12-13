@@ -5,6 +5,10 @@
 #   ranges (01-12, 21-32) and checksum-validated by `us.aba_routing`.
 # - Dashed form `\b[0123678]\d{3}-\d{4}-\d\b` with the same
 #   checksum.
+#
+# One in ten numbers passes the checksum, so the unbroken form, which is
+# any 9 digits in range, scores below the acceptance threshold and needs a
+# keyword nearby to clear it. The dashed form is specific to routing numbers.
 
 name = "us-bank-routing"
 labels = ["bank_routing"]
@@ -25,7 +29,7 @@ keywords = [
 
 [[variants]]
 regex = '\b(?:0[1-9]|[12]\d|3[0-2])\d{7}\b'
-score = 0.5
+score = 0.3
 validator = "us.aba_routing"
 
 [[variants]]

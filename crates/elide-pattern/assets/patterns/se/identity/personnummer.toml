@@ -2,6 +2,10 @@
 # `YYYYMMDD-XXXX` (12-digit) personal identity number.
 # Samordningsnummer adds 60 to the day field. Luhn checksum
 # applies to the last 10 digits.
+#
+# With its `-` or `+` separator the date-shaped number scores on its own;
+# run together it is any 10 or 12 digits (about one in a hundred passes), so
+# that form needs a keyword nearby to clear the acceptance threshold.
 
 name = "se-personnummer"
 labels = ["government_id"]
@@ -18,14 +22,26 @@ keywords = [
   "personal identity number",
 ]
 
-# 12-digit form with optional dash/plus separator.
+# 12-digit form with a dash/plus separator.
 [[variants]]
-regex = '\b\d{8}[+\-]?\d{4}\b'
+regex = '\b\d{8}[+\-]\d{4}\b'
 score = 0.5
 validator = "se.personnummer"
 
-# 10-digit form with optional dash/plus separator.
+# 12-digit form run together.
 [[variants]]
-regex = '\b\d{6}[+\-]?\d{4}\b'
+regex = '\b\d{12}\b'
+score = 0.3
+validator = "se.personnummer"
+
+# 10-digit form with a dash/plus separator.
+[[variants]]
+regex = '\b\d{6}[+\-]\d{4}\b'
 score = 0.5
+validator = "se.personnummer"
+
+# 10-digit form run together.
+[[variants]]
+regex = '\b\d{10}\b'
+score = 0.3
 validator = "se.personnummer"

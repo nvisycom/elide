@@ -1,6 +1,9 @@
 # Australian Company Number (ACN): 9-digit ID issued by ASIC.
 # Weighted-sum mod-10 checksum, complement-to-10. Conventional
 # rendering is `NNN NNN NNN`.
+#
+# One in ten 9-digit numbers passes, and that grouping is common, so it scores below the acceptance threshold and needs a keyword
+# nearby to clear it.
 
 name = "au-acn"
 labels = ["company_id"]
@@ -17,7 +20,7 @@ keywords = [
 
 [[variants]]
 regex = '\b\d{3}\s\d{3}\s\d{3}\b'
-score = 0.4
+score = 0.3
 validator = "au.acn"
 
 [[variants]]

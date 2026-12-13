@@ -1,4 +1,8 @@
-# UK National Health Service number.
+# UK National Health Service number: 10 digits, mod-11 check digit.
+#
+# About one in eleven 10-digit numbers passes, `NNN NNN NNNN`
+# phone numbers included, so it scores below the acceptance threshold and needs a keyword
+# nearby to clear it.
 
 name = "uk-nhs"
 labels = ["medical_id"]
@@ -15,5 +19,5 @@ keywords = [
 
 [[variants]]
 regex = '\b([0-9]{3})[- ]?([0-9]{3})[- ]?([0-9]{4})\b'
-score = 0.5
+score = 0.3
 validator = "uk.nhs"

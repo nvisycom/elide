@@ -1,5 +1,6 @@
 //! End-to-end: number-shaped matches that are weak on their own clear the
-//! acceptance cutoff only with evidence beside them. A Luhn-valid 9-digit run is
+//! acceptance cutoff only with evidence beside them. No shipped pattern accepts
+//! a random number in a shape many identifiers share, a Luhn-valid 9-digit run is
 //! not a Canadian SIN without a SIN keyword, and a number is a monetary amount,
 //! read whole, beside a currency code or symbol.
 
@@ -7,7 +8,7 @@ use elide_core::entity::{LabelCatalog, LabelRef, builtins};
 use elide_core::modality::text::{Text, TextData};
 use elide_core::primitive::ConfidenceThreshold;
 use elide_core::recognition::{Context, Recognizer, Scope, Subject};
-use elide_pattern::PatternRecognizer;
+use elide_pattern::{PatternRecognizer, patterns};
 
 /// The `(label, value)` of every match in `text` the shipped patterns and
 /// dictionaries accept.
@@ -76,4 +77,132 @@ async fn a_currency_symbol_lifts_the_amount_beside_it() {
     assert_eq!(values(&found, &currency), ["€"]);
     // A sign with no number beside it is not money.
     assert!(values(&accepted("echo $HOME").await, &currency).is_empty());
+}
+
+/// How a number is written: its digit groups, and the separator between them.
+struct Shape {
+    groups: Vec<usize>,
+    separator: char,
+    /// Patterns this shape may still pass.
+    exempt: Vec<&'static str>,
+}
+
+impl Shape {
+    /// `digits` digits run together.
+    fn bare(digits: usize) -> Self {
+        Self::grouped(&[digits], ' ')
+    }
+
+    /// Digit `groups` joined by `separator` (`&[3, 3, 3], ' '` is `123 456 789`).
+    fn grouped(groups: &[usize], separator: char) -> Self {
+        Self {
+            groups: groups.to_vec(),
+            separator,
+            exempt: Vec::new(),
+        }
+    }
+
+    /// Lets `pattern` pass this shape.
+    fn except(mut self, pattern: &'static str) -> Self {
+        self.exempt.push(pattern);
+        self
+    }
+
+    /// The number of digits.
+    fn digits(&self) -> usize {
+        self.groups.iter().sum()
+    }
+
+    /// Whether `pattern` may pass this shape.
+    fn exempts(&self, pattern: &str) -> bool {
+        self.exempt.contains(&pattern)
+    }
+
+    /// `count` random numbers in this shape, from a fixed seed so every run sees
+    /// the same ones.
+    fn draw(&self, count: usize) -> Vec<String> {
+        let mut state = 0x5eed_u64 ^ self.digits() as u64;
+        let mut digit = move || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            char::from(b'0' + u8::try_from((state >> 33) % 10).expect("a digit"))
+        };
+        (0..count)
+            .map(|_| {
+                self.groups
+                    .iter()
+                    .map(|&len| (0..len).map(|_| digit()).collect::<String>())
+                    .collect::<Vec<_>>()
+                    .join(&self.separator.to_string())
+            })
+            .collect()
+    }
+}
+
+/// Number shapes many identifiers share: a bare run, or a grouping phone,
+/// account, and order numbers use too. A shape that is one identifier's own
+/// (`123-45-6789`, `YYMMDD-NNNN`) is not here: it is evidence by itself.
+fn shared_shapes() -> impl Iterator<Item = Shape> {
+    let rest = [
+        // A Luhn-valid card number is strong evidence on its own, and 13 digits
+        // is the shortest card.
+        Shape::bare(13).except("credit-card"),
+        Shape::grouped(&[2, 3], '-'),
+        Shape::grouped(&[3, 3, 3], ' '),
+        Shape::grouped(&[3, 3, 3], '-'),
+        Shape::grouped(&[3, 3, 4], ' '),
+        Shape::grouped(&[3, 3, 4], '-'),
+        Shape::grouped(&[3, 2, 4], ' '),
+        Shape::grouped(&[3, 2, 4], '.'),
+        Shape::grouped(&[4, 4, 4], ' '),
+        Shape::grouped(&[4, 4, 4], '-'),
+    ];
+    (5..=12).map(Shape::bare).chain(rest)
+}
+
+/// Random numbers drawn for each shape.
+const DRAWS: usize = 300;
+
+#[tokio::test]
+async fn no_pattern_accepts_a_random_number_in_a_shared_shape() {
+    let scope = Scope::new();
+    let ctx = Context::new(&scope);
+    let mut accepted = Vec::new();
+    for pattern in patterns::all() {
+        let name = pattern.name.clone();
+        let recognizer = PatternRecognizer::builder()
+            .with_pattern(pattern)
+            .build()
+            .expect("recognizer builds");
+        for shape in shared_shapes() {
+            if shape.exempts(&name) {
+                continue;
+            }
+            // One number per line, between words that are no rule's keyword.
+            let text = shape
+                .draw(DRAWS)
+                .iter()
+                .map(|number| format!("ref {number} ok"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let subject = Subject::<Text>::new(TextData::new(text.clone()));
+            let entities = Recognizer::<Text>::recognize(&recognizer, &subject, &ctx)
+                .await
+                .expect("recognize");
+            accepted.extend(
+                entities
+                    .iter()
+                    .filter(|e| ConfidenceThreshold::BASELINE.passes(e.confidence()))
+                    .map(|e| {
+                        let range = e.location().range().expect("text location");
+                        format!("{name}: {}", &text[range.clone()])
+                    }),
+            );
+        }
+    }
+    assert!(
+        accepted.is_empty(),
+        "patterns accepted random numbers with no context: {accepted:#?}",
+    );
 }

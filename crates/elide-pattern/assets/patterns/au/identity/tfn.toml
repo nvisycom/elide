@@ -1,6 +1,9 @@
 # Australian Tax File Number (TFN): 9-digit ID issued by the
 # Australian Taxation Office. Weighted mod-11 checksum.
 # Rendering is `NNN NNN NNN`.
+#
+# One in eleven 9-digit numbers passes, and that grouping is common, so it scores below the acceptance threshold and needs a keyword
+# nearby to clear it.
 
 name = "au-tfn"
 labels = ["tax_id"]
@@ -17,7 +20,7 @@ keywords = [
 
 [[variants]]
 regex = '\b\d{3}\s\d{3}\s\d{3}\b'
-score = 0.4
+score = 0.3
 validator = "au.tfn"
 
 [[variants]]

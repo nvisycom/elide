@@ -1,6 +1,9 @@
 # Swedish Organisationsnummer: 10 digits issued by Bolagsverket
 # (Swedish Companies Registration Office). Third digit must be
 # ≥ 2 to distinguish from personnummer; Luhn checksum.
+#
+# About one in twelve 10-digit numbers passes, so it scores below the acceptance threshold and needs a keyword
+# nearby to clear it.
 
 name = "se-organisationsnummer"
 labels = ["company_id"]
@@ -19,5 +22,5 @@ keywords = [
 
 [[variants]]
 regex = '\b\d{6}[-]?\d{4}\b'
-score = 0.6
+score = 0.3
 validator = "se.organisationsnummer"
