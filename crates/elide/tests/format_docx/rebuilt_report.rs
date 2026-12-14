@@ -7,8 +7,8 @@ use std::assert_matches;
 
 use elide::audit::AuditKind;
 use elide::codec::FormatRegistry;
+use elide::content::HiddenContentPolicy;
 use elide::modality::text::Text;
-use elide::redaction::HiddenContentPolicy;
 use elide::{PartId, Result};
 
 use super::{BODY_PART, FIXTURE};
@@ -29,7 +29,7 @@ async fn rebuilt_report_redacts_via_redecode() -> Result<()> {
     // Phase 1: analyze, then copy the document's own entities out, exactly what
     // a caller can serialize and ship to another process.
     let mut doc = registry
-        .decode(FIXTURE.source, "docx", HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "docx", &HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut doc).await?.report;
     let body = report
@@ -48,7 +48,7 @@ async fn rebuilt_report_redacts_via_redecode() -> Result<()> {
     // fresh document.
     let rebuilt = report_on(&doc).insert_part::<Text>(PartId::root(), body);
     let mut doc2 = registry
-        .decode(FIXTURE.source, "docx", HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "docx", &HiddenContentPolicy::default())
         .await?;
     let applied = orchestrator.anonymize_with(&mut doc2, rebuilt).await?;
 

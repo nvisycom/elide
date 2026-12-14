@@ -1,6 +1,8 @@
-//! The PDF access layer: an opened document ([`Pdf`]), read through [`reader`],
-//! changed through an [`Edit`] of it, and rendered through `render` (feature
-//! `render`).
+//! The PDF access layer: an opened document ([`Pdf`]), read, changed and
+//! rendered.
+//!
+//! It is read through [`reader`], changed through an [`Edit`] of it, and
+//! rendered through `render` (feature `render`).
 //!
 //! Every other module reads a document as a [`Read`] (`pdf.read(Text)`) and
 //! changes one as a [`Redact`] (`edit.redact(ImageRedaction { .. })`), so `Pdf`

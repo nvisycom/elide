@@ -1,7 +1,9 @@
-//! What a content stream paints with a tiling pattern: the extent of the path
-//! it builds, the pattern each fill and stroke paints with and the space it is
-//! laid out in, and the clip and line style that bound what is painted, so the
-//! region each pattern paints, where its cell's text shows, is known (8.7.3.1).
+//! What a content stream paints with a tiling pattern (8.7.3.1).
+//!
+//! That is the extent of the path it builds, the pattern each fill and stroke
+//! paints with and the space it is laid out in, and the clip and line style
+//! that bound what is painted, so the region each pattern paints, where its
+//! cell's text shows, is known.
 
 use lopdf::content::Operation;
 use lopdf::{Dictionary, Document, ObjectId};

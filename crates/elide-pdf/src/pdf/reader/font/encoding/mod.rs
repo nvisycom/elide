@@ -1,5 +1,6 @@
-//! Simple-font encodings (9.6.5): the glyph name each code of a font selects,
-//! and the text a glyph name stands for.
+//! Simple-font encodings (9.6.5): the glyph name each code of a font selects.
+//!
+//! They also give the text a glyph name stands for.
 
 mod encodings;
 mod glyph_list;

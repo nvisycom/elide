@@ -52,7 +52,7 @@ render = ["dep:pdfium-render", "dep:rayon", "dep:elide-image", "elide-image/png"
 [dependencies]
 # Internal crates
 elide-core = { workspace = true, features = [] }
-elide-codec = { workspace = true, features = [] }
+elide-codec = { workspace = true, features = ["extract"] }
 elide-image = { workspace = true, features = [], optional = true }
 
 # (De)serialization
@@ -74,6 +74,7 @@ rayon = { workspace = true, features = [], optional = true }
 # Markup parsing
 lopdf = { workspace = true, default-features = false, features = ["embed_image"] }
 hayro-cmap = { workspace = true, features = ["embed-cmaps"] }
+quick-xml = { workspace = true, features = [] }
 read-fonts = { workspace = true, features = ["std", "type1"] }
 
 # Image processing

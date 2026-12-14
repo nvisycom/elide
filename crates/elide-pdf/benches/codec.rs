@@ -27,9 +27,10 @@ use std::path::Path;
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use elide_codec::Document;
 use elide_codec::content::ContentData;
+use elide_core::content::HiddenContentPolicy;
 use elide_core::modality::text::{Detected, Text, TextLocation, TextReplacement};
 use elide_core::modality::{ChunkReader, DataWriter};
-use elide_core::redaction::{HiddenContentPolicy, Redactions};
+use elide_core::redaction::Redactions;
 use elide_pdf::bench;
 use elide_pdf::codec::pdf_format;
 use lopdf::content::{Content, Operation};
@@ -153,7 +154,7 @@ async fn decode(pdf: &[u8]) -> Document {
     pdf_format()
         .decode(
             ContentData::new(pdf.to_vec().into()),
-            HiddenContentPolicy::default(),
+            &HiddenContentPolicy::default(),
         )
         .await
         .expect("decode pdf")

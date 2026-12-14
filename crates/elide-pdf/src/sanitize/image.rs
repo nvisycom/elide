@@ -1,5 +1,7 @@
-//! Images as the rebuild copies them: raw samples written as exactly the
-//! samples the image takes, a JPEG or JPEG 2000 file as it is stored.
+//! Images as the rebuild copies them.
+//!
+//! Raw samples are written as exactly the samples the image takes, a JPEG or
+//! JPEG 2000 file as it is stored.
 
 use elide_core::Result;
 use lopdf::{Dictionary, Object, ObjectId, Stream, dictionary};

@@ -1,6 +1,8 @@
-//! Synthetic font programs: an sfnt, a bare CFF and a Type 1 program holding
-//! only what a reader takes advance widths and glyph names from, every glyph
-//! empty, laid out whole enough that FreeType loads them as a renderer would.
+//! Synthetic font programs: an sfnt, a bare CFF and a Type 1 program.
+//!
+//! Each holds only what a reader takes advance widths and glyph names from,
+//! every glyph empty, laid out whole enough that FreeType loads them as a
+//! renderer would.
 
 use lopdf::{Dictionary, Document, Stream, dictionary};
 

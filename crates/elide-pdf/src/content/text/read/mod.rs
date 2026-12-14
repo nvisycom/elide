@@ -1,6 +1,8 @@
 //! The content walker: build a page's decoded text and its glyph→bytes
-//! [`OffsetMap`] by walking content operators in order, recursing through
-//! `Do`-invoked Form XObjects so their text is located too.
+//! [`OffsetMap`].
+//!
+//! It walks content operators in order, recursing through `Do`-invoked Form
+//! XObjects so their text is located too.
 //!
 //! Walking one glyph at a time is what lets a detected character span map to
 //! the exact glyph byte ranges that drew it. The walk replays the PDF text

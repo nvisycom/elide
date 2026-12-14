@@ -5,21 +5,21 @@
 //!
 //! The `docx/body_header_hyperlink.docx` fixture carries
 //! `lastModifiedBy = "Oleh Martsokha"` in its core properties. Under a
-//! hidden-content policy that treats metadata as content, the built-in metadata
-//! pipeline detects that labelled field and erases it; the DOCX re-encode
-//! writes the cleared property part back into the package, so the output no
-//! longer names the editor. Under the default policy the property parts are
-//! removed whole at decode.
+//! hidden-content policy that scans metadata, the property is a labelled segment
+//! of a text stream, made an entity because the catalog declares its label,
+//! and erased; the DOCX re-encode writes the cleared property part back into the
+//! package, so the output no longer names the editor. Under the default
+//! policy the property parts are removed whole at decode.
 
 use elide::Orchestrator;
 use elide::codec::FormatRegistry;
+use elide::content::{ContentCategory, ContentDisposition, HiddenContentPolicy};
 use elide::detection::Analyzer;
 use elide::entity::{LabelCatalog, builtins};
-use elide::modality::metadata::Metadata;
 use elide::modality::text::Text;
 use elide::recognition::Scope;
 use elide::redaction::operators::Remove;
-use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
+use elide::redaction::{Anonymizer, Rule};
 use elide_office::fixtures::{pack_parts, part_names, property_fields, read_part};
 
 use super::FIXTURE;
@@ -33,18 +33,19 @@ fn has_editor(docx: &[u8]) -> bool {
         .map(|core| {
             elide_office::fixtures::property_fields(&core)
                 .iter()
-                .any(|(k, v)| k == "lastModifiedBy" && v == EDITOR)
+                .any(|(k, v)| k == "cp:lastModifiedBy" && v == EDITOR)
         })
         .unwrap_or(false)
 }
 
 #[tokio::test]
-async fn docx_core_properties_are_stripped_through_the_facade() {
+async fn docx_core_properties_are_redacted_through_the_facade() {
     let original = bytes::Bytes::from_static(FIXTURE.source);
     assert!(has_editor(&original), "fixture should name the editor");
 
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let policy = HiddenContentPolicy::default()
+        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
     let orchestrator = Orchestrator::new()
         .with_scope(Scope::new().with_catalog(LabelCatalog::with_builtins()))
         .with_registry(registry.clone())
@@ -55,13 +56,13 @@ async fn docx_core_properties_are_stripped_through_the_facade() {
         );
 
     let handle = registry
-        .decode(original.clone(), "docx", policy)
+        .decode(original.clone(), "docx", &policy)
         .await
         .expect("decode docx");
     let mut document = handle;
 
     let analyzed = orchestrator.analyze(&mut document).await.expect("analyze");
-    // The property parts are analyzed, but nothing enriches metadata, so they
+    // The property parts are analyzed, but nothing enriches text here, so they
     // leave no artifact behind.
     assert!(
         analyzed.artifacts.is_empty(),
@@ -98,7 +99,7 @@ async fn docx_core_properties_are_removed_by_default() {
         .decode(
             bytes::Bytes::from_static(FIXTURE.source),
             "docx",
-            HiddenContentPolicy::default(),
+            &HiddenContentPolicy::default(),
         )
         .await
         .expect("decode docx");
@@ -172,13 +173,14 @@ async fn findings_inside_property_values_are_redacted_alone() {
     let orchestrator = Orchestrator::new()
         .with_scope(Scope::new().with_catalog(catalog))
         .with_registry(registry.clone())
-        .with_modality::<Metadata>(
-            build_analyzer::<Metadata>().expect("analyzer"),
-            build_anonymizer::<Metadata>(),
+        .with_modality::<Text>(
+            build_analyzer::<Text>().expect("analyzer"),
+            build_anonymizer::<Text>(),
         );
-    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let policy = HiddenContentPolicy::default()
+        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
     let handle = registry
-        .decode(with_free_text_properties(), "docx", policy)
+        .decode(with_free_text_properties(), "docx", &policy)
         .await
         .expect("decode docx");
     let mut document = handle;
@@ -191,12 +193,12 @@ async fn findings_inside_property_values_are_redacted_alone() {
     let core = fields(&out, "docProps/core.xml");
     assert!(
         core.contains(&(
-            "description".to_owned(),
+            "dc:description".to_owned(),
             "Ask [email_address] for the figures".to_owned()
         )),
         "{core:?}"
     );
-    assert!(core.contains(&("lastModifiedBy".to_owned(), EDITOR.to_owned())));
+    assert!(core.contains(&("cp:lastModifiedBy".to_owned(), EDITOR.to_owned())));
     assert_eq!(
         fields(&out, "docProps/custom.xml"),
         [
@@ -216,7 +218,7 @@ async fn custom_properties_are_removed_by_default() {
         .decode(
             with_free_text_properties(),
             "docx",
-            HiddenContentPolicy::default(),
+            &HiddenContentPolicy::default(),
         )
         .await
         .expect("decode docx");

@@ -11,6 +11,7 @@
 //! [`TestOrchestrator`]: super::orchestrator::TestOrchestrator
 
 use elide::codec::{Document, FormatRegistry, TypedStream};
+use elide::content::HiddenContentPolicy;
 use elide::detection::Analyzer;
 use elide::entity::{Entity, Label, LabelCatalog, builtins};
 #[cfg(feature = "stt")]
@@ -24,7 +25,7 @@ use elide::modality::{ChunkReader, DataReader, DataWriter, Modality, TextRecogni
 use elide::primitive::LanguageTag;
 use elide::recognition::Scope;
 use elide::redaction::operators::{Mask, Remove, Replace};
-use elide::redaction::{Anonymizer, HiddenContentPolicy, Operator, Rule};
+use elide::redaction::{Anonymizer, Operator, Rule};
 use elide::report::{CharsetItem, Report};
 use elide::schema::SerdeModality;
 use elide::{Error, ErrorKind, Orchestrator, PartId, Result};
@@ -442,7 +443,9 @@ impl Fixture {
         registry: &FormatRegistry,
         policy: HiddenContentPolicy,
     ) -> Result<Document> {
-        let mut document = registry.decode(self.source, self.extension, policy).await?;
+        let mut document = registry
+            .decode(self.source, self.extension, &policy)
+            .await?;
         let body_is_m = document
             .streams_mut()
             .first()

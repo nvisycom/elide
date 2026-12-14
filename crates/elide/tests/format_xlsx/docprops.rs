@@ -2,20 +2,21 @@
 //! timestamps (`docProps/core.xml`) are detected and stripped, driven by an
 //! `Orchestrator` a caller assembles from the re-exported vocabulary.
 //!
-//! Proves the OOXML property-part metadata streams work for the tabular family
+//! Proves the OOXML property-part text streams work for the tabular family
 //! too: the `xlsx/shared_string_cells.xlsx` fixture carries populated
-//! `dcterms:created`/`modified`, and under a hidden-content policy that treats
-//! metadata as content the built-in metadata pipeline detects and erases them;
-//! the workbook re-encode writes the edited property part back.
+//! `dcterms:created`/`modified`, and under a hidden-content policy that scans
+//! metadata each is a labelled field the declared catalog makes an entity of,
+//! erased; the workbook re-encode writes the edited property part back.
 
 use elide::Orchestrator;
 use elide::codec::FormatRegistry;
+use elide::content::{ContentCategory, ContentDisposition, HiddenContentPolicy};
 use elide::detection::Analyzer;
 use elide::entity::LabelCatalog;
 use elide::modality::tabular::Tabular;
 use elide::recognition::Scope;
 use elide::redaction::operators::Remove;
-use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
+use elide::redaction::{Anonymizer, Rule};
 use elide_office::fixtures::read_part;
 
 use super::FIXTURE;
@@ -27,7 +28,7 @@ fn has_timestamp(xlsx: &[u8]) -> bool {
         .map(|core| {
             elide_office::fixtures::property_fields(&core)
                 .iter()
-                .any(|(k, _)| k == "created" || k == "modified")
+                .any(|(k, _)| k == "dcterms:created" || k == "dcterms:modified")
         })
         .unwrap_or(false)
 }
@@ -38,7 +39,8 @@ async fn xlsx_core_property_timestamps_are_stripped_through_the_facade() {
     assert!(has_timestamp(&original), "fixture should carry timestamps");
 
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let policy = HiddenContentPolicy::default()
+        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
     let orchestrator = Orchestrator::new()
         .with_scope(Scope::new().with_catalog(LabelCatalog::with_builtins()))
         .with_registry(registry.clone())
@@ -49,7 +51,7 @@ async fn xlsx_core_property_timestamps_are_stripped_through_the_facade() {
         );
 
     let handle = registry
-        .decode(original.clone(), "xlsx", policy)
+        .decode(original.clone(), "xlsx", &policy)
         .await
         .expect("decode xlsx");
     let mut document = handle;

@@ -1,5 +1,6 @@
-//! The PDF body [`Stream<Text>`]: yields each page's text as a chunk and
-//! records per-page redactions onto the shared [`PdfState`].
+//! The PDF body [`Stream<Text>`]: yields each page's text as a chunk.
+//!
+//! It records per-page redactions onto the shared [`PdfState`].
 
 use std::ops::Range;
 
@@ -34,11 +35,10 @@ impl Stream<Text> for PdfStream {
             .texts()
             .into_iter()
             .map(|(number, text)| {
-                Ok(Chunk {
-                    location: TextLocation::rendered(0..text.len(), page_number(number)?, []),
-                    data: TextData::new(text),
-                    hints: Vec::new(),
-                })
+                Ok(Chunk::new(
+                    TextLocation::rendered(0..text.len(), page_number(number)?, []),
+                    TextData::new(text),
+                ))
             })
             .collect()
     }

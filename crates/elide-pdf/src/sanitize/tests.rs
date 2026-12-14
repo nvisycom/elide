@@ -1,12 +1,15 @@
 //! The rebuild's tests.
 
 use elide_core::ErrorKind;
+use elide_core::content::HiddenContentPolicy;
 use lopdf::content::{Content, Operation};
 use lopdf::{IncrementalDocument, Stream, StringFormat, dictionary};
 
 use super::check::check;
+use super::outline::MAX_ITEMS;
 use super::*;
 use crate::content::attachment::Tree;
+use crate::content::outline::Outline;
 use crate::content::text::{Detection, Text, TextBlock, TextRedaction};
 use crate::fixtures::{
     DocBuilder, FontFile, Page, Sfnt, Type1, blank, embedding, encoded, shown, to_unicode_cmap,
@@ -48,9 +51,18 @@ fn rebuilt(doc: &Document) -> (Document, StrippedContent) {
 
 /// `doc` rebuilt and saved, with what the rebuild recorded.
 fn saved(doc: &Document) -> (Vec<u8>, StrippedContent) {
-    let (document, stripped) = rebuild(doc).unwrap();
-    let pdf = Edit::of(document).finish().unwrap();
+    let Builder { out, stripped, .. } = rebuild(doc, EffectiveContentPolicy::strip_all()).unwrap();
+    let pdf = Edit::of(out).finish().unwrap();
     (pdf.bytes().to_vec(), stripped)
+}
+
+/// How many items the outline `doc`'s rebuild copies holds.
+fn outline_items(doc: &Document) -> usize {
+    fn count(items: &[Outline]) -> usize {
+        items.iter().map(|item| 1 + count(&item.children)).sum()
+    }
+    let rebuilt = rebuild(doc, EffectiveContentPolicy::strip_all()).unwrap();
+    count(rebuilt.kept.outline.as_deref().unwrap_or_default())
 }
 
 /// `pdf` with the glyphs of `detections`, located through `blocks`, deleted.
@@ -65,10 +77,10 @@ fn deleted(pdf: &Pdf, blocks: &[TextBlock], detections: &[Detection]) -> Pdf {
     edit.finish().unwrap()
 }
 
-fn count(stripped: &StrippedContent, content: HiddenContent) -> usize {
+fn count(stripped: &StrippedContent, class: ContentClass) -> usize {
     stripped
         .iter()
-        .filter(|entry| entry.content == content)
+        .filter(|entry| entry.class == class)
         .map(|entry| entry.count)
         .sum()
 }
@@ -118,8 +130,10 @@ fn hidden_structures_are_left_behind_and_recorded() {
     catalog.set("Metadata", xmp);
     catalog.set("OpenAction", script);
     catalog.set(
-        "Outlines",
-        dictionary! { "Title" => Object::string_literal("Jane") },
+        "Threads",
+        vec![Object::Dictionary(dictionary! {
+            "I" => dictionary! { "Title" => Object::string_literal("Jane") },
+        })],
     );
     let info = doc.add_object(dictionary! {
         "Author" => Object::String(b"Jane Roe".to_vec(), StringFormat::Literal),
@@ -131,14 +145,14 @@ fn hidden_structures_are_left_behind_and_recorded() {
 
     let (out, stripped) = rebuilt(&doc);
     for content in [
-        HiddenContent::Properties,
-        HiddenContent::Action,
-        HiddenContent::Outline,
-        HiddenContent::DocumentId,
-        HiddenContent::Thumbnail,
-        HiddenContent::ApplicationData,
-        HiddenContent::Annotation,
-        HiddenContent::PriorRevision,
+        ContentClass::Properties,
+        ContentClass::Action,
+        ContentClass::Navigation,
+        ContentClass::Identifier,
+        ContentClass::Thumbnail,
+        ContentClass::ApplicationData,
+        ContentClass::Annotation,
+        ContentClass::PriorVersion,
     ] {
         assert!(count(&stripped, content) > 0, "{content:?} unrecorded");
     }
@@ -162,8 +176,11 @@ fn hidden_structures_are_left_behind_and_recorded() {
 fn a_rebuild_is_its_own_rebuild() {
     let (doc, _) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
     let (out, _) = rebuilt(&doc);
-    check(&out).unwrap();
-    assert!(check(&doc).is_err(), "the source font's extra key passed");
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
+    assert!(
+        check(&doc, EffectiveContentPolicy::strip_all()).is_err(),
+        "the source font's extra key passed"
+    );
 }
 
 /// An operator whose operands are not what it takes is cut, so a string among
@@ -180,7 +197,7 @@ fn an_operator_with_operands_of_another_shape_is_cut() {
     let text = text_of(&out);
     assert!(!text.contains("123-45-6789"));
     assert!(text.contains("Hello") && text.contains("2 w"));
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 }
 
 /// A copied image or mask is an image XObject, so the image pipeline sees it,
@@ -245,7 +262,7 @@ fn copied_images_are_image_xobjects_with_named_filters() {
     assert!(mask.dict.is_subtype(&out, b"Image"));
     // The note dropped is recorded: a rebuild that carries one again is
     // not passed as clean.
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
     let mut noted = out.clone();
     let image = noted
         .objects
@@ -261,7 +278,10 @@ fn copied_images_are_image_xobjects_with_named_filters() {
         .and_then(Object::as_dict_mut)
         .unwrap()
         .set("Note", Object::string_literal("Jane Roe"));
-    assert!(check(&noted).is_err(), "the JPEG's note passed");
+    assert!(
+        check(&noted, EffectiveContentPolicy::strip_all()).is_err(),
+        "the JPEG's note passed"
+    );
 }
 
 /// An image stored as raw samples is written as exactly the samples it takes:
@@ -292,7 +312,7 @@ fn bytes_past_an_images_samples_are_dropped() {
     };
     assert_eq!(image.decompressed_content().unwrap(), [0x0F]);
     assert!(!text_of(&out).contains("tail-secret"));
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 }
 
 /// The rebuilt image under `Im` on the first page of `doc`, drawing it.
@@ -305,7 +325,11 @@ fn drawn_image(mut doc: Document, page: ObjectId, image: ObjectId) -> Vec<u8> {
         .set("XObject", dictionary! { "Im" => image });
     let mut bytes = Vec::new();
     doc.save_to(&mut bytes).unwrap();
-    let pdf = Pdf::open(&bytes).unwrap().read(Rebuild).unwrap().pdf;
+    let pdf = Pdf::open(&bytes)
+        .unwrap()
+        .read(Rebuild::default())
+        .unwrap()
+        .pdf;
     let Object::Stream(image) = resource(pdf.doc(), b"XObject", b"Im") else {
         panic!("image");
     };
@@ -392,7 +416,7 @@ fn arrays_fanning_out_are_refused() {
     }
     let widths = Object::Reference(widths);
     let copy = |budget: usize| {
-        let mut builder = Builder::new(&doc);
+        let mut builder = Builder::new(&doc, EffectiveContentPolicy::strip_all());
         builder.copy_budget = budget;
         builder.copy(Kind::Value, &widths, At::top(&Scope::default()))
     };
@@ -432,11 +456,11 @@ fn each_rebuild_of_borrowing_content_is_charged() {
     );
     let (one, two) = (Scope::new([&one]), Scope::new([&two]));
     let used = {
-        let mut builder = Builder::new(&doc);
+        let mut builder = Builder::new(&doc, EffectiveContentPolicy::strip_all());
         builder.copy(Kind::Form, &form, At::top(&one)).unwrap();
         MAX_COPIED_BYTES - builder.copy_budget
     };
-    let mut builder = Builder::new(&doc);
+    let mut builder = Builder::new(&doc, EffectiveContentPolicy::strip_all());
     builder.copy_budget = used + used / 2;
     builder.copy(Kind::Form, &form, At::top(&one)).unwrap();
     let error = builder.copy(Kind::Form, &form, At::top(&two)).unwrap_err();
@@ -455,7 +479,7 @@ fn each_pages_content_is_charged() {
     );
     let parent = (9999, 0);
     let builder = || {
-        let mut builder = Builder::new(&doc);
+        let mut builder = Builder::new(&doc, EffectiveContentPolicy::strip_all());
         for (n, &page) in pages.iter().enumerate() {
             builder.pages.insert(page, (10_000 + n as u32, 0));
         }
@@ -479,7 +503,7 @@ fn a_string_referred_to_again_and_again_is_charged_each_time() {
     let mut doc = Document::with_version("1.7");
     let text = doc.add_object(Object::string_literal(vec![b'x'; 1_000]));
     let array = Object::Array(vec![Object::Reference(text); 100]);
-    let mut builder = Builder::new(&doc);
+    let mut builder = Builder::new(&doc, EffectiveContentPolicy::strip_all());
     builder.copy_budget = 50_000;
     let error = builder
         .copy(Kind::Label, &array, At::top(&Scope::default()))
@@ -494,7 +518,7 @@ fn a_string_referred_to_again_and_again_is_charged_each_time() {
 #[test]
 fn scalars_are_kept_only_where_their_kind_can_be_one() {
     let doc = Document::with_version("1.7");
-    let mut builder = Builder::new(&doc);
+    let mut builder = Builder::new(&doc, EffectiveContentPolicy::strip_all());
     let scope = Scope::default();
     let at = || At::top(&scope);
     let note = Object::string_literal("Jane Roe, 555-0142");
@@ -530,7 +554,7 @@ fn scalars_are_kept_only_where_their_kind_can_be_one() {
     let doc = pdf.finish().0;
     let (bytes, stripped) = saved(&doc);
     assert!(!contains(&bytes, b"settlement"));
-    assert_eq!(count(&stripped, HiddenContent::FilePath), 1);
+    assert_eq!(count(&stripped, ContentClass::FilePath), 1);
 }
 
 /// A resource keeps only the keys its kind defines; one the specification does
@@ -539,7 +563,7 @@ fn scalars_are_kept_only_where_their_kind_can_be_one() {
 fn a_font_keeps_only_its_keys() {
     let (doc, _) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
     let (out, stripped) = rebuilt(&doc);
-    assert_eq!(count(&stripped, HiddenContent::ApplicationData), 1);
+    assert_eq!(count(&stripped, ContentClass::ApplicationData), 1);
     assert!(!text_of(&out).contains("Jane Roe"));
     assert!(text_of(&out).contains("Helvetica"));
 }
@@ -566,7 +590,7 @@ fn an_undrawn_form_is_left_behind() {
     );
     let (out, stripped) = rebuilt(&doc);
     assert!(!text_of(&out).contains("Jane Roe"));
-    assert_eq!(count(&stripped, HiddenContent::Undisplayed), 1);
+    assert_eq!(count(&stripped, ContentClass::Undisplayed), 1);
 }
 
 /// The content of a layer hidden by default is cut, a visible layer's kept, and
@@ -615,8 +639,8 @@ fn hidden_layers_and_alternate_text_are_cut() {
     assert!(content.contains("shown") && content.contains("J. R."));
     assert!(!content.contains("secret") && !text_of(&out).contains("Jane Roe"));
     assert!(!content.contains("BDC"));
-    assert_eq!(count(&stripped, HiddenContent::AlternativeText), 1);
-    assert!(count(&stripped, HiddenContent::Layer) >= 2);
+    assert_eq!(count(&stripped, ContentClass::AltText), 1);
+    assert!(count(&stripped, ContentClass::Undisplayed) >= 2);
 }
 
 /// An operator the specification does not define is cut.
@@ -690,8 +714,8 @@ fn an_internal_link_is_resolved_to_its_page() {
     let dest = link.get(b"Dest").and_then(Object::as_array).unwrap();
     assert_eq!(dest[0], Object::Reference(new_page));
     assert!(!text_of(&out).contains("Jane") && !text_of(&out).contains("jane@"));
-    assert_eq!(count(&stripped, HiddenContent::Link), 1);
-    assert_eq!(count(&stripped, HiddenContent::Annotation), 1);
+    assert_eq!(count(&stripped, ContentClass::Link), 1);
+    assert_eq!(count(&stripped, ContentClass::Annotation), 1);
 }
 
 /// A file named under two extensions is a file of each: each name keeps a copy
@@ -740,7 +764,7 @@ fn a_file_named_under_two_extensions_is_copied_for_each() {
             .unwrap_or(bytes.content.clone()),
         b"Jane Roe"
     );
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 }
 
 /// A neutral name another file already took is renamed, so no two files share a
@@ -796,7 +820,7 @@ fn links_resolve_in_their_own_namespace_and_hidden_ones_are_dropped() {
     );
     let (out, stripped) = rebuilt(&doc);
     assert!(page_dict(&out).get(b"Annots").is_err());
-    assert!(count(&stripped, HiddenContent::Layer) >= 1);
+    assert!(count(&stripped, ContentClass::Undisplayed) >= 1);
 }
 
 /// A named destination is found in the `/Names` tree past a kid that does not
@@ -843,7 +867,7 @@ fn attached_files_get_neutral_names() {
     ]))
     .unwrap();
     let (out, stripped) = rebuilt(&source);
-    assert_eq!(count(&stripped, HiddenContent::Properties), 2);
+    assert_eq!(count(&stripped, ContentClass::Properties), 2);
     let mut names: Vec<String> = Tree::read(&out)
         .unwrap()
         .entries
@@ -853,7 +877,7 @@ fn attached_files_get_neutral_names() {
     names.sort();
     assert_eq!(names, ["attachment-1.pdf", "attachment-2.txt"]);
     assert!(!text_of(&out).contains("Jane_Roe"));
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 }
 
 /// A name that starts like a neutral one but goes on past its number is renamed
@@ -866,7 +890,7 @@ fn a_name_past_its_neutral_number_is_renamed() {
     ]))
     .unwrap();
     let (out, stripped) = rebuilt(&source);
-    assert_eq!(count(&stripped, HiddenContent::Properties), 1);
+    assert_eq!(count(&stripped, ContentClass::Properties), 1);
     let names: Vec<String> = Tree::read(&out)
         .unwrap()
         .entries
@@ -1210,7 +1234,7 @@ fn content_read_is_charged_each_time() {
     };
     let (one, many) = (font(&mut doc, 1), font(&mut doc, 40));
     let used = |font: ObjectId| {
-        let mut builder = Builder::new(&doc);
+        let mut builder = Builder::new(&doc, EffectiveContentPolicy::strip_all());
         builder
             .copy(
                 Kind::Font,
@@ -1231,7 +1255,7 @@ fn pinning_is_charged() {
     let custom = doc.add_object(type1("Custom1"));
     let helvetica = doc.add_object(type1("Helvetica"));
     let used = |doc: &Document, font: ObjectId, budget: usize| {
-        let mut builder = Builder::new(doc);
+        let mut builder = Builder::new(doc, EffectiveContentPolicy::strip_all());
         builder.copy_budget = budget;
         builder
             .copy(
@@ -1342,7 +1366,7 @@ fn a_shared_program_is_charged_for_each_font() {
         let font = embedding(&mut doc, "TrueType", FontFile::TrueType, program, 32);
         let fonts: Vec<ObjectId> = (0..3).map(|_| doc.add_object(font.clone())).collect();
         let used = |fonts: &[ObjectId]| {
-            let mut builder = Builder::new(&doc);
+            let mut builder = Builder::new(&doc, EffectiveContentPolicy::strip_all());
             for &font in fonts {
                 builder
                     .copy(
@@ -1413,7 +1437,7 @@ fn an_indexed_palette_string_is_kept() {
         palette.clone(),
     ]);
     let doc = Document::with_version("1.7");
-    let mut builder = Builder::new(&doc);
+    let mut builder = Builder::new(&doc, EffectiveContentPolicy::strip_all());
     let copy = builder
         .copy(Kind::ColorSpace, &space, At::top(&Scope::default()))
         .unwrap()
@@ -1576,7 +1600,7 @@ fn an_unreadable_to_unicode_is_dropped() {
         panic!("font");
     };
     assert!(font.get(b"ToUnicode").is_err());
-    assert_eq!(count(&stripped, HiddenContent::Unreadable), 1);
+    assert_eq!(count(&stripped, ContentClass::Unreadable), 1);
 }
 
 /// A font a graphics state selects becomes a `Tf`, so its text is located like
@@ -1674,7 +1698,7 @@ fn a_forms_text_follows_its_callers_font() {
         .unwrap()
         .set("XObject", dictionary! { "Fm" => form });
     let (bytes, stripped) = saved(&doc);
-    assert!(count(&stripped, HiddenContent::Unreadable) >= 2);
+    assert!(count(&stripped, ContentClass::Unreadable) >= 2);
     let blocks = Pdf::open(&bytes).unwrap().read(Text).unwrap();
     let text = &blocks[0].text;
     assert_eq!(text.matches("Inherited").count(), 1, "{text}");
@@ -1691,7 +1715,7 @@ fn a_print_box_dropped_is_recorded() {
     );
     let (out, stripped) = rebuilt(&doc);
     assert!(page_dict(&out).get(b"TrimBox").is_err());
-    assert_eq!(count(&stripped, HiddenContent::Properties), 1);
+    assert_eq!(count(&stripped, ContentClass::Properties), 1);
 }
 
 /// A page transition the rebuild does not copy is recorded, so the check
@@ -1704,12 +1728,12 @@ fn a_page_transition_is_recorded() {
         dictionary! { "Dur" => 5, "Trans" => dictionary! { "S" => "Dissolve" } },
     );
     let (mut out, stripped) = rebuilt(&doc);
-    assert_eq!(count(&stripped, HiddenContent::Properties), 2);
+    assert_eq!(count(&stripped, ContentClass::Properties), 2);
     let page = out.get_pages().into_values().next().unwrap();
     out.get_dictionary_mut(page)
         .unwrap()
         .set("Trans", dictionary! { "S" => "Dissolve" });
-    let error = check(&out).unwrap_err();
+    let error = check(&out, EffectiveContentPolicy::strip_all()).unwrap_err();
     assert_eq!(error.kind(), ErrorKind::Sanitization);
 }
 
@@ -1719,7 +1743,7 @@ fn a_page_transition_is_recorded() {
 fn an_unused_font_fails_the_check() {
     let (doc, _) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
     let (mut out, _) = rebuilt(&doc);
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
     let unused = out.add_object(dictionary! {
         "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Courier",
     });
@@ -1732,7 +1756,7 @@ fn an_unused_font_fails_the_check() {
         .and_then(Object::as_dict_mut)
         .unwrap()
         .set("Unused", unused);
-    let error = check(&out).unwrap_err();
+    let error = check(&out, EffectiveContentPolicy::strip_all()).unwrap_err();
     assert_eq!(error.kind(), ErrorKind::Sanitization);
 }
 
@@ -1769,7 +1793,7 @@ fn default_spaces_travel_and_postscript_is_cut() {
         resource(&out, b"ColorSpace", b"DefaultGray"),
         Object::Array(_)
     ));
-    assert_eq!(count(&stripped, HiddenContent::Script), 1);
+    assert_eq!(count(&stripped, ContentClass::Script), 1);
     assert!(!text_of(&out).contains("Jane Roe"));
 }
 
@@ -1856,7 +1880,7 @@ fn an_attachment_path_is_recorded() {
     );
     let (bytes, stripped) = saved(&pdf.finish().0);
     assert!(!contains(&bytes, b"jdoe"));
-    assert_eq!(count(&stripped, HiddenContent::FilePath), 1);
+    assert_eq!(count(&stripped, ContentClass::FilePath), 1);
 }
 
 /// A stream whose data is in another file is not carried, and is recorded once,
@@ -1882,9 +1906,9 @@ fn an_external_stream_is_cut() {
     );
     let (out, stripped) = rebuilt(&doc);
     assert!(resources_of(&out).get(b"XObject").is_err());
-    assert_eq!(count(&stripped, HiddenContent::Unreadable), 1);
+    assert_eq!(count(&stripped, ContentClass::Unreadable), 1);
     assert_eq!(
-        count(&stripped, HiddenContent::Undisplayed),
+        count(&stripped, ContentClass::Undisplayed),
         1,
         "only the font nothing draws"
     );
@@ -1960,7 +1984,7 @@ fn layout_and_colour_targets_are_kept() {
     );
     assert!(intent.get(b"DestOutputProfile").is_ok());
     assert!(intent.get(b"Info").is_err() && intent.get(b"OutputCondition").is_err());
-    assert!(count(&stripped, HiddenContent::Properties) >= 2);
+    assert!(count(&stripped, ContentClass::Properties) >= 2);
     let links = page.get(b"Annots").and_then(Object::as_array).unwrap();
     let link = out
         .get_dictionary(links[0].as_reference().unwrap())
@@ -2031,7 +2055,7 @@ fn specifications_of_one_file_stay_apart() {
     );
 
     let (out, stripped) = rebuilt(&source);
-    assert_eq!(count(&stripped, HiddenContent::FilePath), 1);
+    assert_eq!(count(&stripped, ContentClass::FilePath), 1);
     let catalog = out.catalog().unwrap();
     assert_eq!(
         out.resolve_array(catalog.get(b"AF").unwrap())
@@ -2101,7 +2125,7 @@ fn a_form_without_resources_is_copied_once_per_scope() {
         })
         .count();
     assert_eq!(forms, 2);
-    assert_eq!(count(&stripped, HiddenContent::Undisplayed), 0);
+    assert_eq!(count(&stripped, ContentClass::Undisplayed), 0);
 }
 
 /// A form with no resources of its own is copied for each scope it is drawn in,
@@ -2342,7 +2366,7 @@ fn type3_glyphs_selecting_different_state_fonts_keep_them_apart() {
     let (doc, _) = pdf.finish();
 
     let (out, _) = rebuilt(&doc);
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
     let font = out
         .objects
         .values()
@@ -2478,10 +2502,10 @@ fn form_fields_are_flattened_into_the_page() {
     doc.get_dictionary_mut(page).unwrap().set("Annots", widgets);
 
     let (rebuilt, stripped) = saved(&doc);
-    assert_eq!(count(&stripped, HiddenContent::FormField), 1);
+    assert_eq!(count(&stripped, ContentClass::FormField), 1);
     let out = Document::load_mem(&rebuilt).unwrap();
     assert!(page_dict(&out).get(b"Annots").is_err());
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 
     let pdf = Pdf::open(&rebuilt).unwrap();
     let blocks = pdf.read(Text).unwrap();
@@ -2601,7 +2625,7 @@ fn a_widget_keeps_its_blend_mode_and_opacity() {
         panic!("form");
     };
     assert!(form.dict.get(b"Group").is_ok());
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 }
 
 /// A form the page draws and a widget shows is grouped only where the widget is
@@ -2642,7 +2666,7 @@ fn a_widget_group_leaves_the_page_drawing_alone() {
         panic!("form");
     };
     assert!(shown.dict.get(b"Group").is_ok());
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 }
 
 /// An appearance with no resources of its own and no form defaults resolves its
@@ -2679,7 +2703,7 @@ fn an_appearance_falls_back_to_the_page_resources() {
         .and_then(|fonts| out.resolve_dict(fonts))
         .unwrap();
     assert!(fonts.get(b"F1").is_ok());
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 }
 
 /// Text in a font that resolves nowhere, not in the appearance, the form
@@ -2704,7 +2728,7 @@ fn text_in_a_font_found_nowhere_is_cut_and_reported() {
         })],
     );
     let (bytes, stripped) = saved(&doc);
-    assert!(count(&stripped, HiddenContent::Unreadable) >= 1);
+    assert!(count(&stripped, ContentClass::Unreadable) >= 1);
     let out = Document::load_mem(&bytes).unwrap();
     assert!(!text_of(&out).contains("Jane Roe"));
     let blocks = Pdf::open(&bytes).unwrap().read(Text).unwrap();
@@ -2772,8 +2796,8 @@ fn a_widget_in_a_hidden_layer_stays_hidden() {
     );
     let (out, stripped) = rebuilt(&doc);
     assert!(resources_of(&out).get(b"XObject").is_err());
-    assert_eq!(count(&stripped, HiddenContent::FormField), 0);
-    assert!(count(&stripped, HiddenContent::Layer) >= 1);
+    assert_eq!(count(&stripped, ContentClass::FormField), 0);
+    assert!(count(&stripped, ContentClass::Undisplayed) >= 1);
 }
 
 /// A visible widget whose appearance alone is in a layer hidden by default is
@@ -2803,9 +2827,9 @@ fn an_appearance_in_a_hidden_layer_stays_hidden() {
     );
     let (out, stripped) = rebuilt(&doc);
     assert!(resources_of(&out).get(b"XObject").is_err());
-    assert!(count(&stripped, HiddenContent::Layer) >= 1);
-    assert_eq!(count(&stripped, HiddenContent::FormField), 0);
-    check(&out).unwrap();
+    assert!(count(&stripped, ContentClass::Undisplayed) >= 1);
+    assert_eq!(count(&stripped, ContentClass::FormField), 0);
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 }
 
 /// A null or deleted entry among a membership's groups is no member: a
@@ -2879,7 +2903,7 @@ fn unbalanced_content_is_closed_in_order() {
         .map(|op| op.operator)
         .collect();
     assert_eq!(operators, ["q", "BT", "BMC", "Tf", "Tj", "EMC", "ET", "Q"]);
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 }
 
 /// A sequence left open at the end is closed only when its opener was written:
@@ -2916,7 +2940,7 @@ fn only_written_sequences_are_closed_at_the_end() {
     // The path the hidden sequence builds is kept, painting nothing, so
     // a clip it would set still holds.
     assert_eq!(operators, ["BMC", "re", "EMC"]);
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 }
 
 /// A page whose content is `ops`, with `/L` an optional content group hidden by
@@ -2936,7 +2960,7 @@ fn hidden_layer_rebuild(ops: Vec<Operation>) -> (Vec<String>, String) {
         dictionary! { "OCGs" => vec![layer.into()], "D" => dictionary! { "OFF" => vec![layer.into()] } },
     );
     let (out, _) = rebuilt(&doc);
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
     let page = out.get_pages().into_values().next().unwrap();
     let operators = Content::decode(&out.get_page_content(page))
         .unwrap()
@@ -3037,7 +3061,7 @@ fn state_set_in_a_hidden_sequence_lasts_past_it() {
         ["rg", "re", "W", "n", "BT", "Tf", "ET", "re", "f"]
     );
     assert!(!text_of(&out).contains("secret"));
-    check(&out).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 }
 
 /// A one-page document whose page shows `text`, and its content id.
@@ -3089,7 +3113,137 @@ fn a_superseded_revision_never_ships() {
         "the fixture keeps the old revision"
     );
 
-    let rebuilt = Pdf::open(&updated).unwrap().read(Rebuild).unwrap().pdf;
+    let rebuilt = Pdf::open(&updated)
+        .unwrap()
+        .read(Rebuild::default())
+        .unwrap()
+        .pdf;
     assert!(!contains(&rebuilt.bytes(), b"Jane Roe"));
     assert!(contains(&rebuilt.bytes(), b"public"));
+}
+
+/// An outline is copied when navigation is kept, and left behind and recorded
+/// when it is not.
+#[test]
+fn the_outline_is_copied_only_when_navigation_is_kept() {
+    let (mut doc, page) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
+    let root = doc.new_object_id();
+    let item = doc.add_object(dictionary! {
+        "Title" => Object::string_literal("Jane Roe"),
+        "Parent" => root,
+        "Dest" => vec![page.into(), "Fit".into()],
+    });
+    doc.objects.insert(
+        root,
+        Object::Dictionary(dictionary! { "Type" => "Outlines", "First" => item, "Last" => item }),
+    );
+    doc.catalog_mut().unwrap().set("Outlines", root);
+
+    let (kept, stripped) = rebuilt(&doc);
+    assert_eq!(count(&stripped, ContentClass::Navigation), 0);
+    assert!(text_of(&kept).contains("Jane Roe"));
+    check(&kept, EffectiveContentPolicy::strip_all()).unwrap();
+
+    let policy = HiddenContentPolicy::default().resolve(|_| false);
+    let Builder { out, stripped, .. } = rebuild(&doc, policy).unwrap();
+    assert_eq!(count(&stripped, ContentClass::Navigation), 1);
+    assert!(!text_of(&out).contains("Jane Roe"));
+}
+
+/// Set `doc`'s outline to the top-level items from `first` to `last`, chained
+/// by `/Next`, under a root it adds.
+fn outlined(doc: &mut Document, first: ObjectId, last: ObjectId) {
+    let root =
+        doc.add_object(dictionary! { "Type" => "Outlines", "First" => first, "Last" => last });
+    doc.catalog_mut().unwrap().set("Outlines", root);
+}
+
+/// An outline item whose destination is on no page, or whose colour and style
+/// are not one, is copied without them, each recorded: the destination as a
+/// link, the colour and style as navigation.
+#[test]
+fn an_outline_items_dropped_destination_and_style_are_recorded() {
+    let (mut doc, _) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
+    let nowhere = doc.add_object(dictionary! { "Type" => "Annot" });
+    let item = doc.add_object(dictionary! {
+        "Title" => Object::string_literal("Fees"),
+        "Dest" => vec![nowhere.into(), "Fit".into()],
+        "C" => vec![2.into(), 0.into(), 0.into()],
+        "F" => 9,
+    });
+    let jump = doc.add_object(dictionary! {
+        "Title" => Object::string_literal("Summary"),
+        "A" => dictionary! { "S" => "GoTo", "D" => vec![Object::Integer(7), "Fit".into()] },
+        "Prev" => item,
+    });
+    doc.get_dictionary_mut(item).unwrap().set("Next", jump);
+    outlined(&mut doc, item, jump);
+
+    let (bytes, stripped) = saved(&doc);
+    assert_eq!(count(&stripped, ContentClass::Link), 2);
+    assert_eq!(count(&stripped, ContentClass::Navigation), 2);
+    let out = Document::load_mem(&bytes).unwrap();
+    assert_eq!(outline_items(&out), 2);
+    let text = text_of(&out);
+    assert!(!text.contains("Dest"), "{text}");
+    check(&out, EffectiveContentPolicy::strip_all()).unwrap();
+}
+
+/// The outline bound counts every item, referenced or held in place, in the
+/// rebuild as in the read: an outline past it is cut short in the rebuild, and
+/// what the rebuild writes reads back.
+#[test]
+fn an_outline_of_items_held_in_place_is_bounded_alike() {
+    let (mut doc, page) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
+    // Each referenced item holds one child in place: half the items are no
+    // object of their own.
+    let parents = MAX_ITEMS / 2 + 1;
+    let ids: Vec<ObjectId> = (0..parents).map(|_| doc.new_object_id()).collect();
+    for (index, &id) in ids.iter().enumerate() {
+        let child = dictionary! {
+            "Title" => Object::string_literal("c"),
+            "Dest" => vec![page.into(), "Fit".into()],
+        };
+        let mut item = dictionary! {
+            "Title" => Object::string_literal("p"),
+            "First" => child.clone(),
+            "Last" => child,
+        };
+        if let Some(&next) = ids.get(index + 1) {
+            item.set("Next", next);
+        }
+        doc.objects.insert(id, Object::Dictionary(item));
+    }
+    outlined(&mut doc, ids[0], ids[parents - 1]);
+
+    let (bytes, stripped) = saved(&doc);
+    assert_eq!(count(&stripped, ContentClass::Navigation), 1);
+    let out = Document::load_mem(&bytes).unwrap();
+    assert_eq!(outline_items(&out), MAX_ITEMS);
+}
+
+/// The document's language is copied whatever the policy when it is a
+/// language tag, and left behind, recorded as a property, when it is not.
+#[test]
+fn the_language_is_copied_when_it_is_a_tag() {
+    for (lang, copied) in [("en-US", true), ("zh-Hant-TW", true), ("Jane Roe", false)] {
+        let (mut doc, _) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
+        doc.catalog_mut()
+            .unwrap()
+            .set("Lang", Object::string_literal(lang));
+        let (out, stripped) = rebuilt(&doc);
+        let written = out
+            .catalog()
+            .unwrap()
+            .get(b"Lang")
+            .ok()
+            .map(|lang| lopdf::decode_text_string(lang).unwrap());
+        assert_eq!(written.as_deref(), copied.then_some(lang), "{lang}");
+        assert_eq!(
+            count(&stripped, ContentClass::Properties),
+            usize::from(!copied),
+            "{lang}"
+        );
+        check(&out, EffectiveContentPolicy::strip_all()).unwrap();
+    }
 }

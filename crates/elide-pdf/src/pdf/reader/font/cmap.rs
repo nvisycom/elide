@@ -1,5 +1,7 @@
-//! What is read from a CMap's own bytes, past what hayro-cmap and lopdf read of
-//! it: its codespace, and how many codes it maps.
+//! What is read from a CMap's own bytes: its codespace, and how many codes it
+//! maps.
+//!
+//! Both are past what hayro-cmap and lopdf read of a CMap.
 //!
 //! A CMap's codespace (9.7.6.2) says which byte sequences are codes, and how
 //! long each is, so a composite font's string splits into its codes whether or

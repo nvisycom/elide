@@ -1,9 +1,11 @@
-//! The page tree and each page: its boxes, rotation, and content copied, and
-//! what the source's page-tree nodes held recorded.
+//! The page tree and each page, copied.
+//!
+//! Each page's boxes, rotation, and content are copied, and what the source's
+//! page-tree nodes held is recorded.
 
 use std::collections::HashSet;
 
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 use elide_core::{Error, Result};
 use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Object, ObjectId, dictionary};
@@ -150,7 +152,7 @@ impl<'a> Builder<'a> {
         for (key, print) in PRINT_BOXES.into_iter().zip(boxes.print) {
             match print {
                 Some(print) => page.set(key, rect(print)),
-                None if dict.get(key).is_ok() => self.record(HiddenContent::Properties),
+                None if dict.get(key).is_ok() => self.record(ContentClass::Properties),
                 None => {}
             }
         }

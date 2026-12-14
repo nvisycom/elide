@@ -10,7 +10,7 @@
 //! annotation's blend mode and opacities.
 
 use elide_core::Result;
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 use lopdf::{Dictionary, Object, dictionary};
 
 use super::Builder;
@@ -58,7 +58,7 @@ impl<'a> Builder<'a> {
             .and_then(|f| f.as_i64().ok())
             .unwrap_or(0);
         if self.layers.hides(dict) {
-            self.record(HiddenContent::Layer);
+            self.record(ContentClass::Undisplayed);
             return Ok(None);
         }
         let shown = flags & UNSHOWN == 0;
@@ -70,23 +70,23 @@ impl<'a> Builder<'a> {
             });
         let rect = dict.get(b"Rect").ok().and_then(|r| self.rect(r));
         let (Some((appearance, stream)), Some(rect)) = (appearance, rect) else {
-            self.record(HiddenContent::FormField);
+            self.record(ContentClass::FormField);
             return Ok(None);
         };
         // The appearance is a form, and a form in a hidden layer is not drawn
         // whatever shows it.
         if self.layers.hides(&stream.dict) {
-            self.record(HiddenContent::Layer);
+            self.record(ContentClass::Undisplayed);
             self.cut.extend(appearance.as_reference().ok());
             return Ok(None);
         }
         let Some(bbox) = stream.dict.get(b"BBox").ok().and_then(|b| self.rect(b)) else {
-            self.record(HiddenContent::FormField);
+            self.record(ContentClass::FormField);
             return Ok(None);
         };
         let matrix = Matrix::of(source, &stream.dict);
         let Some(mut matrix) = placement(bbox, matrix, rect) else {
-            self.record(HiddenContent::FormField);
+            self.record(ContentClass::FormField);
             return Ok(None);
         };
         if flags & NO_ROTATE != 0 {
@@ -95,7 +95,7 @@ impl<'a> Builder<'a> {
 
         let scope = self.appearance_scope(page);
         let Some(form) = self.copy(Kind::Form, appearance, At::top(&scope))? else {
-            self.record(HiddenContent::FormField);
+            self.record(ContentClass::FormField);
             return Ok(None);
         };
         let state = self.compositing(dict)?;

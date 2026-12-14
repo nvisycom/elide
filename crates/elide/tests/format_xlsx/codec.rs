@@ -5,10 +5,11 @@
 use bytes::Bytes;
 use elide::codec::office::xlsx_format;
 use elide::codec::{ContentData, Document, LocalId, TypedStream};
+use elide::content::{ContentCategory, ContentClass, ContentDisposition, HiddenContentPolicy};
 use elide::modality::tabular::{Tabular, TabularLocation, TabularReplacement};
 use elide::modality::text::{Text, TextReplacement};
 use elide::modality::{ChunkReader as _, DataReader as _, DataWriter as _};
-use elide::redaction::{Disposition, HiddenContent, HiddenContentPolicy, Redactions};
+use elide::redaction::Redactions;
 use elide_office::fixtures::part_names;
 
 /// The two-sheet workbook whose shared string is reused across sheets, for the
@@ -30,14 +31,15 @@ async fn decode(bytes: &'static [u8]) -> Document {
 /// Decode `bytes` under `policy`.
 async fn decode_with(bytes: &'static [u8], policy: HiddenContentPolicy) -> Document {
     xlsx_format()
-        .decode(ContentData::new(Bytes::from_static(bytes)), policy)
+        .decode(ContentData::new(Bytes::from_static(bytes)), &policy)
         .await
         .unwrap()
 }
 
 /// Decode `bytes` keeping its comments for redaction.
 async fn decode_redacting_comments(bytes: &'static [u8]) -> Document {
-    let policy = HiddenContentPolicy::default().with_collaboration(Disposition::ScanAsContent);
+    let policy = HiddenContentPolicy::default()
+        .with_category(ContentCategory::Collaboration, ContentDisposition::Scan);
     decode_with(bytes, policy).await
 }
 
@@ -137,7 +139,7 @@ async fn redact_and_encode_removes_pii_and_de_shares() {
     let mut reopened = xlsx_format()
         .decode(
             ContentData::new(out.to_bytes()),
-            HiddenContentPolicy::default(),
+            &HiddenContentPolicy::default(),
         )
         .await
         .unwrap();
@@ -184,7 +186,7 @@ async fn a_batch_with_an_unsupported_edit_leaves_the_workbook_unchanged() {
     let mut reopened = xlsx_format()
         .decode(
             ContentData::new(out.to_bytes()),
-            HiddenContentPolicy::default(),
+            &HiddenContentPolicy::default(),
         )
         .await
         .unwrap();
@@ -264,7 +266,7 @@ async fn streams_non_cell_text_beside_the_cells() {
 async fn comments_are_removed_by_default() {
     let doc = decode(SAMPLE2).await;
     assert!(doc.stripped().iter().any(|entry| {
-        entry.content == HiddenContent::Comment
+        entry.class == ContentClass::Comment
             && entry.at.as_ref().map(LocalId::as_str) == Some("xl/comments1.xml")
     }));
     let out = doc.encode().unwrap();

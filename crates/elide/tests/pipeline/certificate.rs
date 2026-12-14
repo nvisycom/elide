@@ -3,11 +3,12 @@
 
 use elide::certificate::{Action, Certificate, Disclosure};
 use elide::codec::FormatRegistry;
+use elide::content::HiddenContentPolicy;
 use elide::entity::{LabelCatalog, builtins};
 use elide::modality::image::Image;
 use elide::modality::text::{Text, TextLocation};
 use elide::redaction::operators::{Clamp, Keep, Remove, WithFallback};
-use elide::redaction::{Anonymizer, Attribution, HiddenContentPolicy, LeakProfile, Rule};
+use elide::redaction::{Anonymizer, Attribution, LeakProfile, Rule};
 use elide::report::{AppliedReport, Report};
 use elide::review::Review;
 use elide::{ErrorKind, Orchestrator, PartId, Result};
@@ -34,7 +35,7 @@ async fn applied() -> Result<(Report, AppliedReport)> {
     let registry = FormatRegistry::with_builtin();
     let orchestrator = orchestrator()?;
     let mut document = registry
-        .decode(TEXT, "txt", HiddenContentPolicy::default())
+        .decode(TEXT, "txt", &HiddenContentPolicy::default())
         .await?;
     let mut report = orchestrator.analyze(&mut document).await?.report;
     let part = PartId::root();
@@ -139,7 +140,7 @@ async fn a_certificate_judges_a_fallback_by_the_side_that_ran() -> Result<()> {
         .build();
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(TEXT, "txt", HiddenContentPolicy::default())
+        .decode(TEXT, "txt", &HiddenContentPolicy::default())
         .await?;
     let mut report = orchestrator.analyze(&mut document).await?.report;
     let mut review = Review::new(&report);
@@ -320,13 +321,13 @@ async fn the_applied_report_says_how_far_the_analysis_reached() -> Result<()> {
         .with_text(build_analyzer::<Text>()?, Anonymizer::<Text>::new())
         .build();
     let mut document = registry
-        .decode(DOCX_IMAGE, "docx", HiddenContentPolicy::default())
+        .decode(DOCX_IMAGE, "docx", &HiddenContentPolicy::default())
         .await?;
     let applied = orchestrator.anonymize(&mut document).await?;
 
     assert_eq!(applied.format(), "elide.document.docx");
     assert!(!applied.engine().is_empty());
-    assert_eq!(applied.policy(), HiddenContentPolicy::default());
+    assert_eq!(applied.policy(), &HiddenContentPolicy::default());
     let mut catalog: Vec<_> = LabelCatalog::with_builtins().refs().collect();
     catalog.sort_unstable();
     assert_eq!(applied.in_scope(), catalog);
@@ -370,7 +371,7 @@ async fn a_pipeline_with_no_recognizer_is_recorded_as_running_none() -> Result<(
         .build()
         .with_anonymizer::<Image>(cover_anonymizer());
     let mut document = registry
-        .decode(DOCX_IMAGE, "docx", HiddenContentPolicy::default())
+        .decode(DOCX_IMAGE, "docx", &HiddenContentPolicy::default())
         .await?;
     let analyzed = orchestrator.analyze(&mut document).await?.report;
 
@@ -400,7 +401,7 @@ async fn coverage_is_carried_through_apply() -> Result<()> {
         .build()
         .with_anonymizer::<Image>(cover_anonymizer());
     let mut document = registry
-        .decode(DOCX_IMAGE, "docx", HiddenContentPolicy::default())
+        .decode(DOCX_IMAGE, "docx", &HiddenContentPolicy::default())
         .await?;
     let report = analyzing.analyze(&mut document).await?.report;
     let unanalyzed: Vec<String> = report

@@ -1,5 +1,7 @@
-//! Reading a PDF's embedded files: the `/EmbeddedFiles` name tree and the `/AF`
-//! associated-file arrays, each file decoded.
+//! Reading a PDF's embedded files, each file decoded.
+//!
+//! The files are those of the `/EmbeddedFiles` name tree and the `/AF`
+//! associated-file arrays.
 
 use std::collections::BTreeSet;
 

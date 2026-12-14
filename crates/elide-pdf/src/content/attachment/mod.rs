@@ -1,5 +1,6 @@
-//! [`Attachment`]: a PDF's embedded files, surfaced as content and replaced or
-//! removed once redacted.
+//! [`Attachment`]: a PDF's embedded files, surfaced, then replaced or removed.
+//!
+//! Each is surfaced as content, and replaced or removed once redacted.
 //!
 //! A PDF embeds files in two places: the `/Names /EmbeddedFiles` tree (the
 //! attachments a viewer lists), and the `/AF` arrays that associate a file with

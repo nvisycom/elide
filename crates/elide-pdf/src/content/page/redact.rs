@@ -1,5 +1,6 @@
-//! Writing a page's image back: its whole content replaced by that one image,
-//! so nothing of the original survives underneath.
+//! Writing a page's image back: its whole content replaced by that one image.
+//!
+//! Nothing of the original survives underneath.
 
 use elide_core::{Error, Result};
 use lopdf::{Object, Stream, dictionary};

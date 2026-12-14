@@ -2,9 +2,9 @@
 //! back in it, the report recording how the charset was found.
 
 use elide::codec::{CharsetSource, FormatRegistry};
+use elide::content::HiddenContentPolicy;
 use elide::entity::builtins;
 use elide::modality::text::{SourceRef, Text, TextLocation};
-use elide::redaction::HiddenContentPolicy;
 use elide::{PartId, Result};
 use elide_core::assert_label_present;
 
@@ -73,7 +73,7 @@ async fn a_mark_addresses_the_utf16_bytes() -> Result<()> {
     let at = find(UTF16.source, &email).expect("in the source");
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(UTF16.source, "txt", HiddenContentPolicy::default())
+        .decode(UTF16.source, "txt", &HiddenContentPolicy::default())
         .await?;
     let mark = TextLocation::marked_source(SourceRef::new(at..at + email.len()));
     let report = included(&document, builtins::EMAIL_ADDRESS.to_ref(), mark);

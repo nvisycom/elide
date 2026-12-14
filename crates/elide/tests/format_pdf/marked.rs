@@ -5,11 +5,11 @@
 use std::num::NonZeroU32;
 
 use elide::codec::{Document, FormatRegistry};
+use elide::content::HiddenContentPolicy;
 use elide::entity::{LabelRef, builtins};
 use elide::modality::ModalityLocation;
 use elide::modality::text::{Marked, Text, TextLocation};
 use elide::primitive::UnitBoundingBox;
-use elide::redaction::HiddenContentPolicy;
 use elide::report::Report;
 use elide::{ErrorKind, Orchestrator, PartId, Result};
 
@@ -39,7 +39,7 @@ async fn drawn(
     label: LabelRef,
 ) -> Result<(NonZeroU32, UnitBoundingBox)> {
     let mut document = FormatRegistry::with_builtin()
-        .decode(FIXTURE.source, "pdf", HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "pdf", &HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut document).await?.report;
     let part = report.parts().get::<Text>(&PartId::root())?;
@@ -60,7 +60,7 @@ async fn a_marked_region_is_redacted() -> Result<()> {
 
     // Apply only the mark, on a fresh document.
     let mut document = registry
-        .decode(FIXTURE.source, "pdf", HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "pdf", &HiddenContentPolicy::default())
         .await?;
     let report = marked(&document, number, rect);
     let _applied = orchestrator.anonymize_with(&mut document, report).await?;
@@ -87,7 +87,7 @@ async fn a_marked_number_leaves_the_rest_of_its_line() -> Result<()> {
     );
 
     let mut document = registry
-        .decode(FIXTURE.source, "pdf", HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "pdf", &HiddenContentPolicy::default())
         .await?;
     let report = marked(&document, number, rect);
     let _applied = orchestrator.anonymize_with(&mut document, report).await?;
@@ -118,7 +118,7 @@ async fn two_regions_with_text_between_fail() -> Result<()> {
         rects: vec![left, right],
     });
     let mut document = registry
-        .decode(FIXTURE.source, "pdf", HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "pdf", &HiddenContentPolicy::default())
         .await?;
     let report = included(&document, builtins::PHONE_NUMBER.to_ref(), mark);
     let Err(error) = orchestrator.anonymize_with(&mut document, report).await else {
@@ -132,7 +132,7 @@ async fn two_regions_with_text_between_fail() -> Result<()> {
 async fn a_region_with_no_text_fails() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(FIXTURE.source, "pdf", HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "pdf", &HiddenContentPolicy::default())
         .await?;
     let corner = UnitBoundingBox::new(0.995, 0.995, 0.005, 0.005);
     let report = marked(&document, NonZeroU32::MIN, corner);

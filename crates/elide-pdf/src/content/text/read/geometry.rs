@@ -1,6 +1,7 @@
-//! Text-space geometry: the matrices and text state a content walk tracks to
-//! reconstruct where each glyph lands on the page, so inter-word spacing can be
-//! recovered.
+//! Text-space geometry: the matrices and text state a content walk tracks.
+//!
+//! From them the walk reconstructs where each glyph lands on the page, so
+//! inter-word spacing can be recovered.
 //!
 //! A PDF content stream does not store spaces between words — it positions
 //! glyphs with matrices and advances. Word gaps are *implicit* in those

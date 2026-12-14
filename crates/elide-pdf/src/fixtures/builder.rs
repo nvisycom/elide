@@ -1,5 +1,7 @@
-//! Building the small PDFs the crate's tests and fixtures need: a document of
-//! pages, each with its content and resources, and the objects they refer to.
+//! Building the small PDFs the crate's tests and fixtures need.
+//!
+//! A document is built of pages, each with its content and resources, and the
+//! objects they refer to.
 //!
 //! ```ignore
 //! let mut pdf = DocBuilder::new();

@@ -1,5 +1,7 @@
-//! A page's text and glyph map as the walk shows glyphs: each glyph's
-//! characters and box, and the spaces positioning implies.
+//! A page's text and glyph map, as the walk shows glyphs.
+//!
+//! It holds each glyph's characters and box, and the spaces positioning
+//! implies.
 
 use std::ops::Range;
 

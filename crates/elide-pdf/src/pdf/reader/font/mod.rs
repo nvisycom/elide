@@ -1,5 +1,7 @@
-//! Reading fonts: the glyphs an operand's bytes draw and the text each one
-//! stands for, and the widths and metrics that place them.
+//! Reading fonts: the glyphs an operand's bytes draw and the text each stands
+//! for.
+//!
+//! It also reads the widths and metrics that place them.
 
 mod cmap;
 mod encoding;

@@ -1,9 +1,22 @@
 //! The codec adapter for PDF: the format, decoded for redaction.
 //!
-//! A decoded document is a page-text body `Stream<Text>` (`PdfStream`), (with
-//! the `render` feature) a `Stream<Image>` per page redacted from its render
-//! (`PageStream`), and a [`Blob`] per embedded image and attachment. A page is
-//! redacted one of two ways:
+//! A decoded document surfaces:
+//!
+//! - the page text, as the body `Stream<Text>` (`PdfStream`, part `body`);
+//! - the outline titles, as a `Stream<Text>` of class `navigation` (part
+//!   `outline`), one segment per item named by its place in the tree
+//!   (`Outline/2/1`): navigation is visible content, so the format keeps it
+//!   under every policy;
+//! - when the policy keeps them, the document properties, as a `Stream<Text>`
+//!   of class `properties` (part `properties`), one segment per `/Info` entry,
+//!   XMP value, or `/Lang` that is no language tag, named by its key
+//!   (`Info/Author`, `xmp:dc:creator[1]`, `Lang`);
+//! - (with the `render` feature) a `Stream<Image>` per page redacted from its
+//!   render (`PageStream`);
+//! - a [`Blob`] per embedded image and attachment.
+//!
+//! A segment redacted to nothing removes the entry, value, or outline item it
+//! stands for. A page is redacted one of two ways:
 //!
 //! - **Glyph deletion** (the default): the text detected on the page's text
 //!   layer is deleted from the content streams, keeping a selectable text layer
@@ -26,6 +39,8 @@
 
 mod blob_id;
 mod document;
+#[cfg(test)]
+mod field_streams;
 mod loader;
 #[cfg(feature = "render")]
 mod page;
@@ -36,6 +51,7 @@ mod stream;
 use std::num::NonZeroU32;
 
 use elide_codec::{Format, FormatId};
+use elide_core::content::ContentClass;
 use elide_core::{Error, Result};
 
 use self::loader::PdfDocumentLoader;
@@ -60,6 +76,12 @@ fn page_number(number: u32) -> Result<NonZeroU32> {
 /// The body stream's part id; excluded from the blob-part fold on assemble.
 const BODY_PART_ID: &str = "body";
 
+/// The properties stream's part id.
+const PROPERTIES_PART_ID: &str = "properties";
+
+/// The outline stream's part id.
+const OUTLINE_PART_ID: &str = "outline";
+
 /// The resolution a scanned page is rendered at for OCR, outside
 /// [`RasterMode::Always`].
 #[cfg(feature = "render")]
@@ -67,15 +89,15 @@ const SCAN_DPI: Dpi = Dpi::OCR;
 
 /// The PDF [`Format`], decoding pages for glyph deletion.
 ///
-/// Its metadata (`/Info`, XMP) and collaboration content (annotations,
-/// comments) are always stripped and recorded, whatever the
-/// [`HiddenContentPolicy`]: the rebuild models neither as content.
+/// It surfaces the streams the [module](crate::codec) lists; every other kind
+/// of hidden content, annotations and comments among them, is stripped and
+/// recorded. A form field is flattened into the page it shows on, its
+/// interactive field stripped; alternate text is stripped and recorded.
 ///
 /// With the `render` feature, scanned pages are also rendered for OCR, the
 /// raster mode [`Auto`]; build the format with `pdf_format_with` for another
 /// mode.
 ///
-/// [`HiddenContentPolicy`]: elide_core::redaction::HiddenContentPolicy
 /// [`Auto`]: crate::primitive::RasterMode::Auto
 pub fn pdf_format() -> Format {
     format(PdfDocumentLoader::default())
@@ -101,4 +123,5 @@ fn format(loader: PdfDocumentLoader) -> Format {
     Format::with_document_loader(FORMAT_ID, loader)
         .with_extensions(["pdf"])
         .with_content_types(["application/pdf"])
+        .with_surfaces([ContentClass::Properties, ContentClass::Navigation])
 }

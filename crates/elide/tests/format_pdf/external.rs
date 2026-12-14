@@ -17,9 +17,9 @@ use std::path::Path;
 
 use elide::Result;
 use elide::codec::FormatRegistry;
+use elide::content::HiddenContentPolicy;
 use elide::modality::ChunkReader;
 use elide::modality::text::{Detected, Text, TextLocation};
-use elide::redaction::HiddenContentPolicy;
 
 use crate::support::fixture::Fixture;
 
@@ -57,7 +57,7 @@ fn fixture() -> Fixture {
 async fn pages(pdf: &[u8]) -> Result<BTreeMap<NonZeroU32, String>> {
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(pdf, "pdf", HiddenContentPolicy::default())
+        .decode(pdf, "pdf", &HiddenContentPolicy::default())
         .await?;
     let stream = document.stream_mut::<Text>("body").expect("pdf is text");
     let mut pages = BTreeMap::<NonZeroU32, String>::new();

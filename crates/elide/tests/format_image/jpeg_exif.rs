@@ -10,13 +10,14 @@
 
 use elide::Orchestrator;
 use elide::codec::FormatRegistry;
+use elide::content::{ContentCategory, ContentDisposition, HiddenContentPolicy};
 use elide::detection::Analyzer;
 use elide::entity::{LabelCatalog, builtins};
 use elide::modality::image::Image;
-use elide::modality::metadata::Metadata;
+use elide::modality::text::Text;
 use elide::recognition::Scope;
 use elide::redaction::operators::Cover;
-use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
+use elide::redaction::{Anonymizer, Rule};
 use elide_image::fixtures::{
     description, has_gps, is_valid_image, jpeg_with_description, jpeg_with_gps,
 };
@@ -29,7 +30,8 @@ async fn jpeg_gps_is_stripped_through_the_facade() {
     assert!(has_gps(&original), "fixture should carry GPS");
 
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let policy = HiddenContentPolicy::default()
+        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
     let orchestrator = Orchestrator::new()
         .with_scope(Scope::new().with_catalog(LabelCatalog::with_builtins()))
         .with_registry(registry.clone())
@@ -39,7 +41,7 @@ async fn jpeg_gps_is_stripped_through_the_facade() {
         );
 
     let handle = registry
-        .decode(original.clone(), "jpg", policy)
+        .decode(original.clone(), "jpg", &policy)
         .await
         .expect("decode jpeg");
     let mut document = handle;
@@ -65,13 +67,14 @@ async fn a_finding_inside_an_image_description_is_redacted_alone() {
     let orchestrator = Orchestrator::new()
         .with_scope(Scope::new().with_catalog(catalog))
         .with_registry(registry.clone())
-        .with_modality::<Metadata>(
-            build_analyzer::<Metadata>().expect("analyzer"),
-            build_anonymizer::<Metadata>(),
+        .with_modality::<Text>(
+            build_analyzer::<Text>().expect("analyzer"),
+            build_anonymizer::<Text>(),
         );
-    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let policy = HiddenContentPolicy::default()
+        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
     let handle = registry
-        .decode(original, "jpg", policy)
+        .decode(original, "jpg", &policy)
         .await
         .expect("decode jpeg");
     let mut document = handle;

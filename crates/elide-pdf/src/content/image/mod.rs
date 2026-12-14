@@ -1,5 +1,7 @@
-//! A PDF's embedded images: how one is identified and encoded, how it reaches
-//! the image pipeline, and how a redacted or unreadable one goes back.
+//! A PDF's embedded images: how one is identified and encoded.
+//!
+//! An image reaches the image pipeline, and a redacted or unreadable one goes
+//! back.
 //!
 //! Every image XObject surfaces as the file the pipeline reads, wherever it is
 //! drawn from ([`Images`]): a JPEG or JPEG 2000 image as it is stored, raw
@@ -207,7 +209,11 @@ mod tests {
                 .size(10, 10),
         );
         let bytes = pdf.bytes();
-        let rebuilt = Pdf::open(&bytes).unwrap().read(Rebuild).unwrap().pdf;
+        let rebuilt = Pdf::open(&bytes)
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let image = rebuilt
             .doc()
             .objects
@@ -226,7 +232,7 @@ mod tests {
         );
         let pdf = edit.finish().unwrap();
         assert!(pdf.doc().get_object(image).is_err());
-        pdf.read(Check).unwrap();
+        pdf.read(Check::default()).unwrap();
     }
 
     #[test]

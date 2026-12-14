@@ -7,11 +7,11 @@
 #![cfg(all(feature = "ocr", feature = "mocks"))]
 
 use elide::codec::FormatRegistry;
+use elide::content::HiddenContentPolicy;
 use elide::enrichment::ocr::MockBackend;
 use elide::entity::Entity;
 use elide::modality::image::{Image, ImageLocation, LayoutRegion};
 use elide::primitive::{BoundingBox, Dimensions, Point};
-use elide::redaction::HiddenContentPolicy;
 use elide::report::{AnalyzedDocument, Artifacts};
 use elide::{ErrorKind, Orchestrator, PartId, Result};
 
@@ -66,7 +66,7 @@ async fn re_analyze_reuses_the_prior_ocr_artifact() -> Result<()> {
         MockBackend::with(vec![region]),
     )?;
     let mut document = FormatRegistry::with_builtin()
-        .decode(SAMPLE, "png", HiddenContentPolicy::default())
+        .decode(SAMPLE, "png", &HiddenContentPolicy::default())
         .await?;
     let analyzed = first.analyze(&mut document).await?;
 
@@ -82,7 +82,7 @@ async fn re_analyze_reuses_the_prior_ocr_artifact() -> Result<()> {
     // instead seeds the recognition with the persisted Layout.
     let second = orchestrator(FormatRegistry::with_builtin(), MockBackend::new())?;
     let mut document = FormatRegistry::with_builtin()
-        .decode(SAMPLE, "png", HiddenContentPolicy::default())
+        .decode(SAMPLE, "png", &HiddenContentPolicy::default())
         .await?;
     let reanalyzed = second
         .re_analyze(&mut document, &analyzed.artifacts)
@@ -108,7 +108,7 @@ async fn re_analyze_reuses_the_prior_ocr_artifact() -> Result<()> {
 async fn an_empty_backend_without_a_seed_finds_nothing() -> Result<()> {
     let orchestrator = orchestrator(FormatRegistry::with_builtin(), MockBackend::new())?;
     let mut document = FormatRegistry::with_builtin()
-        .decode(SAMPLE, "png", HiddenContentPolicy::default())
+        .decode(SAMPLE, "png", &HiddenContentPolicy::default())
         .await?;
     let analyzed = orchestrator.analyze(&mut document).await?;
     assert!(
@@ -132,7 +132,7 @@ async fn artifacts_round_trip_through_deserialize_for_a_re_run() -> Result<()> {
         MockBackend::with(vec![region]),
     )?;
     let mut document = FormatRegistry::with_builtin()
-        .decode(SAMPLE, "png", HiddenContentPolicy::default())
+        .decode(SAMPLE, "png", &HiddenContentPolicy::default())
         .await?;
     let analyzed = first.analyze(&mut document).await?;
     assert_eq!(image_entities(&analyzed).len(), 1);
@@ -146,7 +146,7 @@ async fn artifacts_round_trip_through_deserialize_for_a_re_run() -> Result<()> {
     let mut de = serde_json::Deserializer::from_str(&json);
     let restored: Artifacts = second.schema().read(&digest, &mut de)?;
     let mut document = FormatRegistry::with_builtin()
-        .decode(SAMPLE, "png", HiddenContentPolicy::default())
+        .decode(SAMPLE, "png", &HiddenContentPolicy::default())
         .await?;
     let reanalyzed = second.re_analyze(&mut document, &restored).await?;
 
@@ -166,13 +166,13 @@ async fn artifacts_from_another_document_are_refused() -> Result<()> {
     let orchestrator = orchestrator(FormatRegistry::with_builtin(), MockBackend::new())?;
     let registry = FormatRegistry::with_builtin();
     let mut first = registry
-        .decode("Call Jane.", "txt", HiddenContentPolicy::default())
+        .decode("Call Jane.", "txt", &HiddenContentPolicy::default())
         .await?;
     let analyzed = orchestrator.analyze(&mut first).await?;
     assert!(analyzed.artifacts.covers(&first));
 
     let mut other = registry
-        .decode("Call John.", "txt", HiddenContentPolicy::default())
+        .decode("Call John.", "txt", &HiddenContentPolicy::default())
         .await?;
     let Err(error) = orchestrator
         .re_analyze(&mut other, &analyzed.artifacts)

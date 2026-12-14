@@ -2,9 +2,9 @@
 //! decoded span, is redacted like a detection.
 
 use elide::codec::FormatRegistry;
+use elide::content::HiddenContentPolicy;
 use elide::entity::builtins;
 use elide::modality::text::{Text, TextLocation};
-use elide::redaction::HiddenContentPolicy;
 use elide::{PartId, Result};
 
 use super::{BODY_PART, FIXTURE};
@@ -31,7 +31,7 @@ async fn a_mark_on_raw_part_bytes_is_redacted() -> Result<()> {
     // Source refs address a part as decoded (hidden content sanitized away),
     // so take the email's from a detection of it.
     let mut document = registry
-        .decode(FIXTURE.source, "docx", HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "docx", &HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut document).await?.report;
     let refs = report
@@ -51,7 +51,7 @@ async fn a_mark_on_raw_part_bytes_is_redacted() -> Result<()> {
 
     // Apply only the mark, on a fresh document.
     let mut document = registry
-        .decode(FIXTURE.source, "docx", HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "docx", &HiddenContentPolicy::default())
         .await?;
     let report = included(&document, builtins::EMAIL_ADDRESS.to_ref(), mark);
     let applied = orchestrator.anonymize_with(&mut document, report).await?;

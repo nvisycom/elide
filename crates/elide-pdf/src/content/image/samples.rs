@@ -1,5 +1,7 @@
-//! Decode an image XObject stored as raw samples (Flate, LZW, or unfiltered) to
-//! pixels, so it can be surfaced to the image pipeline like a JPEG.
+//! Decode an image XObject stored as raw samples to pixels.
+//!
+//! The samples may be Flate, LZW, or unfiltered. Decoded, the image can be
+//! surfaced to the image pipeline like a JPEG.
 //!
 //! Every lossless image a PDF generator embeds (a PNG, a screenshot, a logo) is
 //! stored this way, as are the rasters this crate writes when it flattens a

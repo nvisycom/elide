@@ -1,6 +1,8 @@
-//! Redacting pages as images, behind the `render` feature: a page is rendered
-//! with what it must not show painted over, and written back as that one image,
-//! so none of its text, vector content, or images survives underneath.
+//! Redacting pages as images, behind the `render` feature.
+//!
+//! A page is rendered with what it must not show painted over, and written back
+//! as that one image, so none of its text, vector content, or images survives
+//! underneath.
 //!
 //! A page redacted from its render, a scanned page or one whose text layer
 //! can't be redacted, is redacted by the image pipeline on that render

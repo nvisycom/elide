@@ -1,5 +1,8 @@
 //! What each kind of object keeps: the keys the PDF specification defines for
-//! it, each with the kind of value it holds. A key not listed is not copied.
+//! it.
+//!
+//! Each key comes with the kind of value it holds. A key not listed is not
+//! copied.
 
 use lopdf::Object;
 

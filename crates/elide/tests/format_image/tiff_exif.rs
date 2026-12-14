@@ -12,12 +12,13 @@
 
 use elide::Orchestrator;
 use elide::codec::FormatRegistry;
+use elide::content::{ContentCategory, ContentDisposition, HiddenContentPolicy};
 use elide::detection::Analyzer;
 use elide::entity::LabelCatalog;
 use elide::modality::image::Image;
 use elide::recognition::Scope;
 use elide::redaction::operators::Cover;
-use elide::redaction::{Anonymizer, Disposition, HiddenContentPolicy, Rule};
+use elide::redaction::{Anonymizer, Rule};
 use elide_image::fixtures::{has_gps_tiff, is_valid_image, tiff_with_gps};
 
 #[tokio::test]
@@ -26,7 +27,8 @@ async fn tiff_gps_is_stripped_through_the_facade() {
     assert!(has_gps_tiff(&original), "fixture should carry GPS");
 
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let policy = HiddenContentPolicy::default()
+        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
     let orchestrator = Orchestrator::new()
         .with_scope(Scope::new().with_catalog(LabelCatalog::with_builtins()))
         .with_registry(registry.clone())
@@ -36,7 +38,7 @@ async fn tiff_gps_is_stripped_through_the_facade() {
         );
 
     let handle = registry
-        .decode(original.clone(), "tiff", policy)
+        .decode(original.clone(), "tiff", &policy)
         .await
         .expect("decode tiff");
     let mut document = handle;

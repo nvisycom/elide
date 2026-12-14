@@ -1,10 +1,12 @@
-//! Links to a place in the document: each reduced to where it is and where it
-//! goes, its destination resolved to the copied page.
+//! Links to a place in the document, each reduced to where it is and where it
+//! goes.
+//!
+//! Its destination is resolved to the copied page.
 
 use std::collections::HashMap;
 
 use elide_core::Result;
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 use lopdf::{Dictionary, Document, Object, dictionary};
 
 use super::copy::At;
@@ -19,7 +21,7 @@ impl<'a> Builder<'a> {
     /// link to follow.
     pub(super) fn link(&mut self, dict: &'a Dictionary) -> Result<Option<Object>> {
         if self.layers.hides(dict) {
-            self.record(HiddenContent::Layer);
+            self.record(ContentClass::Undisplayed);
             return Ok(None);
         }
         let Some(dest) = self.internal_destination(dict) else {
@@ -59,7 +61,7 @@ impl<'a> Builder<'a> {
             b"P",
         ];
         if dict.iter().any(|(key, _)| !kept.contains(&key.as_slice())) {
-            self.record(HiddenContent::Annotation);
+            self.record(ContentClass::Annotation);
         }
         Ok(Some(Object::Reference(self.out.add_object(link))))
     }
@@ -74,14 +76,7 @@ impl<'a> Builder<'a> {
             return None;
         }
         let target = match dict.resolved_dict(source, b"A") {
-            Some(action) => {
-                let go_to =
-                    action.resolved(source, b"S").and_then(|s| s.as_name().ok()) == Some(b"GoTo");
-                if !go_to || action.get(b"Next").is_ok() {
-                    return None;
-                }
-                action.get(b"D").ok()?
-            }
+            Some(action) => go_to(source, action)?,
             None => dict.get(b"Dest").ok()?,
         };
         self.destination(target, 0)
@@ -143,4 +138,14 @@ pub(super) fn destinations(source: &Document) -> HashMap<&[u8], &Object> {
         }
     }
     out
+}
+
+/// Where the action `action` goes, when it is a `/GoTo` that chains no further
+/// action (a `/Next` can run script after the jump).
+pub(super) fn go_to<'d>(source: &Document, action: &'d Dictionary) -> Option<&'d Object> {
+    let go_to = action.resolved(source, b"S").and_then(|s| s.as_name().ok()) == Some(b"GoTo");
+    if !go_to || action.get(b"Next").is_ok() {
+        return None;
+    }
+    action.get(b"D").ok()
 }

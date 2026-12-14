@@ -1,5 +1,6 @@
-//! Per-glyph decoding: split a text-drawing operand's bytes into individual
-//! glyphs, each with its byte range and decoded text.
+//! Per-glyph decoding: split a text-drawing operand's bytes into glyphs.
+//!
+//! Each glyph carries its byte range and decoded text.
 //!
 //! A detected character span must map to *exact* glyph byte ranges so deletion
 //! removes whole glyph codes, never a partial code. Decoding matches how the

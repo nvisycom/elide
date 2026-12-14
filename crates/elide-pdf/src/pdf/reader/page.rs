@@ -1,5 +1,7 @@
-//! Page geometry: where a page's boxes lie and how it is displayed, and the
-//! glyph boxes on it, in default user space and as fractions of the page as
+//! Page geometry: where a page's boxes lie and how it is displayed, and its
+//! glyph boxes.
+//!
+//! These are given in default user space and as fractions of the page as
 //! displayed.
 
 use std::ops::Range;

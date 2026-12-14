@@ -8,20 +8,29 @@ every detection redacted.
 ## Overview
 
 A PDF holds its text as content-stream drawing operators, and its images and
-attached files as streams of their own. Decoding first rebuilds the document,
-copying only what draws its pages, its internal links, and its attached files,
-each object with only the keys the PDF specification defines for it; whatever
-it leaves behind (metadata, annotations, scripts, hidden layers, prior
-revisions, private application data) is recorded, so detection reads only what
-will ship. It then yields each page's text, decoded glyph by glyph, (with
-`render`) each scanned page's render as an image for OCR, and surfaces every
-embedded image and attached file as content of its own format for the registry
-to redact.
+attached files as streams of their own. Decoding first rebuilds the document
+under the effective content policy, copying only what draws its pages,
+its internal links, its outline, its attached files, and the hidden content
+the policy keeps, each object with only the keys the PDF specification defines
+for it; whatever it leaves behind (annotations, scripts, hidden layers, prior
+revisions, private application data, and the document properties unless kept)
+is recorded by its content class, so detection reads only what will ship. It
+then yields each page's text, decoded glyph by glyph, the outline titles (class
+`navigation`), the document properties when the policy keeps them (class
+`properties`: each `/Info` entry and XMP value a segment of its own, named by
+its key, `Info/Author` or `xmp:dc:creator[1]`), (with `render`) each scanned
+page's render as an image for OCR, and surfaces every embedded image and
+attached file as content of its own format for the registry to redact. A
+property or outline title redacted to nothing is removed.
 
 The rebuilt document is untagged: its structure tree carries alternate text
-detection never reads. Embedded font programs are copied as stored. Metadata
-(`/Info`, XMP) and collaboration content (annotations, comments) are always
-stripped and recorded, whatever the `HiddenContentPolicy` asks.
+detection never reads, so alternate text is stripped and recorded. A form
+field is flattened into its page, where its value is read and redacted as page
+text; the interactive field is stripped. Annotations and comments are always
+stripped and recorded. Embedded font programs are copied as stored. The XMP
+packet, when kept, is written in a canonical form without the document's
+identifiers, paths, or thumbnails; the properties declaring PDF/A, PDF/UA, or
+PDF/X conformance are kept as they are.
 
 Encoding deletes the detected glyphs from the content streams, keeping a
 selectable text layer: a removed span closes up, and a covered one keeps its
