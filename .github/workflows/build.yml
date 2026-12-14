@@ -81,9 +81,7 @@ jobs:
       # Workspace builds unify features, which hides a crate that only compiles
       # with a feature some other crate turns on.
       - name: Cargo check (feature-isolated crates)
-        run: |
-          cargo check -p elide-codec
-          cargo check -p elide-markup --no-default-features --features xml
+        run: cargo check -p elide-codec
 
   clippy:
     name: Clippy
@@ -107,6 +105,14 @@ jobs:
 
       - name: Clippy (all features)
         run: cargo clippy --workspace --all-features --all-targets -- -D warnings
+
+      # Each feature of elide-markup alone, its tests too: workspace builds
+      # unify features, which hides code only one of them compiles.
+      - name: Clippy (feature-isolated elide-markup)
+        run: |
+          cargo clippy -p elide-markup --no-default-features --features xml --all-targets -- -D warnings
+          cargo clippy -p elide-markup --no-default-features --features html --all-targets -- -D warnings
+          cargo clippy -p elide-markup --no-default-features --all-targets -- -D warnings
 
   docs:
     name: Docs

@@ -2,16 +2,13 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![doc = include_str!("../README.md")]
 
-// The engine and the sanitizer compile with either format; `html` enables
-// `xml`. The character reference decoder needs neither, so a format that reads
-// XML another way can use it alone.
-#[cfg(feature = "xml")]
+// The engine compiles with either format; the character reference decoder
+// needs neither, so a format that reads XML another way can use it alone.
+#[cfg(any(feature = "xml", feature = "html"))]
 mod engine;
 #[cfg(feature = "html")]
 mod html;
 mod references;
-#[cfg(feature = "xml")]
-mod sanitize;
 #[cfg(feature = "xml")]
 mod xml;
 

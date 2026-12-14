@@ -14,22 +14,21 @@ bookkeeping. One engine reads both over `elide-codec`'s extract engine
 passages a reader takes in as one, decodes their character references (and an
 attribute value's percent-encoded characters, as in `mailto:jane%40example.com`)
 so detection reads what a reader sees, and writes back only the stretch of each
-value a redaction changed, escaped for where it lands. Everything outside a
-redaction stays byte-identical.
+value a redaction changed, escaped for where it lands.
 
 Before a document is read, it is rebuilt from an allowlist under the effective
-hidden-content policy: each HTML element is copied only if it renders (in HTML,
-or in the SVG and MathML a page embeds), with only the attributes it renders
-with, and an XML document is copied as parsed without processing instructions,
-its document type, or XInclude. Text and attribute values are copied as
-written. Whatever is left out (scripts and other active content, event
-handlers, remote loads, and anything the allowlist does not name, and, unless
-the policy keeps them, comments, `<meta>` fields, and content never displayed)
-is recorded by its content class, and an encoded document must be a fixed
-point of the rebuild. HTML is read as a browser reads it — tag names and
-attributes by the HTML tokenizer's rules, URLs and text by HTML's character
-reference rules — and a document a browser would read differently from this
-engine is refused.
+hidden-content policy. HTML is parsed as a browser parses it (html5ever, with
+script on) and decided on as the tree a browser builds: each element is kept
+only if it renders (in HTML, or in the SVG and MathML a page embeds), with only
+the attributes it renders with, and the tree is written back canonical
+(references normalized, attributes quoted and written once, every element
+closed). An XML document is copied as parsed without processing instructions,
+its document type, or XInclude. Whatever is left out (scripts and other active
+content, event handlers, remote loads, and anything the allowlist does not
+name, and, unless the policy keeps them, comments, `<meta>` fields, and content
+never displayed) is recorded by its content class, and an encoded document must
+be a fixed point of the rebuild: an HTML one parses back to the tree that was
+decided on.
 
 What is kept is read as segments that say what they are: a comment, a form
 field's value (`<input value>`, `<textarea>`, `<option>`), alternative text
@@ -40,11 +39,12 @@ document's `<meta>` fields are a stream of its properties, one segment per
 field named by it (`author`, `og:title`). A comment or a field redacted whole
 goes with its markup.
 
-`html_format()` and `xml_format()` are behind the `html` and `xml` features;
-`elide-format`'s `FormatRegistry::with_builtin` wires the enabled ones in. With
-no feature, the crate is only `decode_references` and the `CharacterReferences`
-rules it decodes by, which a format that reads XML another way
-(`elide-office`'s OOXML parts) decodes its text with.
+`html_format()` and `xml_format()` are behind the independent `html` and `xml`
+features, each a dialect over the shared engine (html5ever for HTML, quick-xml
+for XML); `elide-format`'s `FormatRegistry::with_builtin` wires the enabled ones
+in. With no feature, the crate is only `decode_references` and the
+`CharacterReferences` rules it decodes by, which a format that reads XML another
+way (`elide-office`'s OOXML parts) decodes its text with.
 
 ## Documentation
 

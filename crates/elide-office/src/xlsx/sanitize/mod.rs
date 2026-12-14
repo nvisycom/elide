@@ -93,10 +93,7 @@ impl Edit for CommentNotes<'_> {
         // The cuts may nest: a crafted drawing can put a shape inside another.
         let notes = read_notes(raw)?
             .into_iter()
-            .filter(|(_, cell)| match self.0 {
-                Some(cells) => cell.is_some_and(|cell| cells.contains(&cell)),
-                None => true,
-            })
+            .filter(|(_, cell)| self.0.is_none_or(|cells| cells.contains(cell)))
             .map(|(range, _)| range)
             .collect();
         Ok(Edited::removing(raw, notes))
@@ -112,8 +109,9 @@ struct OpenShape {
     column: Option<u32>,
 }
 
-/// The field of a note's client data whose text is being read.
-#[derive(Clone, Copy)]
+/// The field of a note's client data whose text is being read, named as the
+/// client data writes it.
+#[derive(Debug, Clone, Copy)]
 enum Field {
     Row,
     Column,
@@ -121,9 +119,10 @@ enum Field {
 
 /// The shapes that draw the comment notes of the drawing `raw`, each with the
 /// cell its client data names, in the order they end. A kind that does not
-/// decode may be a note, so it is one; a row or column that does not decode
-/// may be any cell's, so it is refused.
-fn read_notes(raw: &str) -> Result<Vec<(Range<usize>, Option<CellCoord>)>> {
+/// decode may be a note, so it is one; a note whose row or column does not
+/// read as a number (an empty one included), or that names no row or no
+/// column, may be any cell's, so it is refused.
+fn read_notes(raw: &str) -> Result<Vec<(Range<usize>, CellCoord)>> {
     let mut reader = SpannedReader::new_ns(raw);
     let mut shapes: Vec<OpenShape> = Vec::new();
     // Whether each open element is a shape.
@@ -178,19 +177,23 @@ fn read_notes(raw: &str) -> Result<Vec<(Range<usize>, Option<CellCoord>)>> {
             }
             Event::End(_) => {
                 if let (Some((field, text)), Some(shape)) = (field.take(), shapes.last_mut()) {
-                    let value = unescape(&text).map_err(malformed_xml)?.trim().parse().ok();
+                    let text = unescape(&text).map_err(malformed_xml)?;
+                    let value = text.trim().parse().map_err(|_| {
+                        malformed_xml(format_args!("a note's {field:?} `{text}` is no number"))
+                    })?;
                     match field {
-                        Field::Row => shape.row = value,
-                        Field::Column => shape.column = value,
+                        Field::Row => shape.row = Some(value),
+                        Field::Column => shape.column = Some(value),
                     }
                 }
                 if open.pop() == Some(true)
                     && let Some(shape) = shapes.pop()
                     && shape.note
                 {
-                    let cell = shape.row.zip(shape.column);
-                    let cell = cell.map(|(row, column)| CellCoord::new(row, column));
-                    notes.push((shape.start..resolved.span.end, cell));
+                    let (Some(row), Some(column)) = (shape.row, shape.column) else {
+                        return Err(malformed_xml("a note names no row or no column"));
+                    };
+                    notes.push((shape.start..resolved.span.end, CellCoord::new(row, column)));
                 }
             }
             _ => {}

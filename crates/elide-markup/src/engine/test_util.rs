@@ -1,37 +1,185 @@
-//! What the markup tests share: the streams a document reads as, and what
-//! they hold.
+//! What the markup tests share: a test dialect, and documents read.
+//!
+//! [`TestDialect`] tests the engine apart from either dialect's rebuild; the
+//! rest rebuild and read a document, and say what its streams hold.
 
 use std::collections::HashSet;
 
-use elide_codec::content::ContentData;
+use elide_codec::content::{Charset, ContentData};
 use elide_codec::extract::ExtractStream;
-use elide_codec::{Document, Format, FormatId, Stream, TypedStream};
-use elide_core::content::{ContentClass, HiddenContentPolicy};
-use elide_core::modality::text::{Text, TextReplacement};
+use elide_codec::{Document, Format, FormatId, Stream, StrippedContent, TypedStream};
+use elide_core::Result;
+use elide_core::content::{ContentClass, EffectiveContentPolicy, HiddenContentPolicy};
+use elide_core::modality::text::{Text, TextLocation, TextReplacement};
 use elide_core::modality::{Chunk, ChunkReader, DataWriter};
 use elide_core::redaction::Redactions;
 
 use super::address::{MarkupAddresser, MarkupSpan};
-use super::config::MarkupConfig;
-use super::parser::build_items;
+use super::document::splice;
+use super::items::items;
+use super::markup::Markup;
+use super::output::{Mode, Output};
+use super::reading::Reading;
+use super::{Dialect, Rules};
+use crate::references::CharacterReferences;
 
-/// The [`FormatId`] a test stream is under.
-pub(crate) const TEST_FORMAT: FormatId = FormatId::new("elide.test.markup");
+/// A dialect that copies its text as it is, recording its elements, their
+/// double-quoted attributes, its comments, and the text between: the engine
+/// tested apart from any dialect's rebuild. Anything else in `<…>` is markup it
+/// reads nothing of.
+pub(crate) struct TestDialect;
 
-/// The body stream of `raw` read by `config`.
-pub(crate) fn stream(raw: &str, config: MarkupConfig) -> ExtractStream<MarkupSpan> {
-    let items = build_items(raw, config, &[]).expect("markup decode succeeds");
-    ExtractStream::new(TEST_FORMAT, items.body, MarkupAddresser)
+impl Dialect for TestDialect {
+    const CONTENT_TYPES: &'static [&'static str] = &[];
+    const EXTENSIONS: &'static [&'static str] = &[];
+    const FORMAT_ID: FormatId = FormatId::new("elide.test.markup");
+    const READING: Reading = Reading {
+        inline: false,
+        blocks: &[],
+        bounds: &[],
+        line_break: None,
+        surfaces: &[ContentClass::Comment],
+    };
+    const REFERENCES: CharacterReferences = CharacterReferences::Xml;
+
+    fn declaration(_: &[u8]) -> Option<super::charset::Declaration> {
+        None
+    }
+
+    fn write(text: &str, _: Rules<'_>, mode: Mode) -> Result<Output> {
+        let mut out = Output::new(mode, text.len());
+        out.copy(text, 0..text.len());
+        let mut at = 0;
+        while let Some(open) = text[at..].find('<').map(|open| at + open) {
+            if at < open {
+                out.mark(Markup::Text {
+                    range: at..open,
+                    class: None,
+                });
+            }
+            at = match text[open..].strip_prefix("<!--") {
+                Some(body) => {
+                    let close = open + 4 + body.find("-->").expect("a closed comment");
+                    out.mark(Markup::Comment {
+                        inner: open + 4..close,
+                        unit: open..close + 3,
+                    });
+                    close + 3
+                }
+                None => {
+                    let end = open + text[open..].find('>').expect("a closed tag") + 1;
+                    mark_tag(&mut out, text, open..end);
+                    end
+                }
+            };
+        }
+        if at < text.len() {
+            out.mark(Markup::Text {
+                range: at..text.len(),
+                class: None,
+            });
+        }
+        Ok(out)
+    }
 }
 
-/// The text of each chunk `stream` yields.
-pub(crate) fn values(stream: &ExtractStream<MarkupSpan>) -> Vec<String> {
-    stream
-        .chunks()
-        .unwrap()
+/// Record the tag at `tag` of `text`: a start tag with its attributes, or an
+/// end tag.
+fn mark_tag(out: &mut Output, text: &str, tag: std::ops::Range<usize>) {
+    let written = &text[tag.clone()];
+    if written.starts_with("</") {
+        out.mark(Markup::Close);
+        return;
+    }
+    if !written[1..].starts_with(|c: char| c.is_ascii_alphabetic()) {
+        return;
+    }
+    let name_end = written[1..]
+        .find(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>')
+        .map_or(written.len(), |len| 1 + len);
+    out.mark(Markup::Open {
+        name: written[1..name_end].to_owned(),
+        tag: tag.clone(),
+        void: written.ends_with("/>"),
+    });
+    let mut at = tag.start + name_end;
+    while let Some(equals) = text[at..tag.end].find("=\"").map(|i| at + i) {
+        let name = at + text[at..equals].len() - text[at..equals].trim_start().len()..equals;
+        let value = equals + 2..equals + 2 + text[equals + 2..].find('"').expect("a closed value");
+        at = value.end + 1;
+        out.mark(Markup::Attribute {
+            name,
+            value,
+            class: None,
+        });
+    }
+}
+
+/// The default policy, for a format that reads every class.
+pub(crate) fn strip() -> EffectiveContentPolicy {
+    HiddenContentPolicy::default().resolve(|_| true)
+}
+
+/// The default policy, but keeping content of `classes`, for a format that
+/// reads every class.
+pub(crate) fn keeping(classes: impl IntoIterator<Item = ContentClass>) -> EffectiveContentPolicy {
+    HiddenContentPolicy::scanning(classes).resolve(|_| true)
+}
+
+/// `raw` rebuilt as `D` under `policy`, written in UTF-8.
+pub(crate) fn rebuild<D: Dialect>(raw: &str, policy: &EffectiveContentPolicy) -> Result<Output> {
+    D::rebuild(raw, utf8(policy))
+}
+
+/// Check that `raw` is what a `D` rebuild under `policy` writes, in UTF-8.
+pub(crate) fn check<D: Dialect>(raw: &str, policy: &EffectiveContentPolicy) -> Result<()> {
+    D::check(raw, utf8(policy))
+}
+
+/// The rules of writing in UTF-8 under `policy`.
+fn utf8(policy: &EffectiveContentPolicy) -> Rules<'static> {
+    Rules {
+        policy: *policy,
+        charset: Charset::utf8(),
+    }
+}
+
+/// `raw` rebuilt as `D` under `policy`, checked to be a fixed point.
+pub(crate) fn rebuilt<D: Dialect>(raw: &str, policy: &EffectiveContentPolicy) -> String {
+    let out = rebuild::<D>(raw, policy).expect(raw).text;
+    if let Err(error) = check::<D>(&out, policy) {
+        panic!("rebuild of {raw:?} is not a fixed point: {out:?}: {error}");
+    }
+    out
+}
+
+/// What `stripped` records, as `(class, count)` in order.
+pub(crate) fn stripped(stripped: &StrippedContent) -> Vec<(ContentClass, usize)> {
+    stripped
+        .iter()
+        .map(|entry| (entry.class, entry.count))
+        .collect()
+}
+
+/// The text of each chunk `reader` yields.
+pub(crate) fn values(reader: &impl ChunkReader<Text>) -> Vec<String> {
+    let chunks = reader.chunks().unwrap();
+    chunks
         .into_iter()
         .map(|chunk| chunk.data.as_str().to_owned())
         .collect()
+}
+
+/// The first chunk `reader` yields whose text satisfies `pred`.
+pub(crate) fn chunk_where(
+    reader: &impl ChunkReader<Text>,
+    pred: impl Fn(&str) -> bool,
+) -> Chunk<Text> {
+    let chunks = reader.chunks().unwrap();
+    chunks
+        .into_iter()
+        .find(|chunk| pred(chunk.data.as_str()))
+        .expect("chunk")
 }
 
 /// The text of each hint of `chunk`.
@@ -41,6 +189,35 @@ pub(crate) fn hint_texts(chunk: &Chunk<Text>) -> Vec<String> {
         .iter()
         .map(|hint| hint.data.as_str().to_owned())
         .collect()
+}
+
+/// Where `needle` reads in `chunk`, in the stream's coordinates.
+pub(crate) fn inline_at(chunk: &Chunk<Text>, needle: &str) -> TextLocation {
+    let start = chunk.location.range().unwrap().start + chunk.data.as_str().find(needle).unwrap();
+    TextLocation::inline(start..start + needle.len())
+}
+
+/// Write `replacement` over `needle` where `stream` reads it: the whole chunk
+/// reading it, if one does, else where it reads in the first chunk holding it.
+pub(crate) async fn replace(
+    stream: &mut (impl ChunkReader<Text> + DataWriter<Text>),
+    needle: &str,
+    replacement: TextReplacement,
+) {
+    let chunks = stream.chunks().unwrap();
+    let location = match chunks.iter().find(|chunk| chunk.data.as_str() == needle) {
+        Some(chunk) => chunk.location.clone(),
+        None => inline_at(&chunk_where(stream, |text| text.contains(needle)), needle),
+    };
+    stream
+        .write_at(Redactions::from([(location, replacement)]))
+        .await
+        .unwrap();
+}
+
+/// Remove the whole chunk of `stream` reading `text`.
+pub(crate) async fn remove(stream: &mut (impl ChunkReader<Text> + DataWriter<Text>), text: &str) {
+    replace(stream, text, TextReplacement::Removed).await;
 }
 
 /// `raw` decoded by `format` under `policy`.
@@ -67,17 +244,8 @@ pub(crate) fn encoded(doc: &Document) -> String {
     doc.encode().unwrap().decode().unwrap()
 }
 
-/// What `doc`'s decode stripped, as `(class, count)` in order.
-pub(crate) fn stripped(doc: &Document) -> Vec<(ContentClass, usize)> {
-    doc.stripped()
-        .iter()
-        .map(|entry| (entry.class, entry.count))
-        .collect()
-}
-
 /// Assert that the body chunks of `doc` read and are, when not the body, as
 /// `want` says, in order.
-#[cfg(feature = "html")]
 #[track_caller]
 pub(crate) fn assert_classes(doc: &mut Document, want: &[(&str, Option<ContentClass>)]) {
     let chunks = body(doc).chunks().unwrap();
@@ -86,23 +254,6 @@ pub(crate) fn assert_classes(doc: &mut Document, want: &[(&str, Option<ContentCl
         .map(|chunk| (chunk.data.as_str(), chunk.class))
         .collect();
     assert_eq!(got, want);
-}
-
-/// Remove the whole chunk of `stream` reading `text`.
-pub(crate) async fn remove(mut stream: TypedStream<'_, Text>, text: &str) {
-    let chunk = stream
-        .chunks()
-        .unwrap()
-        .into_iter()
-        .find(|chunk| chunk.data.as_str() == text)
-        .expect("chunk");
-    stream
-        .write_at(Redactions::from([(
-            chunk.location,
-            TextReplacement::Removed,
-        )]))
-        .await
-        .unwrap();
 }
 
 /// The classes of `format`'s surfaces that `raw`, decoded keeping each, shows
@@ -125,4 +276,51 @@ pub(crate) async fn surfaced(format: &Format, raw: &str) -> Vec<ContentClass> {
         .copied()
         .filter(|class| seen.contains(class))
         .collect()
+}
+
+/// A markup body stream over its raw source, rebuilt keeping comments and
+/// spliced back the way the engine's [`Document`] does.
+///
+/// [`Document`]: super::document::Document
+pub(crate) struct Doc {
+    stream: ExtractStream<MarkupSpan>,
+    raw: String,
+}
+
+impl Doc {
+    /// `raw` as `D` reads it.
+    pub(crate) fn new<D: Dialect>(raw: &str) -> Self {
+        let policy = keeping([ContentClass::Comment]);
+        let rebuilt = rebuild::<D>(raw, &policy).expect("markup decode succeeds");
+        let items = items::<D>(&rebuilt.text, rebuilt.markup);
+        Self {
+            stream: ExtractStream::new(D::FORMAT_ID, items.body, MarkupAddresser),
+            raw: rebuilt.text,
+        }
+    }
+
+    /// The document as its stream now writes it.
+    pub(crate) fn encoded(&self) -> String {
+        splice(&self.raw, self.stream.items(), Charset::utf8()).unwrap()
+    }
+
+    /// `local`, in `chunk`'s coordinates, in the source's.
+    pub(crate) fn lift(&self, chunk: &Chunk<Text>, local: TextLocation) -> Option<TextLocation> {
+        self.stream.lift(chunk, local)
+    }
+}
+
+impl ChunkReader<Text> for Doc {
+    fn chunks(&self) -> Result<Vec<Chunk<Text>>> {
+        Stream::chunks(&self.stream)
+    }
+}
+
+impl DataWriter<Text> for Doc {
+    fn write_at(
+        &mut self,
+        redactions: Redactions<Text>,
+    ) -> impl Future<Output = Result<()>> + Send {
+        self.stream.write_at(redactions)
+    }
 }

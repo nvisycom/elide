@@ -446,6 +446,21 @@ and this project adheres to
   redirects and cookies, conditional comments, remote resource loads and
   pings, `<template>` and `hidden` elements; XML strips `xml-stylesheet` and
   XInclude references and refuses an external DTD
+- HTML is parsed as a browser parses it (html5ever, script on), decided on as
+  the tree a browser builds, and written back canonical: character
+  references normalized, attributes double-quoted and written once, every
+  non-void element closed, content in the order of the tree (foster-parented
+  table text before its table). The output must parse, decide, and write back
+  byte for byte, so the tree classified is the one a browser builds; one that
+  does not is refused, and a tree nested deeper than 512 elements or a tag of
+  more than 1024 attributes is refused with `ErrorKind::ResourceLimit`. A
+  `<noscript>` is always stripped; a CDATA section or processing instruction
+  is the comment a browser reads; an SVG `display` is read as CSS. Visibility controls (`hidden`, an input's
+  `type`, SVG `display` and `visibility`, `style`) are never segments
+- HTML's named character references are read by the WHATWG table html5ever
+  parses with (two-character names included), and XML's by its five
+  predefined names alone, whatever features are on; `elide-markup`'s `html`
+  and `xml` features are independent
 
 ### Crates
 

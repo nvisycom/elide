@@ -15,7 +15,7 @@ fn workbook() -> Vec<u8> {
     );
     let shape = |kind: &str| {
         format!(
-            r##"<v:shape id="s{kind}" type="#_x0000_t202"><v:textbox><div>{kind}</div></v:textbox><x:ClientData ObjectType="{kind}"><x:Row>0</x:Row></x:ClientData></v:shape>"##
+            r##"<v:shape id="s{kind}" type="#_x0000_t202"><v:textbox><div>{kind}</div></v:textbox><x:ClientData ObjectType="{kind}"><x:Row>0</x:Row><x:Column>0</x:Column></x:ClientData></v:shape>"##
         )
     };
     let vml = format!(
@@ -144,7 +144,7 @@ fn comment_notes_go_with_stripped_comments() {
 /// A crafted drawing nests one note in another; both go without a panic.
 #[test]
 fn nested_notes_are_cut_whole() {
-    let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape>a<v:shape><x:ClientData ObjectType="Note"/></v:shape><x:ClientData ObjectType="Note"/></v:shape><v:rect/></xml>"#;
+    let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape>a<v:shape><x:ClientData ObjectType="Note"><x:Row>0</x:Row><x:Column>0</x:Column></x:ClientData></v:shape><x:ClientData ObjectType="Note"><x:Row>1</x:Row><x:Column>0</x:Column></x:ClientData></v:shape><v:rect/></xml>"#;
     let edited = expect_edit(raw, &CommentNotes::ALL);
     assert_eq!(
         edited.text,
@@ -155,7 +155,7 @@ fn nested_notes_are_cut_whole() {
 /// A note's kind is read as XML reads it, its references decoded.
 #[test]
 fn an_escaped_note_kind_is_a_note() {
-    let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape><x:ClientData ObjectType="Not&#101;"/></v:shape></xml>"#;
+    let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape><x:ClientData ObjectType="Not&#101;"><x:Row>0</x:Row><x:Column>0</x:Column></x:ClientData></v:shape></xml>"#;
     let edited = expect_edit(raw, &CommentNotes::ALL);
     assert!(!edited.text.contains("v:shape"), "{}", edited.text);
 }
@@ -191,6 +191,40 @@ fn an_escaped_note_cell_is_its_cell() {
     let raw = raw.replace("1&#48;", "1&zero;");
     let cells = HashSet::from([CellCoord::new(1, 0)]);
     assert!(CommentNotes::on(&cells).apply(&raw).is_err());
+}
+
+/// A note's row or column that does not read as a number, an empty one
+/// included, or a note naming no row or no column, may be any cell's: the
+/// drawing is refused, as for a reference that does not decode.
+#[test]
+fn a_note_cell_that_does_not_read_is_refused() {
+    let note = |client: &str| {
+        format!(
+            r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape><x:ClientData ObjectType="Note">{client}</x:ClientData></v:shape></xml>"#
+        )
+    };
+    let cells = HashSet::from([CellCoord::new(0, 0)]);
+    for client in [
+        "<x:Row>abc</x:Row><x:Column>0</x:Column>",
+        "<x:Row>0</x:Row><x:Column>abc</x:Column>",
+        "<x:Row></x:Row><x:Column>0</x:Column>",
+        "<x:Row>0</x:Row><x:Column> </x:Column>",
+        "<x:Row>0</x:Row>",
+        "<x:Column>0</x:Column>",
+        "",
+    ] {
+        let raw = note(client);
+        for edit in [CommentNotes::ALL, CommentNotes::on(&cells)] {
+            let error = edit.apply(&raw).expect_err(client);
+            assert!(
+                error.to_string().contains("malformed part XML"),
+                "{client}: {error}"
+            );
+        }
+    }
+    // A shape of another kind names no cell of a note.
+    let raw = note("").replace("Note", "Button");
+    assert!(CommentNotes::ALL.apply(&raw).unwrap().is_none());
 }
 
 /// Only the unqualified `ObjectType` is a shape's kind; a foreign one is an
