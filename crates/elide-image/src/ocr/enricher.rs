@@ -1,7 +1,7 @@
-//! [`OcrEnricher`]: OCR an image and stamp the recognized text onto the call so
-//! the text recognizers can read it.
+//! [`OcrEnricher`]: OCR an image for the text recognizers.
 //!
-//! The OCR counterpart to language detection: it produces no entities, it
+//! It stamps the recognized text onto the call so the text recognizers can read
+//! it. The OCR counterpart to language detection: it produces no entities, it
 //! *enriches*. On each call it OCRs the [`ImageData`] bytes through its OCR
 //! backend and stamps the resulting [`Layout`] onto the call as `Image`'s
 //! [`artifact`]. Recognizers running afterward read the OCR text and resolve

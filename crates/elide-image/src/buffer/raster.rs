@@ -81,25 +81,6 @@ impl RasterImage {
     ///
     /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     pub fn encode_as(&self, format: ImageFormat) -> Result<Bytes> {
-        self.encode_bytes(format)
-    }
-
-    /// The current pixels as raw container bytes in this image's format, for
-    /// the [`ImageBuffer`] metadata path that lays EXIF over the re-encoded
-    /// image.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorKind::Processing`] if the encoder rejects the image.
-    ///
-    /// [`ImageBuffer`]: super::ImageBuffer
-    /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
-    pub(super) fn encode_raw(&self) -> Result<Bytes> {
-        self.encode_bytes(self.format)
-    }
-
-    /// The current pixels as raw container bytes in `format`.
-    fn encode_bytes(&self, format: ImageFormat) -> Result<Bytes> {
         use std::io::Cursor;
 
         let mut buf = Cursor::new(Vec::new());
@@ -107,6 +88,14 @@ impl RasterImage {
             .write_to(&mut buf, format.to_image())
             .map_err(|e| Error::processing(format!("image encode: {e}")))?;
         Ok(Bytes::from(buf.into_inner()))
+    }
+
+    /// The image scaled to exactly `size`, as 8-bit RGB: a preview of it,
+    /// such as an EXIF thumbnail.
+    #[cfg(feature = "codec")]
+    pub(crate) fn preview(&self, size: Dimensions<u32>) -> Self {
+        let scaled = self.inner.thumbnail_exact(size.width, size.height);
+        Self::new(DynamicImage::ImageRgb8(scaled.into_rgb8()), self.format)
     }
 
     /// Crop the in-bounds part of `region` out as its own image.

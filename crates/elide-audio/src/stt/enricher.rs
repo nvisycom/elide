@@ -1,6 +1,6 @@
-//! [`SttEnricher`]: transcribe an audio clip and stamp the transcript onto the
-//! call so the text recognizers can read it.
+//! [`SttEnricher`]: transcribe an audio clip for the text recognizers.
 //!
+//! It stamps the transcript onto the call so the text recognizers can read it.
 //! The speech-to-text counterpart to language detection: it produces no
 //! entities, it *enriches*. On each call it transcribes the [`AudioData`] bytes
 //! through its STT backend and stamps the resulting [`Transcription`] onto the

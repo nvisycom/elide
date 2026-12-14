@@ -13,92 +13,223 @@ impl_audio_handler! {
 
 #[cfg(test)]
 mod tests {
-    use elide_codec::content::ContentData;
-    use elide_codec::{Document, Stripped};
-    use elide_core::Result;
+    use elide_codec::conformance;
+    use elide_core::content::{ContentClass, HiddenContentPolicy};
+    use elide_core::entity::{LabelRef, builtins};
     use elide_core::modality::ChunkReader as _;
-    use elide_core::redaction::{Disposition, HiddenContent, HiddenContentPolicy};
+    use elide_core::modality::text::TextReplacement;
 
     use super::*;
+    use crate::codec::test_support::{
+        contains, decode, keep, redact_tag, stripped, tags, with_chunk,
+    };
+    use crate::engine::tags::id3_build::{frame, tag};
     use crate::fixtures;
     use crate::modality::Audio;
 
-    /// Decode `bytes` as WAV under a policy applying `metadata`.
-    async fn decode(bytes: impl Into<ContentData>, metadata: Disposition) -> Result<Document> {
-        let policy = HiddenContentPolicy::default().with_metadata(metadata);
-        format().decode(bytes.into(), policy).await
-    }
-
     /// `bytes` with a `LIST/INFO` chunk naming an artist appended.
     fn with_artist(bytes: &[u8]) -> Vec<u8> {
-        let mut out = bytes.to_vec();
-        out.extend_from_slice(b"LIST\x12\x00\x00\x00INFOIART\x06\x00\x00\x00Jane R");
-        let riff_size = (out.len() - 8) as u32;
-        out[4..8].copy_from_slice(&riff_size.to_le_bytes());
-        out
-    }
-
-    fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-        haystack.windows(needle.len()).any(|w| w == needle)
+        with_chunk(bytes, b"LIST\x12\x00\x00\x00INFOIART\x06\x00\x00\x00Jane R")
     }
 
     #[tokio::test]
     async fn stream_reports_one_second() {
-        let mut doc = decode(fixtures::wav_ramp(1), Disposition::KeepOnlyEssential)
-            .await
-            .expect("decode");
-        let (_, mut clip) = doc
-            .streams_mut()
-            .into_iter()
-            .next()
-            .expect("a clip is one stream");
-        let chunks = clip.downcast_mut::<Audio>().unwrap().chunks().unwrap();
+        let mut doc = decode(
+            &format(),
+            fixtures::wav_ramp(1),
+            &HiddenContentPolicy::default(),
+        )
+        .await
+        .expect("decode");
+        let clip = doc.stream_mut::<Audio>("body").expect("a clip stream");
+        let chunks = clip.chunks().unwrap();
         assert_eq!(chunks.len(), 1);
         assert_eq!(chunks[0].location.span.start_millis(), 0);
         assert_eq!(chunks[0].location.span.end_millis(), 1_000);
     }
 
     #[tokio::test]
-    async fn strip_removes_the_info_chunk_at_decode() {
-        let doc = decode(
+    async fn tags_are_stripped_and_recorded_by_default() {
+        let mut doc = decode(
+            &format(),
             with_artist(&fixtures::wav_ramp(1)),
-            Disposition::KeepOnlyEssential,
+            &HiddenContentPolicy::default(),
         )
         .await
         .expect("decode");
-        let stripped: Vec<Stripped> = doc.stripped().iter().collect();
-        assert_eq!(
-            stripped,
-            [Stripped {
-                content: HiddenContent::Properties,
-                at: None,
-                count: 1,
-            }]
-        );
+        assert_eq!(stripped(&doc), [(ContentClass::Properties, 1)]);
+        assert!(tags(&mut doc).is_none());
         let out = doc.encode().expect("encode");
         assert!(!contains(out.as_bytes(), b"Jane R"));
     }
 
     #[tokio::test]
-    async fn redact_strips_the_info_chunk_it_cannot_surface() {
-        let doc = decode(
-            with_artist(&fixtures::wav_ramp(1)),
-            Disposition::ScanAsContent,
-        )
-        .await
-        .expect("decode");
-        assert!(doc.changed_at_decode());
+    async fn tags_are_surfaced_when_properties_are_kept() {
+        let mut doc = decode(&format(), with_artist(&fixtures::wav_ramp(1)), &keep())
+            .await
+            .expect("decode");
+        assert!(stripped(&doc).is_empty());
+        let person = Some(LabelRef::from(&*builtins::PERSON_NAME));
+        let expected = (
+            ContentClass::Properties,
+            vec![("IART".to_owned(), person, "Jane R".to_owned())],
+        );
+        assert_eq!(tags(&mut doc), Some(expected.clone()));
+
+        // Written back as read, the tags decode to the same segments.
+        let out = doc.encode().expect("encode");
+        let mut again = decode(&format(), out, &keep()).await.expect("decode again");
+        assert_eq!(tags(&mut again), Some(expected));
+    }
+
+    #[tokio::test]
+    async fn a_redaction_is_written_into_its_tag() {
+        let mut doc = decode(&format(), with_artist(&fixtures::wav_ramp(1)), &keep())
+            .await
+            .expect("decode");
+        redact_tag(&mut doc, "IART", TextReplacement::replaced("[PERSON]")).await;
         let out = doc.encode().expect("encode");
         assert!(!contains(out.as_bytes(), b"Jane R"));
+        let mut again = decode(&format(), out, &keep()).await.expect("decode again");
+        let (_, segments) = tags(&mut again).expect("tags");
+        assert_eq!(segments[0].2, "[PERSON]");
+    }
+
+    #[tokio::test]
+    async fn a_tag_redacted_to_nothing_is_removed() {
+        let mut doc = decode(&format(), with_artist(&fixtures::wav_ramp(1)), &keep())
+            .await
+            .expect("decode");
+        redact_tag(&mut doc, "IART", TextReplacement::Removed).await;
+        let out = doc.encode().expect("encode");
+        assert!(!contains(out.as_bytes(), b"IART"));
+        assert!(!contains(out.as_bytes(), b"LIST"));
+        let mut again = decode(&format(), out, &keep()).await.expect("decode again");
+        assert!(tags(&mut again).is_none());
+        assert!(stripped(&again).is_empty());
+    }
+
+    #[tokio::test]
+    async fn what_cannot_be_surfaced_is_stripped_even_when_kept() {
+        let bytes = with_chunk(
+            &with_chunk(
+                &with_artist(&fixtures::wav_ramp(1)),
+                b"bext\x04\x00\x00\x00Jane",
+            ),
+            b"JUNK\x02\x00\x00\x00Ro",
+        );
+        let mut doc = decode(&format(), bytes, &keep()).await.expect("decode");
+        assert_eq!(
+            stripped(&doc),
+            [
+                (ContentClass::Properties, 1),
+                (ContentClass::PriorVersion, 1)
+            ]
+        );
+        assert_eq!(tags(&mut doc).expect("tags").1.len(), 1);
+        let out = doc.encode().expect("encode");
+        assert!(!contains(out.as_bytes(), b"bext"));
+        assert!(!contains(out.as_bytes(), b"JUNK"));
     }
 
     /// The WAV loader rejects content that opens as another format.
     #[cfg(feature = "mp3")]
     #[tokio::test]
     async fn loader_rejects_content_of_another_format() {
-        let err = decode(fixtures::mp3_tone(1), Disposition::KeepOnlyEssential)
-            .await
-            .expect_err("mp3 content should not decode as wav");
+        let err = decode(
+            &format(),
+            fixtures::mp3_tone(1),
+            &HiddenContentPolicy::default(),
+        )
+        .await
+        .expect_err("mp3 content should not decode as wav");
         assert_eq!(err.kind(), elide_core::ErrorKind::MalformedInput);
+    }
+
+    /// An `id3 ` chunk's frames are surfaced as an MP3's are, and written back
+    /// in an `id3 ` chunk.
+    #[tokio::test]
+    async fn an_id3_chunk_is_surfaced_and_written_back() {
+        let tag = tag(3, 0, &frame(3, b"TPE1", 0, b"\x00Jane R"));
+        let mut chunk = b"id3 ".to_vec();
+        chunk.extend((tag.len() as u32).to_le_bytes());
+        chunk.extend(&tag);
+        if tag.len() % 2 == 1 {
+            chunk.push(0);
+        }
+        let bytes = with_chunk(&with_artist(&fixtures::wav_ramp(1)), &chunk);
+        conformance::segment_ids(&format(), bytes.clone().into(), &keep())
+            .await
+            .expect("stable ids");
+        let mut doc = decode(&format(), bytes, &keep()).await.expect("decode");
+        assert!(stripped(&doc).is_empty());
+        let person = Some(LabelRef::from(&*builtins::PERSON_NAME));
+        let expected = vec![
+            ("IART".to_owned(), person.clone(), "Jane R".to_owned()),
+            ("TPE1".to_owned(), person, "Jane R".to_owned()),
+        ];
+        assert_eq!(tags(&mut doc).expect("tags").1, expected);
+        redact_tag(&mut doc, "TPE1", TextReplacement::replaced("[PERSON]")).await;
+        let out = doc.encode().expect("encode");
+        assert!(contains(out.as_bytes(), b"id3 "));
+        let mut again = decode(&format(), out, &keep()).await.expect("decode again");
+        assert!(stripped(&again).is_empty());
+        let (_, segments) = tags(&mut again).expect("tags");
+        assert_eq!(segments[1].0, "TPE1");
+        assert_eq!(segments[1].2, "[PERSON]");
+    }
+
+    /// A WAV whose last chunk is odd-sized and has no pad byte is read to the
+    /// end of the file.
+    #[tokio::test]
+    async fn a_last_odd_chunk_without_its_pad_byte_is_read() {
+        let mut fmt = 1u16.to_le_bytes().to_vec(); // PCM
+        fmt.extend(1u16.to_le_bytes()); // mono
+        fmt.extend(8000u32.to_le_bytes()); // sample rate
+        fmt.extend(8000u32.to_le_bytes()); // byte rate
+        fmt.extend(1u16.to_le_bytes()); // block align
+        fmt.extend(8u16.to_le_bytes()); // bits per sample
+        let mut body = b"WAVEfmt \x10\x00\x00\x00".to_vec();
+        body.extend(fmt);
+        body.extend(b"data\x07\x00\x00\x00");
+        body.extend([128, 129, 130, 131, 130, 129, 128]);
+        let mut bytes = b"RIFF".to_vec();
+        bytes.extend((body.len() as u32).to_le_bytes());
+        bytes.extend(body);
+        let mut doc = decode(&format(), bytes.clone(), &keep())
+            .await
+            .expect("decode");
+        assert!(tags(&mut doc).is_none());
+        let out = doc.encode().expect("encode");
+        assert_eq!(out.as_bytes(), bytes.as_slice());
+    }
+
+    /// An INFO value read as ISO-8859-1 is written back in it, so an
+    /// unredacted round trip keeps its bytes.
+    #[tokio::test]
+    async fn an_info_value_is_written_back_in_its_encoding() {
+        let bytes = with_chunk(
+            &fixtures::wav_ramp(1),
+            b"LIST\x10\x00\x00\x00INFOICMT\x04\x00\x00\x00caf\xE9",
+        );
+        let doc = decode(&format(), bytes, &keep()).await.expect("decode");
+        let out = doc.encode().expect("encode");
+        assert!(contains(out.as_bytes(), b"caf\xE9\x00"));
+        assert!(!contains(out.as_bytes(), "caf\u{e9}".as_bytes()));
+
+        // A redaction is re-encoded in it too, a character it lacks replaced.
+        let bytes = with_chunk(
+            &fixtures::wav_ramp(1),
+            b"LIST\x10\x00\x00\x00INFOICMT\x04\x00\x00\x00caf\xE9",
+        );
+        let mut doc = decode(&format(), bytes, &keep()).await.expect("decode");
+        redact_tag(
+            &mut doc,
+            "ICMT",
+            TextReplacement::replaced("\u{e9}\u{2192}"),
+        )
+        .await;
+        let out = doc.encode().expect("encode");
+        assert!(contains(out.as_bytes(), b"ICMT\x03\x00\x00\x00\xE9?\x00"));
     }
 }

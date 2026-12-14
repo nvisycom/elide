@@ -1,6 +1,7 @@
-//! Render a surfaced EXIF field's value as the text a reader would see: a
-//! string unwrapped, a user comment decoded from its character code, a GPS
-//! coordinate in decimal degrees with its hemisphere.
+//! Render a surfaced EXIF field's value as the text a reader would see.
+//!
+//! A string is unwrapped, a user comment decoded from its character code, a
+//! GPS coordinate given in decimal degrees with its hemisphere.
 
 use exifkit::Exif;
 use exifkit::tag::{self, Tag};
@@ -29,6 +30,13 @@ impl Field {
             _ => text(exif.entry(self.tag())?.value()),
         }
     }
+}
+
+/// The fields `exif` carries a readable value for, in [`Field::ALL`] order.
+pub(super) fn surfaced(exif: &Exif) -> impl Iterator<Item = Field> + '_ {
+    Field::ALL
+        .into_iter()
+        .filter(|field| field.render(exif).is_some())
 }
 
 /// The text of a text value, or `None` when it is empty or not text.

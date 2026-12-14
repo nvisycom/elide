@@ -1,20 +1,22 @@
-//! The EXIF fields: which are surfaced and the tags each is read from, what a
-//! redaction of each must clear, and which tags an image keeps when its
-//! metadata is reduced.
+//! The EXIF fields: which are surfaced, and what each reads, clears, and keeps.
+//!
+//! For each surfaced field: the tags it is read from and what a redaction of
+//! it must clear; and which tags an image keeps when its metadata is reduced.
 
+#[cfg(feature = "codec")]
+use elide_core::entity::{LabelRef, builtins};
 use elide_core::modality::text::TextReplacement;
 use exifkit::ifd::IfdKind;
 use exifkit::tag::{Category, Tag};
 use exifkit::{Exif, Strip};
 
-/// A surfaced EXIF field, keyed by its name (such as `"GPSLatitude"`).
+/// A surfaced EXIF field, named by its key (such as `"GPSLatitude"`).
 ///
 /// Only fields whose value is text a recognizer can read are surfaced. A
 /// vendor's binary maker note cannot be, so it is never surfaced and is
-/// stripped under every disposition. How a field renders is in `value`, and the
-/// entity label it carries in `entity`.
+/// stripped whatever the policy. How a field renders is in `value`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Field {
+pub(crate) enum Field {
     GpsLatitude,
     GpsLongitude,
     DateTimeOriginal,
@@ -47,30 +49,6 @@ impl Field {
         Self::Software,
         Self::ImageUniqueId,
     ];
-
-    /// The field named `key`, or `None` for a key this crate does not map.
-    pub(super) fn from_key(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|field| field.key() == key)
-    }
-
-    /// The field's key, as it is streamed and edited.
-    pub(super) const fn key(self) -> &'static str {
-        match self {
-            Self::GpsLatitude => "GPSLatitude",
-            Self::GpsLongitude => "GPSLongitude",
-            Self::DateTimeOriginal => "DateTimeOriginal",
-            Self::Make => "Make",
-            Self::Model => "Model",
-            Self::SerialNumber => "SerialNumber",
-            Self::Artist => "Artist",
-            Self::OwnerName => "OwnerName",
-            Self::Copyright => "Copyright",
-            Self::ImageDescription => "ImageDescription",
-            Self::UserComment => "UserComment",
-            Self::Software => "Software",
-            Self::ImageUniqueId => "ImageUniqueID",
-        }
-    }
 
     /// The tag the field names.
     pub(super) const fn tag(self) -> Tag {
@@ -163,6 +141,44 @@ impl Field {
     }
 }
 
+#[cfg(feature = "codec")]
+impl Field {
+    /// The field's key, as it is streamed.
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::GpsLatitude => "GPSLatitude",
+            Self::GpsLongitude => "GPSLongitude",
+            Self::DateTimeOriginal => "DateTimeOriginal",
+            Self::Make => "Make",
+            Self::Model => "Model",
+            Self::SerialNumber => "SerialNumber",
+            Self::Artist => "Artist",
+            Self::OwnerName => "OwnerName",
+            Self::Copyright => "Copyright",
+            Self::ImageDescription => "ImageDescription",
+            Self::UserComment => "UserComment",
+            Self::Software => "Software",
+            Self::ImageUniqueId => "ImageUniqueID",
+        }
+    }
+
+    /// What the field is, whatever its value: the label its whole segment
+    /// carries.
+    pub(super) fn label(self) -> LabelRef {
+        let label = match self {
+            Self::GpsLatitude | Self::GpsLongitude => &builtins::GEOLOCATION_METADATA,
+            Self::DateTimeOriginal => &builtins::DATE_TIME,
+            Self::Make | Self::Model | Self::SerialNumber | Self::ImageUniqueId => {
+                &builtins::DEVICE_ID
+            }
+            Self::Artist | Self::OwnerName | Self::Copyright => &builtins::PERSON_NAME,
+            Self::ImageDescription | Self::UserComment => &builtins::COMMUNICATIONS_CONTENT,
+            Self::Software => &builtins::PRODUCT,
+        };
+        LabelRef::from(&**label)
+    }
+}
+
 /// Whether `tag` stays when an image's metadata is reduced: it lays out,
 /// orients or colours the pixels, holds the EXIF structure together, or is read
 /// by one of the `surfaced` fields. Every other tag cannot reach detection, so
@@ -208,14 +224,5 @@ mod tests {
     fn a_fixed_format_field_is_not_written() {
         assert_eq!(Field::DateTimeOriginal.written("[DATE]"), None);
         assert_eq!(Field::UserComment.written("[NOTE]"), None);
-    }
-
-    /// Every key reads back as its field.
-    #[test]
-    fn every_key_names_its_field() {
-        for field in Field::ALL {
-            assert_eq!(Field::from_key(field.key()), Some(field));
-        }
-        assert_eq!(Field::from_key("Lens"), None);
     }
 }

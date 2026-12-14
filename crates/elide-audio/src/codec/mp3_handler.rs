@@ -13,43 +13,61 @@ impl_audio_handler! {
 
 #[cfg(test)]
 mod tests {
-    use elide_codec::content::ContentData;
-    use elide_core::modality::ChunkReader as _;
-    use elide_core::redaction::{Disposition, HiddenContentPolicy};
+    use elide_codec::conformance;
+    use elide_core::content::{ContentClass, HiddenContentPolicy};
+    use elide_core::entity::{LabelRef, builtins};
+    use elide_core::modality::text::TextReplacement;
+    use elide_core::modality::{ChunkReader as _, DataWriter as _};
+    use elide_core::redaction::Redactions;
 
     use super::*;
+    use crate::codec::test_support::{
+        Segment, contains, decode, keep, redact_tag, redact_tags_holding, stripped, tags,
+    };
+    use crate::engine::tags::id3_build::{frame, tag};
     use crate::fixtures;
-    use crate::modality::Audio;
+    use crate::modality::{Audio, AudioLocation, AudioReplacement};
 
-    /// `bytes` behind an ID3v2.3 tag naming an artist.
-    fn with_artist(bytes: &[u8]) -> Vec<u8> {
-        let frame = b"TPE1\x00\x00\x00\x07\x00\x00\x00Jane R";
-        let mut out = b"ID3\x03\x00\x00\x00\x00\x00".to_vec();
-        out.push(frame.len() as u8);
-        out.extend_from_slice(frame);
-        out.extend_from_slice(bytes);
-        out
+    /// `bytes` behind an ID3v2 tag of `version` around `frames`.
+    fn behind_tag(version: u8, frames: &[u8], bytes: &[u8]) -> Vec<u8> {
+        [tag(version, 0, frames), bytes.to_vec()].concat()
     }
 
-    fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-        haystack.windows(needle.len()).any(|w| w == needle)
+    /// The test tone behind an ID3v2.3 tag naming an artist, holding a
+    /// comment, and carrying a cover picture.
+    fn tagged() -> Vec<u8> {
+        let frames = [
+            frame(3, b"TPE1", 0, b"\x00Jane R"),
+            frame(3, b"COMM", 0, b"\x00eng\x00call me"),
+            frame(3, b"APIC", 0, b"\x00image/png\x00\x03\x00\x89PNG"),
+        ];
+        behind_tag(3, &frames.concat(), &fixtures::mp3_tone(1))
+    }
+
+    /// The segments the tags of [`tagged`] decode to.
+    fn segments() -> Vec<Segment> {
+        vec![
+            (
+                "TPE1".to_owned(),
+                Some(LabelRef::from(&*builtins::PERSON_NAME)),
+                "Jane R".to_owned(),
+            ),
+            (
+                "COMM".to_owned(),
+                Some(LabelRef::from(&*builtins::COMMUNICATIONS_CONTENT)),
+                "call me".to_owned(),
+            ),
+        ]
     }
 
     #[tokio::test]
     async fn stream_reports_a_duration() {
-        let mut doc = format()
-            .decode(
-                ContentData::new(fixtures::mp3_tone(1)),
-                HiddenContentPolicy::default(),
-            )
+        let policy = HiddenContentPolicy::default();
+        let mut doc = decode(&format(), fixtures::mp3_tone(1), &policy)
             .await
             .expect("decode");
-        let (_, mut clip) = doc
-            .streams_mut()
-            .into_iter()
-            .next()
-            .expect("a clip is one stream");
-        let chunks = clip.downcast_mut::<Audio>().unwrap().chunks().unwrap();
+        let clip = doc.stream_mut::<Audio>("body").expect("a clip stream");
+        let chunks = clip.chunks().unwrap();
         assert_eq!(chunks.len(), 1);
         assert_eq!(chunks[0].location.span.start_millis(), 0);
         assert!(
@@ -59,17 +77,212 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn redact_strips_the_id3_tag_it_cannot_surface() {
-        let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
-        let doc = format()
-            .decode(
-                ContentData::from(with_artist(&fixtures::mp3_tone(1))),
-                policy,
-            )
+    async fn tags_are_stripped_and_recorded_by_default() {
+        let mut doc = decode(&format(), tagged(), &HiddenContentPolicy::default())
             .await
             .expect("decode");
-        assert!(doc.changed_at_decode());
+        assert_eq!(stripped(&doc), [(ContentClass::Properties, 3)]);
+        assert!(tags(&mut doc).is_none());
         let out = doc.encode().expect("encode");
         assert!(!contains(out.as_bytes(), b"Jane R"));
+        assert!(!contains(out.as_bytes(), b"ID3"));
+    }
+
+    #[tokio::test]
+    async fn text_frames_are_surfaced_when_properties_are_kept() {
+        let mut doc = decode(&format(), tagged(), &keep()).await.expect("decode");
+        // The picture cannot be surfaced, so it is stripped.
+        assert_eq!(stripped(&doc), [(ContentClass::Properties, 1)]);
+        assert_eq!(tags(&mut doc), Some((ContentClass::Properties, segments())));
+
+        let out = doc.encode().expect("encode");
+        assert!(!contains(out.as_bytes(), b"image/png"));
+        let mut again = decode(&format(), out, &keep()).await.expect("decode again");
+        assert!(stripped(&again).is_empty());
+        assert_eq!(
+            tags(&mut again),
+            Some((ContentClass::Properties, segments()))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_tag_redacted_to_nothing_is_removed() {
+        let mut doc = decode(&format(), tagged(), &keep()).await.expect("decode");
+        redact_tag(&mut doc, "TPE1", TextReplacement::Removed).await;
+        let out = doc.encode().expect("encode");
+        assert!(!contains(out.as_bytes(), b"TPE1"));
+        let mut again = decode(&format(), out, &keep()).await.expect("decode again");
+        let (_, kept) = tags(&mut again).expect("tags");
+        assert_eq!(kept, segments().split_off(1));
+    }
+
+    /// A redacted clip is re-encoded, and its tags written back before it.
+    #[tokio::test]
+    async fn tags_are_written_back_onto_a_redacted_clip() {
+        let mut doc = decode(&format(), tagged(), &keep()).await.expect("decode");
+        redact_tag(&mut doc, "TPE1", TextReplacement::replaced("[PERSON]")).await;
+        let mut clip = doc.stream_mut::<Audio>("body").expect("a clip stream");
+        clip.write_at(Redactions::from([(
+            AudioLocation::from_millis(100, 200),
+            AudioReplacement::Silenced,
+        )]))
+        .await
+        .unwrap();
+        let out = doc.encode().expect("encode");
+        assert!(out.as_bytes().starts_with(b"ID3\x04"));
+        let mut again = decode(&format(), out, &keep()).await.expect("decode again");
+        let (_, segments) = tags(&mut again).expect("tags");
+        assert_eq!(segments[0].2, "[PERSON]");
+    }
+
+    /// A user-defined text frame's description is content: it is a segment of
+    /// its own, flagged and redacted like its value, and never part of an id.
+    #[tokio::test]
+    async fn a_frame_description_is_surfaced_and_redacted_not_named() {
+        const SECRET: &str = "Contact Jane Roe 555-0100";
+        let frames = [
+            frame(3, b"TXXX", 0, format!("\x00{SECRET}\x00calm").as_bytes()),
+            frame(
+                3,
+                b"COMM",
+                0,
+                format!("\x00eng{SECRET}\x00call me").as_bytes(),
+            ),
+        ];
+        let bytes = behind_tag(3, &frames.concat(), &fixtures::mp3_tone(1));
+        let mut doc = decode(&format(), bytes, &keep()).await.expect("decode");
+        let (_, segments) = tags(&mut doc).expect("tags");
+        assert!(segments.iter().all(|(id, ..)| !id.contains("Jane")));
+        let flagged =
+            redact_tags_holding(&mut doc, "555-0100", TextReplacement::replaced("[CONTACT]")).await;
+        assert_eq!(flagged, 2);
+        let out = doc.encode().expect("encode");
+        assert!(!contains(out.as_bytes(), SECRET.as_bytes()));
+        assert!(!contains(out.as_bytes(), b"555-0100"));
+        let mut again = decode(&format(), out, &keep()).await.expect("decode again");
+        let (_, segments) = tags(&mut again).expect("tags");
+        assert!(
+            segments
+                .iter()
+                .all(|(id, _, text)| !id.contains("Jane") && !text.contains("Jane"))
+        );
+        assert!(segments.iter().any(|(_, _, text)| text == "calm"));
+    }
+
+    /// A frame whose value and description are both redacted away is removed.
+    #[tokio::test]
+    async fn a_frame_redacted_whole_is_removed() {
+        let frames = frame(3, b"TXXX", 0, b"\x00Jane Roe\x00Jane Roe");
+        let bytes = behind_tag(3, &frames, &fixtures::mp3_tone(1));
+        let mut doc = decode(&format(), bytes, &keep()).await.expect("decode");
+        let flagged = redact_tags_holding(&mut doc, "Jane", TextReplacement::Removed).await;
+        assert_eq!(flagged, 2);
+        let out = doc.encode().expect("encode");
+        assert!(!contains(out.as_bytes(), b"TXXX"));
+        let mut again = decode(&format(), out, &keep()).await.expect("decode again");
+        assert!(tags(&mut again).is_none());
+    }
+
+    /// v2.3's date frames are read as v2.4's timestamp, so the segments of a
+    /// v2.3 tag keep their ids once written back as v2.4.
+    #[tokio::test]
+    async fn a_v2_3_year_is_read_as_a_v2_4_timestamp() {
+        let frames = [
+            frame(3, b"TYER", 0, b"\x002020"),
+            frame(3, b"TDAT", 0, b"\x000405"),
+            frame(3, b"TIME", 0, b"\x001030"),
+            frame(3, b"TORY", 0, b"\x001999"),
+            frame(3, b"TSIZ", 0, b"\x0012345"),
+        ];
+        let bytes = behind_tag(3, &frames.concat(), &fixtures::mp3_tone(1));
+        let mut doc = decode(&format(), bytes.clone(), &keep())
+            .await
+            .expect("decode");
+        // The size has no place in v2.4, so it is stripped at decode.
+        assert_eq!(stripped(&doc), [(ContentClass::Properties, 1)]);
+        let date = Some(LabelRef::from(&*builtins::DATE_TIME));
+        let expected = vec![
+            (
+                "TDRC".to_owned(),
+                date.clone(),
+                "2020-05-04T10:30".to_owned(),
+            ),
+            ("TDOR".to_owned(), date, "1999".to_owned()),
+        ];
+        assert_eq!(tags(&mut doc).expect("tags").1, expected);
+        let out = doc.encode().expect("encode");
+        for id in [b"TYER", b"TDAT", b"TIME", b"TORY", b"TSIZ"] {
+            assert!(!contains(out.as_bytes(), id), "{id:?}");
+        }
+        let mut again = decode(&format(), out, &keep()).await.expect("decode again");
+        assert_eq!(tags(&mut again).expect("tags").1, expected);
+        conformance::segment_ids(&format(), bytes.into(), &keep())
+            .await
+            .expect("stable ids");
+    }
+
+    /// Each value of a frame that holds a list is a segment of its own, and
+    /// the values are written back into one frame.
+    #[tokio::test]
+    async fn each_value_of_a_frame_is_a_segment() {
+        let frames = frame(4, b"TPE1", 0, b"\x03Jane Roe\x00John Doe");
+        let bytes = behind_tag(4, &frames, &fixtures::mp3_tone(1));
+        let mut doc = decode(&format(), bytes.clone(), &keep())
+            .await
+            .expect("decode");
+        let person = Some(LabelRef::from(&*builtins::PERSON_NAME));
+        assert_eq!(
+            tags(&mut doc).expect("tags").1,
+            [
+                ("TPE1".to_owned(), person.clone(), "Jane Roe".to_owned()),
+                ("TPE1/2".to_owned(), person.clone(), "John Doe".to_owned()),
+            ]
+        );
+        conformance::segment_ids(&format(), bytes.into(), &keep())
+            .await
+            .expect("stable ids");
+
+        redact_tag(&mut doc, "TPE1", TextReplacement::Removed).await;
+        let out = doc.encode().expect("encode");
+        assert!(!contains(out.as_bytes(), b"Jane"));
+        let mut again = decode(&format(), out, &keep()).await.expect("decode again");
+        assert_eq!(
+            tags(&mut again).expect("tags").1,
+            [("TPE1".to_owned(), person, "John Doe".to_owned())]
+        );
+    }
+
+    /// An ID3v2.2 tag's text and comment frames are read, and written back as
+    /// v2.4.
+    #[tokio::test]
+    async fn a_v2_2_tag_is_read_and_written_as_v2_4() {
+        let frames = [
+            frame(2, b"TP1", 0, b"\x00Jane R"),
+            frame(2, b"COM", 0, b"\x00engshort\x00call me"),
+            frame(2, b"PIC", 0, b"\x00PNG\x03\x00\x89PNG"),
+        ];
+        let bytes = behind_tag(2, &frames.concat(), &fixtures::mp3_tone(1));
+        let mut doc = decode(&format(), bytes, &keep()).await.expect("decode");
+        assert_eq!(stripped(&doc), [(ContentClass::Properties, 1)]);
+        let content = Some(LabelRef::from(&*builtins::COMMUNICATIONS_CONTENT));
+        let expected = vec![
+            (
+                "TPE1".to_owned(),
+                Some(LabelRef::from(&*builtins::PERSON_NAME)),
+                "Jane R".to_owned(),
+            ),
+            (
+                "COMM/description".to_owned(),
+                content.clone(),
+                "short".to_owned(),
+            ),
+            ("COMM".to_owned(), content, "call me".to_owned()),
+        ];
+        assert_eq!(tags(&mut doc).expect("tags").1, expected);
+        let out = doc.encode().expect("encode");
+        assert!(out.as_bytes().starts_with(b"ID3\x04"));
+        let mut again = decode(&format(), out, &keep()).await.expect("decode again");
+        assert!(stripped(&again).is_empty());
+        assert_eq!(tags(&mut again).expect("tags").1, expected);
     }
 }

@@ -77,6 +77,7 @@ impl<S> Pcm<S> {
     }
 
     /// The same clip, with a synthesized tone scaling to `full_scale`.
+    #[cfg_attr(not(feature = "wav"), allow(dead_code))]
     pub(crate) fn with_full_scale(self, full_scale: f32) -> Self {
         Self { full_scale, ..self }
     }

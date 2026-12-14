@@ -1,42 +1,58 @@
-//! [`PixelStream`]: the pixel body part — reads the frame as one chunk, redacts
-//! regions in place, and re-encodes just the pixels.
+//! [`PixelStream`]: an image part, its pixels.
+//!
+//! It reads the frame as one chunk and redacts regions in place.
 
 use elide_codec::{FormatId, Stream};
+use elide_core::content::ContentClass;
 use elide_core::modality::{Chunk, DataReader, DataWriter};
 use elide_core::redaction::Redactions;
 use elide_core::{Component, Result};
 
-use super::image_state::ImageState;
+use crate::ImageBuffer;
 use crate::modality::{Image, ImageData, ImageLocation};
 
-/// The pixel stream: yields the whole frame as one chunk and redacts regions in
-/// place on the shared [`ImageState`], which the `#exif` stream edits too and
-/// the image's document encodes.
+/// A pixel stream: yields the whole frame as one chunk and redacts regions in
+/// place on its [`ImageBuffer`], which the image's document encodes. The
+/// image's body, or its embedded thumbnail.
 #[derive(Component)]
 pub(super) struct PixelStream {
-    pub(super) state: ImageState,
+    /// The decoded image.
+    pub(super) buffer: ImageBuffer,
     #[component(name)]
-    pub(super) format_id: FormatId,
+    format_id: FormatId,
+    /// What the pixels are.
+    class: ContentClass,
+}
+
+impl PixelStream {
+    /// The stream over `buffer`, the pixels of `class`.
+    pub(super) fn new(buffer: ImageBuffer, format_id: FormatId, class: ContentClass) -> Self {
+        Self {
+            buffer,
+            format_id,
+            class,
+        }
+    }
 }
 
 impl Stream<Image> for PixelStream {
     fn chunks(&self) -> Result<Vec<Chunk<Image>>> {
-        Ok(vec![Chunk {
-            location: self.state.frame(),
-            data: self.state.data()?,
-            hints: Vec::new(),
-        }])
+        Ok(vec![Chunk::new(self.buffer.frame(), self.buffer.data()?)])
+    }
+
+    fn class(&self) -> ContentClass {
+        self.class
     }
 }
 
 impl DataReader<Image> for PixelStream {
     async fn read_at(&self, location: &ImageLocation) -> Result<ImageData> {
-        self.state.read_at(location)
+        self.buffer.read_at(location)
     }
 }
 
 impl DataWriter<Image> for PixelStream {
     async fn write_at(&mut self, redactions: Redactions<Image>) -> Result<()> {
-        self.state.redact(redactions)
+        self.buffer.redact_all(redactions).map(drop)
     }
 }

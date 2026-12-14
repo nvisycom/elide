@@ -22,12 +22,14 @@ macro_rules! impl_audio_handler {
         /// [`FormatId`]: elide_codec::FormatId
         pub const FORMAT_ID: ::elide_codec::FormatId = ::elide_codec::FormatId::new($format_id);
 
-        /// This container's [`Format`], decoding a clip with its tags stripped.
+        /// This container's [`Format`], decoding a clip and its tags.
         ///
-        /// Decodes into a one-stream [`Document`] of the clip.
+        /// Decodes into a [`Document`] of the clip and, when the policy keeps
+        /// [`Properties`], a text stream of its tags, a segment per tag value.
         ///
         /// [`Format`]: elide_codec::Format
         /// [`Document`]: elide_codec::Document
+        /// [`Properties`]: elide_core::content::ContentClass::Properties
         pub fn format() -> ::elide_codec::Format {
             ::elide_codec::Format::with_document_loader(
                 FORMAT_ID.clone(),
@@ -35,6 +37,7 @@ macro_rules! impl_audio_handler {
             )
             .with_extensions([$($ext),*])
             .with_content_types([$($mime),*])
+            .with_surfaces([::elide_core::content::ContentClass::Properties])
         }
     };
 }

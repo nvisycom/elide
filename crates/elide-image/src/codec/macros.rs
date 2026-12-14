@@ -1,25 +1,13 @@
 //! `impl_image_handler!`: generate a per-format image `format()` constructor.
-//!
-//! PNG, JPEG and TIFF differ only in their [`FormatId`], lookup keys, and
-//! content types; the decode-redact-recompose body is one shared
-//! [`ImageDocumentLoader`], which builds a [`Document`] (the pixel [`Stream`],
-//! plus the `#exif` metadata stream when metadata is treated as content) over
-//! this crate's [`ImageBuffer`] engine. The macro stamps out the per-format id
-//! and lookup keys so the per-format files stay declarative.
-//!
-//! [`FormatId`]: elide_codec::FormatId
-//! [`Document`]: elide_codec::Document
-//! [`Stream`]: elide_codec::Stream
-//! [`ImageBuffer`]: crate::ImageBuffer
-//! [`ImageDocumentLoader`]: super::image_loader::ImageDocumentLoader
 
 /// Stamp out the `format()` constructor for one image format.
 macro_rules! impl_image_handler {
     (
-        format_id = $format_id:literal,
+        format_id = $format_id:expr,
         image_format = $image_format:expr,
         extensions = [$($ext:literal),* $(,)?],
-        content_types = [$($mime:literal),* $(,)?] $(,)?
+        content_types = [$($mime:literal),* $(,)?],
+        surfaces = [$($class:ident),* $(,)?] $(,)?
     ) => {
         /// Stable [`FormatId`] for this image codec.
         ///
@@ -29,9 +17,9 @@ macro_rules! impl_image_handler {
         /// This container's [`Format`], decoding an image's pixels and
         /// metadata.
         ///
-        /// Decodes into a [`Document`] of the pixel stream, plus the `#exif`
-        /// metadata stream when the hidden-content policy treats metadata as
-        /// content.
+        /// Decodes into a [`Document`] of the pixel stream, plus a stream of
+        /// each hidden class it surfaces that the resolved hidden-content
+        /// policy keeps.
         ///
         /// [`Format`]: elide_codec::Format
         /// [`Document`]: elide_codec::Document
@@ -42,6 +30,15 @@ macro_rules! impl_image_handler {
             )
             .with_extensions([$($ext),*])
             .with_content_types([$($mime),*])
+            // An EXIF thumbnail is a JPEG: without the JPEG decoder it never
+            // opens, so no format surfaces it.
+            .with_surfaces(
+                [$(::elide_core::content::ContentClass::$class),*]
+                    .into_iter()
+                    .filter(|&class| {
+                        cfg!(feature = "jpeg") || class != ::elide_core::content::ContentClass::Thumbnail
+                    }),
+            )
         }
     };
 }

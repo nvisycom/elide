@@ -6,12 +6,14 @@
 mod raster;
 
 use bytes::Bytes;
-#[cfg(feature = "exif")]
-use elide_core::modality::metadata::MetadataData;
 use elide_core::redaction::Redactions;
 use elide_core::{Error, Result};
 
 pub use self::raster::RasterImage;
+#[cfg(feature = "exif")]
+use crate::exif::{Scrubbed, Source};
+use crate::modality::{Image, ImageData, ImageFormat, ImageLocation, ImageReplacement};
+use crate::primitive::{BoundingBox, Dimensions, Point};
 
 /// What a metadata strip removed from an image: properties and thumbnails.
 #[cfg(feature = "exif")]
@@ -22,10 +24,6 @@ pub struct StrippedMetadata {
     /// Embedded thumbnails, previews of the unredacted pixels.
     pub thumbnails: usize,
 }
-#[cfg(feature = "exif")]
-use crate::exif::{Scrubbed, Source};
-use crate::modality::{Image, ImageData, ImageFormat, ImageLocation, ImageReplacement};
-use crate::primitive::{BoundingBox, Dimensions, Point};
 
 /// An opened image source, the single entry point into the crate.
 ///
@@ -33,9 +31,8 @@ use crate::primitive::{BoundingBox, Dimensions, Point};
 /// the pixels into a [`RasterImage`] and retains the source container so
 /// metadata is available without a second decode. Reuse the buffer to
 /// [`redact`] pixel regions and [`encode`] back out, all paying the decode cost
-/// a single time. With the `exif` feature it also surfaces the source's
-/// privacy-relevant EXIF fields as labelled [`MetadataData`] values, [edits]
-/// them, and [strips] them.
+/// a single time. With the `exif` feature it also [strips] the source's
+/// metadata.
 ///
 /// The pixel work is the [`RasterImage`]'s; this type adds the source container
 /// and metadata story on top. Cropping a buffer ([`crop`]) hands back a bare
@@ -44,7 +41,6 @@ use crate::primitive::{BoundingBox, Dimensions, Point};
 /// [`open`]: Self::open
 /// [`redact`]: Self::redact
 /// [`encode`]: Self::encode
-/// [edits]: Self::edit_metadata
 /// [strips]: Self::strip_metadata
 /// [`crop`]: Self::crop
 #[derive(Debug, Clone)]
@@ -53,14 +49,12 @@ pub struct ImageBuffer {
     raster: RasterImage,
     /// The source container bytes, kept so metadata (which the pixel decode
     /// discards) can be read or carried through on encode. The original bytes,
-    /// or the metadata-stripped container once [`strip_metadata`] ran.
-    ///
-    /// [`strip_metadata`]: Self::strip_metadata
+    /// or the container as a metadata strip left it.
     source: Bytes,
-    /// Whether a redaction has changed the pixels since `open`. When clean, an
-    /// encode can operate on `source` directly (lossless); when dirty, the
-    /// modified pixels must be re-encoded.
-    dirty: bool,
+    /// Each redaction that changed the pixels since `open`, as the region it
+    /// painted. With none (clean), an encode can operate on `source` directly
+    /// (lossless); with any (dirty), the modified pixels must be re-encoded.
+    painted: Vec<(BoundingBox<u32>, ImageReplacement)>,
 }
 
 impl ImageBuffer {
@@ -93,20 +87,24 @@ impl ImageBuffer {
     /// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn open(bytes: &[u8], format: ImageFormat) -> Result<Self> {
-        // The format is not detected here — the ingestion registry already
-        // resolved it and routed to the matching codec; this decodes the bytes
-        // as that format.
+        Self::from_bytes(Bytes::copy_from_slice(bytes), format)
+    }
+
+    /// [`open`] over bytes the buffer can keep without a copy.
+    ///
+    /// [`open`]: Self::open
+    pub(crate) fn from_bytes(bytes: Bytes, format: ImageFormat) -> Result<Self> {
         if !format.can_decode() {
             return Err(Error::capability_unavailable(format!(
                 "no codec for {format:?} in this build"
             )));
         }
-        let inner = image::load_from_memory_with_format(bytes, format.to_image())
+        let inner = image::load_from_memory_with_format(&bytes, format.to_image())
             .map_err(|e| Error::malformed(format!("image decode: {e}")))?;
         Ok(Self {
             raster: RasterImage::new(inner, format),
-            source: Bytes::copy_from_slice(bytes),
-            dirty: false,
+            source: bytes,
+            painted: Vec::new(),
         })
     }
 
@@ -146,6 +144,25 @@ impl ImageBuffer {
         self.raster
     }
 
+    /// Whether a redaction has changed the pixels since `open`.
+    pub(crate) fn dirty(&self) -> bool {
+        !self.painted.is_empty()
+    }
+
+    /// The pixels re-encoded, or `None` while no redaction changed them.
+    pub(crate) fn reencoded(&self) -> Result<Option<Bytes>> {
+        self.dirty().then(|| self.raster.encode()).transpose()
+    }
+
+    /// `raster` with every redaction this buffer painted painted again.
+    #[cfg(feature = "codec")]
+    pub(crate) fn repaint(&self, mut raster: RasterImage) -> RasterImage {
+        for (region, replacement) in &self.painted {
+            raster.redact(*region, replacement);
+        }
+        raster
+    }
+
     /// The image's pixel dimensions.
     #[must_use]
     pub fn dimensions(&self) -> Dimensions<u32> {
@@ -158,54 +175,18 @@ impl ImageBuffer {
         self.raster.format()
     }
 
-    /// The source container as an EXIF [`Source`], the receiver for metadata
-    /// ops.
+    /// The source container as an EXIF [`Source`].
     #[cfg(feature = "exif")]
-    fn exif_source(&self) -> Source<'_> {
+    pub(crate) fn exif_source(&self) -> Source<'_> {
         Source::new(&self.source, self.format())
     }
 
-    /// Each privacy-relevant EXIF field as a [`MetadataData`] labelled with
-    /// what it is, for a caller that streams fields (the codec's EXIF stream).
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorKind::MalformedInput`] if the metadata is present but
-    /// unparseable.
-    ///
-    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-    #[cfg(feature = "exif")]
-    pub fn metadata_fields(&self) -> Result<Vec<MetadataData>> {
-        self.exif_source().fields()
-    }
-
     /// The source container bytes: the original, or the container as the
-    /// metadata edits so far left it.
+    /// metadata strip left it.
     #[cfg(feature = "exif")]
     #[must_use]
     pub fn source_bytes(&self) -> Bytes {
         self.source.clone()
-    }
-
-    /// Write each EXIF field's new value in place, a blank value removing it.
-    ///
-    /// Each field's whole logical group is cleared first (the GPS IFD for a
-    /// coordinate, the lens tags for a device). A field that cannot hold text,
-    /// such as a coordinate or a timestamp, is removed instead of overwritten.
-    /// Every metadata block outside EXIF is removed too. The pixels are
-    /// untouched; a later [`encode`] carries the edited metadata.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorKind::MalformedInput`] if a metadata edit fails.
-    ///
-    /// [`encode`]: Self::encode
-    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-    #[cfg(feature = "exif")]
-    pub fn edit_metadata(&mut self, fields: &[(&str, &str)]) -> Result<()> {
-        let edited = self.exif_source().edit(fields)?;
-        self.source = Bytes::from(edited.bytes);
-        Ok(())
     }
 
     /// Remove the source's metadata in place, keeping only its orientation.
@@ -220,46 +201,28 @@ impl ImageBuffer {
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     #[cfg(feature = "exif")]
     pub fn strip_metadata(&mut self) -> Result<StrippedMetadata> {
-        let stripped = self.exif_source().strip()?;
-        Ok(self.replace_source(stripped))
-    }
-
-    /// Remove, in place, the metadata no surfaced EXIF field stands for: every
-    /// block outside EXIF (XMP, IPTC, comments, text chunks), every EXIF tag no
-    /// field reads or clears (a maker note, vendor tags), and an embedded
-    /// thumbnail. What stays is exactly what detection sees as fields, plus
-    /// what the image needs to render. Returns what was removed.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorKind::MalformedInput`] if the metadata edit fails.
-    ///
-    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-    #[cfg(feature = "exif")]
-    pub fn strip_unsurfaced_metadata(&mut self) -> Result<StrippedMetadata> {
-        let scrubbed = self.exif_source().reduce_to_surfaced()?;
+        let (scrubbed, _) = self.exif_source().reduce(false, |_| None)?;
         Ok(self.replace_source(scrubbed))
     }
 
-    /// Replace the source container with the `scrubbed` one, returning what it
-    /// removed. A scrub that removed nothing can still have rewritten the EXIF
-    /// block, leaving out bytes no tag references.
+    /// Replace the source container with the `scrubbed` one, when it changed,
+    /// returning what it removed.
     #[cfg(feature = "exif")]
-    fn replace_source(&mut self, scrubbed: Scrubbed) -> StrippedMetadata {
-        self.source = Bytes::from(scrubbed.bytes);
-        StrippedMetadata {
-            properties: scrubbed.removed,
-            thumbnails: scrubbed.thumbnails,
+    pub(crate) fn replace_source(&mut self, scrubbed: Scrubbed) -> StrippedMetadata {
+        if let Some(bytes) = scrubbed.bytes {
+            self.source = Bytes::from(bytes);
         }
+        scrubbed.removed
     }
 
-    /// Re-encode the image, returning the container bytes with the source's
-    /// metadata.
+    /// Re-encode the image, returning the container bytes.
     ///
     /// When no redaction has been applied the source container is returned
     /// untouched (lossless). When pixels have been redacted, the modified image
-    /// is re-encoded and the source's metadata, whatever [`strip_metadata`]
-    /// left of it, is carried onto the fresh bytes.
+    /// is re-encoded and, with the `exif` feature, the source's metadata,
+    /// whatever [`strip_metadata`] left of it, is carried onto the fresh bytes,
+    /// but for a thumbnail: it shows the pixels as they were before the
+    /// redaction.
     ///
     /// # Errors
     ///
@@ -269,30 +232,11 @@ impl ImageBuffer {
     /// [`strip_metadata`]: Self::strip_metadata
     /// [`ErrorKind::Processing`]: elide_core::ErrorKind::Processing
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-    #[cfg(feature = "exif")]
     pub fn encode(&self) -> Result<Bytes> {
-        if !self.dirty {
-            return Ok(self.source.clone());
-        }
-        let encoded = self.raster.encode_raw()?;
-        Ok(self.exif_source().transfer(encoded.into())?.into())
-    }
-
-    /// Re-encode the image, returning the container bytes.
-    ///
-    /// Without the `exif` feature the crate does not touch metadata: an
-    /// unredacted image round-trips its source bytes; a redacted one re-encodes
-    /// its pixels (any source metadata the decode dropped is not carried over).
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorKind::Processing`] if the encoder rejects the image.
-    #[cfg(not(feature = "exif"))]
-    pub fn encode(&self) -> Result<Bytes> {
-        if !self.dirty {
-            return Ok(self.source.clone());
-        }
-        self.raster.encode_raw()
+        let pixels = self.reencoded()?;
+        #[cfg(feature = "exif")]
+        let pixels = self.exif_source().write(&[], None, pixels)?;
+        Ok(pixels.unwrap_or_else(|| self.source.clone()))
     }
 
     /// Crop the in-bounds part of `region` out as a bare [`RasterImage`].
@@ -311,7 +255,7 @@ impl ImageBuffer {
     /// the buffer clean; redaction acts on the in-bounds intersection.
     pub fn redact(&mut self, region: BoundingBox<u32>, replacement: &ImageReplacement) {
         if self.raster.redact(region, replacement) {
-            self.dirty = true;
+            self.painted.push((region, replacement.clone()));
         }
     }
 
@@ -392,9 +336,7 @@ fn outside_the_image() -> Error {
 
 #[cfg(all(test, feature = "png"))]
 mod tests {
-    #[cfg(feature = "exif")]
-    use exifkit::value::Rational;
-    #[cfg(feature = "exif")]
+    #[cfg(all(feature = "exif", any(feature = "jpeg", feature = "tiff")))]
     use exifkit::{Exif, ExifReader, ExifWriter};
     use image::{GenericImageView, ImageFormat as ImgFormat, RgbImage, Rgba};
 
@@ -475,7 +417,7 @@ mod tests {
             },
         );
         assert!(
-            !buffer.dirty,
+            !buffer.dirty(),
             "an overflowing out-of-bounds redaction is a no-op"
         );
     }
@@ -505,7 +447,7 @@ mod tests {
         // No overlap: nothing was painted, so the buffer stays clean and an
         // encode round-trips the source untouched.
         assert!(
-            !buffer.dirty,
+            !buffer.dirty(),
             "an out-of-bounds redaction must not dirty the buffer"
         );
     }
@@ -521,7 +463,7 @@ mod tests {
                 color: Color::BLACK,
             },
         );
-        assert!(buffer.dirty);
+        assert!(buffer.dirty());
         let out = buffer.encode().expect("encode");
         assert_eq!(
             pixel_at(&out, 3, 3),
@@ -560,14 +502,14 @@ mod tests {
     }
 
     /// The EXIF `bytes` carry, read straight from exifkit.
-    #[cfg(feature = "exif")]
+    #[cfg(all(feature = "exif", any(feature = "jpeg", feature = "tiff")))]
     fn exif_of(bytes: &[u8]) -> Exif {
         ExifReader::new().read(bytes).expect("parse output exif").0
     }
 
     /// A 4x4 solid image encoded as `format`, carrying the EXIF `build` adds
     /// (for a TIFF, onto the file's own IFD).
-    #[cfg(feature = "exif")]
+    #[cfg(all(feature = "exif", any(feature = "jpeg", feature = "tiff")))]
     fn image_with(format: ImgFormat, build: impl FnOnce(&mut Exif)) -> Vec<u8> {
         let mut bytes = Vec::new();
         image::DynamicImage::ImageRgb8(RgbImage::from_pixel(4, 4, image::Rgb([200, 30, 30])))
@@ -581,17 +523,8 @@ mod tests {
         ExifWriter::new().write(&exif, &bytes).expect("write exif")
     }
 
-    /// Set a GPS latitude of 51° 0' 0".
-    #[cfg(feature = "exif")]
-    fn set_gps(exif: &mut Exif) {
-        use exifkit::tag;
-        let degrees = [
-            Rational::new(51, 1),
-            Rational::new(0, 1),
-            Rational::new(0, 1),
-        ];
-        exif.set(tag::GPS_LATITUDE, degrees).expect("set gps");
-    }
+    #[cfg(all(feature = "exif", any(feature = "jpeg", feature = "tiff")))]
+    use crate::exif::testing::set_gps;
 
     /// A stripped then redacted image keeps the render-critical Orientation and
     /// drops everything else (GPS): the re-encode carries exactly what the

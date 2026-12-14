@@ -1,5 +1,7 @@
-//! MP3 decode/encode helpers: `symphonia` to interleaved f32 PCM,
-//! `mp3lame-encoder` back to MP3.
+//! MP3 decode and encode helpers.
+//!
+//! `symphonia` decodes to interleaved f32 PCM, and `mp3lame-encoder` encodes it
+//! back to MP3.
 
 use std::io::{Cursor, ErrorKind as IoErrorKind};
 
