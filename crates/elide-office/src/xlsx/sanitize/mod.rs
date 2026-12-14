@@ -121,13 +121,15 @@ enum Field {
 
 /// The shapes that draw the comment notes of the drawing `raw`, each with the
 /// cell its client data names, in the order they end. A kind that does not
-/// decode may be a note, so it is one.
+/// decode may be a note, so it is one; a row or column that does not decode
+/// may be any cell's, so it is refused.
 fn read_notes(raw: &str) -> Result<Vec<(Range<usize>, Option<CellCoord>)>> {
     let mut reader = SpannedReader::new_ns(raw);
     let mut shapes: Vec<OpenShape> = Vec::new();
     // Whether each open element is a shape.
     let mut open: Vec<bool> = Vec::new();
-    let mut field: Option<Field> = None;
+    // The field being read, and its text so far as written.
+    let mut field: Option<(Field, String)> = None;
     let mut notes = Vec::new();
     loop {
         let resolved = reader.read_resolved_event().map_err(malformed_xml)?;
@@ -152,8 +154,8 @@ fn read_notes(raw: &str) -> Result<Vec<(Range<usize>, Option<CellCoord>)>> {
                                 shape.note = true;
                             }
                         }
-                        "Row" if opens => field = Some(Field::Row),
-                        "Column" if opens => field = Some(Field::Column),
+                        "Row" if opens => field = Some((Field::Row, String::new())),
+                        "Column" if opens => field = Some((Field::Column, String::new())),
                         _ => {}
                     }
                 }
@@ -168,19 +170,20 @@ fn read_notes(raw: &str) -> Result<Vec<(Range<usize>, Option<CellCoord>)>> {
                     open.push(shape);
                 }
             }
-            Event::Text(_) => {
-                if let (Some(field), Some(shape)) = (field, shapes.last_mut()) {
-                    let value = unescape(&raw[resolved.span])
-                        .ok()
-                        .and_then(|value| value.trim().parse().ok());
+            // A reference is an event of its own, part of the text around it.
+            Event::Text(_) | Event::GeneralRef(_) => {
+                if let Some((_, text)) = field.as_mut() {
+                    text.push_str(&raw[resolved.span]);
+                }
+            }
+            Event::End(_) => {
+                if let (Some((field, text)), Some(shape)) = (field.take(), shapes.last_mut()) {
+                    let value = unescape(&text).map_err(malformed_xml)?.trim().parse().ok();
                     match field {
                         Field::Row => shape.row = value,
                         Field::Column => shape.column = value,
                     }
                 }
-            }
-            Event::End(_) => {
-                field = None;
                 if open.pop() == Some(true)
                     && let Some(shape) = shapes.pop()
                     && shape.note

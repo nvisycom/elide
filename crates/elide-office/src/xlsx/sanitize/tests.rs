@@ -160,6 +160,39 @@ fn an_escaped_note_kind_is_a_note() {
     assert!(!edited.text.contains("v:shape"), "{}", edited.text);
 }
 
+/// A note's row and column are read with their references decoded, so the note
+/// on A11 is told from the one on A2.
+#[test]
+fn an_escaped_note_cell_is_its_cell() {
+    let note = |id: &str, row: &str, column: &str| {
+        format!(
+            r#"<v:shape id="{id}"><x:ClientData ObjectType="Note"><x:Row>{row}</x:Row><x:Column>{column}</x:Column></x:ClientData></v:shape>"#
+        )
+    };
+    let raw = format!(
+        r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel">{}{}</xml>"#,
+        note("a11", "1&#48;", "&#48;"),
+        note("a2", "1", "0"),
+    );
+    for (cell, gone, kept) in [
+        (CellCoord::new(10, 0), "a11", "a2"),
+        (CellCoord::new(1, 0), "a2", "a11"),
+    ] {
+        let cells = HashSet::from([cell]);
+        let edited = expect_edit(&raw, &CommentNotes::on(&cells));
+        let id = |id: &str| format!(r#"id="{id}""#);
+        assert!(
+            !edited.text.contains(&id(gone)) && edited.text.contains(&id(kept)),
+            "{}",
+            edited.text
+        );
+    }
+    // A reference that does not decode may name any cell.
+    let raw = raw.replace("1&#48;", "1&zero;");
+    let cells = HashSet::from([CellCoord::new(1, 0)]);
+    assert!(CommentNotes::on(&cells).apply(&raw).is_err());
+}
+
 /// Only the unqualified `ObjectType` is a shape's kind; a foreign one is an
 /// undeclared attribute the rebuild drops.
 #[test]

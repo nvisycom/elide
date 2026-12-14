@@ -391,7 +391,7 @@ mod tests {
     async fn a_button_input_value_is_the_body() {
         let raw = concat!(
             r#"<input type="submit" value="Send"><input type="RESET" value="Clear">"#,
-            r#"<input type="button" value="Go"><input type="image" value="Map">"#,
+            r#"<input type="button" value="Go">"#,
             r#"<input type="text" value="Jane">"#,
         );
         let mut doc = load(raw).await;
@@ -404,9 +404,23 @@ mod tests {
                 ("Clear", None),
                 ("button", None),
                 ("Go", None),
-                ("image", None),
-                ("Map", None),
                 ("text", None),
+                ("Jane", Some(ContentClass::FormField)),
+            ],
+        );
+    }
+
+    /// An image button shows its image, its `alt` in its stead: its `value`
+    /// is not shown, so it is a form field's value.
+    #[tokio::test]
+    async fn an_image_input_value_is_a_form_field() {
+        let raw = r#"<input type="image" alt="Site map" value="Jane">"#;
+        let mut doc = load(raw).await;
+        assert_classes(
+            &mut doc,
+            &[
+                ("image", None),
+                ("Site map", Some(ContentClass::AltText)),
                 ("Jane", Some(ContentClass::FormField)),
             ],
         );
@@ -483,20 +497,15 @@ mod tests {
         assert_eq!(encoded(&doc), raw);
     }
 
-    /// What a browser reads as a comment in HTML, ending it at its first `>`,
-    /// goes whatever the policy keeps, so markup inside it never ships.
+    /// What a browser reads as a comment in HTML goes whatever the policy
+    /// keeps.
     #[tokio::test]
     async fn what_html_reads_as_a_comment_goes_whatever_the_policy() {
-        for raw in [
-            "<p>a</p><![CDATA[><img src=x onerror=alert(1)>]]>",
-            "<p>a</p><?x><img src=x onerror=alert(1)>?>",
-        ] {
+        for raw in ["<p>a</p><![CDATA[Jane]]>", "<p>a</p><?x Jane?>"] {
             let mut doc = load_keeping(raw, ContentClass::Undisplayed).await;
             assert_eq!(stripped(&doc), [(ContentClass::Undisplayed, 1)], "{raw}");
             assert_classes(&mut doc, &[("a", None)]);
-            let out = encoded(&doc);
-            assert!(!out.contains("onerror") && !out.contains("<img"), "{out}");
-            assert_eq!(out, "<p>a</p>");
+            assert_eq!(encoded(&doc), "<p>a</p>");
         }
     }
 

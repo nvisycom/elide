@@ -17,13 +17,16 @@
 //!     hidden `<input>`, an element marked `hidden` (one only hidden until
 //!     found stays), MathML phantoms and annotations, and what a browser reads
 //!     as a comment ending at its first `>`: a CDATA section (outside SVG and
-//!     MathML) or processing instruction, which goes whatever the policy;
+//!     MathML) or processing instruction, which goes whatever the policy
+//!     (one holding a `>`, which a browser ends earlier than this reader, is
+//!     refused);
 //!   - **external references**: a `<base>`, a remote `<link>` or style sheet.
 //!
 //!   A `<textarea>` or `<title>` whose body holds markup, which a browser reads
 //!   as text, is refused. An element left out ends where a browser ends it: at
 //!   its end tag, at a start tag that closes it when HTML lets its end tag be
-//!   left out, or where HTML breaks out of SVG and MathML.
+//!   left out, at an end tag closing an element open around it, or where HTML
+//!   breaks out of SVG and MathML.
 //!
 //!   Of a kept element's attributes, `on*` event handlers and URLs that run
 //!   script (`javascript:`, `vbscript:`, `data:text/html`, read the way a
@@ -62,6 +65,7 @@ mod open;
 mod url;
 
 use std::collections::HashMap;
+use std::iter;
 use std::ops::Range;
 
 use elide_codec::StrippedContent;
@@ -210,6 +214,12 @@ struct Rebuild<'a> {
     /// The SVG and MathML a page has entered, and the HTML read inside them,
     /// innermost last.
     spaces: Vec<Foreign>,
+    /// The HTML elements kept and open outside SVG and MathML and an element
+    /// kept hidden, but for the document's `html`, `head` and `body`.
+    open: OpenElements,
+    /// Whether `open` is what a browser has open, which it is not once a tag
+    /// may have closed otherwise.
+    exact: bool,
     /// Where the output ends in a `&` and the letters, digits, or `#` after it,
     /// copied from text: the `&`'s offset and the output's length then.
     dangling: Option<(usize, usize)>,
@@ -271,6 +281,8 @@ impl<'a> Rebuild<'a> {
             undisplayed: Vec::new(),
             style: None,
             spaces: Vec::new(),
+            open: OpenElements::new(),
+            exact: true,
             dangling: None,
             rcdata: None,
             noscript: false,
@@ -478,7 +490,8 @@ impl<'a> Rebuild<'a> {
         let raw = self.raw;
         let html = self.html();
         if let Some(region) = self.dropping.as_mut() {
-            match region.skip(event, end, raw)? {
+            let around = self.spaces.is_empty().then_some((&self.open, self.exact));
+            match region.skip(event, end, raw, around)? {
                 Skip::Inside => return Ok(false),
                 Skip::Last => {
                     self.dropping = None;
@@ -517,8 +530,8 @@ impl<'a> Rebuild<'a> {
             }
             // A browser reads a CDATA section as one only in an SVG or MathML
             // element, and a processing instruction never: in HTML each is a
-            // comment ending at its first `>`, not where this reader ends it,
-            // so markup in it would render. Either is never kept.
+            // comment, never kept. One ending elsewhere than where this
+            // reader ends it is refused (see `ends_early`).
             Event::CData(_)
                 if html
                     && !self.in_foreign_element()
@@ -594,7 +607,8 @@ impl<'a> Rebuild<'a> {
         let Some(hidden) = self.hidden.as_mut() else {
             return Ok(false);
         };
-        match hidden.region.skip(event, end, self.raw)? {
+        let around = self.spaces.is_empty().then_some((&self.open, self.exact));
+        match hidden.region.skip(event, end, self.raw, around)? {
             Skip::Inside => Ok(false),
             Skip::Last => Ok(true),
             Skip::Outside | Skip::End => {
@@ -643,7 +657,7 @@ impl<'a> Rebuild<'a> {
             return self.style_text(event, end, span);
         }
         if self.html()
-            && let Some(construct) = ends_early(event)
+            && let Some(construct) = ends_early(event, self.in_foreign_element())
         {
             return Err(Error::malformed(format!(
                 "a browser ends this HTML {construct} at an earlier `>`, so markup inside it renders"
@@ -820,15 +834,17 @@ impl<'a> Rebuild<'a> {
             _ => self.space(),
         };
         // A start tag that implies the end of the HTML element open right in
-        // the element read as HTML closes it, kept or not; one that may close
-        // more leaves what is open there unsure.
-        if space == Space::Html
-            && let Some(foreign) = self.spaces.last_mut()
-            && foreign.space == Space::Html
-        {
-            close_implied(&mut foreign.open, &name);
-            if html::may_close_more(&name, &foreign.open) {
-                foreign.exact = false;
+        // the element read as HTML, or outside SVG and MathML, closes it, kept
+        // or not.
+        if space == Space::Html {
+            match self.spaces.last_mut() {
+                Some(foreign) if foreign.space == Space::Html => {
+                    start_html(&mut foreign.open, &mut foreign.exact, &name);
+                }
+                None if self.hidden.is_none() && !html::frames_document(&name) => {
+                    start_html(&mut self.open, &mut self.exact, &name);
+                }
+                _ => {}
             }
         }
         let (element, hidden) = html::element(space, &name, &tag.attributes, self.sanitizer.policy);
@@ -963,6 +979,8 @@ impl<'a> Rebuild<'a> {
                         foreign.exact = false;
                     }
                     foreign.open.push(opening.name.clone(), ());
+                } else if self.hidden.is_none() && !html::frames_document(&opening.name) {
+                    self.open.push(opening.name.clone(), ());
                 }
             }
         }
@@ -996,6 +1014,9 @@ impl<'a> Rebuild<'a> {
         // An end tag holds nothing, so one the allowlist does not name is
         // left out unrecorded; a stray HTML one in SVG or MathML still acts.
         let named = html::names(space, name) || html::names(Space::Html, name);
+        if self.spaces.is_empty() && self.hidden.is_none() {
+            end_html(&mut self.open, &mut self.exact, name);
+        }
         let closed = self.end_foreign(name)?;
         // A `style` is always named.
         if named || closed {
@@ -1030,13 +1051,10 @@ impl<'a> Rebuild<'a> {
             return Ok(false);
         };
         if last.space == Space::Html && !last.open.is_empty() {
-            if last.open.contains(name) {
-                let above = last.open.innermost_first().map(|(open, ())| open.as_str());
-                if !html::closes_cleanly(name, above.take_while(|open| *open != name)) {
-                    last.exact = false;
-                }
-                last.open.close(name);
-            } else if !last.exact && self.names_foreign(name) {
+            if !end_html(&mut last.open, &mut last.exact, name)
+                && !last.exact
+                && self.names_foreign(name)
+            {
                 return Err(unsure_foreign());
             }
             return Ok(false);
@@ -1110,6 +1128,31 @@ fn close_implied<T>(open: &mut OpenElements<T>, name: &str) {
     }
 }
 
+/// Follow the HTML start tag `name` (lowercased) in the HTML elements `open`:
+/// close those whose end it implies, and note where it may close more, which
+/// leaves `open` no longer `exact`ly what a browser has open.
+fn start_html(open: &mut OpenElements, exact: &mut bool, name: &str) {
+    close_implied(open, name);
+    if html::may_close_more(name, open) {
+        *exact = false;
+    }
+}
+
+/// Follow the HTML end tag `name` (lowercased) in the HTML elements `open`:
+/// close the innermost of its name with what is open inside it, and note where
+/// a browser may close otherwise, which leaves `open` no longer `exact`ly what
+/// it has open. Returns whether one was open.
+fn end_html(open: &mut OpenElements, exact: &mut bool, name: &str) -> bool {
+    if !open.contains(name) {
+        return false;
+    }
+    let above = open.innermost_first().map(|(open, ())| open.as_str());
+    if !html::closes_cleanly(name, above.take_while(|open| *open != name)) {
+        *exact = false;
+    }
+    open.close(name)
+}
+
 /// An element being left out with its subtree: its lowercased name, the
 /// vocabulary its content is read in, and the elements open inside it, so its
 /// own end tag is told from theirs.
@@ -1125,6 +1168,9 @@ struct Region {
     /// Whether end tags close what they name, as read when `open` had seen this
     /// many changes.
     closes_read: (u64, HashMap<String, bool>),
+    /// Whether the end tags of elements open around it are kept from closing
+    /// it by it or what is open between them, which holds while it lasts.
+    around_read: HashMap<String, bool>,
 }
 
 impl Region {
@@ -1147,6 +1193,7 @@ impl Region {
             open: OpenElements::new(),
             text: None,
             closes_read: (0, HashMap::new()),
+            around_read: HashMap::new(),
         }
     }
 
@@ -1170,8 +1217,24 @@ impl Region {
     ///   element inside it reads its content as HTML.
     ///
     /// Its own end tag does not end it past an element open in it that keeps a
-    /// browser from reading the tag as its end.
-    fn skip(&mut self, event: &Event<'_>, end: Option<&str>, raw: &str) -> Result<Skip> {
+    /// browser from reading the tag as its end. Read in HTML outside SVG and
+    /// MathML, the HTML elements open `around` it (and whether that is exactly
+    /// what a browser has open) say when an end tag ends it from outside
+    /// ([`ends_around`]).
+    ///
+    /// [`ends_around`]: Self::ends_around
+    fn skip(
+        &mut self,
+        event: &Event<'_>,
+        end: Option<&str>,
+        raw: &str,
+        around: Option<(&OpenElements, bool)>,
+    ) -> Result<Skip> {
+        if let Some((open, exact)) = around
+            && self.ends_around(end, open, exact)
+        {
+            return Ok(Skip::Outside);
+        }
         // Inside a text element, only its own end tag is markup.
         if let Some(text) = self.text {
             let ends = text != "plaintext" && end == Some(text);
@@ -1217,6 +1280,41 @@ impl Region {
             }
             _ => Ok(Skip::Inside),
         }
+    }
+
+    /// Whether the HTML end tag `end`, naming neither it nor an element open in
+    /// it, ends it: it names an element of `around`, the HTML elements open
+    /// around it and `exact`ly what a browser has open, which a browser closes
+    /// with everything inside it, as a list's end tag ends a list item left
+    /// open in it (`<ul><li hidden>a</ul>b`). Where `around` is unsure, it
+    /// does not.
+    fn ends_around(&mut self, end: Option<&str>, around: &OpenElements, exact: bool) -> bool {
+        let Some(name) = end else {
+            return false;
+        };
+        if !exact
+            || self.text.is_some()
+            || self.space != Space::Html
+            || name == self.name
+            || self.open.contains(name)
+            || !around.contains(name)
+        {
+            return false;
+        }
+        let kept = match self.around_read.get(name) {
+            Some(kept) => *kept,
+            None => {
+                let between = around
+                    .innermost_first()
+                    .map(|(open, ())| (open.as_str(), Space::Html))
+                    .take_while(|(open, _)| *open != name);
+                let own = (self.name.as_str(), Space::Html);
+                let kept = html::keeps_open(name, Space::Html, iter::once(own).chain(between));
+                self.around_read.insert(name.to_owned(), kept);
+                kept
+            }
+        };
+        !kept && self.closes(name, false)
     }
 
     /// Whether the end tag `name` (lowercased) closes the innermost element of
@@ -1345,13 +1443,13 @@ impl Foreign {
     }
 }
 
-/// The construct `event` is, when a browser ends it before quick-xml does, so
-/// markup quick-xml reads as inside it renders: a comment a browser closes
-/// abruptly (`<!-->`, `<!--->`) or at `--!>`, and a document type with a `>`
-/// inside, which a browser ends at its first `>`. A processing instruction,
-/// and a CDATA section outside SVG and MathML, are never kept, so what is in
-/// them goes with them.
-fn ends_early(event: &Event<'_>) -> Option<&'static str> {
+/// The construct `event`, read `in_foreign` (right in an SVG or MathML
+/// element) or not, is, when a browser ends it before quick-xml does, so what
+/// quick-xml reads as inside it renders: a comment a browser closes abruptly
+/// (`<!-->`, `<!--->`) or at `--!>`, and, with a `>` inside, a document type,
+/// or what a browser reads as a comment ended at its first `>`: a processing
+/// instruction or declaration, and a CDATA section outside SVG and MathML.
+fn ends_early(event: &Event<'_>, in_foreign: bool) -> Option<&'static str> {
     match event {
         Event::Comment(text) => {
             let text: &str = text.as_ref();
@@ -1359,6 +1457,12 @@ fn ends_early(event: &Event<'_>) -> Option<&'static str> {
                 .then_some("comment")
         }
         Event::DocType(text) => text.as_ref().contains('>').then_some("document type"),
+        Event::CData(text) if !in_foreign => text.as_ref().contains('>').then_some("CDATA section"),
+        Event::PI(text) => text
+            .as_ref()
+            .contains('>')
+            .then_some("processing instruction"),
+        Event::Decl(text) => text.as_ref().contains('>').then_some("declaration"),
         _ => None,
     }
 }

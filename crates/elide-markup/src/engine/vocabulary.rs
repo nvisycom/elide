@@ -125,7 +125,7 @@ pub(crate) static HTML: HtmlVocabulary = HtmlVocabulary {
     skip_body_elements: &["style"],
     form_fields: &["input", "option", "textarea"],
     alt_text: &["alt", "aria-description", "aria-label"],
-    button_types: &["button", "image", "reset", "submit"],
+    button_types: &["button", "reset", "submit"],
     undisplayed: &["template"],
     math_undisplayed: &["annotation", "mphantom"],
     math_never_kept: &["annotation-xml"],

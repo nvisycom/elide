@@ -87,6 +87,13 @@ fn a_construct_a_browser_ends_early_is_refused() {
         "<p><!---><img src=x onerror=steal()>--></p>",
         "<p><!-- a --!><img src=x onerror=steal()>--></p>",
         "<!DOCTYPE html [<!-- x -->]><p>t</p>",
+        // A browser reads each as a comment ended at its first `>`, so what
+        // follows it is shown.
+        "<p><![CDATA[x>Published]]></p>",
+        "<p>a</p><![CDATA[><img src=x onerror=alert(1)>]]>",
+        "<p>a</p><?x><img src=x onerror=alert(1)>?>",
+        "<p><?xml a='>Published'?></p>",
+        "<math><mtext><b><![CDATA[a > b]]></b></mtext></math>",
     ] {
         let error = html(keep_comments())
             .sanitize(raw.to_owned())
@@ -95,17 +102,14 @@ fn a_construct_a_browser_ends_early_is_refused() {
     }
 }
 
-/// A browser ends a processing instruction, and a CDATA section outside SVG
-/// and MathML, at its first `>`, so markup quick-xml reads inside one renders:
-/// either goes whole, whatever the policy keeps, and is recorded as never
+/// A browser reads a processing instruction, and a CDATA section outside SVG
+/// and MathML, as a comment, which never shows: one ending where quick-xml
+/// ends it goes whole, whatever the policy keeps, and is recorded as never
 /// displayed, and the check refuses it.
 #[test]
 fn what_html_reads_as_a_comment_goes_whatever_the_policy() {
     let sanitizer = html(HiddenContentPolicy::scanning([ContentClass::Undisplayed]));
-    for raw in [
-        "<p>a</p><![CDATA[><img src=x onerror=alert(1)>]]>",
-        "<p>a</p><?x><img src=x onerror=alert(1)>?>",
-    ] {
+    for raw in ["<p>a</p><![CDATA[Jane]]>", "<p>a</p><?x Jane?>"] {
         let rebuilt = sanitizer.sanitize(raw.to_owned()).expect(raw);
         assert_eq!(rebuilt.text, "<p>a</p>", "{raw}");
         assert!(rebuilt.undisplayed.is_empty(), "{raw}");
@@ -965,18 +969,12 @@ fn a_cdata_section_in_svg_or_mathml_holds_a_gt() {
         assert_eq!(sanitize(html(keep_comments()), raw), raw);
     }
     // In HTML read inside them, a browser reads it as a comment ended at
-    // its first `>`, which goes.
-    for (raw, out) in [
-        (
-            "<math><mtext><b><![CDATA[a > b]]></b></mtext></math>",
-            "<math><mtext><b></b></mtext></math>",
-        ),
-        (
-            "<svg><desc><p><![CDATA[a > b]]></p></desc></svg>",
-            "<svg><desc><p></p></desc></svg>",
-        ),
+    // its first `>`, before quick-xml ends it, so what follows shows.
+    for raw in [
+        "<math><mtext><b><![CDATA[a > b]]></b></mtext></math>",
+        "<svg><desc><p><![CDATA[a > b]]></p></desc></svg>",
     ] {
-        assert_eq!(sanitize(html(keep_comments()), raw), out);
+        assert!(refused(html(keep_comments()), raw), "{raw}");
     }
 }
 
@@ -1005,13 +1003,53 @@ fn an_unquoted_value_ending_in_a_quote_keeps_its_space_before_the_slash() {
     assert_eq!(rebuilt(raw), raw);
 }
 
-/// A browser ends a list item at its list's end tag, which this reader does not
-/// follow outside the item, so the rest goes with it.
+/// An end tag closing an element open around one left out or kept hidden ends
+/// it there, as a list's end tag ends a list item left open in it.
+#[test]
+fn an_end_tag_closing_an_element_around_ends_it() {
+    let undisplayed = html(HiddenContentPolicy::scanning([ContentClass::Undisplayed]));
+    for (raw, out, hidden) in [
+        (
+            "<ul><li hidden>Draft</ul>Published",
+            "<ul></ul>Published",
+            "<li hidden>Draft",
+        ),
+        ("<p><span hidden>a</p>b", "<p></p>b", "<span hidden>a"),
+        (
+            "<div><p hidden>a<b>c</div>d",
+            "<div></div>d",
+            "<p hidden>a<b>c",
+        ),
+    ] {
+        assert_eq!(rebuilt(raw), out, "{raw}");
+        let rebuilt = undisplayed.sanitize(raw.to_owned()).expect(raw);
+        assert_eq!(rebuilt.text, raw);
+        let read: Vec<_> = rebuilt
+            .undisplayed
+            .iter()
+            .map(|range| &rebuilt.text[range.clone()])
+            .collect();
+        assert_eq!(read, [hidden], "{raw}");
+        assert!(undisplayed.check(&rebuilt.text).is_ok(), "{raw}");
+    }
+    // An element between them that keeps a browser from closing it does not.
+    for raw in [
+        "<div><object hidden>a</div>more secret",
+        "<li><ul><span hidden>a</li>more secret",
+        "<body><span hidden>a</body>more secret",
+    ] {
+        let out = rebuilt(raw);
+        assert!(!out.contains("secret"), "{raw}: {out}");
+    }
+}
+
+/// Where what is open around a list item is unsure, an end tag in it does not
+/// end it, so the rest goes with it.
 #[test]
 fn a_dropped_list_item_goes_with_what_follows() {
     for raw in [
-        "<ul><li hidden>Draft</ul><p>Published</p>",
         "<ul><li><div>a<li hidden>secret</div>more secret</ul>",
+        "<table><tr><td hidden>secret</table>more secret",
         "<dl><dd><div>a<dd hidden>secret</div>more secret</dl>",
         "<button><div>a<button hidden>secret</div>more secret</button>",
     ] {
@@ -1049,18 +1087,13 @@ fn an_end_tag_held_open_by_an_element_inside_does_not_end_a_removal() {
 /// innermost element of its name with everything inside it.
 #[test]
 fn an_end_tag_in_svg_or_mathml_closes_its_ancestor() {
-    // After `</math>`, the CDATA section is an HTML comment, which goes.
-    for (raw, out) in [
-        (
-            "<math><mtext></math><![CDATA[><img src=x onerror=alert(1)>]]>",
-            "<math><mtext></math>",
-        ),
-        (
-            "<svg><desc></svg><![CDATA[><img src=x onerror=alert(1)>]]>",
-            "<svg><desc></svg>",
-        ),
+    // After `</math>`, the CDATA section is an HTML comment, ended at its
+    // first `>`, so the `<img>` renders.
+    for raw in [
+        "<math><mtext></math><![CDATA[><img src=x onerror=alert(1)>]]>",
+        "<svg><desc></svg><![CDATA[><img src=x onerror=alert(1)>]]>",
     ] {
-        assert_eq!(sanitize(html(keep_comments()), raw), out);
+        assert!(refused(html(keep_comments()), raw), "{raw}");
     }
     // After `</mrow>`, the `math` is open, where it is a CDATA section.
     let raw = "<math><mrow><mi></mrow><![CDATA[a > b]]></math>";
@@ -1141,11 +1174,7 @@ fn a_br_or_p_end_tag_leaves_svg_and_mathml() {
         "<math></br><![CDATA[><img src=x onerror=alert(1)>]]>",
         "<svg><g></p><![CDATA[><img src=x onerror=alert(1)>]]>",
     ] {
-        let out = sanitize(html(keep_comments()), raw);
-        assert!(
-            !out.contains("CDATA") && !out.contains("<img"),
-            "{raw}: {out}"
-        );
+        assert!(refused(html(keep_comments()), raw), "{raw}");
     }
     assert_eq!(
         rebuilt("<svg><g></p><![CDATA[Jane]]><p>a</p>"),

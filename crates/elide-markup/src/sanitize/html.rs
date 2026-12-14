@@ -1046,6 +1046,12 @@ pub(super) fn stays_math(name: &str) -> bool {
     matches!(name, "mglyph" | "malignmark")
 }
 
+/// Whether `name` (lowercased) is the document's `html`, `head` or `body`,
+/// whose end tags a browser reads without closing anything in the body.
+pub(super) fn frames_document(name: &str) -> bool {
+    matches!(name, "html" | "head" | "body")
+}
+
 /// Whether the start tag `start` (lowercased) closes an open HTML element
 /// `open` that holds nothing else open: the end tags HTML lets a document leave
 /// out.
