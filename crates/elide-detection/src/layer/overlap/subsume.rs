@@ -2,7 +2,7 @@
 //! to.
 
 use elide_core::Component;
-use elide_core::entity::Entity;
+use elide_core::entity::{Entity, LabelCatalog};
 use elide_core::modality::{Modality, ModalityLocation, Overlap};
 use elide_core::recognition::Context;
 use uuid::Uuid;
@@ -18,6 +18,11 @@ use crate::layer::{Layer, LayerOutput, Next, Outcome};
 /// margin keeps nestings of close confidence (a postal code inside an address).
 /// A contained finding more confident than its container is a finding of its
 /// own, and is kept. Two findings over the same extent are not a nesting.
+///
+/// Only a finding whose label the request's catalog declares contains another,
+/// so a finding the caller did not ask for, which the catalog culls later,
+/// never takes one they did ask for down with it. An empty catalog narrows
+/// nothing.
 ///
 /// Add it after the [`ReconcileLayer`], so a container has already survived
 /// its conflicts. Larger findings are settled first, so a finding nested in a
@@ -56,17 +61,24 @@ impl SubsumeLayer {
         self
     }
 
-    /// Whether `outer` strictly contains `inner` and subsumes it.
-    fn subsumes<M: Modality>(&self, outer: &Entity<M>, inner: &Entity<M>) -> bool {
-        // Each containing the other is the same extent, not a nesting.
-        outer.location().overlap(inner.location()) == Overlap::Contains
+    /// Whether `outer`, a finding `catalog` declares, strictly contains
+    /// `inner` and subsumes it.
+    fn subsumes<M: Modality>(
+        &self,
+        catalog: &LabelCatalog,
+        outer: &Entity<M>,
+        inner: &Entity<M>,
+    ) -> bool {
+        (catalog.is_empty() || catalog.contains(outer.label()))
+            // Each containing the other is the same extent, not a nesting.
+            && outer.location().overlap(inner.location()) == Overlap::Contains
             && inner.location().overlap(outer.location()) != Overlap::Contains
             && inner.confidence().get() + self.margin <= outer.confidence().get()
     }
 }
 
 impl<M: Modality> Layer<M> for SubsumeLayer {
-    fn apply(&self, entities: Vec<Entity<M>>, _ctx: &Context<'_>, next: Next<'_, M>) -> Outcome<M> {
+    fn apply(&self, entities: Vec<Entity<M>>, ctx: &Context<'_>, next: Next<'_, M>) -> Outcome<M> {
         // Larger first, so every container is settled before what it contains,
         // and a finding is only ever dropped in favor of one that is kept.
         let mut order: Vec<usize> = (0..entities.len()).collect();
@@ -75,7 +87,10 @@ impl<M: Modality> Layer<M> for SubsumeLayer {
         let mut kept: Vec<&Entity<M>> = Vec::new();
         for index in order {
             let entity = &entities[index];
-            match kept.iter().find(|outer| self.subsumes(outer, entity)) {
+            match kept
+                .iter()
+                .find(|outer| self.subsumes(ctx.catalog(), outer, entity))
+            {
                 Some(outer) => container[index] = Some(outer.id()),
                 None => kept.push(entity),
             }
@@ -96,9 +111,10 @@ impl<M: Modality> Layer<M> for SubsumeLayer {
 mod tests {
     use std::ops::Range;
 
-    use elide_core::entity::{Entity, LabelRef};
+    use elide_core::entity::{Entity, Label, LabelRef};
     use elide_core::modality::text::Text;
     use elide_core::primitive::Confidence;
+    use elide_core::recognition::Scope;
 
     use super::*;
     use crate::layer::Run;
@@ -163,6 +179,21 @@ mod tests {
             entity("postal_code", 5..11, 0.40), // 0.40 + 0.25 == 0.65
         ];
         assert_eq!(labels(layer.run(apart).kept()), ["payment_card"]);
+    }
+
+    /// A finding the catalog does not declare contains nothing: the catalog
+    /// would cull it, and the finding it contains with it.
+    #[test]
+    fn a_container_the_catalog_does_not_declare_subsumes_nothing() {
+        let entities = vec![
+            entity("iban", 0..27, 0.85),
+            entity("drivers_license", 0..4, 0.4),
+        ];
+        let catalog: LabelCatalog = [Label::new("drivers_license", "driver's license")]
+            .into_iter()
+            .collect();
+        let out = SubsumeLayer::new().run_in(entities, &Scope::new().with_catalog(catalog));
+        assert_eq!(labels(out.kept()), ["iban", "drivers_license"]);
     }
 
     /// Two findings over the same extent are not a nesting.
