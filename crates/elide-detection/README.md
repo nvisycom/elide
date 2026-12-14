@@ -53,12 +53,14 @@ which runs the rest on what it kept and returns their `Outcome`.
     over the union of their spans, pooling confidence over every member
     (`FuseLayer::max()` or `FuseLayer::noisy_or()`).
   - **`ReconcileLayer`** — arbitrate each pair with a `Reconciler`:
-    - **`Structural`** — geometry-aware cross-label handling: keep legitimate
-      nestings, drop subsumed junk, and either auto-resolve a true conflict
-      (`Structural::standard()`) or flag it for human review
-      (`Structural::standard().reviewing()`).
+    - **`Structural`** — geometry-aware cross-label handling: keep nestings,
+      and either auto-resolve a true conflict (`Structural::standard()`) or
+      flag it for human review (`Structural::standard().reviewing()`).
     - **`Exclusive`** — one finding per span; **`Permissive`** — keep every
       overlap (Presidio-style), deferring to the edit step.
+    - **`Subsume`** — wraps any of them to drop a nested finding weaker than
+      its container by at least a margin (`0` by default); the default
+      `ReconcileLayer::structural()` is `Subsume<Structural>`.
 - **filter** — drop entities below a confidence threshold (`ThresholdLayer`),
   and the labels the request's catalog does not declare (`CatalogFilter`),
   which the analyzer runs innermost, after every other layer; and leave drops

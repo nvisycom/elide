@@ -10,10 +10,10 @@
 //!   [`Reconciler`]: keep both, contest, or resolve to a winner (by default,
 //!   [`CrossLabel`] overlaps).
 //!
-//! The [`Reconciler`]s, [`Structural`], [`Exclusive`], [`Permissive`], sit here
-//! at the root. The customization traits live in topic modules: [`group`]
-//! (which entities cluster), [`scoring`] (how fusion pools confidences), and
-//! [`tiebreaker`] (how a conflict picks a winner).
+//! The [`Reconciler`]s, [`Structural`], [`Exclusive`], [`Permissive`], and the
+//! [`Subsume`] wrapper, sit here at the root. The customization traits live in
+//! topic modules: [`group`] (which entities cluster), [`scoring`] (how fusion
+//! pools confidences), and [`tiebreaker`] (how a conflict picks a winner).
 //!
 //! [`SameLabel`]: group::SameLabel
 //! [scoring::Scoring]: scoring::Scoring
@@ -37,7 +37,7 @@ use self::fold::fold;
 pub use self::fuse::FuseLayer;
 use self::group::{CrossLabel, GroupPredicate};
 pub use self::reconciler::{
-    Disposition, Exclusive, OnConflict, Permissive, Reconciler, Structural, Winner,
+    Disposition, Exclusive, OnConflict, Permissive, Reconciler, Structural, Subsume, Winner,
 };
 use super::{Layer, Next, Outcome};
 
@@ -94,13 +94,13 @@ where
 /// [`Reconciler`] (keep both, contest, or resolve to a winner).
 ///
 /// Generic over the grouping `G` (by default [`CrossLabel`]: different labels,
-/// overlapping) and the reconciler `R`; see the [module docs]. Each loser is
-/// dropped in its winner's favor. The layer is identified by its
-/// [`Reconciler`].
+/// overlapping) and the reconciler `R` (by default a [`Structural`] wrapped in
+/// a [`Subsume`]); see the [module docs]. Each loser is dropped in its winner's
+/// favor. The layer is identified by its [`Reconciler`].
 ///
 /// [module docs]: self
 #[derive(Debug, Clone, Copy, Default, Component)]
-pub struct ReconcileLayer<G = CrossLabel, R = Structural> {
+pub struct ReconcileLayer<G = CrossLabel, R = Subsume<Structural>> {
     group: G,
     #[component(delegate)]
     reconciler: R,
@@ -117,11 +117,12 @@ impl<R> ReconcileLayer<CrossLabel, R> {
     }
 }
 
-impl ReconcileLayer<CrossLabel, Structural> {
+impl ReconcileLayer<CrossLabel, Subsume<Structural>> {
     /// Arbitrate cross-label overlaps by how their spans relate (the default):
-    /// keep nestings, resolve conflicts to the more confident finding.
+    /// drop a nested finding no more confident than its container, keep other
+    /// nestings, resolve conflicts to the more confident finding.
     pub fn structural() -> Self {
-        Self::new(Structural::standard())
+        Self::new(Subsume::default())
     }
 }
 
@@ -183,46 +184,136 @@ mod tests {
         entity.audit().events().iter().any(|e| f(&e.kind))
     }
 
-    fn structural() -> ReconcileLayer<CrossLabel, Structural> {
+    fn structural() -> ReconcileLayer<CrossLabel, Subsume<Structural>> {
         ReconcileLayer::structural()
     }
 
-    /// A nesting of different labels is a hierarchy, keep both.
+    /// A contained entity more confident than its container is a finding of
+    /// its own: keep both.
     #[test]
-    fn structural_keeps_nested() {
+    fn subsume_keeps_a_more_confident_contained_entity() {
         let entities = vec![
             entity("ADDRESS", 0..30, 0.8),
             entity("POSTAL_CODE", 20..28, 0.9),
         ];
         let out = structural().run(entities);
         assert_eq!(out.kept().len(), 2);
+        assert!(out.dropped().is_empty());
     }
 
-    /// A weak contained match subsumed by a strong container is dropped.
+    /// A contained entity no more confident than its container is dropped in
+    /// its favor, in either order; the container covers it.
     #[test]
-    fn structural_drops_subsumed_weak() {
+    fn subsume_drops_a_contained_entity_no_more_confident() {
+        for inner in [0.4, 0.85] {
+            let iban = || entity("iban", 0..27, 0.85);
+            let prefix = || entity("drivers_license", 0..4, inner);
+            for entities in [vec![iban(), prefix()], vec![prefix(), iban()]] {
+                let layer = structural();
+                let out = layer.run(entities);
+                let [kept] = out.kept() else {
+                    panic!("one survivor: {:?}", out.kept());
+                };
+                assert_eq!(*kept.label(), LabelRef::new("iban"));
+                let [dropped] = out.dropped() else {
+                    panic!("one drop: {:?}", out.dropped());
+                };
+                assert_eq!(crate::layer::winner(dropped), Some(kept.id()));
+                assert_eq!(dropped.audit().dropped().expect("dropped").by, layer.id());
+            }
+        }
+    }
+
+    /// The default layer keeps the structural reconciler's name, and each
+    /// decision names the component that made it: a nesting drop `subsume`, a
+    /// true conflict `structural`.
+    #[test]
+    fn each_decision_names_its_decider() {
+        let layer = structural();
+        assert_eq!(layer.id().name, "structural");
         let entities = vec![
-            entity("iban", 0..27, 0.85),
-            entity("drivers_license", 0..4, 0.4),
+            entity("currency", 0..13, 0.4),
+            entity("nationality", 0..7, 0.4),
+            entity("PERSON_NAME", 20..32, 0.9),
+            entity("ORGANIZATION", 20..32, 0.7),
+        ];
+        let out = layer.run(entities);
+        let resolved_by = |label: &str| {
+            let winner = out
+                .kept()
+                .iter()
+                .find(|e| *e.label() == LabelRef::new(label))
+                .expect("a winner");
+            winner
+                .audit()
+                .events()
+                .iter()
+                .find_map(|e| match &e.kind {
+                    AuditKind::Resolved(c) => Some(c.resolved_by.name.clone()),
+                    _ => None,
+                })
+                .expect("a resolution")
+        };
+        assert_eq!(resolved_by("currency"), "subsume");
+        assert_eq!(resolved_by("PERSON_NAME"), "structural");
+    }
+
+    /// A term inside a longer term of another label at the same confidence
+    /// (`British` inside `British Pound`) is not a finding of its own.
+    #[test]
+    fn subsume_drops_a_term_inside_a_longer_term() {
+        let entities = vec![
+            entity("nationality", 0..7, 0.4),
+            entity("currency", 0..13, 0.4),
         ];
         let out = structural().run(entities);
         assert_eq!(out.kept().len(), 1);
-        assert_eq!(*out.kept()[0].label(), LabelRef::new("iban"));
-        assert_eq!(out.dropped().len(), 1);
+        assert_eq!(*out.kept()[0].label(), LabelRef::new("currency"));
     }
 
-    /// A contained match exactly `margin` (0.25) weaker than its container is
-    /// subsumed, not kept: the boundary is inclusive, so a junk sub-match (a
-    /// digit run inside a payment card) does not slip through by a hair.
+    /// A wider margin keeps a nesting of close confidence, and still drops one
+    /// at the margin, inclusively.
     #[test]
-    fn structural_drops_contained_at_margin_boundary() {
-        let entities = vec![
+    fn subsume_keeps_a_nesting_within_its_margin() {
+        let layer = ReconcileLayer::new(Subsume::default().with_margin(0.25));
+        let close = vec![
+            entity("ADDRESS", 0..30, 0.8),
+            entity("POSTAL_CODE", 20..28, 0.7),
+        ];
+        assert_eq!(layer.run(close).kept().len(), 2);
+        let apart = vec![
             entity("payment_card", 0..17, 0.65),
             entity("postal_code", 5..11, 0.40), // 0.40 + 0.25 == 0.65
         ];
-        let out = structural().run(entities);
+        let out = layer.run(apart);
         assert_eq!(out.kept().len(), 1);
         assert_eq!(*out.kept()[0].label(), LabelRef::new("payment_card"));
+    }
+
+    /// Bare, the structural reconciler keeps every nesting.
+    #[test]
+    fn structural_keeps_nested() {
+        let entities = vec![
+            entity("currency", 0..13, 0.4),
+            entity("nationality", 0..7, 0.4),
+        ];
+        let out = ReconcileLayer::new(Structural::standard()).run(entities);
+        assert_eq!(out.kept().len(), 2);
+        assert!(out.dropped().is_empty());
+    }
+
+    /// Subsumption is not a conflict: a reviewing reconciler still drops a
+    /// subsumed nesting rather than contesting it.
+    #[test]
+    fn subsume_resolves_a_nesting_when_reviewing() {
+        let entities = vec![
+            entity("currency", 0..13, 0.4),
+            entity("nationality", 0..7, 0.4),
+        ];
+        let layer = ReconcileLayer::new(Subsume::new(Structural::standard().reviewing()));
+        let out = layer.run(entities);
+        assert_eq!(out.kept().len(), 1);
+        assert_eq!(*out.kept()[0].label(), LabelRef::new("currency"));
         assert_eq!(out.dropped().len(), 1);
     }
 
@@ -309,8 +400,7 @@ mod tests {
     }
 
     /// Two labels on exactly the same span are a true conflict, not a nesting:
-    /// the more confident wins whichever comes first, whether the two are
-    /// further apart than the nesting margin or within it.
+    /// the more confident wins whichever comes first, however close the two.
     #[test]
     fn structural_resolves_identical_spans_in_either_order() {
         for (weak, strong) in [(0.5, 0.9), (0.8, 0.9)] {

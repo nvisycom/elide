@@ -300,16 +300,16 @@ stage, so it always precedes them and names no recognizer by string.
 
   - _Cross-label (arbitration)._ A _reconciler_ decides each overlapping pair
     of different labels: keep both, contest, or resolve. Overlaps are read
-    _structurally_ rather than treated as automatic conflicts. A legitimate
-    nesting (a postal code inside an address) keeps both; a subsumed junk match
-    (a weak detection inside a much stronger one) is dropped; only a
-    near-coincident overlap is a true conflict. A true conflict is either
-    **resolved** — the loser dropped, its claim recorded on the winner's
-    provenance — or, because "what is this span?" is a meaning question, left
-    **contested**: both survive, each flagged, for the human edit step to
-    settle. The strict alternative resolves every overlap to one finding per
-    span; the permissive alternative keeps every overlap for downstream
-    handling.
+    _structurally_ rather than treated as automatic conflicts. By default a
+    nested finding no more confident than its container (`British` inside
+    `British Pound`) is dropped, since the container covers it; one more
+    confident is kept as a finding of its own; only a near-coincident overlap
+    is a true conflict. A true conflict is either **resolved** — the loser
+    dropped, its claim recorded on the winner's provenance — or, because "what
+    is this span?" is a meaning question, left **contested**: both survive,
+    each flagged, for the human edit step to settle. The strict alternative
+    resolves every overlap to one finding per span; the permissive alternative
+    keeps every overlap for downstream handling.
 
 - **Filter.** Drops entities below a confidence threshold. This is not noise
   rejection in the signal-processing sense; it is a tunable decision about the

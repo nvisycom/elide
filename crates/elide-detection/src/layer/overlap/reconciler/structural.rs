@@ -21,14 +21,14 @@ pub enum OnConflict {
     Contest,
 }
 
-/// The default, structure-aware reconciler: nesting, subsumption, conflict.
+/// The structure-aware reconciler: nesting, incidental overlap, conflict.
 ///
 /// Reads the geometric relationship between the two locations rather than
 /// treating every overlap as a contest:
 /// - **Nesting**, one location strictly inside the other (a postal code within
-///   an address): a legitimate hierarchy → keep both, *unless* the contained
-///   entity is weaker than its container by at least `margin`
-///   (`inner + margin <= outer`), a subsumed junk match that loses.
+///   an address): a hierarchy → keep both. Wrap it in a [`Subsume`] to drop a
+///   contained entity its container subsumes, as the default
+///   [`ReconcileLayer`] does.
 /// - **Incidental overlap**, they overlap but their [intersection-over-union]
 ///   is below `threshold`: two distinct findings that merely touch → keep both.
 /// - **Near-coincident**, the same extent or an IoU at or above `threshold`:
@@ -38,16 +38,14 @@ pub enum OnConflict {
 ///
 /// [intersection-over-union]: elide_core::modality::Overlap::Crossing
 /// [`reviewing`]: Structural::reviewing
+/// [`Subsume`]: super::Subsume
+/// [`ReconcileLayer`]: super::super::ReconcileLayer
 #[derive(Debug, Clone, Copy, Component)]
 #[component(name = "structural")]
 pub struct Structural<T = HighestConfidence> {
     /// The IoU at or above which a non-nested overlap counts as a conflict
     /// rather than two distinct findings.
     threshold: f32,
-    /// The confidence margin within which a *contained* entity is kept as a
-    /// real nesting; a contained entity weaker than its container by at least
-    /// this margin (`inner + margin <= container`) is subsumed and dropped.
-    margin: f32,
     /// How a true conflict is settled.
     tiebreaker: T,
     /// Whether a true conflict is auto-resolved or surfaced for review.
@@ -55,8 +53,8 @@ pub struct Structural<T = HighestConfidence> {
 }
 
 impl Structural<HighestConfidence> {
-    /// The default: IoU threshold `0.5`, nesting margin `0.25`, ties to the
-    /// higher confidence, true conflicts auto-resolved.
+    /// The default: IoU threshold `0.5`, ties to the higher confidence, true
+    /// conflicts auto-resolved.
     ///
     /// Tune it with the `with_*` builders:
     ///
@@ -68,7 +66,6 @@ impl Structural<HighestConfidence> {
     pub fn standard() -> Self {
         Self {
             threshold: 0.5,
-            margin: 0.25,
             tiebreaker: HighestConfidence,
             on_conflict: OnConflict::Resolve,
         }
@@ -89,21 +86,12 @@ impl<T> Structural<T> {
         self
     }
 
-    /// Set the nesting margin: a contained entity weaker than its container by
-    /// at least this margin (`inner + margin <= container`) is subsumed.
-    #[must_use]
-    pub fn with_margin(mut self, margin: f32) -> Self {
-        self.margin = margin;
-        self
-    }
-
     /// Replace the tiebreaker that settles a resolved conflict, consuming and
     /// returning `self` (the tiebreaker type changes).
     #[must_use]
     pub fn with_tiebreaker<T2>(self, tiebreaker: T2) -> Structural<T2> {
         Structural {
             threshold: self.threshold,
-            margin: self.margin,
             tiebreaker,
             on_conflict: self.on_conflict,
         }
@@ -131,15 +119,6 @@ where
     T: Tiebreaker<M>,
 {
     fn decide(&self, a: &Entity<M>, b: &Entity<M>) -> Disposition {
-        // A contained span weaker than its container by at least `margin` is
-        // subsumed noise, a junk sub-match inside a larger entity (a digit run
-        // inside a payment card, say); the container wins. A contained span
-        // within `margin` of its container is a legitimate hierarchy (a postal
-        // code inside an address), keep both. The comparison is inclusive so a
-        // difference of exactly `margin` subsumes rather than slipping through.
-        let subsumed = |inner: &Entity<M>, outer: &Entity<M>| {
-            inner.confidence().get() + self.margin <= outer.confidence().get()
-        };
         let overlap = a.location().overlap(b.location());
         // Each containing the other is the same extent, which `overlap` reports
         // as a containment: two labels claiming exactly one span, the plainest
@@ -148,16 +127,8 @@ where
             return self.settle(a, b);
         }
         match overlap {
-            // `b` is inside `a`.
-            Overlap::Contains if subsumed(b, a) => Disposition::Resolve {
-                winner: Winner::First,
-            },
-            // `a` is inside `b`.
-            Overlap::ContainedBy if subsumed(a, b) => Disposition::Resolve {
-                winner: Winner::Second,
-            },
-            // A legitimate nesting, or two distinct findings that merely touch
-            // (IoU below the threshold): keep both.
+            // A nesting, or two distinct findings that merely touch (IoU below
+            // the threshold): keep both.
             Overlap::Disjoint | Overlap::Contains | Overlap::ContainedBy => Disposition::KeepBoth,
             Overlap::Crossing { iou } if iou < self.threshold => Disposition::KeepBoth,
             // Substantially the same span: a true conflict.

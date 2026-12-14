@@ -34,21 +34,21 @@ where
                 if verdicts.is_dropped(j) {
                     continue;
                 }
-                match reconciler.decide(&entities[i], &entities[j]) {
+                let (disposition, by) = reconciler.decide_attributed(&entities[i], &entities[j]);
+                match disposition {
                     Disposition::KeepBoth => {}
-                    Disposition::Contest => verdicts.contests.push((i, j)),
+                    Disposition::Contest => verdicts.contests.push((i, j, by)),
                     Disposition::Resolve { winner } => match winner {
-                        Winner::First => verdicts.resolve(i, j),
-                        Winner::Second => verdicts.resolve(j, i),
+                        Winner::First => verdicts.resolve(i, j, by),
+                        Winner::Second => verdicts.resolve(j, i, by),
                     },
                 }
             }
         }
     }
 
-    let by = reconciler.id();
-    verdicts.record_conflicts(&mut entities, &by);
-    verdicts.record_contests(&mut entities, &by);
+    verdicts.record_conflicts(&mut entities);
+    verdicts.record_contests(&mut entities);
     verdicts.split(entities)
 }
 
@@ -56,10 +56,11 @@ where
 /// which pairs were left contested. The provenance is written after the
 /// read-only decision pass.
 struct Verdicts {
-    /// The index of the entity that beat each one, `None` for a survivor.
-    beaten_by: Vec<Option<usize>>,
-    /// Pairs both flagged.
-    contests: Vec<(usize, usize)>,
+    /// The index of the entity that beat each one, and the component that
+    /// decided it; `None` for a survivor.
+    beaten_by: Vec<Option<(usize, ComponentId)>>,
+    /// Pairs both flagged, with the component that left them contested.
+    contests: Vec<(usize, usize, ComponentId)>,
 }
 
 impl Verdicts {
@@ -76,27 +77,29 @@ impl Verdicts {
         self.beaten_by[index].is_some()
     }
 
-    /// `winner` beat `loser`, which is dropped.
-    fn resolve(&mut self, winner: usize, loser: usize) {
-        self.beaten_by[loser] = Some(winner);
+    /// `winner` beat `loser`, which is dropped, as `by` decided.
+    fn resolve(&mut self, winner: usize, loser: usize, by: ComponentId) {
+        self.beaten_by[loser] = Some((winner, by));
     }
 
-    /// Record on each winner the loser it beat, as `by` resolved it. A winner
-    /// that later lost elsewhere still records its win, so its own drop reads
-    /// whole.
-    fn record_conflicts<M: Modality>(&self, entities: &mut [Entity<M>], by: &ComponentId) {
-        for (loser, winner) in self.beaten_by.iter().enumerate() {
-            let Some(winner) = *winner else { continue };
+    /// Record on each winner the loser it beat, and the component that
+    /// resolved it. A winner that later lost elsewhere still records its win,
+    /// so its own drop reads whole.
+    fn record_conflicts<M: Modality>(&self, entities: &mut [Entity<M>]) {
+        for (loser, beaten) in self.beaten_by.iter().enumerate() {
+            let Some((winner, by)) = beaten else { continue };
+            let winner = *winner;
             let conflict = Resolved::new(&entities[loser], by.clone());
             let event = AuditEvent::new(entities[winner].confidence(), conflict);
             entities[winner].record(event);
         }
     }
 
-    /// Flag each contested pair on both entities (only if both survive), as
-    /// `by` left it.
-    fn record_contests<M: Modality>(&self, entities: &mut [Entity<M>], by: &ComponentId) {
-        for &(a, b) in &self.contests {
+    /// Flag each contested pair on both entities (only if both survive), with
+    /// the component that left it contested.
+    fn record_contests<M: Modality>(&self, entities: &mut [Entity<M>]) {
+        for (a, b, by) in &self.contests {
+            let (a, b) = (*a, *b);
             if self.is_dropped(a) || self.is_dropped(b) {
                 continue;
             }
@@ -117,9 +120,9 @@ impl Verdicts {
     fn split<M: Modality>(self, entities: Vec<Entity<M>>) -> LayerOutput<M> {
         let ids: Vec<_> = entities.iter().map(Entity::id).collect();
         let mut output = LayerOutput::new();
-        for (entity, winner) in entities.into_iter().zip(self.beaten_by) {
-            match winner {
-                Some(winner) => output.supersede(entity, ids[winner]),
+        for (entity, beaten) in entities.into_iter().zip(self.beaten_by) {
+            match beaten {
+                Some((winner, _)) => output.supersede(entity, ids[winner]),
                 None => output.keep(entity),
             }
         }

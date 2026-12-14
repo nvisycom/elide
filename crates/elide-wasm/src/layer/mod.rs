@@ -15,7 +15,9 @@
 
 use elide::detection::Analyzer;
 use elide::detection::filter::{Discard, ThresholdLayer};
-use elide::detection::overlap::{Exclusive, FuseLayer, Permissive, ReconcileLayer, Structural};
+use elide::detection::overlap::{
+    Exclusive, FuseLayer, Permissive, ReconcileLayer, Structural, Subsume,
+};
 use elide::modality::Modality;
 use elide::primitive::ConfidenceThreshold;
 use serde::Deserialize;
@@ -209,9 +211,9 @@ impl Layer {
                 analyzer.with_layer(FuseLayer::noisy_or())
             }
             LayerKind::CrossLabel(CrossLabelKind::Structural { iou }) => match iou {
-                Some(iou) => analyzer.with_layer(ReconcileLayer::new(
+                Some(iou) => analyzer.with_layer(ReconcileLayer::new(Subsume::new(
                     Structural::standard().with_threshold(iou),
-                )),
+                ))),
                 None => analyzer.with_layer(ReconcileLayer::structural()),
             },
             LayerKind::CrossLabel(CrossLabelKind::Exclusive(
