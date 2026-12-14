@@ -115,8 +115,10 @@ Whatever the policy says, a file loses what can never be kept safely:
 An embedded object is content: an image in a document, a workbook in a
 presentation, a file attached to a PDF or associated with one of its pages is
 decoded by its own codec and redacted. A PDF image that cannot be surfaced to
-the image pipeline (fax or JBIG2 samples, a stencil mask, an inline image) is
-removed, recorded as `unreadable`: its area of the page is left empty.
+the image pipeline (fax or JBIG2 samples, a JPEG under a further filter,
+samples of an unsupported kind, an inline image) is removed, recorded as
+`unreadable`: its area of the page is left empty. A stencil mask is surfaced
+like any other image.
 
 A PDF encrypted with a user password is refused rather than redacted: its
 content cannot be read without the password, so nothing in it could be

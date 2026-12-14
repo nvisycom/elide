@@ -234,6 +234,8 @@ impl Report {
 
     /// Set the entities of the part `id` as modality `P`, replacing any.
     ///
+    /// A part already in the report keeps its class; a new one is the body.
+    ///
     /// For rebuilding a report from out-of-band entities. [`anonymize_with`]
     /// re-decodes the part `id` from the container and applies these through
     /// the `P` pipeline.
@@ -243,13 +245,12 @@ impl Report {
     where
         P::Location: Serialize + DeserializeOwned,
     {
-        self.parts.insert(
-            id,
-            ReportPart {
-                class: ContentClass::Body,
-                entities: Box::new(entities),
-            },
-        );
+        let class = self
+            .parts
+            .get(&id)
+            .map_or(ContentClass::Body, |part| part.class);
+        let entities = Box::new(entities);
+        self.parts.insert(id, ReportPart { class, entities });
         self
     }
 }
@@ -274,6 +275,19 @@ mod tests {
     use super::super::test_support::{SOURCE, doc};
     use super::*;
     use crate::schema::Schema;
+
+    /// Setting a part's entities again keeps what the part is.
+    #[test]
+    fn a_part_set_again_keeps_its_class() {
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), Vec::new());
+        report.parts.get_mut(&doc()).unwrap().class = ContentClass::Properties;
+        let report = report
+            .insert_part::<Text>(doc(), vec![Entity::fixture("PERSON_NAME", 0..4)])
+            .insert_part::<Text>(doc().child("new"), Vec::new());
+        assert_eq!(report.parts[&doc()].class, ContentClass::Properties);
+        assert_eq!(report.parts[&doc()].entities.ids().len(), 1);
+        assert_eq!(report.parts[&doc().child("new")].class, ContentClass::Body);
+    }
 
     /// The digest moves with an entity dropped, and does not move with the
     /// order the entities were built in, or with a part holding none; an entity
