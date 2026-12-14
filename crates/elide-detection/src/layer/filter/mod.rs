@@ -59,11 +59,11 @@ impl<M: Modality> Layer<M> for ThresholdLayer {
 
 /// Drops entities whose label the request's catalog does not declare.
 ///
-/// The analyzer runs it as the output restriction, after the caller's layers.
+/// The analyzer runs it as the output restriction, after the caller's layers
+/// and before its [`SubsumeLayer`], so an out-of-catalog finding never
+/// subsumes one the caller asked for.
 ///
-/// The analyzer runs it after every other layer, so a strong out-of-catalog
-/// finding can still subsume a weak in-catalog one during reconciliation before
-/// it is culled itself.
+/// [`SubsumeLayer`]: crate::overlap::SubsumeLayer
 #[derive(Debug, Clone, Copy, Default, Component)]
 #[component(name = "catalog")]
 pub struct CatalogFilter;

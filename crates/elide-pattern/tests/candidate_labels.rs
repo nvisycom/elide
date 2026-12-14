@@ -26,8 +26,8 @@ fn address_recognizer() -> PatternRecognizer {
         .expect("recognizer builds")
 }
 
-/// The single label emitted for the one match in `"12 Main St"` under `scope`.
-async fn emitted_label(recognizer: &PatternRecognizer, scope: &Scope) -> LabelRef {
+/// The labels emitted for the one match in `"12 Main St"` under `scope`.
+async fn emitted_labels(recognizer: &PatternRecognizer, scope: &Scope) -> Vec<LabelRef> {
     let data = TextData::new("12 Main St".to_owned());
     let ctx = Context::new(scope);
     let subject = Subject::<Text>::new(data);
@@ -35,8 +35,14 @@ async fn emitted_label(recognizer: &PatternRecognizer, scope: &Scope) -> LabelRe
         .recognize(&subject, &ctx)
         .await
         .expect("recognize");
-    assert_eq!(entities.len(), 1, "one match, one entity");
-    entities[0].label().clone()
+    entities.iter().map(|e| e.label().clone()).collect()
+}
+
+/// The single label emitted for the one match in `"12 Main St"` under `scope`.
+async fn emitted_label(recognizer: &PatternRecognizer, scope: &Scope) -> LabelRef {
+    let labels = emitted_labels(recognizer, scope).await;
+    assert_eq!(labels.len(), 1, "one match, one entity");
+    labels[0].clone()
 }
 
 /// A catalog declaring exactly the given built-in labels.
@@ -81,16 +87,9 @@ async fn catalog_with_only_the_coarse_label_falls_back_to_it() {
 }
 
 #[tokio::test]
-async fn catalog_with_neither_candidate_emits_the_most_specific() {
+async fn catalog_with_neither_candidate_emits_nothing() {
     let recognizer = address_recognizer();
-    // A catalog that declares none of the rule's candidates still gets the
-    // most-specific one: the recognizer always emits, so reconciliation can use
-    // a strong out-of-catalog match to subsume a weak in-catalog one nested in
-    // it. Restricting the output to the catalog is a downstream, post-reconcile
-    // concern (the analyzer's `CatalogFilter`), not the recognizer's job.
+    // The request did not ask for an address: the rule does not run.
     let scope = Scope::new().with_catalog(catalog_of(&[&builtins::EMAIL_ADDRESS.to_ref()]));
-    assert_eq!(
-        emitted_label(&recognizer, &scope).await,
-        builtins::STREET_ADDRESS.to_ref(),
-    );
+    assert!(emitted_labels(&recognizer, &scope).await.is_empty());
 }

@@ -219,24 +219,17 @@ async fn each_recognizer_is_calibrated_on_its_own() {
     );
 }
 
-/// A strong out-of-catalog detection reconciles first, subsuming a weak
-/// in-catalog match nested inside it, and is only then culled from the output
-/// by the request catalog. This is the `IBAN`-covers-`GB29` case: the caller's
-/// catalog excludes `IBAN` but the recognizer still emits it, so reconciliation
-/// can use it to drop the loose `DRIVERS_LICENSE` prefix before the catalog
-/// restriction removes the `IBAN` itself. The drops tell that chain: the prefix
-/// lost to the `IBAN`, and the `IBAN` was not in the catalog.
+/// A finding is only subsumed by one the analysis keeps. An out-of-catalog
+/// `IBAN` containing an in-catalog `DRIVERS_LICENSE` match is culled by the
+/// catalog before subsumption runs, so the match it contains stays a finding:
+/// nothing the caller asked for is dropped in favor of something they did not.
 #[tokio::test]
-async fn out_of_catalog_container_subsumes_then_is_culled() {
-    // A validated IBAN (0.85) fully containing a loose driver's-license
-    // prefix (0.4), plus an in-catalog SSN elsewhere.
+async fn an_out_of_catalog_container_subsumes_nothing() {
     let recognizer = MockRecognizer::new(vec![
         detected("pattern", Found("IBAN", 0..27, 0.85)),
         detected("pattern", Found("DRIVERS_LICENSE", 0..4, 0.4)),
         detected("pattern", Found("GOVERNMENT_ID", 40..51, 0.85)),
     ]);
-
-    // Catalog declares the two in-catalog labels, not IBAN.
     let catalog: LabelCatalog = [
         Label::new("DRIVERS_LICENSE", "driver's license"),
         Label::new("GOVERNMENT_ID", "government id"),
@@ -252,24 +245,41 @@ async fn out_of_catalog_container_subsumes_then_is_culled() {
 
     let scope = Scope::new().with_catalog(catalog);
     let analysis = analyzer.analyze(TextData::new(""), &scope).await.unwrap();
-    let [ssn, prefix, iban] = analysis.entities.as_slice() else {
-        panic!("one finding, two drops: {:?}", analysis.entities);
+    let [prefix, ssn, iban] = analysis.entities.as_slice() else {
+        panic!("two findings, one drop: {:?}", analysis.entities);
     };
 
-    // The in-catalog SSN is the one finding.
+    assert_eq!(*prefix.label(), LabelRef::new("DRIVERS_LICENSE"));
+    assert!(!prefix.is_suppressed());
     assert_eq!(*ssn.label(), LabelRef::new("GOVERNMENT_ID"));
     assert!(!ssn.is_suppressed());
-    // The nested driver's-license prefix was subsumed by the IBAN, which did
-    // its job, then dropped out (not in catalog). Both stay, suppressed, their
-    // trails saying why.
-    assert_eq!(*prefix.label(), LabelRef::new("DRIVERS_LICENSE"));
-    let lost = prefix.audit().dropped().expect("the prefix was dropped");
-    assert_eq!(lost.by.name, "structural");
-    assert_eq!(lost.superseded_by, Some(iban.id()));
     assert_eq!(*iban.label(), LabelRef::new("IBAN"));
     assert_eq!(
         iban.audit().dropped(),
         Some(&Dropped::rejected(CatalogFilter.id()))
     );
-    assert!(prefix.is_suppressed() && iban.is_suppressed());
+}
+
+/// A finding nested in a kept one no more confident than it is dropped in its
+/// favor, by the analyzer's subsumption, whatever layers the caller added.
+#[tokio::test]
+async fn a_nested_finding_is_subsumed_by_a_kept_one() {
+    let recognizer = MockRecognizer::new(vec![
+        detected("dictionary", Found("NATIONALITY", 0..7, 0.4)),
+        detected("dictionary", Found("CURRENCY", 0..13, 0.4)),
+    ]);
+    let analyzer = Analyzer::<Text>::new().with_recognizer(recognizer);
+
+    let analysis = analyzer
+        .analyze(TextData::new(""), &scope_for(&["NATIONALITY", "CURRENCY"]))
+        .await
+        .unwrap();
+    let [currency, nationality] = analysis.entities.as_slice() else {
+        panic!("one finding, one drop: {:?}", analysis.entities);
+    };
+    assert_eq!(*currency.label(), LabelRef::new("CURRENCY"));
+    assert!(!currency.is_suppressed());
+    let lost = nationality.audit().dropped().expect("subsumed");
+    assert_eq!(lost.by.name, "subsume");
+    assert_eq!(lost.superseded_by, Some(currency.id()));
 }

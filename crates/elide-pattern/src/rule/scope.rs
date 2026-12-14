@@ -16,7 +16,7 @@ pub(crate) struct RuleScope {
 
 impl RuleScope {
     /// The label the rule emits this call, or `None` when its locale scope
-    /// excludes the call.
+    /// excludes the call or the request's catalog declares none of its labels.
     ///
     /// Locale filtering keys on *asserted* languages and countries only. A
     /// detected language never filters: detection is unreliable on short,
@@ -34,18 +34,12 @@ impl RuleScope {
 }
 
 /// The label a rule emits under `catalog`: the most-specific candidate the
-/// catalog declares, else the most-specific candidate overall.
-///
-/// A rule always emits *something* so the reconcile layers see every match and
-/// can use a strong-but-out-of-catalog detection (a checksum-validated IBAN) to
-/// subsume a weak in-catalog one nested inside it (a loose `drivers_license`
-/// prefix). Restricting the output to the catalog is a downstream filter run
-/// *after* reconciliation, so suppression evidence is not discarded before it
-/// can be used. An empty catalog narrows nothing, so the most-specific
-/// candidate wins.
+/// catalog declares, or `None` when it declares none, so a rule for a label the
+/// request did not ask for does not run. An empty catalog narrows nothing, so
+/// the most-specific candidate wins.
 fn resolve_label<'a>(candidates: &'a [LabelRef], catalog: &LabelCatalog) -> Option<&'a LabelRef> {
-    candidates
-        .iter()
-        .find(|l| catalog.contains(l))
-        .or_else(|| candidates.first())
+    if catalog.is_empty() {
+        return candidates.first();
+    }
+    candidates.iter().find(|l| catalog.contains(l))
 }

@@ -21,14 +21,15 @@ pub enum OnConflict {
     Contest,
 }
 
-/// The structure-aware reconciler: nesting, incidental overlap, conflict.
+/// The default, structure-aware reconciler: nesting, incidental overlap,
+/// conflict.
 ///
 /// Reads the geometric relationship between the two locations rather than
 /// treating every overlap as a contest:
 /// - **Nesting**, one location strictly inside the other (a postal code within
-///   an address): a hierarchy → keep both. Wrap it in a [`Subsume`] to drop a
-///   contained entity its container subsumes, as the default
-///   [`ReconcileLayer`] does.
+///   an address): keep both. Whether the container subsumes the contained
+///   entity is decided once the container is known to survive, by the
+///   analyzer's [`SubsumeLayer`].
 /// - **Incidental overlap**, they overlap but their [intersection-over-union]
 ///   is below `threshold`: two distinct findings that merely touch → keep both.
 /// - **Near-coincident**, the same extent or an IoU at or above `threshold`:
@@ -38,8 +39,7 @@ pub enum OnConflict {
 ///
 /// [intersection-over-union]: elide_core::modality::Overlap::Crossing
 /// [`reviewing`]: Structural::reviewing
-/// [`Subsume`]: super::Subsume
-/// [`ReconcileLayer`]: super::super::ReconcileLayer
+/// [`SubsumeLayer`]: crate::overlap::SubsumeLayer
 #[derive(Debug, Clone, Copy, Component)]
 #[component(name = "structural")]
 pub struct Structural<T = HighestConfidence> {

@@ -107,10 +107,10 @@ pub trait ModalityLocation: Clone + fmt::Debug + AuditHash + Send + Sync + 'stat
     /// other, or crossing with an [`iou`] measure.
     ///
     /// The one geometry query: containment ([`Contains`]/[`ContainedBy`])
-    /// models a *nesting* (a postal code inside an address), where the
-    /// container covers what it contains, while a [`Crossing`] `iou` near
-    /// `1.0` is two recognizers claiming the same span, a true conflict, and
-    /// near `0.0` an incidental touch. `a.overlap(a)` is `Contains`.
+    /// models a *nesting* (a postal code inside an address) the pipeline keeps
+    /// as a hierarchy, while a [`Crossing`] `iou` near `1.0` is two recognizers
+    /// claiming the same span, a true conflict, and near `0.0` an incidental
+    /// touch. `a.overlap(a)` is `Contains`.
     ///
     /// [`iou`]: Overlap::Crossing::iou
     /// [`Contains`]: Overlap::Contains

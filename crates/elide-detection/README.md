@@ -58,13 +58,13 @@ which runs the rest on what it kept and returns their `Outcome`.
       flag it for human review (`Structural::standard().reviewing()`).
     - **`Exclusive`** — one finding per span; **`Permissive`** — keep every
       overlap (Presidio-style), deferring to the edit step.
-    - **`Subsume`** — wraps any of them to drop a nested finding weaker than
-      its container by at least a margin (`0` by default); the default
-      `ReconcileLayer::structural()` is `Subsume<Structural>`.
 - **filter** — drop entities below a confidence threshold (`ThresholdLayer`),
   and the labels the request's catalog does not declare (`CatalogFilter`),
-  which the analyzer runs innermost, after every other layer; and leave drops
-  out of the analysis (`Discard`).
+  which the analyzer runs after every other layer; and leave drops out of the
+  analysis (`Discard`).
+- **subsume** — drop a finding nested in a kept one at least as confident
+  (`SubsumeLayer`, with a margin, `0` by default), which the analyzer runs
+  last, so a dropped finding is always covered by one it keeps.
 
 The engine is modality-generic: the same `Analyzer<M>` drives text, tabular,
 image, and audio detection.

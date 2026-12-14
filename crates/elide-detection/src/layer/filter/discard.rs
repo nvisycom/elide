@@ -20,7 +20,7 @@ use crate::layer::{Layer, Next, Outcome};
 /// Like any layer, it wraps only the layers added after it: what a layer added
 /// before it drops is kept. [`all`] leaves out every drop only as the first
 /// layer. [`out_of_scope`] covers what the request's catalog drops, which runs
-/// innermost, wherever it is added.
+/// after every layer the caller adds, wherever it is added.
 ///
 /// [`all`]: Self::all
 /// [`out_of_scope`]: Self::out_of_scope

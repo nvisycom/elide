@@ -15,9 +15,7 @@
 
 use elide::detection::Analyzer;
 use elide::detection::filter::{Discard, ThresholdLayer};
-use elide::detection::overlap::{
-    Exclusive, FuseLayer, Permissive, ReconcileLayer, Structural, Subsume,
-};
+use elide::detection::overlap::{Exclusive, FuseLayer, Permissive, ReconcileLayer, Structural};
 use elide::modality::Modality;
 use elide::primitive::ConfidenceThreshold;
 use serde::Deserialize;
@@ -180,9 +178,9 @@ impl Layer {
 
     /// Build a layer that leaves out what the request's catalog drops (a label
     /// it does not declare), keeping what the other layers drop. The catalog
-    /// runs innermost, so it works wherever it is added. An entity another lost
-    /// an overlap to stays, so that drop's `supersededBy` names an entity in
-    /// the analysis.
+    /// runs after every added layer, so it works wherever it is added. An
+    /// entity another lost an overlap to stays, so that drop's `supersededBy`
+    /// names an entity in the analysis.
     #[wasm_bindgen(js_name = discardOutOfScope)]
     pub fn discard_out_of_scope() -> Layer {
         Self(LayerKind::Discard(DiscardKind::OutOfScope))
@@ -211,9 +209,9 @@ impl Layer {
                 analyzer.with_layer(FuseLayer::noisy_or())
             }
             LayerKind::CrossLabel(CrossLabelKind::Structural { iou }) => match iou {
-                Some(iou) => analyzer.with_layer(ReconcileLayer::new(Subsume::new(
+                Some(iou) => analyzer.with_layer(ReconcileLayer::new(
                     Structural::standard().with_threshold(iou),
-                ))),
+                )),
                 None => analyzer.with_layer(ReconcileLayer::structural()),
             },
             LayerKind::CrossLabel(CrossLabelKind::Exclusive(

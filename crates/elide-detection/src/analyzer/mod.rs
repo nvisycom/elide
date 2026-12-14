@@ -26,7 +26,6 @@
 
 mod analysis;
 
-use std::iter;
 use std::sync::Arc;
 
 #[cfg(doc)]
@@ -42,6 +41,7 @@ use futures::future;
 pub use self::analysis::Analysis;
 use crate::batch::expect_one_per_input;
 use crate::layer::filter::CatalogFilter;
+use crate::layer::overlap::SubsumeLayer;
 use crate::layer::{self, Layer};
 
 /// The find engine: enrichers, recognizers, and layers, in one call.
@@ -52,6 +52,10 @@ use crate::layer::{self, Layer};
 /// [`Analysis`] carrying the reconciled entities, and every entity a layer or
 /// the request's catalog dropped, suppressed by a [`Dropped`] event on its
 /// trail, but what a [`Discard`] layer leaves out.
+///
+/// After the layers and the catalog, it drops each finding nested in a kept
+/// one that subsumes it, with a [`SubsumeLayer`] ([`with_subsume`] sets its
+/// margin).
 ///
 /// ```ignore
 /// let analysis = Analyzer::new()
@@ -67,6 +71,8 @@ use crate::layer::{self, Layer};
 /// ```
 ///
 /// [`Discard`]: crate::filter::Discard
+/// [`SubsumeLayer`]: crate::overlap::SubsumeLayer
+/// [`with_subsume`]: Analyzer::with_subsume
 /// [`with_enricher`]: Analyzer::with_enricher
 /// [`with_recognizer`]: Analyzer::with_recognizer
 /// [`with_layer`]: Analyzer::with_layer
@@ -75,6 +81,7 @@ pub struct Analyzer<M: Modality> {
     enrichers: Vec<Arc<dyn DynEnricher<M>>>,
     recognizers: Vec<Arc<dyn DynRecognizer<M>>>,
     layers: Vec<Arc<dyn Layer<M>>>,
+    subsume: SubsumeLayer,
 }
 
 impl<M: Modality> Analyzer<M> {
@@ -84,6 +91,7 @@ impl<M: Modality> Analyzer<M> {
             enrichers: Vec::new(),
             recognizers: Vec::new(),
             layers: Vec::new(),
+            subsume: SubsumeLayer::new(),
         }
     }
 
@@ -110,6 +118,16 @@ impl<M: Modality> Analyzer<M> {
     #[must_use]
     pub fn with_layer<L: Layer<M> + 'static>(mut self, layer: L) -> Self {
         self.layers.push(Arc::new(layer));
+        self
+    }
+
+    /// Replace the [`SubsumeLayer`] run after every layer and the catalog
+    /// (by default, at a margin of `0`).
+    ///
+    /// [`SubsumeLayer`]: crate::overlap::SubsumeLayer
+    #[must_use]
+    pub fn with_subsume(mut self, subsume: SubsumeLayer) -> Self {
+        self.subsume = subsume;
         self
     }
 
@@ -333,13 +351,13 @@ impl<M: Modality> Analyzer<M> {
         Analysis::new(entities).with_artifact(subject.artifact().cloned())
     }
 
-    /// Run the layers over `entities`, then the [`CatalogFilter`], innermost:
-    /// the survivors, then everything dropped, the outermost layer's first,
-    /// each with a [`Dropped`] event naming the layer that dropped it, but what
-    /// a [`Discard`] layer leaves out.
+    /// Run the layers over `entities`, then the [`CatalogFilter`], then the
+    /// [`SubsumeLayer`], innermost: the survivors, then everything dropped, the
+    /// outermost layer's first, each with a [`Dropped`] event naming the layer
+    /// that dropped it, but what a [`Discard`] layer leaves out.
     ///
-    /// The catalog runs last, so a strong out-of-catalog detection can subsume
-    /// a weak in-catalog one nested inside it before being culled itself.
+    /// Subsumption runs last, over what everything else kept, so a finding is
+    /// only dropped as subsumed in favor of one the analysis keeps.
     ///
     /// [`Discard`]: crate::filter::Discard
     fn reduce(&self, entities: Vec<Entity<M>>, ctx: &Context<'_>) -> Vec<Entity<M>> {
@@ -348,7 +366,7 @@ impl<M: Modality> Analyzer<M> {
             .layers
             .iter()
             .map(|layer| &**layer)
-            .chain(iter::once(&CatalogFilter as &dyn Layer<M>))
+            .chain([&CatalogFilter as &dyn Layer<M>, &self.subsume])
             .collect();
         let outcome = layer::run_stack(&stack, entities, ctx);
         tracing::debug!(
@@ -644,7 +662,8 @@ mod tests {
         let recognizer = || {
             MockRecognizer::new(vec![
                 iban.clone(),
-                weakened(detected("PHONE", (1, 3)), 0.2),
+                // Over the IBAN's own span, a true conflict the PHONE loses.
+                weakened(detected("PHONE", (0, 6)), 0.2),
                 detected("SSN", (7, 9)),
             ])
         };
