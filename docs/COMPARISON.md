@@ -64,9 +64,12 @@ Elide treats five modalities as first-class, each with its own coordinate system
 | Tabular | cell coordinate (row/col, span) | reuses the text recognizers per cell | the text operators per cell, plus drop-column and drop-row |
 | Image | pixel bounding box | LLM/VLM (built in), or OCR to text (pure-Rust engine built in) | blur, pixelate, cover |
 | Audio | half-open time span (ms) | STT to text (contract, backend supplied downstream) | beep, cover (silence), remove (cut) |
-| Metadata | named field | EXIF and document properties, scanned as content or flagged field by field | the text operators, and remove |
 
-Audio, and container metadata as a distinct redaction target, are modalities
+
+Hidden content (document properties and EXIF, comments, tracked revisions,
+transport headers) is surfaced as text when a caller's policy keeps it,
+scanned as content or flagged item by item, and redacted with the text
+operators. Audio, and hidden content as a redaction target, are areas
 Presidio does not address at all. The architectural note is about detection
 *depth* on image and audio. The `Recognizer<M>` trait is generic over modality:
 its `recognize` method receives that modality's own data (`ImageData` pixels,
@@ -169,9 +172,9 @@ under a cover box, with scanned pages rendered for OCR), and
 png/jpeg/tiff/wav/mp3. Decoding also strips the hidden content a reader never
 sees (scripts, comments, tracked revisions, metadata) under a caller's policy,
 and every encode checks that the output carries none of what that policy
-strips. Document **metadata** (EXIF and document properties) can instead be
-kept and redacted field by field,
-which is out of scope for Presidio entirely.
+strips. Hidden content a format can surface (document properties and EXIF,
+comments, revisions) can instead be kept and redacted item by item, which is
+out of scope for Presidio entirely.
 
 ## 6. Provenance and audit
 
@@ -238,7 +241,8 @@ writing:
 Set against those gaps, `elide`'s deliberate differences are:
 
 - **Multimodal by construction:** one core generic over modality, with audio and
-  container metadata as first-class targets Presidio does not address.
+  hidden content (properties, comments, revisions) as first-class targets
+  Presidio does not address.
 - **Owns the format layer:** decode/redact/encode with byte-faithful round-trips,
   rather than operating on pre-extracted text.
 - **Provenance-first:** a tamper-evident, hash-linked audit DAG and a

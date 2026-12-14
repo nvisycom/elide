@@ -21,8 +21,10 @@ Every modality the browser can hand over as bytes is covered: text and tabular
 metadata is scrubbed, and with an OCR enricher its rendered text is read and
 matched regions blacked out), and audio (with an STT enricher its transcript is
 scanned and matched spans silenced). Documents decode into those modalities:
-DOCX, PPTX and XLSX into their text, cells, images and properties, and PDF into
-its page text and images. A blob with no format hint is recognized by its
+DOCX, PPTX and XLSX into their text, cells and images, and PDF into its page
+text and images. Hidden content (document properties, comments, EXIF) is
+stripped under the browser build's default policy and reported in
+`Report.stripped`. A blob with no format hint is recognized by its
 leading bytes. The models the browser supplies — NER, an LLM, language
 detection, OCR, STT — arrive as async JavaScript callbacks, each wrapped in a `Backend` that can be rate- and
 concurrency-limited, fail over to another backend, or route by language, like

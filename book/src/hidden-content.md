@@ -5,63 +5,52 @@ history, tracked deletions, reviewers' comments, a thumbnail of the first
 page, a template path on someone's disk, a script. Redacting the visible text
 and shipping the rest leaks exactly what the redaction was meant to hide.
 
-Every codec therefore splits a file in two. **Visible content** (body text,
-pixels, cells, speech) is kept and redacted. **Hidden content** is stripped
-when the file is decoded, before anything is detected, so detection sees
-exactly what the redacted file will carry. Every encode then checks that the
-output still carries none.
+Every codec therefore sorts what a file carries into three kinds. **Visible
+content** (body text, cells, pixels, speech, a form field's value, alternative
+text) is kept and redacted. **Hidden content** is stripped when the file is
+decoded, before anything is detected, unless the policy asks to keep it, so
+detection sees exactly what the redacted file will carry. **Structure** (an
+image's orientation and colour profile, a page's size, a charset declaration)
+is what a reader needs to render the file; it says nothing about the
+document's subject and is always kept as it is. Every encode then checks that
+the output carries nothing the policy strips.
+
+## Classes and categories
+
+Every piece of content has a *class*, named by what it is, never by the format
+that carries it: EXIF, XMP, a PDF's document information, an ID3 tag, and an
+HTML `<meta>` field are all `properties`. Each class belongs to a *category*:
+
+| Category | Classes |
+|---|---|
+| `visible` | `body`, `form_field`, `navigation`, `alt_text` |
+| `metadata` | `properties`, `custom_data`, `transport` |
+| `collaboration` | `comment`, `revision`, `annotation` |
+| `remnant` | `prior_version`, `undisplayed` |
+| `preview` | `thumbnail` |
+| `reference` | `link`, `data_connection` |
+| `active` | `script`, `macro`, `action`, `control`, `add_in` |
+| `trace` | `identifier`, `file_path`, `printer`, `application_data`, `signature`, `credential` |
+| `embedded` | `unreadable` |
 
 ## The policy
 
-Only two kinds of hidden content are a choice, made per document with a
-`HiddenContentPolicy` when it is decoded. Each takes a `Disposition`:
+A `HiddenContentPolicy` says what to do with hidden content, by category or by
+class, and is given once per document when it is decoded. Each entry is a
+`ContentDisposition`:
 
-| Category | Covers | Default |
-|---|---|---|
-| Metadata | Document properties, custom XML, EXIF and XMP, audio tags, HTML `<meta>` | `KeepOnlyEssential` |
-| Collaboration | Comments, tracked revisions, annotations | `KeepOnlyEssential` |
+- `Strip` removes the content at decode, without inspecting it. It is the
+  default for every class.
+- `Scan` keeps the content and detects in it like visible content, with the
+  request's label catalog. An item the format labels (an author field is a
+  `person_name`) is also an entity when the catalog declares its label.
+- `Flag` keeps the content and makes every item of the class an entity,
+  whatever the catalog declares, labelled by its own label or, if the format
+  gives it none, by the class's reserved label (`hidden:comment`,
+  `hidden:properties`). Detection runs too.
 
-A PDF's metadata (`/Info` and XMP) and its annotations are always stripped,
-whatever the policy (see [#410](https://github.com/nvisycom/elide/issues/410)).
-
-`KeepOnlyEssential` removes the content without inspecting it, keeping only
-what a reader of the file sees. On metadata it keeps only what a viewer needs
-to render the file, such as an image's orientation. On collaboration it
-produces the final visible document: insertions accepted, deletions applied,
-comments and annotations dropped. `ScanAsContent` keeps the content and
-handles it like visible content: it is detected with the request's label
-catalog and what the catalog covers is redacted (see [Metadata](metadata.md));
-a format that cannot surface it to detection strips it instead.
-`FlagEverything` keeps the content as `ScanAsContent` does and also makes
-every item its format labels an entity, whatever the catalog declares: each
-metadata field (an HTML `<meta>` field included, labelled by its name), and
-each comment, author, and tracked deletion, which is then erased whole; a
-legacy Excel note's own text is removed at decode and its shape kept. A
-flagged item is erased even when the anonymizer has no rule for its label; a
-rule that matches it decides instead, so a text rule for
-`communications_content` (what a comment says) or `person_name` (who wrote
-it), or `Keep` to leave it, treats it otherwise. A kept item is still scanned,
-and what a recognizer finds inside it takes the whole item; `ScanAsContent` is
-what redacts a finding and keeps the rest. A reviewer's `suppress_within`
-spares a flagged item only when the region contains the whole item (see
-[Reviewing](review.md)).
-
-A redacted office comment or change keeps its author's name and account,
-which are detected and redacted, but not its date: a date the format lets go
-is removed, and one it requires (a modern PowerPoint comment's) is set to one
-neutral date. A threaded Excel comment loses its mentions, which point into
-the comment's text by position; the mentioned name stays in the text and is
-redacted with it.
-
-Text an office document keeps outside its body is redacted with it: sheet,
-table, table-column, and defined names, Word bookmarks, worksheet headers and
-footers, data-validation messages and lists, formulas, dropdown entries, and
-presentation section names. A redacted name is fitted to its format's rules
-and kept unique: a sheet name has no `[ ] : * ? / \` and at most 31
-characters, so `[PERSON]` becomes `(PERSON)`, and a defined name or bookmark
-is an identifier, so it becomes `_PERSON_` or `PERSON_`. A hyperlink to a
-renamed sheet, defined name, or bookmark follows it; a formula or field that
-names it by its old name no longer resolves.
+A class's own entry wins over its category's, and its category's over the
+default. Visible content is not configurable: it is always scanned.
 
 ```rust,no_run
 use elide::prelude::*;
@@ -70,55 +59,64 @@ use elide::prelude::*;
 async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let bytes = std::fs::read("report.docx")?;
     let policy = HiddenContentPolicy::default()
-        .with_metadata(Disposition::ScanAsContent)
-        .with_collaboration(Disposition::ScanAsContent);
+        .with_category(ContentCategory::Metadata, ContentDisposition::Scan)
+        .with_category(ContentCategory::Collaboration, ContentDisposition::Flag)
+        .with_class(ContentClass::Revision, ContentDisposition::Strip);
     let document = FormatRegistry::with_builtin()
-        .decode(bytes, "docx", policy)
+        .decode(bytes, "docx", &policy)
         .await?;
     Ok(())
 }
 ```
 
+A flagged item is erased even when the anonymizer has no rule for its label; a
+rule that matches it decides instead, so a rule for `communications_content`
+(what a comment says), `person_name` (who wrote it), or a reserved label, or
+one with `Keep`, treats it otherwise. An item redacted whole is removed whole:
+the property, the tag, the header goes, not just its text.
+
 Every document embedded in the decoded one (an image in a report, a workbook
-in a presentation, a file attached to a PDF) is decoded under the same
-policy.
+in a presentation, a file attached to a PDF) is decoded under the same policy.
+
+## What each format can keep
+
+A format keeps only what it can surface to detection and write back redacted.
+The policy is settled against that when a file is decoded: a class the format
+cannot keep is stripped whatever the policy asks, and the report says so.
+
+| Format | Keeps when asked | Always stripped |
+|---|---|---|
+| TXT, CSV, JSON | nothing hidden | terminal control sequences (`undisplayed`) |
+| HTML | `properties` (`<meta>` fields), `comment`, `undisplayed` (`hidden`, `<template>`, a closed `<dialog>`, hidden inputs) | scripts, handlers, frames, redirects, conditional comments, what a page loads from a server, MathML `annotation-xml` |
+| XML | `comment` | external references |
+| DOCX | `properties`, `comment`, `revision` (tracked deletions and their authors) | custom XML and document variables (`custom_data`), editing-session ids, templates, data connections, macros, controls, printer settings |
+| PPTX, XLSX | `properties`, `comment` | as DOCX; a workbook's revision log; a legacy note's own text box |
+| PDF | `properties` (document information and XMP) | form fields, alternative text, and annotations (see below), JavaScript and actions, file identifiers, earlier revisions, hidden layers |
+| PNG, JPEG | `properties` (EXIF fields), `thumbnail` (the EXIF thumbnail) | XMP, IPTC, maker notes, other previews |
+| TIFF | `properties` (EXIF fields) | as PNG and JPEG, and its thumbnail |
+| WAV, MP3 | `properties` (RIFF INFO, ID3v2 text and comment frames) | pictures, URL frames, ID3v1, APE, Lyrics3, padding |
+
+Visible content a format reads is always kept and redacted: the alternative
+text and form-field values of HTML and the Office formats, and a PDF's outline.
+A PDF's form fields, alternative text, and annotations are visible too, but the
+PDF codec cannot yet write them back, so it removes them and the report records
+why. A form field's value drawn on the page stays and is redacted as page text.
 
 ## What is always stripped
 
-Everything else hidden is handled the same way whatever the policy:
+Whatever the policy says, a file loses what can never be kept safely:
 
-- **Previews**: a document's thumbnail, a PDF page thumbnail.
-- **External references**: a Word template's path, linked images and objects,
-  data connections, links to other workbooks, and whatever an HTML page loads
-  from a server when opened (a remote image, a style sheet, a tracking pixel).
-  A hyperlink a reader follows is visible content and is redacted instead.
-- **Active content**: macros, ActiveX controls, add-ins, HTML scripts, event
-  handlers, frames, redirects, and conditional comments, PDF JavaScript and
-  actions.
-- **Fingerprints**: Word's editing-session ids, Excel's revision ids, the
-  path a workbook was saved to, password hashes, printer settings, signatures,
-  and a PDF's file identifier.
-- **Remnants**: the objects a PDF's earlier revisions left behind.
-- **Content no extraction reads**: PDF form fields and the outline;
-  alternative text and hyperlink tooltips in every format; an office form
-  field's help and status text and a content control's title and tag; and a
-  workbook's revision log, whatever the policy.
-- **XML comments** in an office document: nothing reads them and no reader
-  sees them.
-- **Hidden layers**: the content of a PDF layer the document hides by default,
-  and the layer configuration itself; visible layers' content stays on the
-  page and is redacted like the rest. An HTML `<template>` and an element
-  marked `hidden` go the same way.
+- **Active content**: macros, ActiveX controls, add-ins, HTML scripts and event
+  handlers, PDF JavaScript and actions. Nothing could tell what they do.
+- **Signatures and credentials**: a signature names its signer and breaks on
+  any edit; a password hash is a secret.
+- **Unreadable files**: an embedded file no codec can read.
 
 An embedded object is content: an image in a document, a workbook in a
-presentation, a file attached to a PDF or associated with one of its pages (a
-chart's source data, an e-invoice's XML) is decoded by its own codec and
-redacted. One no codec can read is stripped rather than shipped as-is.
-
-A PDF image that cannot be surfaced to the image pipeline (fax or JBIG2
-samples, a stencil mask, an inline image) is removed, recorded as
-`Unreadable`: its area of the page is left empty. JPEG images and images
-stored as raw samples are surfaced and redacted.
+presentation, a file attached to a PDF or associated with one of its pages is
+decoded by its own codec and redacted. A PDF image that cannot be surfaced to
+the image pipeline (fax or JBIG2 samples, a stencil mask, an inline image) is
+removed, recorded as `unreadable`: its area of the page is left empty.
 
 A PDF encrypted with a user password is refused rather than redacted: its
 content cannot be read without the password, so nothing in it could be
@@ -132,12 +130,24 @@ content of its parent instead: it is stripped and recorded, and the parent is
 still redacted. A file that trips a resource limit (a decompression bomb)
 fails the whole document, wherever it is nested.
 
+Text an office document keeps outside its body is redacted with it: sheet,
+table, table-column, and defined names, Word bookmarks, worksheet headers and
+footers, data-validation messages and lists, formulas, dropdown entries, and
+presentation section names. A redacted name is fitted to its format's rules
+and kept unique: a sheet name has no `[ ] : * ? / \` and at most 31
+characters, so `[PERSON]` becomes `(PERSON)`, and a defined name or bookmark
+is an identifier, so it becomes `_PERSON_` or `PERSON_`. A hyperlink to a
+renamed sheet, defined name, or bookmark follows it; a formula or field that
+names it by its old name no longer resolves.
+
 ## The audit
 
-Every item a codec strips is recorded on the report, so what was removed can
+Everything a codec strips is recorded on the report, so what was removed can
 be reviewed before anything is redacted, and audited after. Each entry names
-the part it came from, what it was, and how many, never the removed value
-itself:
+the part it came from, its class, how many items, and who stripped it: the
+policy, which asked for it (`StrippedBy::Policy`), or the format, which could
+not keep what the policy asked (`StrippedBy::Format`), the class or an item of
+a class it keeps (a camera's maker note among the EXIF fields it surfaces). Never the removed value itself:
 
 ```rust,no_run
 use elide::prelude::*;
@@ -147,33 +157,29 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let bytes = std::fs::read("report.docx")?;
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(bytes, "docx", HiddenContentPolicy::default())
+        .decode(bytes, "docx", &HiddenContentPolicy::default())
         .await?;
 
     let orchestrator = Orchestrator::new().with_registry(registry);
-    let analyzed = orchestrator
-        .analyze(&mut document)
-        .await?;
+    let analyzed = orchestrator.analyze(&mut document).await?;
     for item in analyzed.report.parts().stripped() {
-        // e.g. ["report.docx", "word/comments.xml"]: Comment (collaboration) x3
+        // e.g. ["report.docx", "word/comments.xml"]: comment (collaboration) x3, Policy
         println!(
-            "{:?}: {:?} ({:?}) x{}",
+            "{:?}: {} ({}) x{}, {:?}",
             item.part.segments().collect::<Vec<_>>(),
-            item.content,
-            item.content.kind(),
+            item.class,
+            item.class.category(),
             item.count,
+            item.stripped_by,
         );
     }
     Ok(())
 }
 ```
 
-Items are named by what they are, never by the format that carries them: EXIF,
-a PDF's `/Info`, an ID3 tag, and an HTML `<meta>` field are all
-`HiddenContent::Properties`. Each item belongs to one `HiddenContentKind`:
-`Metadata` and `Collaboration` are what the policy chooses for, and the rest
-(`Preview`, `ExternalReference`, `ActiveContent`, `Fingerprint`, `Remnant`,
-`Unextracted`, `EmbeddedObject`) are always stripped.
+The report also says what each part holds: `report.parts().class(&id)`
+reads a document's property stream as `properties`, for example, and the
+part's entry carries it as `class`, left out for the body.
 
 The audit records what a run saw, never a decision to edit, so
 `anonymize_with` returns the audit of its own run whatever report it was
@@ -182,6 +188,5 @@ and reads it back under its digest, so a review in another process sees the
 removals as they were recorded:
 
 ```json
-{ "id": ["report.docx", "word/comments.xml"], "kind": "collaboration", "item": "comment", "count": 3 }
+{ "id": ["report.docx", "word/comments.xml"], "category": "collaboration", "class": "comment", "count": 3, "stripped_by": "policy" }
 ```
-

@@ -44,7 +44,7 @@ async fn main() -> Result<()> {
     //    discovers each part's modality by trial, so no modality is named here.
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(SAMPLE, "docx", HiddenContentPolicy::default())
+        .decode(SAMPLE, "docx", &HiddenContentPolicy::default())
         .await?;
 
     // 2. Assemble the orchestrator: one shared scope, plus a text pipeline

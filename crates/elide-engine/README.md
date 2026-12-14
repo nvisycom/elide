@@ -65,7 +65,7 @@ from their serialized form).
 use elide_core::entity::LabelCatalog;
 use elide_core::modality::text::Text;
 use elide_core::recognition::Scope;
-use elide_core::redaction::HiddenContentPolicy;
+use elide_core::content::HiddenContentPolicy;
 use elide_detection::Analyzer;
 use elide_engine::{Orchestrator, PartId};
 use elide_format::FormatRegistry;
@@ -83,7 +83,7 @@ let orchestrator = Orchestrator::new()
 
 let text = "Write to jane@example.com";
 let mut document = registry
-    .decode(text, "txt", HiddenContentPolicy::default())
+    .decode(text, "txt", &HiddenContentPolicy::default())
     .await?;
 
 // Detect, review the findings, then apply them.

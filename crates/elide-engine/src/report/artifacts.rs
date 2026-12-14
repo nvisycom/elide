@@ -1,14 +1,13 @@
-//! [`Artifacts`]: the enrichment content a document's analysis produced, keyed
-//! the same way as its [`Report`] but carrying *content* rather than
-//! *references*.
+//! [`Artifacts`]: the enrichment content a document's analysis produced.
 //!
-//! A [`Report`] is references only, each entity is a location into a part plus
-//! its audit trail, adding no content of its own. Enrichment (an image's OCR
-//! `Layout`, an audio clip's STT `Transcription`) is the opposite: it is
-//! content *extracted from* a part, the very thing an entity's location points
-//! into. Keeping it out of the report preserves that separation; it lives here,
-//! in a parallel structure with the same parts-by-[`PartId`] shape, the
-//! document's own artifact at the [root].
+//! It is keyed the same way as its [`Report`] but carries *content* rather than
+//! *references*. A [`Report`] is references only, each entity is a location
+//! into a part plus its audit trail, adding no content of its own. Enrichment
+//! (an image's OCR `Layout`, an audio clip's STT `Transcription`) is the
+//! opposite: it is content *extracted from* a part, the very thing an entity's
+//! location points into. Keeping it out of the report preserves that
+//! separation; it lives here, in a parallel structure with the same
+//! parts-by-[`PartId`] shape, the document's own artifact at the [root].
 //!
 //! Its purpose is re-recognition after a time gap: persist the [`Artifacts`]
 //! alongside the report, and [`re_analyze`] seeds each group's recognition with

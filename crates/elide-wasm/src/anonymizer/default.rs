@@ -1,5 +1,6 @@
-//! The default per-modality redaction policies, used when a stage's
-//! [`Anonymizer`] has no rules of its own.
+//! The default per-modality redaction policies.
+//!
+//! They apply when a stage's [`Anonymizer`] has no rules of its own.
 //!
 //! [`Anonymizer`]: super::Anonymizer
 

@@ -2,11 +2,12 @@
 //!
 //! A `use elide::prelude::*;` brings the engines ([`Analyzer`], [`Anonymizer`],
 //! [`Deanonymizer`], [`Orchestrator`], and the [`FormatRegistry`] that decodes
-//! a [`Document`] under a [`HiddenContentPolicy`] and its [`Disposition`]s),
+//! a [`Document`] under a [`HiddenContentPolicy`], its [`ContentDisposition`]s, and
+//! the [`ContentClass`]es and [`ContentCategory`]s they apply to),
 //! the error types, the [`Recognizer`]/[`Operator`]/[`Modality`] contracts and
 //! the [`Scope`] they run against, the reconciliation [`Layer`]s with their
 //! usual strategies, and the common vocabulary, the modality markers (`Text`,
-//! `Metadata`, and the feature-gated `Image`/`Audio`/`Tabular`), `Entity`,
+//! and the feature-gated `Image`/`Audio`/`Tabular`), `Entity`,
 //! `LabelRef`, `LabelCatalog`, the [`builtins`] label set,
 //! `Confidence`/`ConfidenceThreshold`, and `LanguageClaim`/`LanguageTag`. The
 //! [`operators`] module comes along too, so `prelude::operators::*` reaches the
@@ -21,8 +22,10 @@
 //! [`FormatRegistry`]: crate::codec::FormatRegistry
 //! [`Recognizer`]: crate::recognition::Recognizer
 //! [`Operator`]: crate::redaction::Operator
-//! [`HiddenContentPolicy`]: crate::redaction::HiddenContentPolicy
-//! [`Disposition`]: crate::redaction::Disposition
+//! [`HiddenContentPolicy`]: crate::content::HiddenContentPolicy
+//! [`ContentDisposition`]: crate::content::ContentDisposition
+//! [`ContentClass`]: crate::content::ContentClass
+//! [`ContentCategory`]: crate::content::ContentCategory
 //! [`Modality`]: crate::modality::Modality
 //! [`Scope`]: crate::recognition::Scope
 //! [`Layer`]: crate::detection::Layer
@@ -36,11 +39,13 @@ pub use elide_audio::modality::Audio;
 #[doc(no_inline)]
 pub use elide_codec::Document;
 #[doc(no_inline)]
+pub use elide_core::content::{
+    ContentCategory, ContentClass, ContentDisposition, HiddenContentPolicy,
+};
+#[doc(no_inline)]
 pub use elide_core::entity::{Entity, LabelCatalog, LabelRef, builtins};
 #[doc(no_inline)]
 pub use elide_core::modality::Modality;
-#[doc(no_inline)]
-pub use elide_core::modality::metadata::Metadata;
 #[cfg(feature = "tabular")]
 #[doc(no_inline)]
 pub use elide_core::modality::tabular::Tabular;
@@ -51,7 +56,7 @@ pub use elide_core::primitive::{Confidence, ConfidenceThreshold, LanguageClaim, 
 #[doc(no_inline)]
 pub use elide_core::recognition::{Recognizer, Scope};
 #[doc(no_inline)]
-pub use elide_core::redaction::{Disposition, HiddenContentPolicy, Operator};
+pub use elide_core::redaction::Operator;
 #[doc(no_inline)]
 pub use elide_core::{Component, Error, ErrorKind, Result};
 #[doc(no_inline)]

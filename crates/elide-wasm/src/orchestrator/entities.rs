@@ -1,5 +1,7 @@
-//! A run's entities as JavaScript reads them: located in their modality, with
-//! the text they matched and the trail of how they were found and redacted.
+//! A run's entities as JavaScript reads them.
+//!
+//! Each is located in its modality, with the text it matched and the trail of
+//! how it was found and redacted.
 //!
 //! The toolkit's report keeps no values, so what each entity matched is read
 //! from the documents between detection and redaction, with
@@ -17,7 +19,6 @@ use elide::codec::Document;
 use elide::entity::Entity as RustEntity;
 use elide::modality::audio::{Audio, Transcription};
 use elide::modality::image::{Image, Layout};
-use elide::modality::metadata::Metadata;
 use elide::modality::tabular::Tabular;
 use elide::modality::text::{Text, TextLocation};
 use elide::modality::{Modality, ModalityLocation};
@@ -67,7 +68,6 @@ pub(super) async fn read_matched(
     };
     reader.text().await;
     reader.values::<Tabular>().await;
-    reader.values::<Metadata>().await;
     let mut values = reader.values;
     read_recognized::<Image>(analyzed, Layout::text, &mut values);
     read_recognized::<Audio>(analyzed, Transcription::text, &mut values);
@@ -163,9 +163,8 @@ impl Reader<'_> {
         }
     }
 
-    /// What each entity of a text-valued modality `M` (a cell, a metadata
-    /// field) matched: the value read at its location, which spans only the
-    /// part it matched.
+    /// What each entity of a text-valued modality `M` (a cell) matched: the
+    /// value read at its location, which spans only the part it matched.
     async fn values<M>(&mut self)
     where
         M: Modality<Data: AsRef<str>>,
@@ -281,10 +280,6 @@ pub(super) fn to_entities(report: &AppliedReport, values: Values) -> Vec<Entity>
             .speaker_id
             .as_ref()
             .map(ToString::to_string),
-    });
-    out.push::<Metadata>(|entity, _| Location::Metadata {
-        key: entity.location().key.to_string(),
-        span: entity.location().span.clone().map(Span::from),
     });
     out.entities
 }

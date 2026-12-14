@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
+use elide_core::content::ContentClass;
 use elide_core::entity::{Entity, EntityView};
 use elide_core::modality::Modality;
 use elide_core::{Error, Result};
@@ -55,7 +56,10 @@ impl<'r> Parts<'r> {
             .parts
             .get(id)
             .ok_or_else(|| Error::not_found(format!("the report holds no part `{id}`")))?;
-        Ok(Part::new(typed::<M>(id, part.as_ref())?))
+        Ok(Part::new(
+            part.class,
+            typed::<M>(id, part.entities.as_ref())?,
+        ))
     }
 
     /// The entity of modality `M` with [`id`] in any part.
@@ -69,7 +73,7 @@ impl<'r> Parts<'r> {
         self.report
             .parts
             .iter()
-            .filter_map(|(part_id, part)| typed::<M>(part_id, part.as_ref()).ok())
+            .filter_map(|(part_id, part)| typed::<M>(part_id, part.entities.as_ref()).ok())
             .find_map(|entities| entities.iter().find(|entity| entity.id() == id))
     }
 
@@ -83,7 +87,7 @@ impl<'r> Parts<'r> {
         self.report
             .parts
             .iter()
-            .map(|(id, part)| (id, part.modality_name()))
+            .map(|(id, part)| (id, part.entities.modality_name()))
     }
 
     /// Every entity of every part, read without naming its modality: in path
@@ -97,14 +101,17 @@ impl<'r> Parts<'r> {
     ///
     /// [`get`]: Self::get
     pub fn entities(self) -> impl Iterator<Item = PartEntity<'r>> {
-        self.report.parts.iter().flat_map(|(part, group)| {
-            let modality = group.modality_name();
-            group.entries().map(move |(entity, erased)| PartEntity {
-                part,
-                modality,
-                entity,
-                erased,
-            })
+        self.report.parts.iter().flat_map(|(part, entry)| {
+            let modality = entry.entities.modality_name();
+            entry
+                .entities
+                .entries()
+                .map(move |(entity, erased)| PartEntity {
+                    part,
+                    modality,
+                    entity,
+                    erased,
+                })
         })
     }
 
@@ -131,8 +138,8 @@ impl<'r> Parts<'r> {
         reviewers
     }
 
-    /// Every item of hidden content stripped from the document, ordered by part
-    /// then item.
+    /// Everything stripped from the document, by part and class, ordered by
+    /// part then class, each with why.
     ///
     /// The section is a record of what a walk over the document saw, never a
     /// decision a reviewer edits. [`analyze`] fills it, so the removals can be
@@ -146,20 +153,20 @@ impl<'r> Parts<'r> {
     /// [`anonymize_with`]: crate::Orchestrator::anonymize_with
     /// [`AppliedReport`]: crate::report::AppliedReport
     pub fn stripped(self) -> impl Iterator<Item = StrippedItem> + 'r {
-        self.report
-            .walk
-            .stripped
-            .iter()
-            .map(|(part, content, count)| StrippedItem {
-                part: part.clone(),
-                content: *content,
-                count,
-            })
+        self.report.walk.stripped.iter()
     }
 
-    /// The items of hidden content stripped from the part `id` itself.
+    /// What was stripped from the part `id` itself.
     pub fn stripped_from(self, id: &PartId) -> impl Iterator<Item = StrippedItem> + use<'r, '_> {
         self.stripped().filter(move |item| &item.part == id)
+    }
+
+    /// What the part `id` holds: the body, or hidden content its format kept
+    /// (a document's properties, its comments); `None` when the report holds
+    /// no part `id`.
+    #[must_use]
+    pub fn class(self, id: &PartId) -> Option<ContentClass> {
+        self.report.parts.get(id).map(|part| part.class)
     }
 
     /// The charset each text part was read in when it was not UTF-8, with how
@@ -193,13 +200,13 @@ impl<'r> Parts<'r> {
     }
 }
 
-/// An entity of a report's part, read without naming its modality: by
-/// [`Parts::entities`] and [`Parts::find`].
+/// An entity of a report's part, read without naming its modality.
 ///
-/// It reads the part the entity sits in, the entity's modality, and the entity
-/// itself. It serializes as `{ id, modality, entity }`: the part's [`PartId`],
-/// its modality's name, and the entity as the report writes it, its audit
-/// trail included. [`Schema::part_entity_schema`] describes that form.
+/// [`Parts::entities`] and [`Parts::find`] yield it. It reads the part the
+/// entity sits in, the entity's modality, and the entity itself. It serializes
+/// as `{ id, modality, entity }`: the part's [`PartId`], its modality's name,
+/// and the entity as the report writes it, its audit trail included.
+/// [`Schema::part_entity_schema`] describes that form.
 ///
 /// [`Schema::part_entity_schema`]: crate::schema::Schema::part_entity_schema
 #[derive(Clone, Copy)]

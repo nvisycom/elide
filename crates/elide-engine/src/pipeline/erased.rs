@@ -1,6 +1,8 @@
-//! [`ErasedPipeline`]: the type-erased pipeline the [`Orchestrator`] stores per
-//! modality, so a document's stream can be offered to each pipeline until one
-//! matches without the orchestrator naming the modality statically.
+//! [`ErasedPipeline`]: the type-erased pipeline the [`Orchestrator`] stores.
+//!
+//! The orchestrator stores one per modality, so a document's stream can be
+//! offered to each pipeline until one matches without the orchestrator naming
+//! the modality statically.
 //!
 //! [`Orchestrator`]: crate::Orchestrator
 
@@ -9,13 +11,12 @@ use std::future::Future;
 use std::pin::Pin;
 
 use elide_codec::StreamMut;
+use elide_core::content::EffectiveContentPolicy;
 use elide_core::entity::Entity;
-use elide_core::modality::Modality;
 use elide_core::recognition::Scope;
-use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
 
-use super::{ModalityPipeline, flagged};
+use super::{EraseFlagged, ModalityPipeline, flagged};
 use crate::report::{Analyzed, ArtifactGroup, EntityGroup};
 
 /// A boxed, pinned, `Send` future, the erased async return shape.
@@ -59,8 +60,8 @@ pub(crate) trait ErasedPipeline: Send + Sync {
     /// Analyze several streams of this pipeline's modality together, coalescing
     /// enrichment into one batched provider round-trip, and return one
     /// [`PartAnalysis`] per part in order. Each part's stream is seeded with
-    /// its prior enrichment, and its flagged hidden content is detected under
-    /// `policy`. Every stream must already match this pipeline's modality (the
+    /// its prior enrichment, and the hidden content `policy` selects in it is
+    /// an entity too. Every stream must already match this pipeline's modality (the
     /// orchestrator groups them with [`matches`] first); a non-matching one is
     /// a caller error.
     ///
@@ -69,7 +70,7 @@ pub(crate) trait ErasedPipeline: Send + Sync {
         &'a self,
         parts: &'a mut [Seeded<'_, '_>],
         scope: &'a Scope,
-        policy: HiddenContentPolicy,
+        policy: EffectiveContentPolicy,
     ) -> BoxFuture<'a, Result<Vec<PartAnalysis>>>;
 
     /// Redact a matched stream in place with its (possibly edited) boxed
@@ -101,7 +102,7 @@ pub(crate) trait ErasedPipeline: Send + Sync {
 
 impl<M> ErasedPipeline for ModalityPipeline<M>
 where
-    M: Modality,
+    M: EraseFlagged,
     Vec<Entity<M>>: EntityGroup,
     M::Artifact: ArtifactGroup,
 {
@@ -121,7 +122,7 @@ where
         &'a self,
         parts: &'a mut [Seeded<'_, '_>],
         scope: &'a Scope,
-        policy: HiddenContentPolicy,
+        policy: EffectiveContentPolicy,
     ) -> BoxFuture<'a, Result<Vec<PartAnalysis>>> {
         // A matching prior artifact restores; no prior artifact, or one of
         // another modality, is `None`, so the group enriches from scratch.
@@ -143,14 +144,18 @@ where
                 })?;
                 typed.push(stream);
             }
-            let mut streams: Vec<_> = typed.iter_mut().collect();
-            let flagged = streams
+            // Each stream's chunks are read once: what the policy selects is
+            // chosen from the chunks the analyzer then reads.
+            let (mut sources, flagged): (Vec<_>, Vec<_>) = typed
                 .iter()
-                .map(|stream| flagged::entities(stream, scope, policy))
-                .collect::<Result<Vec<_>>>()?;
+                .map(|stream| flagged::select(stream, scope, policy))
+                .collect::<Result<Vec<_>>>()?
+                .into_iter()
+                .unzip();
+            let mut sources: Vec<_> = sources.iter_mut().collect();
             let mut analyses = self
                 .analyzer
-                .analyze_streams(&mut streams, scope, seeds)
+                .analyze_streams(&mut sources, scope, seeds)
                 .await?;
             for (analysis, entities) in analyses.iter_mut().zip(flagged) {
                 analysis.entities.extend(entities);
@@ -218,7 +223,9 @@ where
 /// [`MalformedInput`] when they are of another modality.
 ///
 /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
-fn typed<M: Modality>(entities: &mut dyn EntityGroup) -> Result<&mut Vec<Entity<M>>> {
+fn typed<M: elide_core::modality::Modality>(
+    entities: &mut dyn EntityGroup,
+) -> Result<&mut Vec<Entity<M>>> {
     entities
         .as_any_mut()
         .downcast_mut::<Vec<Entity<M>>>()

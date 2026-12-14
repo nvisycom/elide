@@ -1,11 +1,12 @@
-//! [`Schema`]: the modalities a serialized [`Report`], [`AppliedReport`],
-//! [`Review`], or [`Artifacts`] may hold, and how each is read back.
+//! [`Schema`]: the modalities a serialized analysis view may hold.
 //!
-//! A group's wire form drops its concrete modality type (tagged only by
-//! [`Modality::NAME`]), and deserialization is not object-safe, so the concrete
-//! type is recovered from a parser registered here per modality name. The seed
-//! visitors that drive the buffered `{ parts: [..] }` traversal live in
-//! [`serde`]; this module owns the parsers they route through.
+//! A serialized [`Report`], [`AppliedReport`], [`Review`], or [`Artifacts`]
+//! holds only these, and the schema says how each is read back. A group's wire
+//! form drops its concrete modality type (tagged only by [`Modality::NAME`]),
+//! and deserialization is not object-safe, so the concrete type is recovered
+//! from a parser registered here per modality name. The seed visitors that
+//! drive the buffered `{ parts: [..] }` traversal live in [`serde`]; this
+//! module owns the parsers they route through.
 //!
 //! [`Modality::NAME`]: elide_core::modality::Modality::NAME
 //! [`serde`]: super::serde
@@ -17,7 +18,6 @@ use std::collections::HashMap;
 use elide_audio::modality::Audio;
 use elide_core::audit::{AuditDigest, AuditHasher};
 use elide_core::entity::Entity;
-use elide_core::modality::metadata::Metadata;
 #[cfg(feature = "tabular")]
 use elide_core::modality::tabular::Tabular;
 use elide_core::modality::text::Text;
@@ -77,14 +77,11 @@ pub(super) struct ModalityEntry {
 ///
 /// ```
 /// use elide_core::audit::AuditHash;
-/// use elide_core::modality::metadata::Metadata;
 /// use elide_core::modality::text::Text;
 /// use elide_engine::report::Report;
 /// use elide_engine::schema::Schema;
 ///
-/// let schema = Schema::new()
-///     .with_modality::<Text>()
-///     .with_modality::<Metadata>();
+/// let schema = Schema::new().with_modality::<Text>();
 ///
 /// let written = Report::new("the document's bytes".digest());
 /// let digest = written.digest();
@@ -115,13 +112,11 @@ impl Schema {
         Self::default()
     }
 
-    /// A schema with every built-in modality compiled in registered: text and
-    /// metadata, and image, audio, and tabular with their features.
+    /// A schema with every built-in modality compiled in registered: text,
+    /// and image, audio, and tabular with their features.
     #[must_use]
     pub fn builtin() -> Self {
-        let schema = Self::new()
-            .with_modality::<Text>()
-            .with_modality::<Metadata>();
+        let schema = Self::new().with_modality::<Text>();
         #[cfg(feature = "image")]
         let schema = schema.with_modality::<Image>();
         #[cfg(feature = "audio")]
@@ -360,16 +355,19 @@ impl Stored for Report {
     const NAME: &'static str = "report";
 
     /// Fold the fields the report's digest covers into `hasher`: its id and
-    /// its source, then each part with entities, by path, with its modality
-    /// and its entities' digests by id, then what the walk saw and how far the
-    /// analysis reached.
+    /// its source, then each part with entities, by path, with its modality,
+    /// its class, and its entities' digests by id, then what the walk saw and
+    /// how far the analysis reached.
     fn digest_fields(&self, hasher: &mut AuditHasher) {
         hasher.write(&self.id).write(&self.source);
         let parts: Vec<_> = self
             .parts
             .iter()
-            .filter(|(_, entities)| !entities.is_empty())
-            .map(|(id, entities)| (id, entities.modality_name(), entities.digests()))
+            .filter(|(_, part)| !part.entities.is_empty())
+            .map(|(id, part)| {
+                let body = (part.class, part.entities.digests());
+                (id, part.entities.modality_name(), body)
+            })
             .collect();
         write_parts(
             hasher,
@@ -491,6 +489,8 @@ mod tests {
 
         const NAME: &'static str = Text::NAME;
     }
+
+    impl crate::EraseFlagged for Impostor {}
 
     #[test]
     fn registering_a_modality_again_does_not_panic() {

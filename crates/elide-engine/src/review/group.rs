@@ -1,5 +1,6 @@
-//! [`EditGroup`]: one part's edits, a `Vec<Edit<M>>` behind one type, each
-//! checked against a policy and applied in turn.
+//! [`EditGroup`]: one part's edits, a `Vec<Edit<M>>` behind one type.
+//!
+//! Each edit is checked against a policy and applied in turn.
 
 use elide_core::audit::AuditHash;
 use elide_core::audit::review::{Included, Manual, ManualIntent};

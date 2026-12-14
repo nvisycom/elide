@@ -16,7 +16,6 @@ export type {
   Tabular,
   Image,
   Audio,
-  Metadata,
   Modality,
   StageModality,
   Entity,
@@ -29,8 +28,9 @@ export type {
   LeakProfile,
   Report,
   Stripped,
-  HiddenContent,
-  HiddenContentKind,
+  ContentClass,
+  ContentCategory,
+  StrippedBy,
 } from "./_shared.js";
 
 /**

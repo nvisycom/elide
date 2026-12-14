@@ -1,6 +1,8 @@
-//! [`Stored`]: a value a [`Schema`] reads back against the digest it had when
-//! it was written (a report, applied or not, a review, an artifact set, or a
-//! downstream value), and the fields that digest covers.
+//! [`Stored`]: a value a [`Schema`] reads back against its digest.
+//!
+//! The digest is the one it had when it was written (a report, applied or not,
+//! a review, an artifact set, or a downstream value). Also the fields that
+//! digest covers.
 
 use elide_core::Result;
 use elide_core::audit::{AuditDigest, AuditHash, AuditHasher};

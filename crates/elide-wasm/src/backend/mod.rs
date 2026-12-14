@@ -1,5 +1,6 @@
-//! Model backends whose inference lives in JavaScript, and the decorators that
-//! bound how they are called.
+//! Model backends whose inference lives in JavaScript.
+//!
+//! Decorators bound how they are called.
 //!
 //! The toolkit ships the recognizers and enrichers but no model: on wasm the
 //! model is whatever the page supplies (a remote endpoint, a transformers.js
@@ -36,8 +37,9 @@ use wasm_bindgen_futures::JsFuture;
 
 use crate::error::{ElideError, from_js, language_tag};
 
-/// A request rate for [`Backend::rate_limited`]: `count` calls per `intervalMs`
-/// milliseconds.
+/// A request rate for [`Backend::rate_limited`].
+///
+/// The rate admits `count` calls per `intervalMs` milliseconds.
 ///
 /// `Tsify` generates the matching TypeScript `interface` (camelCase).
 #[derive(Deserialize, Tsify)]
@@ -74,8 +76,9 @@ enum Spec {
     },
 }
 
-/// A model backend whose inference is a JavaScript callback, with the limits
-/// and routes that bound how it is called.
+/// A model backend whose inference is a JavaScript callback.
+///
+/// It carries the limits and routes that bound how the callback is called.
 ///
 /// Built with [`Backend::callback`], wrapped with [`rateLimited`],
 /// [`concurrencyLimited`], [`fallbackRouted`] and [`languageRouted`], and

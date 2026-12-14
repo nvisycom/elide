@@ -6,13 +6,13 @@
 
 use elide_codec::mocks::{MOCK_EXT, MockPart, encode_mock, mock_format};
 use elide_core::audit::recognition::{Pattern, PatternRule};
+use elide_core::content::HiddenContentPolicy;
 use elide_core::entity::builtins::EMAIL_ADDRESS;
 use elide_core::entity::{Entity, LabelCatalog};
 use elide_core::mocks::MockOperator;
 use elide_core::modality::text::{Text, TextLocation};
 use elide_core::primitive::{ComponentId, Confidence};
 use elide_core::recognition::{Context, Recognizer, Scope, Subject};
-use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Component, ErrorKind, Result};
 use elide_detection::Analyzer;
 use elide_engine::{Orchestrator, PartId};
@@ -84,7 +84,7 @@ async fn entities_read_back_as_what_they_cover_at_every_level() -> Result<()> {
     let registry = FormatRegistry::new().with_format(mock_format());
     let orchestrator = orchestrator(registry.clone());
     let mut document = registry
-        .decode(outer, MOCK_EXT, HiddenContentPolicy::default())
+        .decode(outer, MOCK_EXT, &HiddenContentPolicy::default())
         .await?;
 
     let analyzed = orchestrator.analyze(&mut document).await?;
@@ -129,7 +129,7 @@ async fn an_unreadable_location_fails_on_its_own() -> Result<()> {
         .decode(
             container("outer", Vec::new()),
             MOCK_EXT,
-            HiddenContentPolicy::default(),
+            &HiddenContentPolicy::default(),
         )
         .await?;
     let outer = PartId::root();

@@ -19,7 +19,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(bytes, "docx", HiddenContentPolicy::default())
+        .decode(bytes, "docx", &HiddenContentPolicy::default())
         .await?;
 
     let orchestrator = Orchestrator::new()
@@ -66,7 +66,7 @@ a compiler warning.
 
 Parts in a modality with no pipeline are left untouched. The document
 properties and comments are removed at decode by default (see
-[Hidden content](hidden-content.md)); [Metadata](metadata.md) shows how to
+[Hidden content](hidden-content.md)); [Properties](metadata.md) shows how to
 redact properties field by field instead.
 
 ## Many documents

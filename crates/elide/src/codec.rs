@@ -6,14 +6,17 @@
 //! container. The codec *contracts* come from [`elide_codec`]; the
 //! [`FormatRegistry`] that assembles the handlers comes from [`elide_format`].
 //!
-//! Every decode takes a [`HiddenContentPolicy`]: hidden content (metadata,
-//! comments and revisions, previews, scripts, external references) is stripped
-//! before detection runs, every document embedded in the decoded one is handled
-//! under the same policy, and every encode checks the output still carries
-//! none.
+//! Every decode takes a [`HiddenContentPolicy`]: what to do with each class of
+//! hidden content (document properties, comments and revisions, previews,
+//! scripts, external references). Each format resolves it against the classes
+//! it can surface: a class it strips is gone before detection runs, a class it
+//! keeps is surfaced to detection and redacted, and anything it cannot keep is
+//! stripped and reported as such. Every document embedded in the decoded one is
+//! handled under the same policy, and every encode checks the output carries
+//! nothing it stripped.
 //!
 //! [`FormatRegistry`]: elide_format::FormatRegistry
-//! [`HiddenContentPolicy`]: crate::redaction::HiddenContentPolicy
+//! [`HiddenContentPolicy`]: crate::content::HiddenContentPolicy
 
 // The codec contract: the document/stream types and the loader/native-document
 // traits a format implements, plus the `ContentData` its `decode`/`encode`

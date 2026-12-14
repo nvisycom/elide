@@ -52,7 +52,7 @@ use elide::prelude::*;
 # #[tokio::main]
 # async fn main() -> Result<()> {
 # let mut document = FormatRegistry::with_builtin()
-#     .decode("mail a@b.com now", "txt", HiddenContentPolicy::default())
+#     .decode("mail a@b.com now", "txt", &HiddenContentPolicy::default())
 #     .await?;
 # let mut stream = document
 #     .stream_mut::<Text>("body")

@@ -1,144 +1,287 @@
-//! The entities a stream's flagged hidden content makes: the items its format
-//! labels (metadata fields, comments, their authors, tracked deletions), made
-//! entities as the document's [`HiddenContentPolicy`] says, before and beside
-//! any recognizer, and the rule that removes them when no caller rule says how.
+//! Hidden content selected by what it is, and the rule that erases it.
+//!
+//! A format surfaces hidden content it keeps as a stream of its class, or as
+//! segments (chunks) of their own class, each labelled when the format knows
+//! what the whole segment is. The document's [`EffectiveContentPolicy`] then
+//! decides which segments are entities, the same way whatever the modality:
+//!
+//! - under [`Flag`](ContentDisposition::Flag), every segment of the class,
+//!   labelled by its own label or its class's reserved label;
+//! - under [`Scan`](ContentDisposition::Scan), each labelled segment whose label
+//!   the scope's catalog declares, since the label is what the segment is,
+//!   whatever a recognizer finds in it;
+//! - visible content, and content of a class stripped at decode, makes none.
+//!
+//! The selection reads the chunks the analyzer reads, once: a [`Selecting`]
+//! stream hands them on to it.
 
-use std::any::{Any, TypeId};
+use std::cell::Cell;
 
-use elide_codec::{FlaggedItem, TypedStream};
+use elide_codec::TypedStream;
 use elide_core::audit::recognition::Flagged;
-use elide_core::entity::Entity;
-use elide_core::modality::Modality;
-use elide_core::modality::metadata::Metadata;
+use elide_core::content::{ContentClass, ContentDisposition, EffectiveContentPolicy};
+use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::text::Text;
-use elide_core::primitive::{ComponentId, Confidence};
+use elide_core::modality::{Chunk, ChunkReader, Modality, repeated_id};
+use elide_core::primitive::Confidence;
 use elide_core::recognition::Scope;
-use elide_core::redaction::{Attribution, Disposition, HiddenContentPolicy, Operator};
+use elide_core::redaction::{Attribution, Operator};
 use elide_core::{Error, Result};
 use elide_redaction::operators::Remove;
 use elide_redaction::{MatchContext, Rule};
 
-/// The attribution the [`erase_rule`] records on what it erases.
+/// The attribution the erase rule records on what it erases.
 const FLAGGED_ATTRIBUTION: &str = "flagged-hidden-content";
 
-/// The rule a pipeline's anonymizer ends in: remove each flagged entity no
-/// earlier rule covers.
+/// How a modality erases flagged hidden content no caller rule covers.
 ///
-/// A flagged item is hidden content the policy chose to redact, so it is not
-/// kept merely because the caller's rules name none of its labels. A caller
-/// rule matching it still wins, [`Keep`] included. Only text and metadata
-/// streams flag items, so only their modalities have the rule; [`entities`]
-/// refuses an item flagged in any other.
+/// Every pipeline's anonymizer ends in its modality's [`erase_rule`], so a
+/// flagged segment is hidden content the policy chose to redact, not kept
+/// merely because the caller's rules name none of its labels. A caller rule
+/// matching it still wins, [`Keep`] included. Text, a table, and audio remove
+/// it; an image, which cannot lose its pixels, covers it. A modality with no
+/// rule, the default, would keep it unredacted, so flagging content in it is
+/// refused.
 ///
+/// [`erase_rule`]: Self::erase_rule
 /// [`Keep`]: elide_redaction::operators::Keep
-pub(crate) fn erase_rule<M: Modality>() -> Option<Rule<M>> {
-    let rule: Box<dyn Any> = if TypeId::of::<M>() == TypeId::of::<Text>() {
-        Box::new(removing::<Text>())
-    } else if TypeId::of::<M>() == TypeId::of::<Metadata>() {
-        Box::new(removing::<Metadata>())
-    } else {
-        return None;
-    };
-    rule.downcast::<Rule<M>>().ok().map(|rule| *rule)
+pub trait EraseFlagged: Modality {
+    /// The rule erasing each flagged entity no earlier rule covers.
+    ///
+    /// It matches an entity whose trail [is flagged]; `None` for a modality
+    /// with no operator that erases a whole segment.
+    ///
+    /// [is flagged]: elide_core::audit::AuditLog::is_flagged
+    fn erase_rule() -> Option<Rule<Self>> {
+        None
+    }
 }
 
-/// The rule removing each flagged entity of modality `M`.
-fn removing<M: Modality>() -> Rule<M>
-where
-    Remove: Operator<M>,
-{
+impl EraseFlagged for Text {
+    fn erase_rule() -> Option<Rule<Self>> {
+        Some(erasing(Remove))
+    }
+}
+
+#[cfg(feature = "tabular")]
+impl EraseFlagged for elide_core::modality::tabular::Tabular {
+    fn erase_rule() -> Option<Rule<Self>> {
+        Some(erasing(Remove))
+    }
+}
+
+#[cfg(feature = "audio")]
+impl EraseFlagged for elide_audio::modality::Audio {
+    fn erase_rule() -> Option<Rule<Self>> {
+        Some(erasing(Remove))
+    }
+}
+
+#[cfg(feature = "image")]
+impl EraseFlagged for elide_image::modality::Image {
+    fn erase_rule() -> Option<Rule<Self>> {
+        Some(erasing(elide_redaction::operators::Cover::default()))
+    }
+}
+
+/// The rule erasing each flagged entity of modality `M` with `operator`.
+fn erasing<M: Modality>(operator: impl Operator<M> + 'static) -> Rule<M> {
     Rule::predicate(
         |cx: &MatchContext<'_, M>| cx.entity.audit().is_flagged(),
-        Remove,
+        operator,
     )
     .because(Attribution::freeform(FLAGGED_ATTRIBUTION))
 }
 
-/// One entity per item `stream` flags that `policy` selects.
+/// A stream as the analyzer reads it, its chunks read at most once.
 ///
-/// Under [`FlagEverything`] every item is selected. Under [`ScanAsContent`] an
-/// item of a metadata stream is selected when the scope's catalog declares its
-/// label, since its label is what the field is, whatever a recognizer finds in
-/// its value; an item of a text stream is not, since recognizers scan it like
-/// body text.
+/// The chunks the selection read are handed to the analyzer, so the stream is
+/// not read again.
+pub(super) struct Selecting<'a, 's, M: Modality> {
+    stream: &'a TypedStream<'s, M>,
+    read: Cell<Option<Vec<Chunk<M>>>>,
+}
+
+impl<M: Modality> ChunkReader<M> for Selecting<'_, '_, M> {
+    fn chunks(&self) -> Result<Vec<Chunk<M>>> {
+        match self.read.take() {
+            Some(chunks) => Ok(chunks),
+            None => self.stream.chunks(),
+        }
+    }
+
+    fn lift(&self, chunk: &Chunk<M>, entity: Entity<M>) -> Option<Entity<M>> {
+        self.stream.lift(chunk, entity)
+    }
+}
+
+/// `stream` as the analyzer reads it, and one entity per segment of it that
+/// `policy` selects, each covering the whole segment where it is in the
+/// stream.
+///
+/// A segment is present or it is not, nothing probabilistic to weigh, so each
+/// entity carries [`Confidence::MAX`].
 ///
 /// # Errors
 ///
-/// [`ErrorKind::CapabilityUnavailable`] if a selected item's modality has no
-/// [`erase_rule`], so it would be kept unredacted.
+/// - Returns the stream's decode error.
+/// - [`ErrorKind::MalformedInput`] if two segments share an id: a redaction or
+///   a review addressing one by its id would reach the other.
+/// - [`ErrorKind::CapabilityUnavailable`] if a segment is selected in a
+///   modality with no [`erase_rule`](EraseFlagged::erase_rule), so it would be
+///   kept unredacted.
 ///
-/// [`FlagEverything`]: Disposition::FlagEverything
-/// [`ScanAsContent`]: Disposition::ScanAsContent
 /// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
-pub(crate) fn entities<M: Modality>(
-    stream: &TypedStream<'_, M>,
+/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+pub(super) fn select<'a, 's, M: EraseFlagged>(
+    stream: &'a TypedStream<'s, M>,
     scope: &Scope,
-    policy: HiddenContentPolicy,
-) -> Result<Vec<Entity<M>>> {
+    policy: EffectiveContentPolicy,
+) -> Result<(Selecting<'a, 's, M>, Vec<Entity<M>>)> {
+    let class = stream.class();
+    // Nothing to select, so the analyzer reads the stream itself: the policy
+    // keeps no hidden content, or the stream is visible content of a modality
+    // whose chunks never say otherwise.
+    if !policy.keeps_hidden() || (class.is_visible() && !M::SEGMENTED) {
+        let selecting = Selecting {
+            stream,
+            read: Cell::new(None),
+        };
+        return Ok((selecting, Vec::new()));
+    }
     let flagged_by = stream.id();
-    let entities: Vec<_> = stream
-        .flagged()?
-        .into_iter()
-        .filter(|item| selects(policy, scope, item))
-        .map(|item| entity(&flagged_by, item))
+    let chunks = stream.chunks()?;
+    if let Some(twice) = repeated_id(chunks.iter().filter_map(|chunk| chunk.id.as_deref())) {
+        return Err(Error::malformed(format!(
+            "{flagged_by} names two segments `{twice}`"
+        )));
+    }
+    let entities: Vec<_> = chunks
+        .iter()
+        .filter_map(|chunk| {
+            let class = chunk.class_in(class);
+            let label = selected(policy, scope, class, chunk.label.as_ref())?;
+            let location = stream
+                .locate(chunk, M::segment_location(chunk))
+                .unwrap_or_else(|| chunk.location.clone());
+            let mut flagged = Flagged::new(flagged_by.clone(), label, location, class);
+            if let Some(id) = &chunk.id {
+                flagged = flagged.with_segment(id.clone());
+            }
+            Some(Entity::new(Confidence::MAX, flagged))
+        })
         .collect();
-    if !entities.is_empty() && erase_rule::<M>().is_none() {
+    if !entities.is_empty() && M::erase_rule().is_none() {
         return Err(Error::capability_unavailable(format!(
-            "{flagged_by} flags hidden content in {}, which has no rule to remove it",
+            "{flagged_by} flags hidden content in {}, which has no rule to erase it",
             M::NAME
         )));
     }
-    Ok(entities)
+    let selecting = Selecting {
+        stream,
+        read: Cell::new(Some(chunks)),
+    };
+    Ok((selecting, entities))
 }
 
-/// Whether `policy` makes `item` an entity.
-fn selects<M: Modality>(policy: HiddenContentPolicy, scope: &Scope, item: &FlaggedItem<M>) -> bool {
-    match policy.disposition(item.kind) {
-        Some(Disposition::FlagEverything) => true,
-        Some(Disposition::ScanAsContent) => {
-            TypeId::of::<M>() == TypeId::of::<Metadata>() && scope.catalog.contains(&item.label)
-        }
-        Some(Disposition::KeepOnlyEssential) | None => false,
+/// The label a segment of `class`, labelled `label` by its format, is an
+/// entity of under `policy`, or `None` when it is not one.
+fn selected(
+    policy: EffectiveContentPolicy,
+    scope: &Scope,
+    class: ContentClass,
+    label: Option<&LabelRef>,
+) -> Option<LabelRef> {
+    if class.is_visible() {
+        return None;
     }
-}
-
-/// The entity for `item`, attributed to the stream `flagged_by` that flagged
-/// it.
-///
-/// A flagged item is present or it is not, nothing probabilistic to weigh, so
-/// the entity carries [`Confidence::MAX`].
-fn entity<M: Modality>(flagged_by: &ComponentId, item: FlaggedItem<M>) -> Entity<M> {
-    Entity::new(
-        Confidence::MAX,
-        Flagged::new(
-            flagged_by.clone(),
-            item.label.clone(),
-            item.location.clone(),
-            item.kind,
-        ),
-    )
+    match policy.disposition(class) {
+        ContentDisposition::Flag => Some(label.cloned().unwrap_or_else(|| class.label())),
+        ContentDisposition::Scan => label.filter(|label| scope.catalog.contains(label)).cloned(),
+        ContentDisposition::Strip => None,
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use elide_core::modality::Modality;
-    use elide_core::modality::metadata::Metadata;
-    use elide_core::modality::text::Text;
-    #[cfg(feature = "image")]
-    use elide_image::modality::Image;
+    use elide_core::content::{ContentCategory, HiddenContentPolicy};
+    use elide_core::entity::LabelCatalog;
 
-    use super::erase_rule;
+    use super::*;
 
-    fn has_rule<M: Modality>() -> bool {
-        erase_rule::<M>().is_some()
+    fn has_rule<M: EraseFlagged>() -> bool {
+        M::erase_rule().is_some()
     }
 
-    /// Only the modalities whose streams flag items have the rule.
     #[test]
-    fn text_and_metadata_have_the_erase_rule() {
+    fn every_modality_that_can_erase_has_the_rule() {
         assert!(has_rule::<Text>());
-        assert!(has_rule::<Metadata>());
+        #[cfg(feature = "tabular")]
+        assert!(has_rule::<elide_core::modality::tabular::Tabular>());
         #[cfg(feature = "image")]
-        assert!(!has_rule::<Image>());
+        assert!(has_rule::<elide_image::modality::Image>());
+        #[cfg(feature = "audio")]
+        assert!(has_rule::<elide_audio::modality::Audio>());
+    }
+
+    fn resolved(policy: &HiddenContentPolicy) -> EffectiveContentPolicy {
+        policy.resolve(|_| true)
+    }
+
+    #[test]
+    fn a_flagged_class_selects_every_segment_by_its_label_or_its_class() {
+        let policy = resolved(
+            &HiddenContentPolicy::default()
+                .with_category(ContentCategory::Metadata, ContentDisposition::Flag),
+        );
+        let scope = Scope::default();
+        let person = LabelRef::from("person_name");
+        assert_eq!(
+            selected(policy, &scope, ContentClass::Properties, Some(&person)),
+            Some(person)
+        );
+        assert_eq!(
+            selected(policy, &scope, ContentClass::Properties, None),
+            Some(ContentClass::Properties.label())
+        );
+        assert_eq!(selected(policy, &scope, ContentClass::Comment, None), None);
+    }
+
+    #[test]
+    fn a_scanned_class_selects_a_segment_whose_label_the_catalog_declares() {
+        let policy = resolved(
+            &HiddenContentPolicy::default()
+                .with_class(ContentClass::Comment, ContentDisposition::Scan),
+        );
+        let person = LabelRef::from("person_name");
+        let empty = Scope::default();
+        assert_eq!(
+            selected(policy, &empty, ContentClass::Comment, Some(&person)),
+            None
+        );
+        let declared = Scope::default().with_catalog(LabelCatalog::with_builtins());
+        assert_eq!(
+            selected(policy, &declared, ContentClass::Comment, Some(&person)),
+            Some(person)
+        );
+        assert_eq!(
+            selected(policy, &declared, ContentClass::Comment, None),
+            None
+        );
+    }
+
+    #[test]
+    fn visible_content_is_never_flagged() {
+        let policy = resolved(&HiddenContentPolicy::default());
+        let person = LabelRef::from("person_name");
+        assert_eq!(
+            selected(
+                policy,
+                &Scope::default(),
+                ContentClass::FormField,
+                Some(&person)
+            ),
+            None
+        );
     }
 }

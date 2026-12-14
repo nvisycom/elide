@@ -13,10 +13,9 @@ and this project adheres to
 #### Toolkit
 
 - Multimodal detection-and-redaction toolkit for PII/PHI across text, tabular
-  data, document metadata, images, and audio
+  data, images, and audio, and the hidden content documents carry
 - The `elide` facade always carries the document pipeline: the orchestrator,
-  reports and review, the format registry, serde, and the text and metadata
-  modalities. Features add recognizers, modalities, formats, operators, and
+  reports and review, the format registry, serde, and the text modality. Features add recognizers, modalities, formats, operators, and
   backend decorators
 - The `Orchestrator` sits at the crate root; what it produces lives in
   `report`, `review`, and `certificate`, and the `Schema` that reads any of it
@@ -300,8 +299,8 @@ and this project adheres to
   where a type's, field's, or variant's rustdoc is written for Rust, it
   carries its own description, in wire names
 - An `Artifacts` holds only parts that were enriched or restored. A
-  modality with nothing to enrich (metadata) has `NoArtifact`, a type with no
-  values, so it never has an entry. `Artifacts::is_empty` tells whether a
+  modality with nothing to enrich has `NoArtifact`, a type with no values, so
+  it never has an entry. `Artifacts::is_empty` tells whether a
   set holds any part without serializing it
 - Every `Report` has an id, a UUIDv7 minted when it is created and kept across
   reviews and round trips, so two reports with the same findings never share
@@ -344,28 +343,51 @@ and this project adheres to
 
 #### Hidden content
 
-- Every codec handles hidden content at decode, under a per-document
-  `HiddenContentPolicy` whose metadata and collaboration `Disposition` is
-  `KeepOnlyEssential` (the default), `ScanAsContent`, or `FlagEverything`.
-  Previews, external references, active content, and editor fingerprints are
-  always stripped, every encode checks the output carries none, and a
-  document with structure its codec does not recognize is refused
-- `FlagEverything` makes every item a format labels an entity whatever the
-  catalog declares: each metadata field, each office comment, comment or
-  revision author, and tracked deletion, each markup comment, and each HTML
-  `<meta>` field, recorded as a `Flagged` audit event naming its kind
-- Every stripped item is recorded on the `Report` (`parts().stripped()`) by part,
-  item, and count in the format-neutral `HiddenContent` vocabulary
-- Metadata is a modality of its own (`Metadata`): an image's EXIF and an
-  office document's core, app, and custom properties are keyed text fields
-  that each codec labels by its format's schema. Every orchestrator drives
-  them with no recognizer: a field whose label the request's catalog declares
-  is redacted by that label alone. A caller's `Analyzer<Metadata>` adds
-  recognizers that read each value, so a finding inside a free-text field is
-  spliced out and the rest kept; a field left blank is removed
-- Under `ScanAsContent` an image keeps only the EXIF tags a surfaced field is
-  read from, and an EXIF tag goes with its group when another of the group is
-  redacted
+- Every piece of content has a `ContentClass` (`body`, `properties`,
+  `comment`, `revision`, `script`, `thumbnail`, ...), named by what it is
+  rather than the format that carries it, in a `ContentCategory` (`visible`,
+  `metadata`, `collaboration`, `remnant`, `preview`, `reference`, `active`,
+  `trace`, `embedded`), all in `elide::content`. Visible content is always
+  scanned; a per-document `HiddenContentPolicy` sets each hidden category or
+  class to a `ContentDisposition`: `Strip` (the default), `Scan`, or `Flag`
+- Each format declares the classes it can surface (`Format::with_surfaces`),
+  every format surfacing its body, and the policy is resolved against them
+  at decode into an
+  `EffectiveContentPolicy`, the only policy a format reads: what it cannot
+  keep, and anything that runs, signs, or no codec reads, is stripped
+  whatever was asked. Every encode checks the output carries nothing the
+  effective policy strips, and a document with structure its codec does not
+  recognize is refused
+- Kept hidden content is a stream of its class, or segments (chunks) of
+  their own class, each optionally named by an id (`dc:creator`,
+  `GPSLatitude`) and labelled by what it holds. Under `Scan` it is detected
+  like visible content, and a labelled segment whose label the catalog
+  declares is an entity too; under `Flag` every segment is an entity whatever
+  the catalog declares, labelled by its label or its class's reserved
+  `hidden:<class>` label, recorded as a `Flagged` audit event naming its
+  class and segment. A segment redacted whole removes the unit it stands
+  for: the property, tag, header, comment, or tracked deletion
+- A document's properties are text: an image's EXIF fields, an office
+  document's core, app, and custom properties, a PDF's document information
+  and XMP, an audio file's ID3 and RIFF INFO tags, and an HTML page's
+  `<meta>` fields are a text stream of class `properties`, one segment per
+  field, redacted by the text pipeline
+- Every stripped item is recorded on the `Report` (`parts().stripped()`) by
+  part, class, count, and who stripped it (`StrippedBy::Policy` or
+  `StrippedBy::Format`), and each part by its class (`parts().class(id)`,
+  `Part::class`), written on the part's entry as `class`, left out for the
+  body
+- Hidden content the policy keeps in a stream no registered pipeline
+  analyzes is refused rather than passed through
+- A document's source digest counts its policy by what it asks of each
+  class, so two policies written apart that ask the same digest alike
+- A modality says whether its chunks are segments (`Modality::SEGMENTED`)
+  and where a whole segment is (`Modality::segment_location`); a modality an
+  orchestrator registers says how flagged content in it is erased
+  (`EraseFlagged`), which `SerdeModality` requires
+- When an image's properties are kept, only the EXIF tags a surfaced field is
+  read from stay, and an EXIF tag goes with its group when another of the
+  group is redacted; a kept thumbnail is rebuilt from the redacted pixels
 - PDF: decode rebuilds the document, copying only what draws its pages, its
   internal links, and its attached files: page content is re-encoded through
   the operator set (hidden layers, marked-content property lists, inline
@@ -407,8 +429,10 @@ and this project adheres to
   deep, and an encode naming a part the document never surfaced are refused
   rather than passed through. The output is untagged (its structure tree
   carried alternate text), and embedded font programs are copied as stored.
-  Metadata and collaboration content are stripped and recorded whatever the
-  `HiddenContentPolicy` asks
+  Its document information and XMP are kept as properties when the policy
+  keeps them, the XMP rewritten without identifiers, and its outline is kept
+  and redacted as navigation; form fields, alternate text, and annotations
+  are stripped and recorded
 - PDF: every stream a redaction rewrites (page content, a form, a
   `/ToUnicode` CMap) is stored compressed where that makes it smaller, as
   the rebuild stores the rest

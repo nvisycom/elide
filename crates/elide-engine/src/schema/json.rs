@@ -1,6 +1,7 @@
-//! The JSON schema of a [`Report`], a [`Review`], and an [`Artifacts`], built
-//! from the modalities a [`Schema`] reads, so a schema never advertises a part
-//! its registry rejects or leaves out one it reads.
+//! The JSON schema of a [`Report`], a [`Review`], and an [`Artifacts`].
+//!
+//! It is built from the modalities a [`Schema`] reads, so a schema never
+//! advertises a part its registry rejects or leaves out one it reads.
 //!
 //! All three serialize through a hand-written `Serialize` (their parts are
 //! type-erased), so schemars cannot derive these. All three share the
@@ -44,9 +45,9 @@ use std::borrow::Cow;
 use std::marker::PhantomData;
 
 use elide_core::audit::AuditDigest;
+use elide_core::content::{ContentCategory, ContentClass, HiddenContentPolicy, StrippedBy};
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::NoArtifact;
-use elide_core::redaction::{HiddenContent, HiddenContentKind, HiddenContentPolicy};
 use schemars::{JsonSchema, Schema as Json, SchemaGenerator, json_schema};
 use serde_json::{Map, Value};
 
@@ -90,6 +91,9 @@ trait Carries<M: SerdeModality> {
     const FORM: &'static str;
     /// The field the entry carries.
     const FIELD: &'static str;
+    /// Whether the entry says what its part's content is, as `class`, left
+    /// out for the body.
+    const CLASSED: bool = false;
 
     /// The schema of [`FIELD`].
     ///
@@ -101,6 +105,7 @@ trait Carries<M: SerdeModality> {
 enum ReportPart {}
 
 impl<M: SerdeModality> Carries<M> for ReportPart {
+    const CLASSED: bool = true;
     const FIELD: &'static str = "entities";
     const FORM: &'static str = "Report";
 
@@ -163,7 +168,7 @@ impl<F: Carries<M>, M: SerdeModality> JsonSchema for Arm<F, M> {
     }
 
     fn json_schema(generator: &mut SchemaGenerator) -> Json {
-        json_schema!({
+        let mut schema = json_schema!({
             "type": "object",
             "properties": {
                 "id": generator.subschema_for::<PartId>(),
@@ -171,7 +176,17 @@ impl<F: Carries<M>, M: SerdeModality> JsonSchema for Arm<F, M> {
                 (F::FIELD): F::field(generator),
             },
             "required": ["id", "modality", F::FIELD],
-        })
+        });
+        if F::CLASSED {
+            let class = generator.subschema_for::<ContentClass>().to_value();
+            if let Some(properties) = schema
+                .get_mut("properties")
+                .and_then(serde_json::Value::as_object_mut)
+            {
+                properties.insert("class".to_owned(), class);
+            }
+        }
+        schema
     }
 }
 
@@ -322,11 +337,12 @@ impl JsonSchema for StrippedItem {
             "type": "object",
             "properties": {
                 "id": generator.subschema_for::<PartId>(),
-                "kind": generator.subschema_for::<HiddenContentKind>(),
-                "item": generator.subschema_for::<HiddenContent>(),
+                "category": generator.subschema_for::<ContentCategory>(),
+                "class": generator.subschema_for::<ContentClass>(),
                 "count": { "type": "integer", "minimum": 1 },
+                "stripped_by": generator.subschema_for::<StrippedBy>(),
             },
-            "required": ["id", "kind", "item", "count"],
+            "required": ["id", "category", "class", "count", "stripped_by"],
         })
     }
 }
@@ -404,12 +420,11 @@ impl JsonSchema for Artifacts {
 #[cfg(test)]
 mod tests {
     use elide_core::modality::Modality;
-    use elide_core::modality::metadata::Metadata;
     use elide_core::modality::text::{Text, Tokens};
     use schemars::generate::SchemaSettings;
 
     use super::*;
-    use crate::report::test_support::{SOURCE, doc};
+    use crate::report::test_support::{Keyed, SOURCE, doc};
     use crate::schema::StoredSchema;
 
     /// The `parts` union of `T`'s schema as `registry` describes it, with the
@@ -478,21 +493,21 @@ mod tests {
             definitions.contains_key("TextReportPart"),
             "{definitions:#?}"
         );
-        assert!(!definitions.contains_key("MetadataReportPart"));
+        assert!(!definitions.contains_key("KeyedReportPart"));
 
-        let both = text.with_modality::<Metadata>();
+        let both = text.with_modality::<Keyed>();
         let (union, _) = parts_union::<Review>(&both, SchemaSettings::draft2020_12());
         let mapping = union["discriminator"]["mapping"].as_object().unwrap();
-        assert_eq!(mapping.keys().collect::<Vec<_>>(), ["metadata", "text"]);
+        assert_eq!(mapping.keys().collect::<Vec<_>>(), ["keyed", "text"]);
     }
 
     /// A modality with nothing to enrich has no artifact arm, so a generated
-    /// client sees no metadata entry in an artifact set.
+    /// client sees no entry for it in an artifact set.
     #[test]
     fn a_modality_with_nothing_to_enrich_has_no_artifact_arm() {
         let registry = Schema::new()
             .with_modality::<Text>()
-            .with_modality::<Metadata>();
+            .with_modality::<Keyed>();
         let (union, definitions) =
             parts_union::<Artifacts>(&registry, SchemaSettings::draft2020_12());
         let mapping = union["discriminator"]["mapping"].as_object().unwrap();
@@ -527,6 +542,8 @@ mod tests {
 
             const NAME: &'static str = "notes";
         }
+
+        impl crate::EraseFlagged for Notes {}
 
         let set = Artifacts::new(SOURCE).insert_part::<Notes>(doc(), Tokens::default());
         let json = serde_json::to_value(&set).unwrap();

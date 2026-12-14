@@ -1,6 +1,7 @@
-//! [`ReviewPolicy`]: which reviewer edits an orchestrator accepts, the
-//! [`ProposedEdit`] it judges, and the standard policies, [`Protect`] and
-//! [`RequireReason`], combined with [`and`].
+//! [`ReviewPolicy`]: which reviewer edits an orchestrator accepts.
+//!
+//! Also the [`ProposedEdit`] it judges, and the standard policies, [`Protect`]
+//! and [`RequireReason`], combined with [`and`].
 //!
 //! [`and`]: ReviewPolicy::and
 
