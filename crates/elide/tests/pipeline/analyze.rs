@@ -219,10 +219,10 @@ async fn each_recognizer_is_calibrated_on_its_own() {
     );
 }
 
-/// Reconciliation keeps a nesting, so an out-of-catalog `IBAN` containing an
-/// in-catalog `DRIVERS_LICENSE` match does not take it down when the catalog
-/// culls the `IBAN`: nothing the caller asked for is dropped in favor of
-/// something they did not.
+/// Neither reconciliation nor subsumption lets an out-of-catalog `IBAN` take
+/// the in-catalog `DRIVERS_LICENSE` match it contains down with it when the
+/// catalog culls the `IBAN`: nothing the caller asked for is dropped in favor
+/// of something they did not.
 #[tokio::test]
 async fn an_out_of_catalog_container_subsumes_nothing() {
     let recognizer = MockRecognizer::new(vec![
@@ -241,6 +241,7 @@ async fn an_out_of_catalog_container_subsumes_nothing() {
         .with_recognizer(recognizer)
         .with_layer(FuseLayer::max())
         .with_layer(ReconcileLayer::structural())
+        .with_layer(SubsumeLayer::new())
         .with_layer(ThresholdLayer::default());
 
     let scope = Scope::new().with_catalog(catalog);
