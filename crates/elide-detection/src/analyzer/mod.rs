@@ -5,7 +5,7 @@
 //! `with_*` builders; the `analyze*` entries run three phases in order: enrich
 //! (sequential), recognize (concurrent), reduce (the layers, then the catalog),
 //! returning the findings, with what the reduction dropped kept beside them,
-//! suppressed, so their trails say why, but what a [`Discard`] layer leaves
+//! suppressed, so their trails say why, but what a [`DiscardLayer`] leaves
 //! out.
 //!
 //! Streamed sources, one or many, run through one engine, [`analyze_streams`]:
@@ -19,13 +19,14 @@
 //! type lives in [`analysis`].
 //!
 //! [`Layer`]: crate::layer::Layer
-//! [`Discard`]: crate::filter::Discard
+//! [`DiscardLayer`]: crate::filter::DiscardLayer
 //! [`analyze_streams`]: Analyzer::analyze_streams
 //! [`analyze_stream`]: Analyzer::analyze_stream
 //! [`analyze`]: Analyzer::analyze
 
 mod analysis;
 
+use std::iter;
 use std::sync::Arc;
 
 #[cfg(doc)]
@@ -40,8 +41,7 @@ use futures::future;
 
 pub use self::analysis::Analysis;
 use crate::batch::expect_one_per_input;
-use crate::layer::filter::CatalogFilter;
-use crate::layer::overlap::SubsumeLayer;
+use crate::layer::filter::CatalogLayer;
 use crate::layer::{self, Layer};
 
 /// The find engine: enrichers, recognizers, and layers, in one call.
@@ -51,11 +51,7 @@ use crate::layer::{self, Layer};
 /// in the order it should run. [`analyze`] runs the three phases and returns an
 /// [`Analysis`] carrying the reconciled entities, and every entity a layer or
 /// the request's catalog dropped, suppressed by a [`Dropped`] event on its
-/// trail, but what a [`Discard`] layer leaves out.
-///
-/// After the layers and the catalog, it drops each finding nested in a kept
-/// one that subsumes it, with a [`SubsumeLayer`] ([`with_subsume`] sets its
-/// margin).
+/// trail, but what a [`DiscardLayer`] leaves out.
 ///
 /// ```ignore
 /// let analysis = Analyzer::new()
@@ -70,9 +66,7 @@ use crate::layer::{self, Layer};
 /// let found = analysis.entities.iter().filter(|entity| !entity.is_dropped());
 /// ```
 ///
-/// [`Discard`]: crate::filter::Discard
-/// [`SubsumeLayer`]: crate::overlap::SubsumeLayer
-/// [`with_subsume`]: Analyzer::with_subsume
+/// [`DiscardLayer`]: crate::filter::DiscardLayer
 /// [`with_enricher`]: Analyzer::with_enricher
 /// [`with_recognizer`]: Analyzer::with_recognizer
 /// [`with_layer`]: Analyzer::with_layer
@@ -81,7 +75,6 @@ pub struct Analyzer<M: Modality> {
     enrichers: Vec<Arc<dyn DynEnricher<M>>>,
     recognizers: Vec<Arc<dyn DynRecognizer<M>>>,
     layers: Vec<Arc<dyn Layer<M>>>,
-    subsume: SubsumeLayer,
 }
 
 impl<M: Modality> Analyzer<M> {
@@ -91,7 +84,6 @@ impl<M: Modality> Analyzer<M> {
             enrichers: Vec::new(),
             recognizers: Vec::new(),
             layers: Vec::new(),
-            subsume: SubsumeLayer::new(),
         }
     }
 
@@ -118,16 +110,6 @@ impl<M: Modality> Analyzer<M> {
     #[must_use]
     pub fn with_layer<L: Layer<M> + 'static>(mut self, layer: L) -> Self {
         self.layers.push(Arc::new(layer));
-        self
-    }
-
-    /// Replace the [`SubsumeLayer`] run after every layer and the catalog
-    /// (by default, at a margin of `0`).
-    ///
-    /// [`SubsumeLayer`]: crate::overlap::SubsumeLayer
-    #[must_use]
-    pub fn with_subsume(mut self, subsume: SubsumeLayer) -> Self {
-        self.subsume = subsume;
         self
     }
 
@@ -351,22 +333,22 @@ impl<M: Modality> Analyzer<M> {
         Analysis::new(entities).with_artifact(subject.artifact().cloned())
     }
 
-    /// Run the layers over `entities`, then the [`CatalogFilter`], then the
-    /// [`SubsumeLayer`], innermost: the survivors, then everything dropped, the
-    /// outermost layer's first, each with a [`Dropped`] event naming the layer
-    /// that dropped it, but what a [`Discard`] layer leaves out.
+    /// Run the layers over `entities`, then the [`CatalogLayer`], innermost:
+    /// the survivors, then everything dropped, the outermost layer's first,
+    /// each with a [`Dropped`] event naming the layer that dropped it, but what
+    /// a [`DiscardLayer`] leaves out.
     ///
-    /// Subsumption runs last, over what everything else kept, so a finding is
-    /// only dropped as subsumed in favor of one the analysis keeps.
+    /// The catalog runs last, so the layers settle every finding, whatever its
+    /// label, before the output is restricted to what the request declares.
     ///
-    /// [`Discard`]: crate::filter::Discard
+    /// [`DiscardLayer`]: crate::filter::DiscardLayer
     fn reduce(&self, entities: Vec<Entity<M>>, ctx: &Context<'_>) -> Vec<Entity<M>> {
         let before = entities.len();
         let stack: Vec<&dyn Layer<M>> = self
             .layers
             .iter()
             .map(|layer| &**layer)
-            .chain([&CatalogFilter as &dyn Layer<M>, &self.subsume])
+            .chain(iter::once(&CatalogLayer as &dyn Layer<M>))
             .collect();
         let outcome = layer::run_stack(&stack, entities, ctx);
         tracing::debug!(
@@ -402,7 +384,7 @@ mod tests {
     use elide_core::{Component, ErrorKind};
 
     use super::*;
-    use crate::layer::filter::{Discard, ThresholdLayer};
+    use crate::layer::filter::{DiscardLayer, ThresholdLayer};
     use crate::layer::overlap::ReconcileLayer;
 
     /// A [`Text`] source over a fixed list of chunks, with the identity lift (a
@@ -596,7 +578,7 @@ mod tests {
     #[tokio::test]
     async fn a_discarding_analyzer_returns_only_the_findings() {
         let analysis = Analyzer::<Text>::new()
-            .with_layer(Discard::all())
+            .with_layer(DiscardLayer::all())
             .with_recognizer(recognizing())
             .with_layer(ThresholdLayer::default())
             .analyze_streams(
@@ -617,7 +599,7 @@ mod tests {
     #[tokio::test]
     async fn an_out_of_scope_drop_is_discarded_on_request() {
         let analysis = Analyzer::<Text>::new()
-            .with_layer(Discard::out_of_scope())
+            .with_layer(DiscardLayer::out_of_scope())
             .with_recognizer(recognizing())
             .with_layer(ThresholdLayer::default())
             .analyze_streams(
@@ -672,12 +654,12 @@ mod tests {
         // only after.
         let around = Analyzer::<Text>::new()
             .with_recognizer(recognizer())
-            .with_layer(Discard::out_of_scope())
+            .with_layer(DiscardLayer::out_of_scope())
             .with_layer(ReconcileLayer::structural());
         let inside = Analyzer::<Text>::new()
             .with_recognizer(recognizer())
             .with_layer(ReconcileLayer::structural())
-            .with_layer(Discard::out_of_scope());
+            .with_layer(DiscardLayer::out_of_scope());
         for analyzer in [around, inside] {
             let analysis = analyzer
                 .analyze(TextData::new("x".repeat(9)), &scope_for(&["PHONE"]))

@@ -9,13 +9,13 @@ use elide_core::modality::Modality;
 use elide_core::primitive::ConfidenceThreshold;
 use elide_core::recognition::Context;
 
-pub use self::discard::Discard;
+pub use self::discard::DiscardLayer;
 use super::{Layer, LayerOutput, Next, Outcome};
 
 /// The filtering stage: drop entities below a confidence threshold.
 ///
 /// Which labels are detected is the request's catalog, which the analyzer
-/// applies to its output with a [`CatalogFilter`]; this stage only drops the
+/// applies to its output with a [`CatalogLayer`]; this stage only drops the
 /// weak findings.
 #[derive(Debug, Clone, Copy, Component)]
 #[component(name = "threshold")]
@@ -59,16 +59,12 @@ impl<M: Modality> Layer<M> for ThresholdLayer {
 
 /// Drops entities whose label the request's catalog does not declare.
 ///
-/// The analyzer runs it as the output restriction, after the caller's layers
-/// and before its [`SubsumeLayer`], so an out-of-catalog finding never
-/// subsumes one the caller asked for.
-///
-/// [`SubsumeLayer`]: crate::overlap::SubsumeLayer
+/// The analyzer runs it as the output restriction, after the caller's layers.
 #[derive(Debug, Clone, Copy, Default, Component)]
 #[component(name = "catalog")]
-pub struct CatalogFilter;
+pub struct CatalogLayer;
 
-impl<M: Modality> Layer<M> for CatalogFilter {
+impl<M: Modality> Layer<M> for CatalogLayer {
     fn apply(&self, entities: Vec<Entity<M>>, ctx: &Context<'_>, next: Next<'_, M>) -> Outcome<M> {
         let mut output = LayerOutput::new();
         for entity in entities {
@@ -117,7 +113,7 @@ mod tests {
     fn an_undeclared_label_is_rejected_by_the_catalog() {
         let catalog: LabelCatalog = [Label::new("email_address", "email")].into_iter().collect();
         let scope = Scope::new().with_catalog(catalog);
-        let out = CatalogFilter.run_in(
+        let out = CatalogLayer.run_in(
             vec![entity("email_address", 0.9), entity("iban", 0.9)],
             &scope,
         );
@@ -130,7 +126,7 @@ mod tests {
         assert_eq!(*dropped.label(), LabelRef::new("iban"));
         assert_eq!(winner(dropped), None);
 
-        let none = CatalogFilter.run(vec![entity("email_address", 0.9), entity("iban", 0.9)]);
+        let none = CatalogLayer.run(vec![entity("email_address", 0.9), entity("iban", 0.9)]);
         assert!(none.kept().is_empty());
         assert_eq!(none.dropped().len(), 2);
     }

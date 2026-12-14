@@ -194,10 +194,9 @@ async fn split_pipeline_halves_detect_and_redact() -> Result<()> {
         .ok()
         .map(|part| part.entities())
         .expect("text content");
-    let found: Vec<_> = body.iter().filter(|e| !e.is_dropped()).collect();
-    assert!(!found.is_empty(), "the analyzer half detected entities");
+    assert!(!body.is_empty(), "the analyzer half detected entities");
     assert!(
-        found.iter().all(|e| e.is_redacted()),
+        body.iter().all(|e| e.is_redacted()),
         "the anonymizer half redacted them — both halves survived the merge",
     );
     Ok(())

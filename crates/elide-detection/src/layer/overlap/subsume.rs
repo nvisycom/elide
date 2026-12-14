@@ -19,10 +19,18 @@ use crate::layer::{Layer, LayerOutput, Next, Outcome};
 /// A contained finding more confident than its container is a finding of its
 /// own, and is kept. Two findings over the same extent are not a nesting.
 ///
-/// The analyzer runs it last, after every other layer and the catalog, so a
-/// container is a finding the analysis keeps: what it drops stays covered.
-/// Larger findings are settled first, so a finding nested in a subsumed one is
-/// weighed against what contains them both.
+/// Add it after the [`ReconcileLayer`], so a container has already survived
+/// its conflicts. Larger findings are settled first, so a finding nested in a
+/// subsumed one is weighed against what contains them both.
+///
+/// Each drop is a judgment that the contained finding is no finding of its
+/// own, as a threshold's is that a weak one is none: redaction follows it, and
+/// hides the contained text only if it hides the container. Where the judgment
+/// is wrong (a real postal code inside an address no rule redacts), the text
+/// is left as it is. Without this layer, the anonymizer redacts overlapping
+/// findings as one span, with the safest of their operators.
+///
+/// [`ReconcileLayer`]: super::ReconcileLayer
 #[derive(Debug, Clone, Copy, Default, Component)]
 #[component(name = "subsume")]
 pub struct SubsumeLayer {

@@ -10,8 +10,7 @@
 //!   [`Reconciler`]: keep both, contest, or resolve to a winner (by default,
 //!   [`CrossLabel`] overlaps).
 //!
-//! A third, [`SubsumeLayer`], drops a finding nested in a surviving one that
-//! subsumes it; the analyzer runs it last.
+//! A third, [`SubsumeLayer`], drops a finding nested in one that subsumes it.
 //!
 //! The [`Reconciler`]s, [`Structural`], [`Exclusive`], [`Permissive`], sit here
 //! at the root. The customization traits live in topic modules: [`group`]
@@ -204,8 +203,7 @@ mod tests {
     }
 
     /// A nesting is kept whatever the confidences: whether the container
-    /// subsumes what it contains is the analyzer's `SubsumeLayer`'s call, once
-    /// the container is known to survive.
+    /// subsumes what it contains is the `SubsumeLayer`'s call.
     #[test]
     fn structural_keeps_a_nesting_whatever_the_confidences() {
         let entities = vec![

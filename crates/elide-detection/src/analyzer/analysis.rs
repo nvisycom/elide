@@ -14,15 +14,15 @@ pub struct Analysis<M: Modality> {
     /// A dropped entity is [suppressed], so redaction leaves it alone; its
     /// trail holds a [`Dropped`] event naming the layer that dropped it and,
     /// for a lost overlap, the entity that won, which may be dropped too. A
-    /// [`Discard`] layer leaves some of them out, such as what the request's
+    /// [`DiscardLayer`] leaves some of them out, such as what the request's
     /// catalog drops, but for an entity a drop kept lost to, so a loser's
-    /// winner is always here. With [`Discard::all`] as the first layer, only
-    /// the findings are here.
+    /// winner is always here. With [`DiscardLayer::all`] as the first layer,
+    /// only the findings are here.
     ///
     /// [`Dropped`]: elide_core::audit::detection::Dropped
     /// [suppressed]: Entity::is_suppressed
-    /// [`Discard`]: crate::filter::Discard
-    /// [`Discard::all`]: crate::filter::Discard::all
+    /// [`DiscardLayer`]: crate::filter::DiscardLayer
+    /// [`DiscardLayer::all`]: crate::filter::DiscardLayer::all
     pub entities: Vec<Entity<M>>,
     /// The enrichment artifact the analysis produced (or was seeded with): the
     /// OCR `Layout` / STT `Transcription` the recognizers read. Carried out so

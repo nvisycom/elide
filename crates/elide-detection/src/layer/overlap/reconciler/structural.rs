@@ -28,8 +28,7 @@ pub enum OnConflict {
 /// treating every overlap as a contest:
 /// - **Nesting**, one location strictly inside the other (a postal code within
 ///   an address): keep both. Whether the container subsumes the contained
-///   entity is decided once the container is known to survive, by the
-///   analyzer's [`SubsumeLayer`].
+///   entity is a [`SubsumeLayer`]'s call.
 /// - **Incidental overlap**, they overlap but their [intersection-over-union]
 ///   is below `threshold`: two distinct findings that merely touch → keep both.
 /// - **Near-coincident**, the same extent or an IoU at or above `threshold`:

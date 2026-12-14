@@ -14,7 +14,7 @@
 //! [elide::detection::Layer]: elide::detection::Layer
 
 use elide::detection::Analyzer;
-use elide::detection::filter::{Discard, ThresholdLayer};
+use elide::detection::filter::{DiscardLayer, ThresholdLayer};
 use elide::detection::overlap::{Exclusive, FuseLayer, Permissive, ReconcileLayer, Structural};
 use elide::modality::Modality;
 use elide::primitive::ConfidenceThreshold;
@@ -226,9 +226,9 @@ impl Layer {
             LayerKind::CrossLabel(CrossLabelKind::Permissive { contesting: true }) => {
                 analyzer.with_layer(ReconcileLayer::new(Permissive::contesting()))
             }
-            LayerKind::Discard(DiscardKind::All) => analyzer.with_layer(Discard::all()),
+            LayerKind::Discard(DiscardKind::All) => analyzer.with_layer(DiscardLayer::all()),
             LayerKind::Discard(DiscardKind::OutOfScope) => {
-                analyzer.with_layer(Discard::out_of_scope())
+                analyzer.with_layer(DiscardLayer::out_of_scope())
             }
         }
     }

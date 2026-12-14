@@ -38,9 +38,9 @@ fate: keep it, reject it, or drop it in favor of another. A layer is a
 `Component`, and the analyzer records a `Dropped` event naming the layer's id,
 and the id of the finding it lost to, if any, on everything it drops. Dropped
 entities stay in `Analysis::entities`, suppressed so redaction leaves them
-alone, but what a `Discard` layer leaves out: all of them (`Discard::all()`),
-or one layer's (`Discard::out_of_scope()`, what the catalog drops), but for an
-entity a kept drop lost an overlap to.
+alone, but what a `DiscardLayer` leaves out: all of them
+(`DiscardLayer::all()`), or one layer's (`DiscardLayer::out_of_scope()`, what
+the catalog drops), but for an entity a kept drop lost an overlap to.
 
 A layer is a middleware over the layers added after it, the catalog innermost:
 it records its decisions in a `LayerOutput` and hands them to `Next::run`,
@@ -58,13 +58,12 @@ which runs the rest on what it kept and returns their `Outcome`.
       flag it for human review (`Structural::standard().reviewing()`).
     - **`Exclusive`** — one finding per span; **`Permissive`** — keep every
       overlap (Presidio-style), deferring to the edit step.
+  - **`SubsumeLayer`** — drop a finding nested in one at least as confident
+    (with a margin, `0` by default); add it after the `ReconcileLayer`.
 - **filter** — drop entities below a confidence threshold (`ThresholdLayer`),
-  and the labels the request's catalog does not declare (`CatalogFilter`),
+  and the labels the request's catalog does not declare (`CatalogLayer`),
   which the analyzer runs after every other layer; and leave drops out of the
-  analysis (`Discard`).
-- **subsume** — drop a finding nested in a kept one at least as confident
-  (`SubsumeLayer`, with a margin, `0` by default), which the analyzer runs
-  last, so a dropped finding is always covered by one it keeps.
+  analysis (`DiscardLayer`).
 
 The engine is modality-generic: the same `Analyzer<M>` drives text, tabular,
 image, and audio detection.

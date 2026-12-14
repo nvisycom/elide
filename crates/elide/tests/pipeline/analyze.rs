@@ -7,8 +7,8 @@ use std::ops::Range;
 
 use elide::audit::recognition::Pattern;
 use elide::detection::Analyzer;
-use elide::detection::filter::{CatalogFilter, ThresholdLayer};
-use elide::detection::overlap::{FuseLayer, ReconcileLayer};
+use elide::detection::filter::{CatalogLayer, ThresholdLayer};
+use elide::detection::overlap::{FuseLayer, ReconcileLayer, SubsumeLayer};
 use elide::recognition::decorator::calibrated::{Calibrated, Calibration};
 use elide_core::Component;
 use elide_core::audit::AuditKind;
@@ -219,10 +219,10 @@ async fn each_recognizer_is_calibrated_on_its_own() {
     );
 }
 
-/// A finding is only subsumed by one the analysis keeps. An out-of-catalog
-/// `IBAN` containing an in-catalog `DRIVERS_LICENSE` match is culled by the
-/// catalog before subsumption runs, so the match it contains stays a finding:
-/// nothing the caller asked for is dropped in favor of something they did not.
+/// Reconciliation keeps a nesting, so an out-of-catalog `IBAN` containing an
+/// in-catalog `DRIVERS_LICENSE` match does not take it down when the catalog
+/// culls the `IBAN`: nothing the caller asked for is dropped in favor of
+/// something they did not.
 #[tokio::test]
 async fn an_out_of_catalog_container_subsumes_nothing() {
     let recognizer = MockRecognizer::new(vec![
@@ -256,19 +256,22 @@ async fn an_out_of_catalog_container_subsumes_nothing() {
     assert_eq!(*iban.label(), LabelRef::new("IBAN"));
     assert_eq!(
         iban.audit().dropped(),
-        Some(&Dropped::rejected(CatalogFilter.id()))
+        Some(&Dropped::rejected(CatalogLayer.id()))
     );
 }
 
-/// A finding nested in a kept one no more confident than it is dropped in its
-/// favor, by the analyzer's subsumption, whatever layers the caller added.
+/// A finding nested in one at least as confident is dropped in its favor by a
+/// subsume layer.
 #[tokio::test]
-async fn a_nested_finding_is_subsumed_by_a_kept_one() {
+async fn a_nested_finding_is_subsumed() {
     let recognizer = MockRecognizer::new(vec![
         detected("dictionary", Found("NATIONALITY", 0..7, 0.4)),
         detected("dictionary", Found("CURRENCY", 0..13, 0.4)),
     ]);
-    let analyzer = Analyzer::<Text>::new().with_recognizer(recognizer);
+    let analyzer = Analyzer::<Text>::new()
+        .with_recognizer(recognizer)
+        .with_layer(ReconcileLayer::structural())
+        .with_layer(SubsumeLayer::new());
 
     let analysis = analyzer
         .analyze(TextData::new(""), &scope_for(&["NATIONALITY", "CURRENCY"]))

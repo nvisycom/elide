@@ -301,7 +301,7 @@ stage, so it always precedes them and names no recognizer by string.
   - _Cross-label (arbitration)._ A _reconciler_ decides each overlapping pair
     of different labels: keep both, contest, or resolve. Overlaps are read
     _structurally_ rather than treated as automatic conflicts. A nesting (a
-    postal code inside an address) keeps both, for the subsume stage to settle;
+    postal code inside an address) keeps both, for an optional subsume stage;
     only a near-coincident overlap is a true conflict. A true conflict is either
     **resolved** — the loser dropped, its claim recorded on the winner's
     provenance — or, because "what is this span?" is a meaning question, left
@@ -319,11 +319,9 @@ stage, so it always precedes them and names no recognizer by string.
   declare do not run at all; the catalog drops what other recognizers find
   outside it.
 
-- **Subsume.** Drops a finding nested in a kept one at least as confident
-  (`British` inside `British Pound`): the container covers it. It runs last,
-  over what every other stage kept, so a finding is only ever dropped in favor
-  of one the analysis keeps, never of a container the catalog or a conflict
-  later removes. A margin keeps nestings of close confidence instead.
+- **Subsume.** Optional, after arbitration: drops a finding nested in one at
+  least as confident (`British` inside `British Pound`). A margin keeps
+  nestings of close confidence instead.
 
 What a stage drops is kept beside the findings, suppressed, so its trail says
 why it is missing. A stage can also act on what the stages inside it settled
@@ -352,11 +350,6 @@ names as the entity it lost to.
 +------------------+
          |
          v
-+------------------+
-|     subsume      |  drop findings nested in a kept, as confident one
-+------------------+
-         |
-         v
   surviving entities, and the drops beside them
 ```
 
@@ -364,8 +357,9 @@ Order matters. Calibration before every stage makes the subsequent
 comparisons commensurable. Fusing same-label findings before arbitrating
 cross-label overlaps keeps concurring same-label evidence from being mistaken
 for a conflict. Filtering after both means a low-confidence finding never
-displaces a high-confidence one on its way out, and subsuming last means a
-container that is dropped never takes what it contained down with it. The
+displaces a high-confidence one on its way out, and the catalog innermost
+lets every finding take part in the earlier stages before the output is
+restricted to what the request declares. The
 pipeline is deterministic given the same inputs. What reaches redaction after
 it is the caller's to correct, on the report (section 7).
 
