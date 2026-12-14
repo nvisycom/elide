@@ -3189,6 +3189,40 @@ fn an_outline_items_dropped_destination_and_style_are_recorded() {
     check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 }
 
+/// An outline item titled nothing is left out with what it does: its action
+/// and any entry the rebuild does not write are recorded, its structure is
+/// not.
+#[test]
+fn an_untitled_outline_items_action_is_recorded() {
+    let (mut doc, page) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
+    let total =
+        |stripped: &StrippedContent| stripped.iter().map(|entry| entry.count).sum::<usize>();
+    let before = total(&saved(&doc).1);
+    let fit = || Object::from(vec![page.into(), "Fit".into()]);
+    let bare = doc.add_object(dictionary! {
+        "Title" => Object::string_literal(""),
+        "Dest" => fit(),
+        "C" => vec![1.into(), 0.into(), 0.into()],
+    });
+    let acting = doc.add_object(dictionary! {
+        "Title" => Object::string_literal(""),
+        "A" => dictionary! { "S" => "URI", "URI" => Object::string_literal("https://example.com") },
+        "SE" => dictionary! { "S" => "P" },
+        "Prev" => bare,
+    });
+    doc.get_dictionary_mut(bare).unwrap().set("Next", acting);
+    outlined(&mut doc, bare, acting);
+
+    let (bytes, stripped) = saved(&doc);
+    // The action, and `/SE`; the item titled nothing that only goes
+    // somewhere records nothing.
+    assert_eq!(count(&stripped, ContentClass::Action), 1);
+    assert_eq!(total(&stripped), before + 2);
+    let out = Document::load_mem(&bytes).unwrap();
+    assert_eq!(outline_items(&out), 0);
+    assert!(!text_of(&out).contains("example.com"));
+}
+
 /// The outline bound counts every item, referenced or held in place, in the
 /// rebuild as in the read: an outline past it is cut short in the rebuild, and
 /// what the rebuild writes reads back.

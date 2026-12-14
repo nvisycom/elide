@@ -15,14 +15,11 @@ use elide_core::primitive::LanguageTag;
 use lopdf::{Dictionary, Document, Object, ObjectId, decode_text_string, text_string};
 
 use super::Builder;
-use crate::content::properties::xmp::{Leaf, Packet};
+use crate::content::properties::xmp::{Leaf, MAX_PACKET_BYTES, Packet};
 use crate::content::properties::{
     Property, PropertyKey, info_name, packet_stream, xmp_class, xmp_label,
 };
 use crate::pdf::reader::{DictionaryExt, DocumentExt, StreamExt};
-
-/// The most bytes an XMP packet is read to.
-const MAX_PACKET_BYTES: usize = 1 << 22;
 
 impl Builder<'_> {
     /// Copy into the trailer the source's document information dictionary:
@@ -80,7 +77,9 @@ impl Builder<'_> {
     /// The source `catalog`'s XMP packet, written anew in its canonical form
     /// holding its structure and the properties kept, or `None` when it has
     /// none, nothing of it is kept, or it cannot be read (then recorded as a
-    /// property).
+    /// property). A packet written past what is read could not be read back,
+    /// so it is left behind as one that cannot be read; the fields surfaced
+    /// are those of the packet written.
     ///
     /// # Errors
     ///
@@ -101,31 +100,40 @@ impl Builder<'_> {
         // Each top-level item is recorded once for each class it held: one
         // thumbnail, not one for each of its fields.
         let mut recorded = HashSet::new();
-        let Self { kept, stripped, .. } = self;
-        packet.retain(
-            |leaf, value| match (xmp_class(leaf, value), &mut kept.properties) {
-                (None, _) => true,
-                (Some(ContentClass::Properties), Some(properties)) => {
+        let keeps_properties = self.kept.properties.is_some();
+        let stripped = &mut self.stripped;
+        packet.retain(|leaf, value| match xmp_class(leaf, value) {
+            None => true,
+            Some(ContentClass::Properties) if keeps_properties => true,
+            Some(class) => {
+                if recorded.insert((class, leaf.item.to_owned())) {
+                    stripped.record(class, None, 1);
+                }
+                false
+            }
+        });
+        if packet.is_empty() {
+            return Ok(None);
+        }
+        let Some(bytes) = packet.write() else {
+            self.record(ContentClass::Properties);
+            return Ok(None);
+        };
+        self.charge(bytes.len())?;
+        // The fields are read off the packet as written, so their paths name
+        // the items left, not the items read.
+        if let Some(properties) = &mut self.kept.properties {
+            packet.retain(|leaf, value| {
+                if xmp_class(leaf, value) == Some(ContentClass::Properties) {
                     properties.push(Property {
                         key: PropertyKey::Xmp(leaf.path.to_owned()),
                         value: value.clone(),
                         label: xmp_label(leaf.name),
                     });
-                    true
                 }
-                (Some(class), _) => {
-                    if recorded.insert((class, leaf.item.to_owned())) {
-                        stripped.record(class, None, 1);
-                    }
-                    false
-                }
-            },
-        );
-        if packet.is_empty() {
-            return Ok(None);
+                true
+            });
         }
-        let bytes = packet.write();
-        self.charge(bytes.len())?;
         self.kept.packet = Some(packet);
         Ok(Some(self.out.add_object(packet_stream(bytes))))
     }

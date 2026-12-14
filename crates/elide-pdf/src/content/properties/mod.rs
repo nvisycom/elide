@@ -24,8 +24,8 @@ use elide_core::entity::builtins::{COMMUNICATIONS_CONTENT, DATE_TIME, PERSON_NAM
 use lopdf::{Stream, dictionary};
 
 use self::xmp::{
-    DC, Leaf, Name, PDF, PDFX, PHOTOSHOP, Packet, ST_EVT, ST_JOB, ST_REF, XMP, XMP_DM, XMP_MM,
-    XMP_RIGHTS,
+    DC, Leaf, Name, PDF, PDFA_ID, PDFUA_ID, PDFX, PDFX_ID, PHOTOSHOP, Packet, ST_EVT, ST_JOB,
+    ST_REF, XMP, XMP_DM, XMP_MM, XMP_RIGHTS,
 };
 use crate::pdf::{Edit, Redact};
 
@@ -67,7 +67,7 @@ pub(crate) struct Property {
 /// # Errors
 ///
 /// [`ErrorKind::Redaction`] for an edit naming a property the document does not
-/// hold.
+/// hold, or one leaving the XMP packet larger than a packet is read to.
 ///
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(crate) struct PropertyRedaction<'a> {
@@ -133,33 +133,22 @@ pub(crate) fn xmp_label(name: &Name) -> Option<LabelRef> {
     Some(label.to_ref())
 }
 
-/// The namespaces whose properties declare the standards a document conforms
-/// to (PDF/A, PDF/UA, PDF/X) and the schemas its packet extends.
-const CONFORMANCE: [&str; 8] = [
-    "http://www.aiim.org/pdfa/ns/id/",
-    "http://www.aiim.org/pdfua/ns/id/",
-    "http://www.aiim.org/pdfa/ns/extension/",
-    "http://www.aiim.org/pdfa/ns/schema#",
-    "http://www.aiim.org/pdfa/ns/property#",
-    "http://www.aiim.org/pdfa/ns/type#",
-    "http://www.aiim.org/pdfa/ns/field#",
-    "http://www.npes.org/pdfx/ns/id/",
-];
-
 /// What the XMP `leaf`, holding `value`, is, or `None` for structure.
 ///
-/// Structure is a declaration of the standards the document conforms to, or
-/// of the schemas its packet extends: it says nothing of the document's
-/// subject. Otherwise a leaf is an identifier of the document, a revision, an
-/// editing session or a job, a place it was kept (a path, or a link when
-/// `value` is a URL), a thumbnail, or else a property.
+/// Structure is a declaration of a standard the document conforms to
+/// ([`declares_conformance`]): it says nothing of the document's subject.
+/// Otherwise a leaf is an identifier of the document, a revision, an editing
+/// session or a job, a place it was kept (a path, or a link when `value` is a
+/// URL), a thumbnail, or else a property: the schemas a PDF/A packet's
+/// extension describes are properties, kept and stripped with the properties
+/// they describe.
 ///
 /// Media management references the documents a document came from
 /// (`xmpMM:DerivedFrom`, `xmpMM:Ingredients`, `xmpMM:ManagedFrom`,
 /// `xmpMM:RenditionOf`, the references of `xmpMM:Manifest`), each a resource
 /// reference whose ids and paths are named here by their fields.
 pub(crate) fn xmp_class(leaf: &Leaf<'_>, value: &str) -> Option<ContentClass> {
-    if CONFORMANCE.contains(&leaf.top.ns.as_str()) {
+    if declares_conformance(leaf, value) {
         return None;
     }
     if leaf.top.is(XMP, "Thumbnails") {
@@ -185,6 +174,39 @@ pub(crate) fn xmp_class(leaf: &Leaf<'_>, value: &str) -> Option<ContentClass> {
         | (XMP_DM, "path") => locator(value),
         _ => ContentClass::Properties,
     })
+}
+
+/// Whether the XMP `leaf`, holding `value`, declares a standard the document
+/// conforms to: a property identifying the PDF/A, PDF/UA or PDF/X part,
+/// conformance level, revision, amendment or correction, held as a simple
+/// value of its own (not within an array or structure) and of the shape it
+/// takes. A number, a level's letter, or a short version token: what else it
+/// holds is no declaration.
+fn declares_conformance(leaf: &Leaf<'_>, value: &str) -> bool {
+    enum Shape {
+        Number,
+        Letter,
+        Token,
+    }
+    let shape = match (leaf.name.ns.as_str(), leaf.name.local.as_str()) {
+        (PDFA_ID | PDFUA_ID, "part" | "rev") => Shape::Number,
+        (PDFA_ID, "conformance") => Shape::Letter,
+        (PDFA_ID | PDFUA_ID, "amd" | "corr")
+        | (PDFX_ID, "GTS_PDFXVersion" | "GTS_PDFXConformance") => Shape::Token,
+        _ => return false,
+    };
+    // Up to `max` ASCII characters, each `of` the kind.
+    let ascii =
+        |max: usize, of: fn(u8) -> bool| (1..=max).contains(&value.len()) && value.bytes().all(of);
+    let of_shape = match shape {
+        Shape::Number => ascii(4, |b| b.is_ascii_digit()),
+        Shape::Letter => ascii(1, |b| b.is_ascii_alphabetic()),
+        Shape::Token => {
+            ascii(16, |b| b.is_ascii_alphanumeric() || b"/-:.".contains(&b))
+                && value.bytes().any(|b| b.is_ascii_digit())
+        }
+    };
+    of_shape && !leaf.path.contains(['[', '/'])
 }
 
 /// What a place `value` names is: a link when it is a URL of a scheme other

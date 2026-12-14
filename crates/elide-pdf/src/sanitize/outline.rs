@@ -4,7 +4,8 @@
 //! is shown.
 //!
 //! An item whose title is not text is left out, recorded as navigation, its
-//! children taking its place; one titled nothing is left out unrecorded. An
+//! children taking its place; one titled nothing is left out, what it does
+//! besides (its action, and any entry not written) recorded as it is. An
 //! item that goes outside the document (or runs anything) keeps its place but
 //! not its action, recorded as what it was; one whose destination is on no
 //! copied page keeps its place but not the destination, recorded as a link,
@@ -133,6 +134,13 @@ impl Builder<'_> {
             self.record(ContentClass::Navigation);
             return Ok(None);
         };
+        // An entry the rebuild does not write is left behind, and an item
+        // titled nothing with all it does.
+        for (key, _) in dict {
+            if !ITEM_KEYS.contains(&key.as_slice()) && (key != b"A" || title.is_empty()) {
+                self.drop_key(key);
+            }
+        }
         if title.is_empty() {
             return Ok(None);
         }
@@ -155,11 +163,6 @@ impl Builder<'_> {
         let dest = target.and_then(|target| self.destination(target, 0));
         if target.is_some() && dest.is_none() {
             self.record(ContentClass::Link);
-        }
-        for (key, _) in dict {
-            if !ITEM_KEYS.contains(&key.as_slice()) && key != b"A" {
-                self.drop_key(key);
-            }
         }
         let color = dict.resolved(source, b"C").map(|color| {
             let rgb = source

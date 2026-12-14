@@ -16,7 +16,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
-use std::fmt::Write;
+use std::fmt::{Display, Write};
 
 use elide_core::{Error, Result};
 use quick_xml::escape::{escape, resolve_xml_entity};
@@ -54,6 +54,12 @@ pub(crate) const PDFX: &str = "http://ns.adobe.com/pdfx/1.3/";
 pub(crate) const XMP_RIGHTS: &str = "http://ns.adobe.com/xap/1.0/rights/";
 /// Photoshop.
 pub(crate) const PHOTOSHOP: &str = "http://ns.adobe.com/photoshop/1.0/";
+/// PDF/A identification.
+pub(crate) const PDFA_ID: &str = "http://www.aiim.org/pdfa/ns/id/";
+/// PDF/UA identification.
+pub(crate) const PDFUA_ID: &str = "http://www.aiim.org/pdfua/ns/id/";
+/// PDF/X identification.
+pub(crate) const PDFX_ID: &str = "http://www.npes.org/pdfx/ns/id/";
 
 /// The usual prefix of each namespace that has one.
 const USUAL: [(&str, &str); 17] = [
@@ -71,10 +77,13 @@ const USUAL: [(&str, &str); 17] = [
     (PDFX, "pdfx"),
     ("http://ns.adobe.com/xap/1.0/g/img/", "xmpGImg"),
     ("http://ns.adobe.com/xap/1.0/t/pg/", "xmpTPg"),
-    ("http://www.aiim.org/pdfa/ns/id/", "pdfaid"),
-    ("http://www.aiim.org/pdfua/ns/id/", "pdfuaid"),
+    (PDFA_ID, "pdfaid"),
+    (PDFUA_ID, "pdfuaid"),
     ("http://www.aiim.org/pdfa/ns/extension/", "pdfaExtension"),
 ];
+
+/// The most bytes a packet is read to, and so the most a packet is written to.
+pub(crate) const MAX_PACKET_BYTES: usize = 1 << 22;
 
 /// How deep the packet's XML elements may nest.
 const MAX_XML_DEPTH: usize = 32;
@@ -221,8 +230,10 @@ impl Packet {
         });
     }
 
-    /// The packet written out, wrapped as a packet.
-    pub(crate) fn write(&self) -> Vec<u8> {
+    /// The packet written out, wrapped as a packet, or `None` when it would be
+    /// larger than [`MAX_PACKET_BYTES`]: a packet is never written that would
+    /// not be read back.
+    pub(crate) fn write(&self) -> Option<Vec<u8>> {
         let mut used = BTreeMap::new();
         for property in &self.properties {
             declared(&self.prefixes, property, &mut used);
@@ -246,7 +257,7 @@ impl Packet {
         }
         let mut out = writer.out;
         out.push_str("</rdf:Description>\n</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>");
-        out.into_bytes()
+        (out.len() <= MAX_PACKET_BYTES).then(|| out.into_bytes())
     }
 }
 
@@ -571,7 +582,7 @@ fn node(
     ns: String,
     prefixes: &mut Prefixes,
 ) -> Result<Node> {
-    let malformed = |e: &dyn std::fmt::Display| Error::malformed(format!("an XMP packet: {e}"));
+    let malformed = |e: &dyn Display| Error::malformed(format!("an XMP packet: {e}"));
     let name = start.name();
     prefixes.assign(&ns, name.prefix().map(|prefix| prefix.into_inner()));
     let mut attributes = Vec::new();
@@ -810,11 +821,11 @@ mod tests {
     #[test]
     fn a_written_packet_reads_back_the_same() {
         let (packet, _) = Packet::parse(PACKET.as_bytes()).unwrap();
-        let written = packet.write();
+        let written = packet.write().unwrap();
         let (again, left_out) = Packet::parse(&written).unwrap();
         assert_eq!(left_out, 0);
         assert_eq!(again, packet);
-        assert_eq!(again.write(), written);
+        assert_eq!(again.write().unwrap(), written);
         assert!(String::from_utf8(written).unwrap().contains("pdfaid:part"));
     }
 
@@ -839,7 +850,7 @@ mod tests {
             ]
             .map(|(path, value)| (path.to_owned(), value.to_owned()))
         );
-        let written = String::from_utf8(packet.write()).unwrap();
+        let written = String::from_utf8(packet.write().unwrap()).unwrap();
         assert!(!written.contains("History"), "{written}");
         assert!(!written.contains("xmlns:stEvt"), "{written}");
     }
@@ -874,9 +885,9 @@ mod tests {
             // empty element, and the field written under it.
             let deepest = MAX_XML_DEPTH - 4;
             let (packet, _) = Packet::parse(nested(deepest, wrapped).as_bytes()).unwrap();
-            let written = packet.write();
+            let written = packet.write().unwrap();
             let (again, _) = Packet::parse(&written).unwrap();
-            assert_eq!(again.write(), written);
+            assert_eq!(again.write().unwrap(), written);
             assert_eq!(paths(&again), paths(&packet));
             assert_eq!(paths(&packet).len(), 1);
             assert!(Packet::parse(nested(deepest + 1, wrapped).as_bytes()).is_err());

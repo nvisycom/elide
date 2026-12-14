@@ -4,6 +4,7 @@
 use bytes::Bytes;
 use elide_codec::Document;
 use elide_codec::content::ContentData;
+use elide_core::ErrorKind;
 use elide_core::content::{ContentClass, HiddenContentPolicy};
 use elide_core::entity::builtins::{PERSON_NAME, PRODUCT};
 use elide_core::modality::text::{Text, TextReplacement};
@@ -12,6 +13,7 @@ use elide_core::redaction::Redactions;
 use lopdf::{Object, Stream, dictionary};
 
 use super::{OUTLINE_PART_ID, PROPERTIES_PART_ID, pdf_format};
+use crate::content::properties::xmp::MAX_PACKET_BYTES;
 use crate::fixtures::{DocBuilder, Page, shown, type1};
 use crate::pdf::Pdf;
 use crate::sanitize::Check;
@@ -484,4 +486,204 @@ async fn the_check_rejects_an_outline_the_policy_strips() {
     out.read(Check::default()).unwrap();
     let stripping = HiddenContentPolicy::default().resolve(|_| false);
     assert!(out.read(Check { policy: stripping }).is_err());
+}
+
+/// A one-page document whose XMP packet holds the `rdf:Description`
+/// `description`.
+fn with_packet(description: &str) -> Bytes {
+    let packet = format!(
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+{description}
+</rdf:RDF>
+</x:xmpmeta>"#
+    );
+    let mut pdf = DocBuilder::new();
+    let font = pdf.add(type1("Helvetica"));
+    let xmp = pdf.stream(
+        dictionary! { "Type" => "Metadata", "Subtype" => "XML" },
+        packet.into_bytes(),
+    );
+    pdf.page(Page::new().font("F1", font).ops(shown("Hello")))
+        .catalog("Metadata", xmp);
+    Bytes::from(pdf.bytes())
+}
+
+/// A conformance property written as a structure is no declaration: what it
+/// holds is classed by its own name, here a path, stripped and recorded.
+#[tokio::test]
+async fn a_conformance_property_holding_a_structure_is_no_structure() {
+    let bytes = with_packet(
+        r#"<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"
+  xmlns:stRef="http://ns.adobe.com/xap/1.0/sType/ResourceRef#" pdfaid:conformance="B">
+<pdfaid:part rdf:parseType="Resource"><stRef:filePath>/Users/jane/a.pdf</stRef:filePath></pdfaid:part>
+</rdf:Description>"#,
+    );
+    let doc = decoded(bytes, &HiddenContentPolicy::default()).await;
+    assert_eq!(stripped(&doc, ContentClass::FilePath), 1);
+    let out = doc.encode().unwrap();
+    let text = String::from_utf8_lossy(out.as_bytes());
+    assert!(!text.contains("jane"), "{text}");
+    assert!(
+        text.contains("<pdfaid:conformance>B</pdfaid:conformance>"),
+        "{text}"
+    );
+    Pdf::open(out.as_bytes())
+        .unwrap()
+        .read(Check::default())
+        .unwrap();
+}
+
+/// A conformance property holding what is no declaration of its shape is a
+/// property: stripped and recorded by default, surfaced when kept.
+#[tokio::test]
+async fn a_conformance_property_holding_text_is_a_property() {
+    let bytes = with_packet(
+        r#"<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"
+  pdfaid:part="Jane Roe" pdfaid:conformance="B"/>"#,
+    );
+    let doc = decoded(bytes.clone(), &HiddenContentPolicy::default()).await;
+    assert_eq!(stripped(&doc, ContentClass::Properties), 1);
+    let out = doc.encode().unwrap();
+    let text = String::from_utf8_lossy(out.as_bytes());
+    assert!(!text.contains("Jane"), "{text}");
+    assert!(text.contains("pdfaid:conformance"), "{text}");
+
+    let mut doc = decoded(bytes, &scanned()).await;
+    assert_eq!(
+        fields(&mut doc, PROPERTIES_PART_ID),
+        pairs(&[("xmp:pdfaid:part", "Jane Roe")])
+    );
+}
+
+/// A PDF/A extension schema describes properties: it is stripped with them by
+/// default, and kept and surfaced with them.
+#[tokio::test]
+async fn an_extension_schema_goes_with_the_properties() {
+    let bytes = with_packet(
+        r#"<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"
+  xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/"
+  xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#"
+  xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#"
+  pdfaid:part="2" pdfaid:conformance="B">
+<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType="Resource">
+ <pdfaSchema:namespaceURI>http://example.com/jane/</pdfaSchema:namespaceURI>
+ <pdfaSchema:prefix>jane</pdfaSchema:prefix>
+ <pdfaSchema:property><rdf:Seq><rdf:li rdf:parseType="Resource">
+  <pdfaProperty:name>Client</pdfaProperty:name>
+ </rdf:li></rdf:Seq></pdfaSchema:property>
+</rdf:li></rdf:Bag></pdfaExtension:schemas>
+</rdf:Description>"#,
+    );
+    let doc = decoded(bytes.clone(), &HiddenContentPolicy::default()).await;
+    assert_eq!(stripped(&doc, ContentClass::Properties), 1);
+    let out = doc.encode().unwrap();
+    let text = String::from_utf8_lossy(out.as_bytes());
+    assert!(!text.contains("jane") && !text.contains("Client"), "{text}");
+    assert!(text.contains("<pdfaid:part>2</pdfaid:part>"), "{text}");
+    Pdf::open(out.as_bytes())
+        .unwrap()
+        .read(Check::default())
+        .unwrap();
+
+    let mut doc = decoded(bytes, &scanned()).await;
+    assert_eq!(stripped(&doc, ContentClass::Properties), 0);
+    assert_eq!(fields(&mut doc, PROPERTIES_PART_ID).len(), 3);
+    let out = doc.encode().unwrap();
+    assert!(String::from_utf8_lossy(out.as_bytes()).contains("Client"));
+    Pdf::open(out.as_bytes())
+        .unwrap()
+        .read(Check {
+            policy: pdf_format().resolve(&scanned()),
+        })
+        .unwrap();
+}
+
+/// The fields are named by their paths in the packet written: an array item
+/// stripped before them shifts them, and a field redacted is the one written.
+#[tokio::test]
+async fn a_field_after_a_stripped_item_is_redacted_where_it_is() {
+    let bytes = with_packet(
+        r#"<rdf:Description rdf:about="" xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/"
+  xmlns:stEvt="http://ns.adobe.com/xap/1.0/sType/ResourceEvent#">
+<xmpMM:History><rdf:Seq>
+ <rdf:li stEvt:instanceID="xmp.iid:1"/>
+ <rdf:li stEvt:softwareAgent="Jane's Writer"/>
+</rdf:Seq></xmpMM:History>
+</rdf:Description>"#,
+    );
+    let mut doc = decoded(bytes, &scanned()).await;
+    assert_eq!(stripped(&doc, ContentClass::Identifier), 1);
+    assert_eq!(
+        fields(&mut doc, PROPERTIES_PART_ID),
+        pairs(&[("xmp:xmpMM:History[1]/stEvt:softwareAgent", "Jane's Writer")])
+    );
+    let mut stream = doc.stream_mut::<Text>(PROPERTIES_PART_ID).unwrap();
+    let chunks = stream.chunks().unwrap();
+    let redactions = Redactions::from([(
+        chunks[0].location.clone(),
+        TextReplacement::replaced("[TOOL]"),
+    )]);
+    stream.write_at(redactions).await.unwrap();
+    let out = doc.encode().unwrap();
+    let text = String::from_utf8_lossy(out.as_bytes());
+    assert!(
+        !text.contains("Jane") && !text.contains("xmp.iid"),
+        "{text}"
+    );
+
+    let mut again = decoded(out.to_bytes(), &scanned()).await;
+    assert_eq!(
+        fields(&mut again, PROPERTIES_PART_ID),
+        pairs(&[("xmp:xmpMM:History[1]/stEvt:softwareAgent", "[TOOL]")])
+    );
+}
+
+/// A packet of `ampersands` `&` (each written as `&amp;`) as its description,
+/// and `Jane Roe` as its creator.
+fn ampersands(ampersands: usize) -> Bytes {
+    with_packet(&format!(
+        r#"<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:description><![CDATA[{}]]></dc:description>
+<dc:creator>Jane Roe</dc:creator>
+</rdf:Description>"#,
+        "&".repeat(ampersands)
+    ))
+}
+
+/// A packet read within the bound but written past it could not be read
+/// back: it is left behind as a packet that cannot be read, recorded, and
+/// none of its fields is surfaced.
+#[tokio::test]
+async fn a_packet_written_past_the_bound_is_stripped() {
+    let mut doc = decoded(ampersands(1 << 20), &scanned()).await;
+    assert_eq!(stripped(&doc, ContentClass::Properties), 1);
+    assert!(fields(&mut doc, PROPERTIES_PART_ID).is_empty());
+    let out = doc.encode().unwrap();
+    assert!(!String::from_utf8_lossy(out.as_bytes()).contains("xmpmeta"));
+    Pdf::open(out.as_bytes())
+        .unwrap()
+        .read(Check {
+            policy: pdf_format().resolve(&scanned()),
+        })
+        .unwrap();
+}
+
+/// A redaction that writes the packet past the bound is refused.
+#[tokio::test]
+async fn a_redaction_writing_the_packet_past_the_bound_is_refused() {
+    let mut doc = decoded(ampersands(MAX_PACKET_BYTES / 5 - (8 << 10)), &scanned()).await;
+    let mut stream = doc.stream_mut::<Text>(PROPERTIES_PART_ID).unwrap();
+    let chunks = stream.chunks().unwrap();
+    let creator = chunks
+        .iter()
+        .find(|chunk| chunk.id.as_deref() == Some("xmp:dc:creator"))
+        .unwrap();
+    let redactions = Redactions::from([(
+        creator.location.clone(),
+        TextReplacement::replaced("&".repeat(16 << 10)),
+    )]);
+    stream.write_at(redactions).await.unwrap();
+    let error = doc.encode().unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::Redaction, "{error}");
 }

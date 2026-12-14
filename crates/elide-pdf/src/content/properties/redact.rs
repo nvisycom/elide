@@ -78,7 +78,8 @@ fn apply_info(edit: &mut Edit, edits: &[(&str, &str)]) -> Result<()> {
 }
 
 /// Rewrite each value of `packet` `edits` names, by path, removing one
-/// rewritten to nothing, and write the packet back.
+/// rewritten to nothing, and write the packet back, refused when it is then
+/// past what is read.
 fn apply_xmp(
     edit: &mut Edit,
     packet: Option<&Packet>,
@@ -98,13 +99,15 @@ fn apply_xmp(
     if !edits.is_empty() {
         return Err(Error::redaction("the XMP packet has no such value"));
     }
+    let bytes = packet.write().ok_or_else(|| {
+        Error::redaction("the redacted XMP packet is larger than a packet is read to")
+    })?;
     let doc = edit.doc_mut();
     let id = doc
         .required_catalog()?
         .get(b"Metadata")
         .and_then(Object::as_reference)
         .map_err(|_| Error::redaction("the XMP packet is not an object of its own"))?;
-    doc.objects
-        .insert(id, Object::Stream(packet_stream(packet.write())));
+    doc.objects.insert(id, Object::Stream(packet_stream(bytes)));
     Ok(())
 }
