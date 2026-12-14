@@ -1,6 +1,7 @@
-//! What the parser and the sanitizer share in driving a quick-xml reader: its
-//! configuration for a [`Dialect`], the source span of each event it reads, and
-//! the error a read failure is reported as.
+//! What the parser and the sanitizer share in driving a quick-xml reader.
+//!
+//! That is its configuration for a [`Dialect`], the source span of each event
+//! it reads, and the error a read failure is reported as.
 
 use std::fmt::Display;
 use std::ops::Range;

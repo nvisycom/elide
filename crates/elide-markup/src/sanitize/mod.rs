@@ -1,12 +1,11 @@
-//! [`MarkupSanitizer`]: rebuild a markup document from what it renders before
-//! its text is extracted.
+//! [`MarkupSanitizer`]: rebuild a markup document from what it renders.
 //!
-//! The rebuild reads the source once and writes a new document from an
-//! allowlist, so the extraction that follows (and its byte-faithful splice)
-//! runs over exactly what will ship. Text, attribute values, and kept comments
-//! are copied as written, so their character references read as they did;
-//! everything the allowlist does not name is left out and recorded by what it
-//! is.
+//! The rebuild runs before the document's text is extracted. It reads the
+//! source once and writes a new document from an allowlist, so the extraction
+//! that follows (and its byte-faithful splice) runs over exactly what will
+//! ship. Text, attribute values, and kept comments are copied as written, so
+//! their character references read as they did; everything the allowlist does
+//! not name is left out and recorded by what it is.
 //!
 //! - **HTML**: each element is copied only if it renders in the vocabulary it
 //!   is read in (HTML, or the SVG and MathML a page embeds, entered and left as
@@ -17,7 +16,8 @@
 //!   - **content never displayed**: a `<template>`, a closed `<dialog>`, a
 //!     hidden `<input>`, an element marked `hidden` (one only hidden until
 //!     found stays), MathML phantoms and annotations, and what a browser reads
-//!     as a comment: a CDATA section or processing instruction in HTML;
+//!     as a comment ending at its first `>`: a CDATA section (outside SVG and
+//!     MathML) or processing instruction, which goes whatever the policy;
 //!   - **external references**: a `<base>`, a remote `<link>` or style sheet.
 //!
 //!   A `<textarea>` or `<title>` whose body holds markup, which a browser reads
@@ -30,12 +30,19 @@
 //!   browser reads them), what the page loads from a server when opened, a
 //!   hyperlink's `ping`, and inline style that loads from a server go even when
 //!   the allowlist names them. A `<meta>` that acts when the page opens (a
-//!   redirect, a cookie) goes always, and one that describes the page under
-//!   [`KeepOnlyEssential`] metadata.
+//!   redirect, a cookie) goes always, and one that describes the page unless
+//!   the policy keeps the document's [`Properties`].
+//!
+//!   Content never displayed is kept when the policy keeps [`Undisplayed`]
+//!   content, but for a MathML `annotation-xml` and what a browser reads as a
+//!   comment: the element is then rebuilt as what it otherwise is, and where
+//!   it reaches in the rebuilt text is recorded ([`Rebuilt::undisplayed`]), as
+//!   is each repeated attribute a browser ignores, so what is read there is
+//!   surfaced as such.
 //! - **XML**: the document as parsed, without processing instructions, its
 //!   document type, or XInclude (whose namespace is compared with its
 //!   references decoded); a document whose root is an XInclude is refused.
-//! - **Comments** go under [`KeepOnlyEssential`] collaboration; a conditional
+//! - **Comments** go unless the policy keeps [`Comment`]s; a conditional
 //!   comment, markup an old browser runs, always.
 //!
 //! A document type that declares entities, or in XML names an external one, is
@@ -45,19 +52,21 @@
 //! The rebuild is a fixed point: rebuilding what it wrote writes the same
 //! bytes, which is how an encoded document is [`check`]ed.
 //!
-//! [`KeepOnlyEssential`]: elide_core::redaction::Disposition::KeepOnlyEssential
+//! [`Properties`]: ContentClass::Properties
+//! [`Undisplayed`]: ContentClass::Undisplayed
+//! [`Comment`]: ContentClass::Comment
 //! [`check`]: MarkupSanitizer::check
 
 mod html;
 mod open;
 mod url;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ops::Range;
 
 use elide_codec::StrippedContent;
 use elide_codec::extract::{OffsetMap, OffsetRun, RunKind};
-use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
+use elide_core::content::{ContentClass, EffectiveContentPolicy};
 use elide_core::{Error, Result};
 use quick_xml::NsReader;
 use quick_xml::events::{BytesStart, Event};
@@ -69,26 +78,28 @@ use self::url::css_loads_remote;
 use crate::engine::config::Dialect;
 use crate::engine::reader::{EventSpans, configure, malformed_markup};
 use crate::engine::tag::{HtmlAttribute, HtmlTag, HtmlTagExt, tag_name};
+use crate::engine::vocabulary::Visibility;
 use crate::references::{CharacterReferences, decoded};
 
 /// The XInclude namespace, whose `include` element pulls in another document.
 const XINCLUDE: &str = "http://www.w3.org/2001/XInclude";
 
-/// Rebuilds a markup document under a [`HiddenContentPolicy`].
+/// Rebuilds a markup document under a [`EffectiveContentPolicy`].
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MarkupSanitizer {
     dialect: Dialect,
-    policy: HiddenContentPolicy,
+    policy: EffectiveContentPolicy,
 }
 
 impl MarkupSanitizer {
     /// A sanitizer for `dialect` documents under `policy`.
-    pub(crate) fn new(dialect: Dialect, policy: HiddenContentPolicy) -> Self {
+    pub(crate) fn new(dialect: Dialect, policy: EffectiveContentPolicy) -> Self {
         Self { dialect, policy }
     }
 
-    /// `raw` rebuilt from its allowlist, the record of what was left out, and
-    /// where each stretch of the rebuilt text was in `raw`.
+    /// `raw` rebuilt from its allowlist, the record of what was left out,
+    /// where each stretch of the rebuilt text was in `raw`, and what of it is
+    /// never displayed.
     ///
     /// # Errors
     ///
@@ -104,6 +115,7 @@ impl MarkupSanitizer {
             text: rebuild.out,
             stripped: rebuild.stripped,
             offsets: OffsetMap::new(rebuild.copied),
+            undisplayed: rebuild.undisplayed,
         })
     }
 
@@ -132,7 +144,7 @@ impl MarkupSanitizer {
             .stripped
             .iter()
             .next()
-            .map_or_else(String::new, |entry| format!(" ({:?})", entry.content));
+            .map_or_else(String::new, |entry| format!(" ({})", entry.class));
         Err(Error::sanitization(format!(
             "encoded markup is not what a rebuild writes: it differs at byte {at}{what}"
         )))
@@ -169,6 +181,10 @@ pub(crate) struct Rebuilt {
     /// rebuild wrote of its own (a closing `<span></span>`, an escape) onto
     /// nothing.
     pub(crate) offsets: OffsetMap,
+    /// The stretches of the rebuilt text a browser never displays, in order,
+    /// when the policy keeps such content: an element and everything in it, or
+    /// an attribute a browser ignores.
+    pub(crate) undisplayed: Vec<Range<usize>>,
 }
 
 /// One rebuild of a document: the source, what has been written, and where the
@@ -182,6 +198,13 @@ struct Rebuild<'a> {
     stripped: StrippedContent,
     /// The element being left out with its subtree.
     dropping: Option<Region>,
+    /// The element never displayed being kept, and where it starts in `out`.
+    hidden: Option<Hidden>,
+    /// The stretches of `out` never displayed, closed so far, in order and
+    /// disjoint (see [`hide`]).
+    ///
+    /// [`hide`]: Self::hide
+    undisplayed: Vec<Range<usize>>,
     /// The `<style>` element being read.
     style: Option<StyleSheet>,
     /// The SVG and MathML a page has entered, and the HTML read inside them,
@@ -244,6 +267,8 @@ impl<'a> Rebuild<'a> {
             copied: Vec::new(),
             stripped: StrippedContent::new(),
             dropping: None,
+            hidden: None,
+            undisplayed: Vec::new(),
             style: None,
             spaces: Vec::new(),
             dangling: None,
@@ -278,8 +303,35 @@ impl<'a> Rebuild<'a> {
         self.style.as_ref().is_some_and(|sheet| sheet.as_text)
     }
 
-    fn record(&mut self, content: HiddenContent) {
-        self.stripped.record(content, None, 1);
+    fn record(&mut self, class: ContentClass) {
+        self.stripped.record(class, None, 1);
+    }
+
+    /// Whether the policy keeps content of `class`.
+    fn keeps(&self, class: ContentClass) -> bool {
+        self.sanitizer.policy.keeps(class)
+    }
+
+    /// Whether content `visibility` says is never displayed goes.
+    fn hidden_goes(&self, visibility: Visibility) -> bool {
+        !visibility.kept(self.sanitizer.policy)
+    }
+
+    /// Record that `range` of the output is never displayed. Each range is
+    /// recorded once the output reaches its end, so none ends before the last
+    /// recorded: one starting no later than it takes it in.
+    fn hide(&mut self, range: Range<usize>) {
+        while self
+            .undisplayed
+            .last()
+            .is_some_and(|last| range.start <= last.start)
+        {
+            self.undisplayed.pop();
+        }
+        match self.undisplayed.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => self.undisplayed.push(range),
+        }
     }
 
     fn copy(&mut self, span: Range<usize>) {
@@ -346,9 +398,23 @@ impl<'a> Rebuild<'a> {
 
     /// Cut the output back to its first `len` bytes. A stretch copied whole is
     /// cut with it; one written in place of source bytes goes whole. Only the
-    /// runs ending past `len` are touched, from the last back.
+    /// runs and the stretches never displayed ending past `len` are touched,
+    /// from the last back.
     fn cut(&mut self, len: usize) {
         self.out.truncate(len);
+        while self
+            .undisplayed
+            .last()
+            .is_some_and(|range| range.start >= len)
+        {
+            self.undisplayed.pop();
+        }
+        if let Some(range) = self.undisplayed.last_mut() {
+            range.end = range.end.min(len);
+        }
+        if let Some(hidden) = self.hidden.as_mut() {
+            hidden.start = hidden.start.min(len);
+        }
         while let Some(last) = self.copied.last_mut()
             && last.decoded.end > len
         {
@@ -364,7 +430,6 @@ impl<'a> Rebuild<'a> {
     fn run(&mut self) -> Result<()> {
         let raw = self.raw;
         let dialect = self.sanitizer.dialect;
-        let html = self.html();
         let mut reader = NsReader::from_str(raw);
         configure(reader.config_mut(), dialect);
         // quick-xml reports positions past a leading BOM, which is copied
@@ -385,111 +450,166 @@ impl<'a> Rebuild<'a> {
                 _ => None,
             };
             let end = end.as_deref();
-
-            if let Some(region) = self.dropping.as_mut() {
-                match region.skip(&event, end, raw)? {
-                    Skip::Inside => continue,
-                    Skip::Last => {
-                        self.dropping = None;
-                        continue;
-                    }
-                    Skip::Outside => self.dropping = None,
-                    Skip::End => break,
-                }
+            let ends_hidden = self.follow_hidden(&event, end)?;
+            let stop = self.event(&event, end, span, in_xinclude)?;
+            if ends_hidden {
+                self.end_hidden();
             }
-            match self.text_body(&event, end, span.clone())? {
-                Flow::Rebuild => {}
-                Flow::Next => continue,
-                Flow::Stop => break,
-            }
-            match &event {
-                Event::Eof => break,
-                Event::Text(text) => {
-                    if let Some(sheet) = self.style.as_mut() {
-                        sheet.css.push_str(text.as_ref());
-                    }
-                    if html {
-                        self.copy_html_text(span);
-                    } else {
-                        self.copy_xml_text(span);
-                    }
-                }
-                Event::GeneralRef(_) => {
-                    // A style sheet in SVG or MathML is markup, whose
-                    // references a browser decodes before reading the CSS.
-                    if let Some(sheet) = self.style.as_mut() {
-                        sheet
-                            .css
-                            .push_str(&decoded(&raw[span.clone()], CharacterReferences::Html));
-                    }
-                    self.copy(span);
-                }
-                Event::CData(text) => {
-                    // A browser reads a CDATA section as one only in an SVG
-                    // or MathML element; in HTML it is a comment.
-                    if html && !self.in_foreign_element() {
-                        self.record(HiddenContent::Undisplayed);
-                    } else {
-                        if let Some(sheet) = self.style.as_mut() {
-                            sheet.css.push_str(text.as_ref());
-                        }
-                        self.copy(span);
-                    }
-                }
-                Event::Decl(_) | Event::PI(_) if html => {
-                    // A browser reads a processing instruction as a comment.
-                    self.record(HiddenContent::Undisplayed);
-                }
-                Event::Decl(_) => self.copy(span),
-                Event::PI(instruction) => {
-                    let content = if instruction.as_ref().starts_with("xml-stylesheet") {
-                        HiddenContent::Link
-                    } else {
-                        HiddenContent::ApplicationData
-                    };
-                    self.record(content);
-                }
-                Event::DocType(doctype) => {
-                    self.sanitizer.check_doctype(doctype.as_ref())?;
-                    if html {
-                        self.copy(span);
-                    } else {
-                        self.record(HiddenContent::ApplicationData);
-                    }
-                }
-                // A conditional comment is markup an old browser runs, whatever
-                // the policy does with comments.
-                Event::Comment(text) if html && is_conditional(text.as_ref()) => {
-                    self.record(HiddenContent::Script);
-                }
-                Event::Comment(_) => {
-                    if self.sanitizer.policy.collaboration.treats_as_content() {
-                        self.copy(span);
-                    } else {
-                        self.record(HiddenContent::Comment);
-                    }
-                }
-                Event::Start(e) | Event::Empty(e) if html => self.html_start(e)?,
-                Event::Start(e) if in_xinclude => self.xinclude(e, true)?,
-                Event::Empty(e) if in_xinclude => self.xinclude(e, false)?,
-                Event::Start(_) => {
-                    self.depth += 1;
-                    self.copy(span);
-                }
-                Event::Empty(_) => self.copy(span),
-                // `end` names every end tag.
-                Event::End(e) if html => {
-                    self.html_end(e.html5_tag(raw)?.name, end.unwrap_or_default())?;
-                }
-                Event::End(_) => {
-                    self.depth = self.depth.saturating_sub(1);
-                    self.copy(span);
-                }
+            if stop {
+                break;
             }
         }
         // A style sheet left open by lenient HTML runs to the end.
         self.close_style();
+        self.end_hidden();
         Ok(())
+    }
+
+    /// Rebuild `event`, read at `span`, ending the element `end` if an end tag
+    /// and in the XInclude namespace if `in_xinclude`. Returns whether the
+    /// document ended.
+    fn event(
+        &mut self,
+        event: &Event<'_>,
+        end: Option<&str>,
+        span: Range<usize>,
+        in_xinclude: bool,
+    ) -> Result<bool> {
+        let raw = self.raw;
+        let html = self.html();
+        if let Some(region) = self.dropping.as_mut() {
+            match region.skip(event, end, raw)? {
+                Skip::Inside => return Ok(false),
+                Skip::Last => {
+                    self.dropping = None;
+                    return Ok(false);
+                }
+                Skip::Outside => self.dropping = None,
+                Skip::End => return Ok(true),
+            }
+        }
+        match self.text_body(event, end, span.clone())? {
+            Flow::Rebuild => {}
+            Flow::Next => return Ok(false),
+            Flow::Stop => return Ok(true),
+        }
+        match event {
+            Event::Eof => return Ok(true),
+            Event::Text(text) => {
+                if let Some(sheet) = self.style.as_mut() {
+                    sheet.css.push_str(text.as_ref());
+                }
+                if html {
+                    self.copy_html_text(span);
+                } else {
+                    self.copy_xml_text(span);
+                }
+            }
+            Event::GeneralRef(_) => {
+                // A style sheet in SVG or MathML is markup, whose
+                // references a browser decodes before reading the CSS.
+                if let Some(sheet) = self.style.as_mut() {
+                    sheet
+                        .css
+                        .push_str(&decoded(&raw[span.clone()], CharacterReferences::Html));
+                }
+                self.copy(span);
+            }
+            // A browser reads a CDATA section as one only in an SVG or MathML
+            // element, and a processing instruction never: in HTML each is a
+            // comment ending at its first `>`, not where this reader ends it,
+            // so markup in it would render. Either is never kept.
+            Event::CData(_)
+                if html
+                    && !self.in_foreign_element()
+                    && self.hidden_goes(Visibility::HiddenNeverKept) =>
+            {
+                self.record(ContentClass::Undisplayed);
+            }
+            Event::Decl(_) | Event::PI(_)
+                if html && self.hidden_goes(Visibility::HiddenNeverKept) =>
+            {
+                self.record(ContentClass::Undisplayed);
+            }
+            Event::CData(text) => {
+                if let Some(sheet) = self.style.as_mut() {
+                    sheet.css.push_str(text.as_ref());
+                }
+                self.copy(span);
+            }
+            Event::Decl(_) => self.copy(span),
+            Event::PI(instruction) => {
+                let content = if instruction.as_ref().starts_with("xml-stylesheet") {
+                    ContentClass::Link
+                } else {
+                    ContentClass::ApplicationData
+                };
+                self.record(content);
+            }
+            Event::DocType(doctype) => {
+                self.sanitizer.check_doctype(doctype.as_ref())?;
+                if html {
+                    self.copy(span);
+                } else {
+                    self.record(ContentClass::ApplicationData);
+                }
+            }
+            // A conditional comment is markup an old browser runs, whatever
+            // the policy does with comments.
+            Event::Comment(text) if html && is_conditional(text.as_ref()) => {
+                self.record(ContentClass::Script);
+            }
+            Event::Comment(_) => {
+                if self.keeps(ContentClass::Comment) {
+                    self.copy(span);
+                } else {
+                    self.record(ContentClass::Comment);
+                }
+            }
+            Event::Start(e) | Event::Empty(e) if html => self.html_start(e)?,
+            Event::Start(e) if in_xinclude => self.xinclude(e, true)?,
+            Event::Empty(e) if in_xinclude => self.xinclude(e, false)?,
+            Event::Start(_) => {
+                self.depth += 1;
+                self.copy(span);
+            }
+            Event::Empty(_) => self.copy(span),
+            // `end` names every end tag.
+            Event::End(e) if html => {
+                self.html_end(e.html5_tag(raw)?.name, end.unwrap_or_default())?;
+            }
+            Event::End(_) => {
+                self.depth = self.depth.saturating_sub(1);
+                self.copy(span);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Follow `event`, ending the element `end` if an end tag, against the
+    /// element never displayed being kept. Returns whether the event is its
+    /// end tag, part of it, so it ends once that is rebuilt; an event past its
+    /// end ends it here.
+    fn follow_hidden(&mut self, event: &Event<'_>, end: Option<&str>) -> Result<bool> {
+        let Some(hidden) = self.hidden.as_mut() else {
+            return Ok(false);
+        };
+        match hidden.region.skip(event, end, self.raw)? {
+            Skip::Inside => Ok(false),
+            Skip::Last => Ok(true),
+            Skip::Outside | Skip::End => {
+                self.end_hidden();
+                Ok(false)
+            }
+        }
+    }
+
+    /// Record what the element never displayed being kept reached in the
+    /// output, if one is.
+    fn end_hidden(&mut self) {
+        if let Some(hidden) = self.hidden.take() {
+            self.hide(hidden.start..self.out.len());
+        }
     }
 
     /// Read `event`, read at `span` and ending the element `end` if an end tag,
@@ -523,7 +643,7 @@ impl<'a> Rebuild<'a> {
             return self.style_text(event, end, span);
         }
         if self.html()
-            && let Some(construct) = ends_early(event, self.in_foreign_element())
+            && let Some(construct) = ends_early(event)
         {
             return Err(Error::malformed(format!(
                 "a browser ends this HTML {construct} at an earlier `>`, so markup inside it renders"
@@ -551,7 +671,7 @@ impl<'a> Rebuild<'a> {
                 "the XML document element is an XInclude, which leaves no document",
             ));
         }
-        self.record(HiddenContent::Link);
+        self.record(ContentClass::Link);
         if is_start {
             // XML has one vocabulary, which the region never reads.
             let name = tag_name(e, self.raw, Dialect::Xml)?;
@@ -674,7 +794,7 @@ impl<'a> Rebuild<'a> {
             if self.dangling.is_some_and(|(amp, _)| amp >= sheet.start) {
                 self.dangling = None;
             }
-            self.record(HiddenContent::Link);
+            self.record(ContentClass::Link);
         }
     }
 
@@ -711,7 +831,7 @@ impl<'a> Rebuild<'a> {
                 foreign.exact = false;
             }
         }
-        let element = html::element(space, &name, &tag.attributes, self.sanitizer.policy);
+        let (element, hidden) = html::element(space, &name, &tag.attributes, self.sanitizer.policy);
         // The vocabulary the element's content is read in, and its
         // attributes: the root of SVG or MathML enters its own, kept or not.
         let own = match space {
@@ -725,34 +845,39 @@ impl<'a> Rebuild<'a> {
             own,
             left,
         };
-        if let Element::Drop(content) = element {
-            self.drop_start(content, opening);
+        if let Element::Drop(class) = element {
+            self.drop_start(class, opening);
             return Ok(());
         }
-        let style_start = self.write_start_tag(&tag, &opening.name, opening.own);
+        // An element never displayed is kept here only when the policy keeps
+        // such content; inside one, everything is.
+        let hides = hidden && self.hidden.is_none();
+        let start = self.write_start_tag(&tag, &opening.name, opening.own);
+        if hides && opening.opens {
+            self.hidden = Some(Hidden {
+                region: Region::opened(&opening),
+                start,
+            });
+        } else if hides {
+            self.hide(start..self.out.len());
+        }
         if opening.opens {
-            self.open_kept(element, opening, style_start)?;
+            self.open_kept(element, opening, start)?;
         }
         Ok(())
     }
 
-    /// Leave out, as `content`, the HTML element `opening` starts, with what it
-    /// holds when it opens.
-    fn drop_start(&mut self, content: HiddenContent, opening: Opening) {
-        self.record(content);
+    /// Leave out, as content of `class`, the HTML element `opening` starts,
+    /// with what it holds when it opens.
+    fn drop_start(&mut self, class: ContentClass, opening: Opening) {
+        self.record(class);
         if opening.left {
             // The output leaves SVG or MathML where the source does, so a
             // rebuild of it reads what follows the same way.
             self.emit("<span></span>");
         }
         if opening.opens {
-            // A root's content is read in its own vocabulary, so an HTML
-            // element in it ends it as it would end the kept root.
-            let mut region = Region::new(opening.name, opening.own, Dialect::Html);
-            if opening.own == Space::Html {
-                region.text = html::text_element(&region.name);
-            }
-            self.dropping = Some(region);
+            self.dropping = Some(Region::opened(&opening));
         }
     }
 
@@ -763,26 +888,40 @@ impl<'a> Rebuild<'a> {
         let start = self.out.len();
         self.emit("<");
         self.copy_str(tag.name);
-        let mut seen = HashSet::with_capacity(tag.attributes.len());
+        // Each attribute read, and whether its first copy was kept.
+        let mut seen = HashMap::with_capacity(tag.attributes.len());
         let mut last: Option<&HtmlAttribute<'_>> = None;
         for attr in &tag.attributes {
             let key = attr.name.to_ascii_lowercase();
+            let removal = html::attribute(own, name, &key, attr.value);
             // A browser reads the first of a repeated attribute and ignores
-            // the rest, which still carry their value, even when the first is
-            // left out.
-            let content = if seen.contains(&key) {
-                Some(HiddenContent::Undisplayed)
-            } else {
-                let content = html::attribute(own, name, &key, attr.value);
-                seen.insert(key);
-                content
+            // the rest, which still carry their value: content never
+            // displayed, kept only behind a first copy kept, which a rebuild
+            // then still reads first.
+            let repeated = seen.get(&key).copied();
+            let visibility = match repeated {
+                None => {
+                    seen.insert(key, removal.is_none());
+                    Visibility::Shown
+                }
+                Some(true) => Visibility::Hidden,
+                Some(false) => Visibility::HiddenNeverKept,
             };
-            if let Some(content) = content {
-                self.record(content);
+            let removal = if self.hidden_goes(visibility) {
+                Some(ContentClass::Undisplayed)
+            } else {
+                removal
+            };
+            if let Some(class) = removal {
+                self.record(class);
                 continue;
             }
             self.emit(" ");
+            let at = self.out.len();
             self.copy_str(attr.source);
+            if repeated.is_some() {
+                self.hide(at..self.out.len());
+            }
             last = Some(attr);
         }
         if tag.self_closing {
@@ -989,6 +1128,17 @@ struct Region {
 }
 
 impl Region {
+    /// The subtree of the HTML element `opening` starts. A root's content is
+    /// read in its own vocabulary, so an HTML element in it ends it as it would
+    /// end the kept root.
+    fn opened(opening: &Opening) -> Self {
+        let mut region = Self::new(opening.name.clone(), opening.own, Dialect::Html);
+        if opening.own == Space::Html {
+            region.text = html::text_element(&region.name);
+        }
+        region
+    }
+
     fn new(name: String, space: Space, dialect: Dialect) -> Self {
         Self {
             name,
@@ -1153,6 +1303,14 @@ impl Region {
     }
 }
 
+/// An element never displayed being kept: where it ends is followed as a
+/// [`Region`] is, while what it holds is rebuilt.
+struct Hidden {
+    region: Region,
+    /// Where its start tag begins in the output.
+    start: usize,
+}
+
 /// A `<style>` element being read: where its start tag begins in the output,
 /// its text so far, and whether a browser reads its body `as_text` (in HTML) or
 /// as markup (in SVG).
@@ -1189,22 +1347,16 @@ impl Foreign {
 
 /// The construct `event` is, when a browser ends it before quick-xml does, so
 /// markup quick-xml reads as inside it renders: a comment a browser closes
-/// abruptly (`<!-->`, `<!--->`) or at `--!>`, and a processing instruction,
-/// CDATA section (but `in_foreign` an SVG or MathML element, where it is one),
-/// or document type with a `>` inside, which a browser ends at its first `>`.
-fn ends_early(event: &Event<'_>, in_foreign: bool) -> Option<&'static str> {
+/// abruptly (`<!-->`, `<!--->`) or at `--!>`, and a document type with a `>`
+/// inside, which a browser ends at its first `>`. A processing instruction,
+/// and a CDATA section outside SVG and MathML, are never kept, so what is in
+/// them goes with them.
+fn ends_early(event: &Event<'_>) -> Option<&'static str> {
     match event {
         Event::Comment(text) => {
             let text: &str = text.as_ref();
             (text.starts_with('>') || text.starts_with("->") || text.contains("--!>"))
                 .then_some("comment")
-        }
-        Event::PI(text) => text
-            .as_ref()
-            .contains('>')
-            .then_some("processing instruction"),
-        Event::CData(text) => {
-            (!in_foreign && text.as_ref().contains('>')).then_some("CDATA section")
         }
         Event::DocType(text) => text.as_ref().contains('>').then_some("document type"),
         _ => None,

@@ -6,7 +6,7 @@ const DOCUMENT: Root = Root::Element {
 };
 
 /// `raw` rebuilt as a `root` part, checked to be a fixed point.
-fn rebuilt(raw: &str, root: Root) -> (String, Vec<(HiddenContent, usize)>) {
+fn rebuilt(raw: &str, root: Root) -> (String, Vec<(ContentClass, usize)>) {
     let Rebuilt { text, removed } = rebuild(raw, root)
         .expect("rebuild")
         .expect("the rebuild changes the part");
@@ -39,7 +39,7 @@ fn what_the_schema_does_not_name_goes() {
     );
     let (text, removed) = rebuilt(&raw, DOCUMENT);
     assert_eq!(text, word("<w:p><w:r><w:t>Hi</w:t></w:r></w:p>"));
-    assert_eq!(removed, [(HiddenContent::ApplicationData, 4)]);
+    assert_eq!(removed, [(ContentClass::ApplicationData, 4)]);
 }
 
 /// An element the schema names, but not under this parent, goes too.
@@ -58,7 +58,7 @@ fn stray_text_goes() {
         text,
         word("<w:p><w:r><w:t>Hi &amp; bye</w:t></w:r>\n</w:p>")
     );
-    assert_eq!(removed, [(HiddenContent::Undisplayed, 1)]);
+    assert_eq!(removed, [(ContentClass::Undisplayed, 1)]);
 }
 
 #[test]
@@ -68,7 +68,7 @@ fn alternate_content_resolves_to_its_fallback() {
     );
     let (text, removed) = rebuilt(&raw, DOCUMENT);
     assert_eq!(text, word("<w:p><w:r><w:t>Roe</w:t></w:r></w:p>"));
-    assert_eq!(removed, [(HiddenContent::ApplicationData, 1)]);
+    assert_eq!(removed, [(ContentClass::ApplicationData, 1)]);
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn ignorable_markers_go() {
         text,
         format!(r#"<w:document xmlns:w="{W}" xmlns:mc="{MC}"><w:body/></w:document>"#)
     );
-    assert_eq!(removed, [(HiddenContent::ApplicationData, 1)]);
+    assert_eq!(removed, [(ContentClass::ApplicationData, 1)]);
 }
 
 /// An extension's payload is outside the schema, so the extension goes whole.
@@ -112,7 +112,7 @@ fn an_extension_goes_whole() {
             r#"<a:theme xmlns:a="{A}" name="T"><a:themeElements/><a:extLst></a:extLst></a:theme>"#
         )
     );
-    assert_eq!(removed, [(HiddenContent::ApplicationData, 1)]);
+    assert_eq!(removed, [(ContentClass::ApplicationData, 1)]);
 }
 
 #[test]
@@ -167,7 +167,7 @@ fn processing_instructions_go() {
     let raw = word("<?app data?><w:p><w:r><w:t>Jane</w:t></w:r></w:p>");
     let (text, removed) = rebuilt(&raw, DOCUMENT);
     assert_eq!(text, word("<w:p><w:r><w:t>Jane</w:t></w:r></w:p>"));
-    assert_eq!(removed, [(HiddenContent::ApplicationData, 1)]);
+    assert_eq!(removed, [(ContentClass::ApplicationData, 1)]);
 }
 
 /// CDATA where text shows is written as the text it stands for; elsewhere it
@@ -180,7 +180,7 @@ fn cdata_is_kept_as_text_where_text_shows() {
         text,
         word("<w:p><w:r><w:t>R&amp;D &lt;b&gt;</w:t></w:r></w:p>")
     );
-    assert_eq!(removed, [(HiddenContent::Undisplayed, 1)]);
+    assert_eq!(removed, [(ContentClass::Undisplayed, 1)]);
 }
 
 /// A namespace an unwrapped `mc:Fallback` declares is declared again on the
@@ -248,13 +248,13 @@ fn a_graphic_keeps_the_payload_its_uri_names() {
             picture
         )
     );
-    assert_eq!(removed, [(HiddenContent::ApplicationData, 2)]);
+    assert_eq!(removed, [(ContentClass::ApplicationData, 2)]);
 
     // A reference in the `uri` names the same payload.
     let uri = "http://schemas.openxmlformats.org/drawingml/2006/pictur&#101;";
     let (text, removed) = rebuilt(&frame(uri, &format!("{picture}{table}")), sld);
     assert_eq!(text, frame(uri, picture));
-    assert_eq!(removed, [(HiddenContent::ApplicationData, 1)]);
+    assert_eq!(removed, [(ContentClass::ApplicationData, 1)]);
 
     let raw = frame("http://purl.oclc.org/ooxml/drawingml/table", table);
     assert!(rebuild(&raw, sld).unwrap().is_none());
@@ -274,7 +274,7 @@ fn a_vml_root_keeps_only_its_declarations() {
         text,
         r#"<xml xmlns:v="urn:schemas-microsoft-com:vml"><v:shape id="s"/></xml>"#
     );
-    assert_eq!(removed, [(HiddenContent::ApplicationData, 1)]);
+    assert_eq!(removed, [(ContentClass::ApplicationData, 1)]);
 }
 
 /// A cut never joins text into a `]]>`, which XML forbids in text.
@@ -350,7 +350,7 @@ fn attributes_of_an_unwrapped_tag_are_recorded() {
         text,
         word(r#"<w:p><w:r xmlns:x="urn:x"><w:t>Hi</w:t></w:r></w:p>"#)
     );
-    assert_eq!(removed, [(HiddenContent::ApplicationData, 3)]);
+    assert_eq!(removed, [(ContentClass::ApplicationData, 3)]);
 }
 
 /// The part size limit holds the rebuilt part, the bytes cut counted against
@@ -389,7 +389,7 @@ fn a_namespace_written_with_a_reference_is_read_decoded() {
         ))
         .replacen("2006/main\"", "2006/mai&#110;\"", 1)
     );
-    assert_eq!(removed, [(HiddenContent::ApplicationData, 1)]);
+    assert_eq!(removed, [(ContentClass::ApplicationData, 1)]);
 }
 
 /// The newer Microsoft parts each read against their own schema: a modern

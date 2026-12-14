@@ -1,6 +1,8 @@
-//! Plain-text handler: holds the loaded text as a single source buffer and
-//! streams it as one [`Chunk<Text>`] per paragraph block, with random-access
-//! reads / redactions addressed by absolute byte offset.
+//! Plain-text handler: streams the loaded text one paragraph block at a time.
+//!
+//! It holds the text as a single source buffer and streams it as one
+//! [`Chunk<Text>`] per paragraph block, with random-access reads / redactions
+//! addressed by absolute byte offset.
 //!
 //! A block is a maximal run of non-blank lines; blank lines delimit blocks and
 //! are not themselves emitted. Chunking by block rather than by line is what
@@ -63,10 +65,11 @@ impl Stream<Text> for TxtHandler {
         Ok(self
             .blocks
             .iter()
-            .map(|range| Chunk {
-                location: TextLocation::inline(range.clone()),
-                data: TextData::new(self.text[range.clone()].to_string()),
-                hints: Vec::new(),
+            .map(|range| {
+                Chunk::new(
+                    TextLocation::inline(range.clone()),
+                    TextData::new(self.text[range.clone()].to_string()),
+                )
             })
             .collect())
     }
@@ -246,9 +249,9 @@ fn paragraph_blocks(text: &str) -> Vec<Range<usize>> {
 mod tests {
     use elide_codec::content::Charset;
     use elide_core::ErrorKind;
+    use elide_core::content::{ContentClass, ContentDisposition, HiddenContentPolicy};
     use elide_core::modality::text::{SourceRef, TextReplacement};
     use elide_core::primitive::Color;
-    use elide_core::redaction::HiddenContentPolicy;
 
     use super::*;
     use crate::loaded::encode;
@@ -568,7 +571,7 @@ mod tests {
         let mut doc = format()
             .decode(
                 ContentData::from_text("contact alice@example.test"),
-                HiddenContentPolicy::default(),
+                &HiddenContentPolicy::default(),
             )
             .await?;
         assert_eq!(doc.streams_mut().len(), 1);
@@ -583,6 +586,28 @@ mod tests {
         DataWriter::write_at(&mut stream, batch).await?;
 
         assert_eq!(doc.encode()?.as_bytes(), b"contact [EMAIL]");
+        Ok(())
+    }
+
+    /// Control sequences are stripped and recorded as undisplayed content even
+    /// when the caller asks to keep it: the format surfaces only the body.
+    #[tokio::test]
+    async fn control_sequences_are_stripped_whatever_the_policy() -> Result<()> {
+        let policy = HiddenContentPolicy::default()
+            .with_class(ContentClass::Undisplayed, ContentDisposition::Scan);
+        let format = format();
+        assert!(!format.resolve(&policy).keeps(ContentClass::Undisplayed));
+
+        let doc = format
+            .decode(ContentData::from_text("Ja\u{1b}[31mne\u{1b}[m"), &policy)
+            .await?;
+        let stripped: Vec<_> = doc
+            .stripped()
+            .iter()
+            .map(|entry| (entry.class, entry.count))
+            .collect();
+        assert_eq!(stripped, [(ContentClass::Undisplayed, 2)]);
+        assert_eq!(doc.encode()?.as_bytes(), b"Jane");
         Ok(())
     }
 }

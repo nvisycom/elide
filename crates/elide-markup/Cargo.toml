@@ -38,6 +38,9 @@ elide-codec = { workspace = true, features = ["extract"] }
 quick-xml = { workspace = true, features = [] }
 
 [dev-dependencies]
+# Internal crates
+elide-codec = { workspace = true, features = ["conformance"] }
+
 # Markup parsing
 html5ever = { workspace = true, features = [] }
 

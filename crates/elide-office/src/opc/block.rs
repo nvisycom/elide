@@ -1,15 +1,18 @@
-//! The extraction and redaction units: the [`Extraction`] result and its
-//! [`Block`]s, [`Embedding`]s, and [`Issue`]s, plus the [`Replacement`] and
-//! [`PartReplacement`] applied on rewrite, each addressed by a typed
-//! [`PartPath`].
+//! The extraction and redaction units, each addressed by a typed [`PartPath`].
+//!
+//! They are the [`Extraction`] result and its [`Block`]s, [`Embedding`]s, and
+//! [`Issue`]s, plus the [`Replacement`] and [`PartReplacement`] applied on
+//! rewrite.
 
+use std::collections::HashMap;
 use std::ops::Range;
 
 use bytes::Bytes;
-use elide_codec::extract::{ItemFlag, OffsetMap, Passage};
+use elide_codec::extract::{OffsetMap, Passage};
 use hipstr::HipStr;
 
 use crate::opc::package::part::PartPath;
+use crate::opc::xml::attributes::{Holds, UnitKind};
 
 /// The result of extracting a package: the redactable text [`blocks`] of every
 /// text-bearing part, the binary [`embeddings`] surfaced for redaction, and any
@@ -30,6 +33,9 @@ pub(crate) struct Extraction {
     /// extraction; a non-empty list means some part's text is not covered by
     /// the blocks.
     pub(crate) issues: Vec<Issue>,
+    /// The units of hidden content of each part that has any, in document
+    /// order.
+    pub(crate) units: HashMap<PartPath, Vec<Unit>>,
 }
 
 #[cfg(test)]
@@ -67,9 +73,24 @@ pub(crate) struct Block {
     pub(crate) offsets: OffsetMap,
     /// How the block joins the passage of the block before it.
     pub(crate) passage: Passage,
-    /// What the block is when it is collaboration content (a comment, its
-    /// author, a tracked deletion); `None` for visible content.
-    pub(crate) flag: Option<ItemFlag>,
+    /// What the block holds when it is not the body (a comment, its author, a
+    /// tracked deletion, alternative text).
+    pub(crate) holds: Option<Holds>,
+}
+
+/// An element of a part standing for a unit of hidden content, which goes whole
+/// when what it says is redacted away.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Unit {
+    pub(crate) kind: UnitKind,
+    /// Its byte range in the part, tags and content.
+    pub(crate) range: Range<usize>,
+    /// Its `id`: a Word comment's, or a threaded comment's.
+    pub(crate) id: Option<String>,
+    /// Its `ref`: the cell of a workbook or threaded comment.
+    pub(crate) cell: Option<String>,
+    /// Whether it replies to another: a threaded comment with a `parentId`.
+    pub(crate) reply: bool,
 }
 
 /// The kind of binary embedding a part holds.
@@ -125,7 +146,9 @@ pub(crate) enum IssueKind {
 /// `text`.
 ///
 /// The span is a byte range into the named part's XML, as carried on a
-/// [`Block`] from the same part.
+/// [`Block`] from the same part, or, for a [`cut`], a [`Unit`]'s range.
+///
+/// [`cut`]: Self::cut
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Replacement {
     /// The part to rewrite.
@@ -134,6 +157,33 @@ pub(crate) struct Replacement {
     pub(crate) span: Range<usize>,
     /// The text to write in place of the span.
     pub(crate) text: HipStr<'static>,
+    /// Whether the span is markup cut whole, with every replacement inside it,
+    /// rather than text written over.
+    pub(crate) whole: bool,
+}
+
+impl Replacement {
+    /// `text` written over the text span `span` of `part`.
+    pub(crate) fn new(
+        part: PartPath,
+        span: Range<usize>,
+        text: impl Into<HipStr<'static>>,
+    ) -> Self {
+        Self {
+            part,
+            span,
+            text: text.into(),
+            whole: false,
+        }
+    }
+
+    /// The markup `span` of `part` cut whole, with every replacement inside it.
+    pub(crate) fn cut(part: PartPath, span: Range<usize>) -> Self {
+        Self {
+            whole: true,
+            ..Self::new(part, span, "")
+        }
+    }
 }
 
 /// One binary part replacement: overwrite `part`'s bytes with `bytes` (e.g. a

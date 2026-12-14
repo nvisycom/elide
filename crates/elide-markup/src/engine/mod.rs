@@ -7,8 +7,8 @@
 //! `%XX` escapes), and the [`document`] writes back only what a redaction
 //! changed. [`config`] says how a dialect is read, [`reader`] drives quick-xml
 //! for it, [`sink`] holds the growing item stream, [`tag`] reads a start tag
-//! (an HTML one the way a browser does), and [`meta`] says what an HTML
-//! `<meta>` tag is.
+//! (an HTML one the way a browser does), [`meta`] says what an HTML `<meta>`
+//! tag is, and [`vocabulary`] names what HTML's elements and attributes are.
 
 pub(crate) mod address;
 pub(crate) mod charset;
@@ -22,3 +22,4 @@ pub(crate) mod sink;
 pub(crate) mod tag;
 #[cfg(test)]
 pub(crate) mod test_util;
+pub(crate) mod vocabulary;

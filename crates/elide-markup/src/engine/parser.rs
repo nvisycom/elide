@@ -1,47 +1,61 @@
-//! Markup parser: a single streaming pass over an XML (or, leniently, HTML)
-//! document into the shared [`ExtractedItem`] stream, recording each item's
-//! source byte span so the [`MarkupDocument`] can splice mutated values back
-//! **verbatim**.
+//! Markup parser: one streaming pass over an XML or HTML document into
+//! extracted items.
 //!
-//! Emits items for element text content, attribute values, comment bodies, and
-//! CDATA payloads, each addressed by an exact source span recovered from
-//! quick-xml event positions. A text run's or an attribute value's `value` is
-//! read with its character references decoded, and its [`MarkupSpan`] maps it
-//! back onto the raw bytes, so encode writes back only the stretch a redaction
-//! changed: the declaration, whitespace, tags, and everything outside the
-//! changed stretches round-trip unchanged.
+//! Each item (a text run, an attribute value, a comment body, a CDATA payload)
+//! records the source span it was read from, so the [`MarkupDocument`] can
+//! splice a changed value back **verbatim**, and says what it is when it is
+//! not the body. The `content` of an HTML `<meta>` field is read apart, as a
+//! field of the document's properties. A text run's or an attribute value's
+//! character references are decoded, and its [`MarkupSpan`] maps it back onto
+//! the raw bytes.
 //!
-//! The same parser serves HTML through a lenient [`MarkupConfig`]: it tolerates
-//! HTML's void elements, stray end tags, and bare `&`, and takes the HTML
-//! vocabulary (block elements, skipped bodies, passage bounds) as plain
-//! element-name lists, so the parser itself knows nothing of `<style>` or
-//! "block level".
+//! HTML is read leniently, in the [`HtmlVocabulary`] its [`MarkupConfig`]
+//! brings: void elements, stray end tags, and bare `&` are tolerated.
 //!
-//! [`ExtractedItem`]: elide_codec::extract::ExtractedItem
 //! [`MarkupDocument`]: super::document::MarkupDocument
+//! [`HtmlVocabulary`]: super::vocabulary::HtmlVocabulary
 //! [`MarkupConfig`]: super::config::MarkupConfig
 
 use std::ops::Range;
 
-use elide_codec::extract::{ItemFlag, Passage};
+use elide_codec::extract::{ExtractedItem, FieldIds, Passage};
 use elide_codec::string::ContextWords;
 use elide_core::Result;
+use elide_core::content::ContentClass;
 use elide_core::entity::builtins;
 use elide_core::modality::ResolvedHint;
 use elide_core::modality::text::{SourceRef, Text, TextData, TextLocation};
-use elide_core::redaction::HiddenContentKind;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 
 use super::address::{MarkupItem, MarkupSpan, SpanKind};
 use super::config::MarkupConfig;
+use super::meta::MetaField;
 use super::reader::{EventSpans, configure, malformed_markup};
 use super::sink::MarkupSink;
 use super::tag::{AttributeSpan, start_tag, tag_name};
+use super::vocabulary::HtmlVocabulary;
 
-/// Extract the redactable markup items from `raw` under `config`.
-pub(crate) fn build_items(raw: &str, config: MarkupConfig<'_>) -> Result<Vec<MarkupItem>> {
-    MarkupParser::new(raw, config).run()
+/// The items a markup document reads as.
+pub(crate) struct MarkupItems {
+    /// The body: text, attribute values, comments, and CDATA, in document
+    /// order.
+    pub(crate) body: Vec<MarkupItem>,
+    /// The fields of the document's properties, one per `<meta>` field, named
+    /// by the field (a name met again numbered, `keywords#2`) and labelled by
+    /// what it holds.
+    pub(crate) properties: Vec<MarkupItem>,
+}
+
+/// Extract the redactable markup items from `raw` under `config`, the
+/// stretches `undisplayed` of `raw` (in order, disjoint) being content never
+/// displayed.
+pub(crate) fn build_items(
+    raw: &str,
+    config: MarkupConfig,
+    undisplayed: &[Range<usize>],
+) -> Result<MarkupItems> {
+    MarkupParser::new(raw, config, undisplayed).run()
 }
 
 /// One streaming pass over a markup document. Owns the accumulating item stream
@@ -51,9 +65,15 @@ pub(crate) fn build_items(raw: &str, config: MarkupConfig<'_>) -> Result<Vec<Mar
 struct MarkupParser<'a> {
     /// The document read.
     raw: &'a str,
-    config: MarkupConfig<'a>,
+    config: MarkupConfig,
+    /// The stretches of `raw` never displayed, in order.
+    undisplayed: &'a [Range<usize>],
     /// The growing item stream (offset kept in step by `MarkupSink::push`).
     items: MarkupSink,
+    /// The fields of the document's properties.
+    properties: Vec<MarkupItem>,
+    /// The ids the fields read so far are named by.
+    field_ids: FieldIds,
     /// Text-node records, kept with their engine-space span so a block element
     /// can hint its text with its siblings when it closes; none without block
     /// elements.
@@ -71,32 +91,38 @@ struct MarkupParser<'a> {
     run: Option<Range<usize>>,
     /// Whether the last text pushed opened a passage that is still open.
     in_passage: bool,
+    /// What the open passage's text is, when it is not the body.
+    passage_class: Option<ContentClass>,
     /// How many passages text has started, numbering each text record's.
     passages: usize,
     /// The attribute values and comments met inside the open passage, pushed
     /// once it ends so the passage's items stay contiguous.
-    deferred: Vec<Deferred>,
+    deferred: Vec<Deferred<'a>>,
 }
 
 impl<'a> MarkupParser<'a> {
-    fn new(raw: &'a str, config: MarkupConfig<'a>) -> Self {
+    fn new(raw: &'a str, config: MarkupConfig, undisplayed: &'a [Range<usize>]) -> Self {
         Self {
             raw,
             config,
+            undisplayed,
             items: MarkupSink::new(),
+            properties: Vec::new(),
+            field_ids: FieldIds::default(),
             text_items: Vec::new(),
             stack: Vec::new(),
             skip: None,
             run: None,
             in_passage: false,
+            passage_class: None,
             passages: 0,
             deferred: Vec::new(),
         }
     }
 
-    fn run(mut self) -> Result<Vec<MarkupItem>> {
+    fn run(mut self) -> Result<MarkupItems> {
         let mut reader = Reader::from_str(self.raw);
-        configure(reader.config_mut(), self.config.dialect);
+        configure(reader.config_mut(), self.config.dialect());
         let mut spans = EventSpans::new(self.raw);
         loop {
             let event = reader.read_event().map_err(malformed_markup)?;
@@ -110,6 +136,7 @@ impl<'a> MarkupParser<'a> {
 
     /// Read the `event` at `span`.
     fn event(&mut self, event: &Event<'_>, span: Range<usize>) -> Result<()> {
+        let config = self.config;
         if self.skipping(event)? {
             return Ok(());
         }
@@ -128,27 +155,33 @@ impl<'a> MarkupParser<'a> {
         }
         match event {
             Event::Start(e) | Event::Empty(e) => {
-                let tag = start_tag(self.raw, e, self.config.dialect)?;
+                let tag = start_tag(self.raw, e, config.dialect())?;
                 self.open_passage_element(&tag.name, span.clone());
-                for attr in tag.attributes {
-                    self.push_or_defer(Deferred::Attribute(attr));
+                if let Some((field, value)) = tag.property {
+                    self.property(field, value, span.clone());
                 }
-                if let Event::Start(_) = event {
+                for attr in tag.attributes {
+                    let class = self.class(&attr.value, |html| {
+                        html.attribute_class(&tag.name, attr.key, tag.input_type.as_deref())
+                    });
+                    self.push_or_defer(Deferred::Attribute(attr, class));
+                }
+                // A void element encloses nothing, though written as a start
+                // tag: no end tag pops it.
+                if let Event::Start(_) = event
+                    && !config.is_void(&tag.name)
+                {
                     self.open_element(tag.name, &tag.written, span);
                 }
             }
             Event::End(e) => {
-                let name = tag_name(e, self.raw, self.config.dialect)?;
-                if self.config.bounds_passage(&name) {
+                let name = tag_name(e, self.raw, config.dialect())?;
+                if config.bounds_passage(&name) {
                     self.end_passage();
                 }
                 self.close_element(&name);
             }
-            Event::Comment(_) => {
-                if let Some(inner) = strip(span, "<!--", "-->") {
-                    self.push_or_defer(Deferred::Comment(inner));
-                }
-            }
+            Event::Comment(_) => self.push_or_defer(Deferred::Comment(span)),
             Event::CData(_) => self.cdata(span),
             _ => {}
         }
@@ -158,20 +191,41 @@ impl<'a> MarkupParser<'a> {
     /// Read what the end of the document leaves pending: the last text run, the
     /// open passage, and the elements left open (lenient HTML with unclosed
     /// blocks), whose gathered text is hinted too.
-    fn finish(mut self) -> Vec<MarkupItem> {
+    fn finish(mut self) -> MarkupItems {
         if let Some(run) = self.run.take() {
             self.text(run);
         }
         self.end_passage();
         self.unwind_to(0);
-        self.items.into_items()
+        MarkupItems {
+            body: self.items.into_items(),
+            properties: self.properties,
+        }
+    }
+
+    /// What the content read at `range` is when it is not the body: content
+    /// never displayed, as the rebuild found it, else what `named` reads it as
+    /// in the HTML vocabulary (a form field's value, alternative text). Hidden
+    /// outranks the rest: a hidden input's value is undisplayed content.
+    fn class(
+        &self,
+        range: &Range<usize>,
+        named: impl FnOnce(&HtmlVocabulary) -> Option<ContentClass>,
+    ) -> Option<ContentClass> {
+        let after = self
+            .undisplayed
+            .partition_point(|stretch| stretch.start <= range.start);
+        if after > 0 && range.end <= self.undisplayed[after - 1].end {
+            return Some(ContentClass::Undisplayed);
+        }
+        named(self.config.vocabulary()?)
     }
 
     /// While inside a skipped subtree, track only that element's own open/close
     /// depth and swallow everything else. Returns whether `event` was consumed
     /// by the skip (the caller should `continue`).
     fn skipping(&mut self, event: &Event<'_>) -> Result<bool> {
-        let (raw, dialect) = (self.raw, self.config.dialect);
+        let (raw, dialect) = (self.raw, self.config.dialect());
         let Some(region) = &mut self.skip else {
             return Ok(false);
         };
@@ -194,8 +248,11 @@ impl<'a> MarkupParser<'a> {
     fn open_passage_element(&mut self, name: &str, span: Range<usize>) {
         if self.config.is_line_break(name) {
             if self.in_passage {
-                self.items
-                    .push(MarkupSpan::separator(span, "\n"), Passage::Separator);
+                self.items.push(
+                    MarkupSpan::separator(span, "\n"),
+                    Passage::Separator,
+                    self.passage_class,
+                );
             }
         } else if self.config.bounds_passage(name) {
             self.end_passage();
@@ -211,7 +268,7 @@ impl<'a> MarkupParser<'a> {
     }
 
     /// Push `item`, or defer it while a passage is open.
-    fn push_or_defer(&mut self, item: Deferred) {
+    fn push_or_defer(&mut self, item: Deferred<'a>) {
         if self.in_passage {
             self.deferred.push(item);
         } else {
@@ -220,42 +277,53 @@ impl<'a> MarkupParser<'a> {
     }
 
     /// Push an `item` that may be deferred.
-    fn push_deferred(&mut self, item: Deferred) {
+    fn push_deferred(&mut self, item: Deferred<'_>) {
         match item {
-            Deferred::Attribute(attr) => self.attribute(attr),
-            Deferred::Comment(inner) => self.comment(inner),
+            Deferred::Attribute(attr, class) => self.attribute(attr, class),
+            Deferred::Comment(span) => self.comment(span),
         }
     }
 
-    /// Push a comment body, flagged as what a collaborator wrote.
-    fn comment(&mut self, inner: Range<usize>) {
-        let span = MarkupSpan::comment(self.raw, inner);
-        let index = self.items.push(span, Passage::Start);
-        let flag = ItemFlag::new(
-            builtins::COMMUNICATIONS_CONTENT.to_ref(),
-            HiddenContentKind::Collaboration,
-        );
-        self.items.flag(index, flag);
+    /// Push the body of the comment at `span`, a comment labelled as what its
+    /// writer wrote, standing for the whole comment.
+    fn comment(&mut self, span: Range<usize>) {
+        let Some(inner) = strip(span.clone(), "<!--", "-->") else {
+            return;
+        };
+        let address = MarkupSpan::comment(self.raw, inner).with_unit(span);
+        let index = self
+            .items
+            .push(address, Passage::Start, Some(ContentClass::Comment));
+        self.items
+            .label(index, builtins::COMMUNICATIONS_CONTENT.to_ref());
     }
 
-    /// Push a redactable attribute value as an item hinted by its attribute
-    /// name (`ssn="123-45-6789"` → the value is boosted by `ssn`).
-    fn attribute(&mut self, attr: AttributeSpan) {
+    /// Push the `content` `value` of a `<meta>` tag at `tag`, the `field` of
+    /// the document's properties it is, standing for the whole tag.
+    fn property(&mut self, field: MetaField, value: AttributeSpan<'_>, tag: Range<usize>) {
+        let address = self
+            .escaped(value.value, SpanKind::Attribute)
+            .with_unit(tag);
+        let value = address.read.clone();
+        let mut item = ExtractedItem::new(address, value);
+        item.id = Some(self.field_ids.next(&field.name));
+        item.label = Some(field.label);
+        self.properties.push(item);
+    }
+
+    /// Push a redactable attribute value, of `class` when it is not the body,
+    /// as an item hinted by its attribute name (`ssn="123-45-6789"` → the
+    /// value is boosted by `ssn`).
+    fn attribute(&mut self, attr: AttributeSpan<'_>, class: Option<ContentClass>) {
         let span = self.escaped(attr.value, SpanKind::Attribute);
-        let idx = self.items.push(span, Passage::Start);
-        if let Some(flag) = attr.flag {
-            self.items.flag(idx, flag);
-        }
+        let idx = self.items.push(span, Passage::Start, class);
         // Hint the value with its attribute name's location and context
-        // words, when the name was placed in the source (the out-of-band
-        // context that boosts it). Strip any namespace prefix (`ns:attr`)
-        // so the hint keys on the local name, as the element path does.
-        if let Some(name) = attr.name {
-            let raw = &self.raw[name.clone()];
-            let local = raw.rsplit(':').next().unwrap_or(raw);
-            self.items
-                .hint(idx, source_hint(name, local.context_words()));
-        }
+        // words (the out-of-band context that boosts it). Strip any namespace
+        // prefix (`ns:attr`) so the hint keys on the local name, as the
+        // element path does.
+        let local = attr.key.rsplit(':').next().unwrap_or(attr.key);
+        self.items
+            .hint(idx, source_hint(attr.name, local.context_words()));
     }
 
     /// Open the element `name`, `written` so in the source: enter a skipped
@@ -312,29 +380,40 @@ impl<'a> MarkupParser<'a> {
     /// counterpart of a JSON key or CSV header vouching for its value:
     /// `<paymentCard>4111…</paymentCard>` lets `paymentCard` boost the number).
     ///
-    /// Text inside an open passage reads on in it, a whitespace-only node too
-    /// (the space between two inline elements); whitespace-only text opens no
-    /// passage.
+    /// Text inside an open passage of what it is reads on in it, a
+    /// whitespace-only node too (the space between two inline elements);
+    /// whitespace-only text opens a passage only where the open one is of
+    /// something else.
     fn text(&mut self, span: Range<usize>) {
         let span = self.escaped(span, SpanKind::Text);
-        let value = span.read.trim();
-        if value.is_empty() {
-            if self.in_passage {
-                self.items.push(span, Passage::Continue);
-            }
+        let blank = span.read.trim().is_empty();
+        if blank && !self.in_passage {
             return;
         }
-        let passage = if self.in_passage {
+        let class = self.class(&span.range, |html| {
+            html.text_class(&self.stack.last()?.name)
+        });
+        // Text reads on only in a passage of what it is.
+        let passage = if self.in_passage && class == self.passage_class {
             Passage::Continue
         } else {
             self.passages += 1;
             Passage::Start
         };
+        self.passage_class = class;
+        if blank {
+            self.items.push(span, passage, class);
+            return;
+        }
         self.in_passage = self.config.inline_passages();
         let engine = self.items.offset()..self.items.offset() + span.read.len();
-        // Only a block element groups text for sibling hints.
-        let text = (!self.config.block_elements.is_empty()).then(|| value.to_owned());
-        let item_index = self.items.push(span, passage);
+        // Only HTML's block elements group text for sibling hints.
+        let text = self
+            .config
+            .vocabulary()
+            .is_some()
+            .then(|| span.read.trim().to_owned());
+        let item_index = self.items.push(span, passage, class);
         if let Some(hint) = self.enclosing_hint() {
             self.items.hint(item_index, hint);
         }
@@ -358,8 +437,9 @@ impl<'a> MarkupParser<'a> {
     fn cdata(&mut self, span: Range<usize>) {
         self.end_passage();
         if let Some(inner) = strip(span, "<![CDATA[", "]]>") {
+            let class = self.class(&inner, |_| None);
             let span = MarkupSpan::cdata(self.raw, inner);
-            let idx = self.items.push(span, Passage::Start);
+            let idx = self.items.push(span, Passage::Start, class);
             if let Some(hint) = self.enclosing_hint() {
                 self.items.hint(idx, hint);
             }
@@ -397,10 +477,10 @@ struct TextRecord {
 }
 
 /// An item met inside an open passage, pushed once the passage ends.
-enum Deferred {
-    /// An attribute value.
-    Attribute(AttributeSpan),
-    /// A comment body.
+enum Deferred<'a> {
+    /// An attribute value, and what it is when it is not the body.
+    Attribute(AttributeSpan<'a>, Option<ContentClass>),
+    /// The comment at a span.
     Comment(Range<usize>),
 }
 
@@ -466,12 +546,17 @@ mod tests {
     use elide_core::modality::Chunk;
 
     use super::*;
-    #[cfg(feature = "html")]
-    use crate::engine::test_util::TEST_BLOCKS;
     use crate::engine::test_util::{hint_texts, stream, values};
+    #[cfg(feature = "html")]
+    use crate::engine::vocabulary::HTML;
 
     fn xml(raw: &str) -> ExtractStream<MarkupSpan> {
-        stream(raw, MarkupConfig::xml())
+        stream(raw, MarkupConfig::Xml)
+    }
+
+    #[cfg(feature = "html")]
+    fn html(raw: &str) -> ExtractStream<MarkupSpan> {
+        stream(raw, MarkupConfig::Html(&HTML))
     }
 
     /// The first chunk a stream yields.
@@ -556,22 +641,18 @@ mod tests {
     fn skipped_body_stays_opaque_through_nested_and_stray_markup() {
         // Our skip-region depth tracking: a skipped body is opaque, so nested
         // markup-like tags and a stray end tag inside it must not leak its text
-        // or pop the skip early. (The plain skip-vs-scan case is the HTML
-        // loader's, over the real vocabulary; this pins the depth edge cases.)
+        // or pop the skip early.
         let cases = [
-            // Nested element inside the skipped script.
-            r#"<p>ok</p><script>var a; <b>alice@example.com</b> more;</script><p>after</p>"#,
-            // Stray end tag inside the skipped script.
-            r#"<p>ok</p><script>a; </div> alice@example.com;</script><p>after</p>"#,
-            // Nested same-name element: the inner </script> must not end the skip
+            // Nested element inside the skipped style.
+            r#"<p>ok</p><style>a { } <b>alice@example.com</b> b { }</style><p>after</p>"#,
+            // Stray end tag inside the skipped style.
+            r#"<p>ok</p><style>a { } </div> alice@example.com</style><p>after</p>"#,
+            // Nested same-name element: the inner </style> must not end the skip
             // before the outer content is consumed.
-            r#"<p>ok</p><script>x<script>alice@example.com</script>y</script><p>after</p>"#,
+            r#"<p>ok</p><style>x<style>alice@example.com</style>y</style><p>after</p>"#,
         ];
         for raw in cases {
-            let vs = values(&stream(
-                raw,
-                MarkupConfig::html(TEST_BLOCKS, &["script"], &[]),
-            ));
+            let vs = values(&html(raw));
             assert!(
                 !vs.iter().any(|v| v.contains("alice@example.com")),
                 "skipped body leaked for {raw:?}: {vs:?}"
@@ -593,7 +674,7 @@ mod tests {
             "<p>Next</p></div>",
         );
         assert_eq!(
-            values(&stream(raw, MarkupConfig::html(TEST_BLOCKS, &[], &[]))),
+            values(&html(raw)),
             ["Contact jane.roe@example.com now\nRack 7", "tel:x", "Next"],
             "the passage is unbroken, and the link's attribute follows it",
         );
@@ -614,7 +695,7 @@ mod tests {
         // that follows, which can change context-gated detection. The stray
         // end tag must be ignored so the following number keeps its hint.
         let raw = "<paymentCard>4111 <b>1111</b></div> 1111 1111</paymentCard>";
-        let h = stream(raw, MarkupConfig::html(TEST_BLOCKS, &[], &[]));
+        let h = html(raw);
         // The text after the stray `</div>` must still carry the
         // `payment Card` element-name hint.
         let hinted = h.chunks().unwrap().iter().any(|chunk| {

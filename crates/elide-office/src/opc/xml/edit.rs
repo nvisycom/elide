@@ -1,5 +1,5 @@
 //! [`edit`]: rewrite an XML part's elements and attributes by namespace-aware
-//! [`Rules`], leaving every byte outside an edit as it was.
+//! rules.
 //!
 //! An OOXML part is sanitized by cutting byte ranges out of its source: an
 //! element removed with its subtree, an element unwrapped (its tags gone, its
@@ -19,7 +19,7 @@ use std::collections::HashSet;
 use std::fmt::Display;
 use std::ops::Range;
 
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 use elide_core::{Error, Result};
 use quick_xml::events::attributes::Attribute as XmlAttribute;
 use quick_xml::events::{BytesStart, Event};
@@ -64,6 +64,18 @@ pub(crate) struct Attribute<'a> {
     pub(crate) value_range: Range<usize>,
 }
 
+impl<'a> Attribute<'a> {
+    /// The value of the attribute of `attributes` named `local`, in any
+    /// namespace, as XML reads it: `None` when there is none, or it does not
+    /// decode.
+    pub(crate) fn value_of(attributes: &[Self], local: &str) -> Option<Cow<'a, str>> {
+        let attribute = attributes
+            .iter()
+            .find(|attribute| attribute.name.local == local)?;
+        attribute_value(attribute.value).ok()
+    }
+}
+
 /// What an edit does with an element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Action {
@@ -81,7 +93,7 @@ pub(crate) trait Rules {
     /// The hidden content every removal these rules make is, or `None` for
     /// rules whose removals are not hidden content of their own (a cascade that
     /// follows another removal, or a check that removes nothing).
-    fn content(&self) -> Option<HiddenContent>;
+    fn content(&self) -> Option<ContentClass>;
 
     /// What to do with the element `name` carrying `attributes`: by default,
     /// keep it.
@@ -130,7 +142,7 @@ impl FirstSeen {
 pub(crate) trait Edit {
     /// The hidden content every removal this edit makes is, or `None` (as
     /// [`Rules::content`]).
-    fn content(&self) -> Option<HiddenContent>;
+    fn content(&self) -> Option<ContentClass>;
 
     /// `raw` edited, or `None` when the edit changes nothing.
     ///
@@ -147,8 +159,8 @@ pub(crate) trait Edit {
 pub(crate) struct XmlComments;
 
 impl Edit for XmlComments {
-    fn content(&self) -> Option<HiddenContent> {
-        Some(HiddenContent::Undisplayed)
+    fn content(&self) -> Option<ContentClass> {
+        Some(ContentClass::Undisplayed)
     }
 
     fn apply(&self, raw: &str) -> Result<Option<Edited>> {
@@ -169,22 +181,21 @@ impl Edit for XmlComments {
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn cut_events(raw: &str, cuts: impl Fn(&Event<'_>) -> bool) -> Result<Option<Edited>> {
     let mut reader = SpannedReader::new(raw);
-    let mut spans: Vec<Cut<&str>> = Vec::new();
+    let mut spans = Vec::new();
     loop {
         let (event, span) = reader.read_event().map_err(malformed_xml)?;
         if matches!(event, Event::Eof) {
             break;
         }
         if cuts(&event) {
-            spans.push(Cut::remove(span));
+            spans.push(span);
         }
     }
-    let count = spans.len();
-    Ok(Edited::from_cuts(raw, spans, count))
+    Ok(Edited::removing(raw, spans))
 }
 
 impl<R: Rules> Edit for R {
-    fn content(&self) -> Option<HiddenContent> {
+    fn content(&self) -> Option<ContentClass> {
         Rules::content(self)
     }
 
@@ -223,7 +234,7 @@ impl Local {
 /// element kept, all of them the one item of hidden content `content`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Declared {
-    pub(crate) content: HiddenContent,
+    pub(crate) content: ContentClass,
     pub(crate) remove: &'static [QName],
     pub(crate) unwrap: &'static [QName],
     pub(crate) attributes: &'static [(&'static str, Local)],
@@ -231,7 +242,7 @@ pub(crate) struct Declared {
 
 impl Declared {
     /// Rules removing the elements `remove`, the hidden content `content`.
-    pub(crate) const fn removing(content: HiddenContent, remove: &'static [QName]) -> Self {
+    pub(crate) const fn removing(content: ContentClass, remove: &'static [QName]) -> Self {
         Self {
             content,
             remove,
@@ -252,7 +263,7 @@ impl Declared {
 }
 
 impl Rules for Declared {
-    fn content(&self) -> Option<HiddenContent> {
+    fn content(&self) -> Option<ContentClass> {
         Some(self.content)
     }
 
@@ -296,7 +307,7 @@ pub(crate) fn check(raw: &str) -> Result<()> {
 struct Unchanged;
 
 impl Rules for Unchanged {
-    fn content(&self) -> Option<HiddenContent> {
+    fn content(&self) -> Option<ContentClass> {
         None
     }
 }
@@ -353,6 +364,14 @@ impl Edited {
             text: splice_with(raw, cuts, push_joined),
             count,
         })
+    }
+
+    /// `raw` without `ranges`, each one item changed, or `None` when there are
+    /// none. The ranges may nest.
+    pub(crate) fn removing(raw: &str, ranges: Vec<Range<usize>>) -> Option<Self> {
+        let count = ranges.len();
+        let cuts: Vec<Cut<&str>> = ranges.into_iter().map(Cut::remove).collect();
+        Self::from_cuts(raw, cuts, count)
     }
 }
 
@@ -1015,8 +1034,8 @@ mod tests {
     struct Revisions;
 
     impl Rules for Revisions {
-        fn content(&self) -> Option<HiddenContent> {
-            Some(HiddenContent::TrackedChange)
+        fn content(&self) -> Option<ContentClass> {
+            Some(ContentClass::Revision)
         }
 
         fn element(&self, name: Name<'_>, _attributes: &[Attribute<'_>]) -> Action {

@@ -1,5 +1,4 @@
-//! [`ContentTypes`]: the package's `[Content_Types].xml` manifest, which names
-//! the content type of every part.
+//! [`ContentTypes`]: the package's `[Content_Types].xml` manifest.
 //!
 //! OPC types a part by an `<Override PartName="/word/document.xml" …>` for that
 //! exact part, else by a `<Default Extension="xml" …>` for its extension. Part
@@ -34,6 +33,9 @@ pub(crate) const PML: &str = "application/vnd.openxmlformats-officedocument.pres
 pub(crate) const SML: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
 /// The prefix of the DrawingML part content types (charts, SmartArt).
 pub(crate) const DML: &str = "application/vnd.openxmlformats-officedocument.drawingml.";
+
+/// A workbook's threaded comments.
+pub(crate) const THREADED_COMMENTS: &str = "application/vnd.ms-excel.threadedcomments+xml";
 
 /// A legacy VML drawing: XML that predates the `+xml` naming.
 pub(crate) const VML_DRAWING: &str = "application/vnd.openxmlformats-officedocument.vmldrawing";

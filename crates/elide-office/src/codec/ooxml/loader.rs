@@ -8,11 +8,11 @@ use elide_codec::content::ContentData;
 use elide_codec::extract::ExtractStream;
 use elide_codec::{Blob, Decoded, DocumentLoader, StrippedContent};
 use elide_core::Result;
-use elide_core::redaction::HiddenContentPolicy;
+use elide_core::content::EffectiveContentPolicy;
 
 use super::addresser::OoxmlAddresser;
 use super::document::OoxmlDocument;
-use super::{OoxmlCodec, blobs, items, refuse_issues, sanitized};
+use super::{OoxmlCodec, Retained, blobs, items, refuse_issues, sanitized};
 use crate::codec::ooxml::props::DocProps;
 use crate::text_package::{OoxmlFormat, OoxmlPackage};
 
@@ -32,19 +32,19 @@ struct DecodedPackage<C: OoxmlCodec> {
 /// the decode rather than emitting a partially-extracted document.
 ///
 /// Only embeddings the engine classifies as [`Binary`] are surfaced as blobs,
-/// and the document-property parts as metadata streams when metadata is treated
-/// as content; a text or structure part is never exposed, so it can't be
+/// and the document-property parts as properties streams when the properties
+/// are kept; a text or structure part is never exposed, so it can't be
 /// clobbered past the text-splice path.
 ///
 /// [`issues`]: crate::opc::Extraction::issues
 /// [`Binary`]: crate::opc::PartRole::Binary
 fn decode_package<C: OoxmlCodec>(
     content: ContentData,
-    policy: HiddenContentPolicy,
+    policy: EffectiveContentPolicy,
 ) -> Result<DecodedPackage<C>> {
     let (archive, stripped) = sanitized(&content, policy, &C::Format::classifier())?;
     let pkg = OoxmlPackage::<C::Format>::open(&archive)?;
-    let properties = DocProps::under(policy, |path| pkg.part_bytes(path));
+    let properties = DocProps::read(C::FORMAT_ID, |path| pkg.part_bytes(path));
     let extraction = pkg.extract();
     refuse_issues(C::EXTENSION, &extraction.issues)?;
 
@@ -54,7 +54,10 @@ fn decode_package<C: OoxmlCodec>(
     Ok(DecodedPackage {
         native: OoxmlDocument {
             body,
-            properties,
+            retained: Retained {
+                units: extraction.units,
+                properties,
+            },
             archive,
             policy,
             _codec: PhantomData,
@@ -78,7 +81,7 @@ impl<C: OoxmlCodec> OoxmlLoader<C> {
 
 impl<C: OoxmlCodec> DocumentLoader for OoxmlLoader<C> {
     /// Decode `content` into a [`Document`]: an [`OoxmlDocument`] (a body
-    /// [`ExtractStream`] and a metadata stream per document-property part) plus
+    /// [`ExtractStream`] and a properties stream per document-property part) plus
     /// a [`Blob`] per surfaced embedding.
     ///
     /// # Errors
@@ -89,7 +92,11 @@ impl<C: OoxmlCodec> DocumentLoader for OoxmlLoader<C> {
     ///
     /// [`Document`]: elide_codec::Document
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
-    async fn decode(&self, content: ContentData, policy: HiddenContentPolicy) -> Result<Decoded> {
+    async fn decode(
+        &self,
+        content: ContentData,
+        policy: EffectiveContentPolicy,
+    ) -> Result<Decoded> {
         let decoded = decode_package::<C>(content, policy)?;
         Ok(Decoded::new(decoded.native, decoded.blobs).with_stripped(decoded.stripped))
     }
@@ -101,7 +108,7 @@ impl<C: OoxmlCodec> DocumentLoader for OoxmlLoader<C> {
 #[cfg(test)]
 pub(crate) fn decode_native<C: OoxmlCodec>(
     content: ContentData,
-    policy: HiddenContentPolicy,
+    policy: EffectiveContentPolicy,
 ) -> Result<OoxmlDocument<C>> {
     Ok(decode_package::<C>(content, policy)?.native)
 }

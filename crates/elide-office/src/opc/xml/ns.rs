@@ -1,7 +1,9 @@
-//! The XML namespaces named in more than one place, each by the prefix Office
-//! writes it under where it has a well-known one. The transitional URIs are
-//! listed; a strict part's namespaces map onto these through [`transitional`],
-//! and its relationship types through [`transitional_type`].
+//! The XML namespaces named in more than one place.
+//!
+//! Each is named by the prefix Office writes it under where it has a well-known
+//! one. The transitional URIs are listed; a strict part's namespaces map onto
+//! these through [`transitional`], and its relationship types through
+//! [`transitional_type`].
 
 use std::borrow::Cow;
 

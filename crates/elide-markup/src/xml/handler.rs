@@ -8,8 +8,13 @@ use super::loader;
 pub const FORMAT_ID: FormatId = FormatId::new("elide.text.xml");
 
 /// The XML [`Format`], resolved by `.xml` and the XML content types.
+///
+/// Beside its body, it surfaces comments, when kept, as segments of the body.
 pub fn format() -> Format {
-    Format::with_document_loader(FORMAT_ID, loader())
+    let loader = loader();
+    let surfaces = loader.config.surfaces();
+    Format::with_document_loader(FORMAT_ID, loader)
         .with_extensions(["xml"])
         .with_content_types(["application/xml", "text/xml"])
+        .with_surfaces(surfaces.iter().copied())
 }

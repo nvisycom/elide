@@ -1,5 +1,7 @@
-//! Resolving the workbook's sheets: each sheet's display name and the package
-//! part path that holds its cells.
+//! Resolving the workbook's sheets: each one's display name and cell part.
+//!
+//! Each sheet resolves to its display name and the package part path that holds
+//! its cells.
 //!
 //! `xl/workbook.xml` lists `<sheet name=".." r:id="rIdN"/>` in tab order;
 //! `xl/_rels/workbook.xml.rels` maps each `rIdN` to a target path relative to

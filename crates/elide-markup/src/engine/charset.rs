@@ -1,7 +1,10 @@
-//! The charset a markup document declares of itself: HTML's `<meta>` (found the
-//! way the HTML standard's prescan finds it) or the XML declaration's
-//! `encoding`, read from the raw bytes before they are text; and that
-//! declaration made to agree with the charset the document is written in.
+//! The charset a markup document declares of itself, and that declaration kept
+//! true.
+//!
+//! The declaration is HTML's `<meta>` (found the way the HTML standard's
+//! prescan finds it) or the XML declaration's `encoding`, read from the raw
+//! bytes before they are text. On write, it is made to agree with the charset
+//! the document is written in.
 
 use std::ops::Range;
 
@@ -79,8 +82,8 @@ fn declaration(head: &[u8], dialect: Dialect) -> Option<Declaration> {
 /// Make the declaration of `text`, the document of `dialect` as it is written
 /// in `charset`, name `charset` where it names another: the sanitizer may have
 /// taken out the one the document was read by, leaving one that disagrees. The
-/// map from the text as it then is back onto the text as it was: the identity
-/// where nothing was renamed.
+/// map from the text as it then is back onto the text as it was, `None` where
+/// nothing was renamed.
 ///
 /// The whole text is searched, not the prescan's window: the text is UTF-8
 /// rebuilt by the sanitizer, so its first bytes are not the ones the document's
@@ -89,21 +92,22 @@ fn declaration(head: &[u8], dialect: Dialect) -> Option<Declaration> {
 ///
 /// A byte-order mark outranks any declaration, so a document written after one
 /// is left as it is.
-pub(crate) fn reconcile(text: &mut String, charset: &Charset, dialect: Dialect) -> OffsetMap {
-    let len = text.len();
-    let unchanged = || OffsetMap::identity(0, len);
+pub(crate) fn reconcile(
+    text: &mut String,
+    charset: &Charset,
+    dialect: Dialect,
+) -> Option<OffsetMap> {
     if charset.has_bom() {
-        return unchanged();
+        return None;
     }
-    let Some(declaration) = declaration(text.as_bytes(), dialect) else {
-        return unchanged();
-    };
+    let declaration = declaration(text.as_bytes(), dialect)?;
     let written = &text[declaration.range.clone()];
     if charset.is_named(written) || charset.is_named(&declaration.label) {
-        return unchanged();
+        return None;
     }
+    let len = text.len();
     text.replace_range(declaration.range.clone(), charset.name());
-    unchanged().edited(declaration.range, charset.name().len(), len)
+    Some(OffsetMap::identity(0, len).edited(declaration.range, charset.name().len(), len))
 }
 
 /// The label a `<meta>` of `head` declares, as the HTML standard reads it: a
@@ -502,7 +506,7 @@ mod tests {
             .with_content_type("text/html; charset=windows-1252".to_owned());
         let (_, latin) = Charset::read(&content, None).unwrap();
         let mut raw = format!("<!-- {} --><meta charset=gbk>", "x".repeat(PRESCAN));
-        let map = reconcile(&mut raw, &latin, Dialect::Html);
+        let map = reconcile(&mut raw, &latin, Dialect::Html).expect("renamed");
         assert!(raw.ends_with("<meta charset=windows-1252>"), "{raw}");
         let at = raw.find("windows-1252").unwrap();
         assert_eq!(

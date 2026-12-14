@@ -1,4 +1,4 @@
-//! What an HTML `<meta>` tag is: one that renders the page, or a metadata field
+//! What an HTML `<meta>` tag is: one that renders the page, or a property
 //! labelled by its name.
 
 use elide_core::entity::{LabelRef, builtins};
@@ -105,27 +105,29 @@ impl MetaTag {
                 && self.attribute("content").is_none_or(str::is_empty))
     }
 
-    /// What the tag's `content` is, or `None` when the tag renders the page
-    /// rather than describing it.
+    /// The field of the document's properties the tag's `content` is, or
+    /// `None` when the tag renders the page rather than describing it.
     ///
     /// The field is named by its `name`, `property`, `itemprop`, or
-    /// `http-equiv`. A name this table does not know is still a field, labelled
+    /// `http-equiv`, read as a browser reads it, or `content` when the tag
+    /// names none. A name this table does not know is still a field, labelled
     /// [`UNRESOLVED`].
     ///
     /// [`UNRESOLVED`]: builtins::UNRESOLVED
-    pub(crate) fn label(&self) -> Option<LabelRef> {
+    pub(crate) fn field(&self) -> Option<MetaField> {
         if self.renders() {
             return None;
         }
         let names = self.field_names();
-        let key = names
+        let name = names
             .iter()
             .find(|name| **name != "viewport")
             .or(names.first())
             .copied()
             .or_else(|| self.directive())
-            .unwrap_or_default();
-        let label = match key {
+            .filter(|name| !name.is_empty())
+            .unwrap_or("content");
+        let label = match name {
             "author" | "creator" | "dc.creator" | "article:author" | "book:author" => {
                 &builtins::PERSON_NAME
             }
@@ -153,8 +155,21 @@ impl MetaTag {
             "og:url" | "og:image" | "twitter:image" => &builtins::URL,
             _ => &builtins::UNRESOLVED,
         };
-        Some(LabelRef::from(&**label))
+        Some(MetaField {
+            name: name.to_owned(),
+            label: LabelRef::from(&**label),
+        })
     }
+}
+
+/// A field of a document's properties a `<meta>` tag's `content` is: its name,
+/// and what its value is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MetaField {
+    /// The field's name, as a browser reads it (`author`, `og:title`).
+    pub(crate) name: String,
+    /// What the field's value is.
+    pub(crate) label: LabelRef,
 }
 
 #[cfg(test)]
@@ -163,7 +178,30 @@ mod tests {
 
     /// The label of a `<meta>` tag with `attributes`.
     fn label_of(attributes: &[(&str, &str)]) -> Option<LabelRef> {
-        MetaTag::new(attributes.iter().copied()).label()
+        MetaTag::new(attributes.iter().copied())
+            .field()
+            .map(|field| field.label)
+    }
+
+    /// The name of the field of a `<meta>` tag with `attributes`.
+    fn name_of(attributes: &[(&str, &str)]) -> Option<String> {
+        MetaTag::new(attributes.iter().copied())
+            .field()
+            .map(|field| field.name)
+    }
+
+    #[test]
+    fn a_field_is_named_as_a_browser_reads_it() {
+        assert_eq!(name_of(&[("NAME", " Author ")]).as_deref(), Some("author"));
+        assert_eq!(
+            name_of(&[("property", "og:title")]).as_deref(),
+            Some("og:title")
+        );
+        assert_eq!(
+            name_of(&[("charset", "utf-8"), ("content", "x")]).as_deref(),
+            Some("content")
+        );
+        assert_eq!(name_of(&[("name", "viewport")]), None);
     }
 
     #[test]

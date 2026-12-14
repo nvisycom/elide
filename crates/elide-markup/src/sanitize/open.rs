@@ -1,5 +1,4 @@
-//! [`OpenElements`]: a stack of open element names that answers whether a name
-//! is open without scanning it.
+//! [`OpenElements`]: a stack of open element names, asked without a scan.
 
 use std::collections::HashMap;
 

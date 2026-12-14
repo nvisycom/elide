@@ -1,28 +1,22 @@
-//! The HTML allowlist: the elements and attributes a browser renders, in HTML
-//! and in the SVG and MathML it embeds, and what anything else is recorded as
-//! when the rebuild leaves it out.
+//! The HTML allowlist: the elements and attributes a browser renders.
+//!
+//! It covers the SVG and MathML a page embeds, and says what anything else is
+//! recorded as when the rebuild leaves it out.
 //!
 //! Element and attribute names are compared lowercased, as a browser matches
 //! them in an HTML document.
 
 use std::collections::HashSet;
 
-use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
+use elide_core::content::{ContentClass, EffectiveContentPolicy};
 
 use super::open::OpenElements;
 use super::url::{css_loads_remote, is_remote, reaches_server, runs_script, srcset_reaches_server};
 use crate::engine::meta::MetaTag;
-use crate::engine::tag::{HtmlAttribute, keyword};
+use crate::engine::tag::HtmlAttribute;
+pub(super) use crate::engine::vocabulary::Space;
+use crate::engine::vocabulary::{HTML, Visibility};
 use crate::references::{CharacterReferences, decoded};
-
-/// The vocabulary an element is read in: HTML, or the SVG or MathML a document
-/// embeds with an `<svg>` or `<math>` element.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Space {
-    Html,
-    Svg,
-    Math,
-}
 
 /// HTML elements that render: the document structure, the elements of a page's
 /// body, and the presentational ones a browser still renders. A `<meta>`,
@@ -128,6 +122,7 @@ const HTML_ELEMENTS: &[&str] = &[
     "table",
     "tbody",
     "td",
+    "template",
     "textarea",
     "tfoot",
     "th",
@@ -155,13 +150,6 @@ const ACTIVE_ELEMENTS: &[&str] = &[
     "iframe",
     "object",
     "portal",
-];
-
-/// HTML void elements: they have no end tag, so leaving one out leaves out its
-/// tag alone.
-const VOID_ELEMENTS: &[&str] = &[
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
-    "track", "wbr",
 ];
 
 /// The HTML elements that end SVG or MathML when met inside it, so a browser
@@ -276,8 +264,9 @@ const SVG_ELEMENTS: &[&str] = &[
 /// link's target among them, as the document runs.
 const SVG_ANIMATIONS: &[&str] = &["animate", "animatemotion", "animatetransform", "set"];
 
-/// MathML elements that render.
+/// MathML elements, those that never show among them (see [`Visibility`]).
 const MATH_ELEMENTS: &[&str] = &[
+    "annotation",
     "math",
     "menclose",
     "merror",
@@ -290,6 +279,7 @@ const MATH_ELEMENTS: &[&str] = &[
     "mo",
     "mover",
     "mpadded",
+    "mphantom",
     "mprescripts",
     "mroot",
     "mrow",
@@ -309,10 +299,6 @@ const MATH_ELEMENTS: &[&str] = &[
     "none",
     "semantics",
 ];
-
-/// MathML elements that never show: a phantom only takes up its room, and an
-/// annotation describes the expression for software.
-const MATH_UNDISPLAYED: &[&str] = &["annotation", "annotation-xml", "mphantom"];
 
 /// Attributes every HTML element may carry. `hidden` is kept only as
 /// `until-found`, which a reader can still find and show; `aria-*` attributes
@@ -375,6 +361,7 @@ const SVG_GLOBAL: &[&str] = &[
     "cy",
     "d",
     "direction",
+    "display",
     "dominant-baseline",
     "dx",
     "dy",
@@ -812,106 +799,74 @@ pub(super) enum Element {
     Keep,
     /// Copy it, entering the vocabulary it opens (`<svg>`, `<math>`).
     Enter(Space),
-    /// Leave it out with everything inside it, as the hidden content it is.
-    Drop(HiddenContent),
+    /// Leave it out with everything inside it, as the content of the class it
+    /// is.
+    Drop(ContentClass),
 }
 
 /// What the rebuild does with the element `name` (lowercased) read in `space`,
-/// with `attributes` as written, under `policy`.
+/// with `attributes` as written, under `policy`, and whether a browser never
+/// displays it.
+///
+/// An element never displayed ([`Visibility`]) goes unless the policy keeps it;
+/// kept, it is read as what it otherwise is.
 pub(super) fn element(
     space: Space,
     name: &str,
     attributes: &[HtmlAttribute<'_>],
-    policy: HiddenContentPolicy,
-) -> Element {
-    let attributes = Attributes(attributes);
-    if attributes
-        .keyword("hidden")
-        .is_some_and(|hidden| hidden != "until-found")
-    {
-        return Element::Drop(HiddenContent::Undisplayed);
+    policy: EffectiveContentPolicy,
+) -> (Element, bool) {
+    let visibility = HTML.visibility(space, name, attributes);
+    let hidden = visibility != Visibility::Shown;
+    if !visibility.kept(policy) {
+        return (Element::Drop(ContentClass::Undisplayed), hidden);
     }
-    match space {
+    let element = match space {
         Space::Html => html_element(name, attributes, policy),
         Space::Svg => match name {
-            "script" => Element::Drop(HiddenContent::Script),
-            _ if SVG_ANIMATIONS.contains(&name) => Element::Drop(HiddenContent::Action),
-            "metadata" => Element::Drop(HiddenContent::Properties),
-            _ if undisplayed_svg(attributes) => Element::Drop(HiddenContent::Undisplayed),
+            "script" => Element::Drop(ContentClass::Script),
+            _ if SVG_ANIMATIONS.contains(&name) => Element::Drop(ContentClass::Action),
+            "metadata" => Element::Drop(ContentClass::Properties),
             _ if SVG_ELEMENTS.contains(&name) => Element::Keep,
-            _ => Element::Drop(HiddenContent::ApplicationData),
+            _ => Element::Drop(ContentClass::ApplicationData),
         },
-        Space::Math => match name {
-            _ if MATH_UNDISPLAYED.contains(&name) => Element::Drop(HiddenContent::Undisplayed),
-            _ if MATH_ELEMENTS.contains(&name) => Element::Keep,
-            _ => Element::Drop(HiddenContent::ApplicationData),
-        },
-    }
+        Space::Math if MATH_ELEMENTS.contains(&name) => Element::Keep,
+        Space::Math => Element::Drop(ContentClass::ApplicationData),
+    };
+    (element, hidden)
 }
 
 /// [`element`] in HTML.
 fn html_element(
     name: &str,
-    attributes: Attributes<'_, '_>,
-    policy: HiddenContentPolicy,
+    attributes: &[HtmlAttribute<'_>],
+    policy: EffectiveContentPolicy,
 ) -> Element {
     match name {
-        "script" => Element::Drop(HiddenContent::Script),
-        _ if ACTIVE_ELEMENTS.contains(&name) => Element::Drop(HiddenContent::Control),
-        "template" => Element::Drop(HiddenContent::Undisplayed),
-        "base" => Element::Drop(HiddenContent::Link),
-        "link" if attributes.remote_href() => Element::Drop(HiddenContent::Link),
+        "script" => Element::Drop(ContentClass::Script),
+        _ if ACTIVE_ELEMENTS.contains(&name) => Element::Drop(ContentClass::Control),
+        "base" => Element::Drop(ContentClass::Link),
+        "link" if remote_href(attributes) => Element::Drop(ContentClass::Link),
         // Writing a repeated attribute once could turn a field into a tag that
-        // renders the page, whose content is then never flagged, so such a
+        // renders the page, whose content is then never surfaced, so such a
         // tag goes whole.
-        "meta" if repeats(attributes.0) => Element::Drop(HiddenContent::Properties),
-        "meta" => match meta_removal(attributes.0, policy) {
-            Some(content) => Element::Drop(content),
+        "meta" if repeats(attributes) => Element::Drop(ContentClass::Properties),
+        "meta" => match meta_removal(attributes, policy) {
+            Some(class) => Element::Drop(class),
             None => Element::Keep,
         },
-        // A dialog shows only once opened by script, which never runs.
-        "dialog" if attributes.keyword("open").is_none() => {
-            Element::Drop(HiddenContent::Undisplayed)
-        }
-        "input" if attributes.keyword("type").as_deref() == Some("hidden") => {
-            Element::Drop(HiddenContent::Undisplayed)
-        }
-        // The root of SVG is read in SVG, where `display` is a property.
-        "svg" if undisplayed_svg(attributes) => Element::Drop(HiddenContent::Undisplayed),
         "svg" => Element::Enter(Space::Svg),
         "math" => Element::Enter(Space::Math),
         _ if HTML_ELEMENTS.contains(&name) => Element::Keep,
-        _ => Element::Drop(HiddenContent::ApplicationData),
+        _ => Element::Drop(ContentClass::ApplicationData),
     }
 }
 
-/// A tag's attributes as written, read as a browser compares them.
-#[derive(Clone, Copy)]
-struct Attributes<'t, 'a>(&'t [HtmlAttribute<'a>]);
-
-impl Attributes<'_, '_> {
-    /// The value of the first attribute named `key`, read as a keyword.
-    fn keyword(self, key: &str) -> Option<String> {
-        self.0
-            .iter()
-            .find(|attr| attr.name.eq_ignore_ascii_case(key))
-            .map(|attr| keyword(attr.value.unwrap_or_default()))
-    }
-
-    /// Whether an `href` among them reaches a server.
-    fn remote_href(self) -> bool {
-        self.0
-            .iter()
-            .any(|attr| attr.name.eq_ignore_ascii_case("href") && attr.value.is_some_and(is_remote))
-    }
-}
-
-/// Whether an SVG element with `attributes` is not displayed: its `display`
-/// property, read as CSS, is `none`.
-fn undisplayed_svg(attributes: Attributes<'_, '_>) -> bool {
+/// Whether an `href` among `attributes` reaches a server.
+fn remote_href(attributes: &[HtmlAttribute<'_>]) -> bool {
     attributes
-        .keyword("display")
-        .is_some_and(|display| display.trim() == "none")
+        .iter()
+        .any(|attr| attr.name.eq_ignore_ascii_case("href") && attr.value.is_some_and(is_remote))
 }
 
 /// Whether an attribute of `attributes` is written twice.
@@ -924,19 +879,20 @@ fn repeats(attributes: &[HtmlAttribute<'_>]) -> bool {
 
 /// What a `<meta>` tag with `attributes` is left out as, or `None` when it
 /// stays: a directive that acts on opening goes whatever the policy, one that
-/// renders the page stays, and any other field is metadata.
+/// renders the page stays, and any other field is one of the document's
+/// properties, kept when the policy keeps them.
 fn meta_removal(
     attributes: &[HtmlAttribute<'_>],
-    policy: HiddenContentPolicy,
-) -> Option<HiddenContent> {
+    policy: EffectiveContentPolicy,
+) -> Option<ContentClass> {
     let tag = MetaTag::from_html(attributes);
     if tag
         .directive()
         .is_some_and(|directive| ACTING_DIRECTIVES.contains(&directive))
     {
-        return Some(HiddenContent::Action);
+        return Some(ContentClass::Action);
     }
-    (!tag.renders() && !policy.metadata.treats_as_content()).then_some(HiddenContent::Properties)
+    (!tag.renders() && !policy.keeps(ContentClass::Properties)).then_some(ContentClass::Properties)
 }
 
 /// Whether the allowlist names the element `name` (lowercased) in `space`,
@@ -965,7 +921,7 @@ pub(super) fn enters(name: &str) -> Option<Space> {
 /// MathML one, the root of either included.
 pub(super) fn opens(own: Space, name: &str, self_closing: bool) -> bool {
     if own == Space::Html {
-        !VOID_ELEMENTS.contains(&name)
+        !HTML.is_void(name)
     } else {
         !self_closing
     }
@@ -1000,11 +956,11 @@ pub(super) fn attribute(
     element: &str,
     key: &str,
     value: Option<&str>,
-) -> Option<HiddenContent> {
+) -> Option<ContentClass> {
     let local = key.rsplit(':').next().unwrap_or(key);
     let value = decoded(value.unwrap_or_default(), CharacterReferences::Html);
     if key.starts_with("on") || runs_script(&value) {
-        return Some(HiddenContent::Script);
+        return Some(ContentClass::Script);
     }
     let hyperlink = element == "a" || element == "area";
     let loads = LOADING_ATTRIBUTES.contains(&local)
@@ -1019,18 +975,22 @@ pub(super) fn attribute(
         || ((local == "style" || (space == Space::Svg && SVG_CSS_ATTRIBUTES.contains(&local)))
             && css_loads_remote(&value))
     {
-        return Some(HiddenContent::Link);
+        return Some(ContentClass::Link);
     }
-    let allowed = match space {
-        Space::Html => HTML_GLOBAL.contains(&key) || html_attributes(element).contains(&key),
-        Space::Svg => {
-            SVG_GLOBAL.contains(&key) || (element.starts_with("fe") && SVG_FILTER.contains(&key))
-        }
-        Space::Math => MATH_GLOBAL.contains(&key),
-    };
+    // An element marked `hidden` is kept only when the policy keeps what is
+    // never displayed, and then stays hidden, in whatever vocabulary.
+    let allowed = key == "hidden"
+        || match space {
+            Space::Html => HTML_GLOBAL.contains(&key) || html_attributes(element).contains(&key),
+            Space::Svg => {
+                SVG_GLOBAL.contains(&key)
+                    || (element.starts_with("fe") && SVG_FILTER.contains(&key))
+            }
+            Space::Math => MATH_GLOBAL.contains(&key),
+        };
     // Accessible names and descriptions are read to the reader by assistive
     // technology, and extracted like any other attribute value.
-    (!allowed && !key.starts_with("aria-")).then_some(HiddenContent::ApplicationData)
+    (!allowed && !key.starts_with("aria-")).then_some(ContentClass::ApplicationData)
 }
 
 /// The HTML elements whose body a browser reads as text with references decoded

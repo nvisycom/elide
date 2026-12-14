@@ -4,49 +4,46 @@
 //! - **Editor fingerprints**, always: the `rsid` editing-session ids, paragraph
 //!   and text ids, document ids, the session table, range permissions (which
 //!   name their editors), and document protection (a password hash).
-//! - **Tracked revisions**, under [`KeepOnlyEssential`]: insertions are
-//!   accepted (their marks unwrapped, their content kept), deletions applied
-//!   (removed with their content, a deleted table row or cell whole), moves
-//!   resolved the same way, and every property-change record dropped, so the
-//!   document is its final visible text. The setting that turns tracking back
-//!   on goes too.
-//! - **Comment anchors**, under the same action: the range marks and reference
-//!   runs that tie text to a removed comment.
+//! - **Tracked revisions**, unless revisions are kept: insertions are accepted
+//!   (their marks unwrapped, their content kept), deletions applied (removed
+//!   with their content, a deleted table row or cell whole), moves resolved
+//!   the same way, and every property-change record dropped, so the document
+//!   is its final visible text. The setting that turns tracking back on goes
+//!   too. Kept, a deletion's text and every change's author are surfaced as
+//!   revisions.
+//! - **Comment anchors**, unless comments are kept: the range marks and
+//!   reference runs that tie text to a removed comment.
 //! - **Settings that leave the document**, always: the attached template,
 //!   mail-merge data sources, and XSLT save transforms.
-//! - **Document variables**, always: metadata never surfaced to detection.
+//! - **Document variables**, always: custom data never surfaced to detection.
 //! - **Custom XML bindings**, always: the content-control bindings into the
 //!   custom XML data store, which is stripped.
-//! - **Form-field and content-control labels**, always: a legacy form field's
-//!   help and status text, and a content control's title and tag.
-//! - **Table alternative text**, always: a table's caption and description.
 //! - **Collaboration dates**, always: when a comment was written or a change
 //!   made. A date cannot be redacted without breaking the document, so it goes
-//!   under [`ScanAsContent`] too; the authors are surfaced instead (see
-//!   [`TEXT_ATTRIBUTES`]).
+//!   even when comments or revisions are kept; the authors are surfaced instead
+//!   (see [`TEXT_ATTRIBUTES`]).
 //!
-//! [`KeepOnlyEssential`]: elide_core::redaction::Disposition::KeepOnlyEssential
-//! [`ScanAsContent`]: elide_core::redaction::Disposition::ScanAsContent
+//! A form field's entries, default, and labels, and a table's caption and
+//! description, are visible content, surfaced as what they are (see
+//! [`TEXT_ATTRIBUTES`]).
 
 use std::ops::Range;
 
 use elide_core::Result;
-use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
+use elide_core::content::ContentClass;
 use quick_xml::events::Event;
 
-use super::WordFormat;
+use super::{CommentAnchors, WordFormat};
 use crate::opc::names::{NameGroup, NameReference, NameRule, Numbering, ReferenceForm, Unique};
-use crate::opc::sanitize::{Edits, Sanitizer};
-use crate::opc::xml::edit::{Cut, Declared, Edit, Edited, Local, SpannedReader};
+use crate::opc::sanitize::{Gate, Gated, Sanitizer};
+use crate::opc::xml::edit::{Declared, Edit, Edited, Local, SpannedReader};
 use crate::opc::xml::ns::{W, W14, W15, transitional};
-use crate::opc::{
-    Collaboration, HiddenAttributes, Names, Ns, PartKind, TextAttribute, malformed_xml,
-};
+use crate::opc::{HiddenAttributes, Holds, Names, Ns, PartKind, TextAttribute, malformed_xml};
 
 /// The editing-session ids: the `rsid` table and attributes, and the paragraph
 /// and text ids.
-const EDITING_SESSION_IDS: Declared =
-    Declared::removing(HiddenContent::EditingSessionId, &[(W, "rsids")]).with_attributes(&[
+const EDITING_SESSION_IDS: Declared = Declared::removing(ContentClass::Identifier, &[(W, "rsids")])
+    .with_attributes(&[
         (W, Local::Prefix("rsid")),
         (W14, Local::Exact("paraId")),
         (W14, Local::Exact("textId")),
@@ -54,12 +51,12 @@ const EDITING_SESSION_IDS: Declared =
 
 /// The document ids.
 const DOCUMENT_IDS: Declared =
-    Declared::removing(HiddenContent::DocumentId, &[(W14, "docId"), (W15, "docId")]);
+    Declared::removing(ContentClass::Identifier, &[(W14, "docId"), (W15, "docId")]);
 
 /// Range permissions, which name the users allowed to edit, and document and
 /// write protection, which carry a password hash.
 const CREDENTIALS: Declared = Declared::removing(
-    HiddenContent::Credential,
+    ContentClass::Credential,
     &[
         (W, "permStart"),
         (W, "permEnd"),
@@ -73,17 +70,17 @@ const CREDENTIALS: Declared = Declared::removing(
 /// would drop them too; naming them keeps a setting with no relationship from
 /// surviving.
 const LINKS: Declared = Declared::removing(
-    HiddenContent::Link,
+    ContentClass::Link,
     &[(W, "attachedTemplate"), (W, "saveThroughXslt")],
 );
 
 /// The mail-merge data source, inline or linked.
 const DATA_CONNECTIONS: Declared =
-    Declared::removing(HiddenContent::DataConnection, &[(W, "mailMerge")]);
+    Declared::removing(ContentClass::DataConnection, &[(W, "mailMerge")]);
 
 /// The elements that accept every tracked revision.
 const REVISIONS: Declared = Declared {
-    content: HiddenContent::TrackedChange,
+    content: ContentClass::Revision,
     remove: &[
         (W, "del"),
         (W, "moveFrom"),
@@ -124,8 +121,8 @@ const REVISIONS: Declared = Declared {
 struct DeletedTableParts;
 
 impl Edit for DeletedTableParts {
-    fn content(&self) -> Option<HiddenContent> {
-        Some(HiddenContent::TrackedChange)
+    fn content(&self) -> Option<ContentClass> {
+        Some(ContentClass::Revision)
     }
 
     fn apply(&self, raw: &str) -> Result<Option<Edited>> {
@@ -198,56 +195,25 @@ fn cut_deleted_table_parts(raw: &str) -> Result<Option<Edited>> {
             _ => {}
         }
     }
-    let count = cuts.len();
     // The cuts may nest: a deleted row can hold a table with one of its own.
-    let cuts: Vec<Cut<&str>> = cuts.into_iter().map(Cut::remove).collect();
-    Ok(Edited::from_cuts(raw, cuts, count))
+    Ok(Edited::removing(raw, cuts))
 }
 
-/// The comment anchors in the stories.
-const COMMENT_ANCHORS: Declared = Declared::removing(
-    HiddenContent::Comment,
-    &[
-        (W, "commentRangeStart"),
-        (W, "commentRangeEnd"),
-        (W, "commentReference"),
-    ],
-);
-
-/// Document variables: name-value metadata no field surfaces.
-const VARIABLES: Declared = Declared::removing(HiddenContent::Properties, &[(W, "docVars")]);
+/// Document variables: name-value data no field surfaces.
+const VARIABLES: Declared = Declared::removing(ContentClass::CustomData, &[(W, "docVars")]);
 
 /// Content-control bindings into the custom XML data store.
-const BINDINGS: Declared = Declared::removing(HiddenContent::CustomData, &[(W, "dataBinding")]);
-
-/// A legacy form field's help and status text, and a content control's title
-/// and tag: labels shown only while editing.
-const FORM_LABELS: Declared = Declared::removing(
-    HiddenContent::FormField,
-    &[(W, "helpText"), (W, "statusText"), (W, "alias"), (W, "tag")],
-);
-
-/// A table's caption and description.
-const TABLE_ALTERNATIVE_TEXT: Declared = Declared::removing(
-    HiddenContent::AlternativeText,
-    &[(W, "tblCaption"), (W, "tblDescription")],
-);
+const BINDINGS: Declared = Declared::removing(ContentClass::CustomData, &[(W, "dataBinding")]);
 
 /// When a comment was written.
 const COMMENT_DATES: HiddenAttributes = HiddenAttributes::strip(
-    HiddenContent::Comment,
-    &[
-        TextAttribute::new((Ns::In(W), Local::Exact("comment")), (Ns::In(W), "date")),
-        TextAttribute::new(
-            (Ns::Any, Local::Exact("commentExtensible")),
-            (Ns::Any, "dateUtc"),
-        ),
-    ],
+    ContentClass::Comment,
+    &[word("comment", "date"), any("commentExtensible", "dateUtc")],
 );
 
 /// When a tracked change was made.
 const CHANGE_DATES: HiddenAttributes = HiddenAttributes::strip(
-    HiddenContent::TrackedChange,
+    ContentClass::Revision,
     &[TextAttribute::new(
         (Ns::In(W), Local::Any),
         (Ns::In(W), "date"),
@@ -255,12 +221,10 @@ const CHANGE_DATES: HiddenAttributes = HiddenAttributes::strip(
 );
 
 /// A bookmark's name, which a person may name after anyone.
-const BOOKMARK_NAME: TextAttribute =
-    TextAttribute::new((Ns::Any, Local::Exact("bookmarkStart")), (Ns::Any, "name"));
+const BOOKMARK_NAME: TextAttribute = any("bookmarkStart", "name");
 
 /// The bookmark a hyperlink inside the document goes to.
-const HYPERLINK_ANCHOR: TextAttribute =
-    TextAttribute::new((Ns::Any, Local::Exact("hyperlink")), (Ns::Any, "anchor"));
+const HYPERLINK_ANCHOR: TextAttribute = any("hyperlink", "anchor");
 
 /// The bookmark names.
 const BOOKMARKS: NameGroup = NameGroup::new("bookmark");
@@ -305,56 +269,62 @@ fn fit_bookmark_name(name: &str) -> String {
     }
 }
 
-/// The text attributes a Word document surfaces for detection: who wrote a
-/// comment or made a change and the account they used, a bookmark's name and
-/// the hyperlinks to it, a dropdown's entries, a text field's default, and a
-/// simple field's instruction.
+/// A Word attribute `attribute` on the element `element`.
+const fn word(element: &'static str, attribute: &'static str) -> TextAttribute {
+    TextAttribute::new((Ns::In(W), Local::Exact(element)), (Ns::In(W), attribute))
+}
+
+/// The attribute `attribute` on the element `element`, each in any namespace.
+const fn any(element: &'static str, attribute: &'static str) -> TextAttribute {
+    TextAttribute::new((Ns::Any, Local::Exact(element)), (Ns::Any, attribute))
+}
+
+/// The text attributes a Word document surfaces for detection.
 pub(super) const TEXT_ATTRIBUTES: &[TextAttribute] = &[
     BOOKMARK_NAME,
     HYPERLINK_ANCHOR,
-    TextAttribute::new((Ns::Any, Local::Any), (Ns::Any, "author")).of(Collaboration::Author),
-    TextAttribute::new((Ns::Any, Local::Exact("comment")), (Ns::Any, "initials"))
-        .of(Collaboration::Author),
-    TextAttribute::new((Ns::Any, Local::Exact("presenceInfo")), (Ns::Any, "userId"))
-        .of(Collaboration::Author),
-    TextAttribute::new((Ns::Any, Local::Exact("listEntry")), (Ns::Any, "val")),
-    TextAttribute::new(
-        (Ns::Any, Local::Exact("listItem")),
-        (Ns::Any, "displayText"),
-    ),
-    TextAttribute::new((Ns::Any, Local::Exact("listItem")), (Ns::Any, "value")),
-    TextAttribute::new((Ns::Any, Local::Exact("default")), (Ns::Any, "val")),
-    TextAttribute::new((Ns::Any, Local::Exact("fldSimple")), (Ns::Any, "instr")),
+    any("fldSimple", "instr"),
+    any("comment", "author").of(Holds::CommentAuthor),
+    any("person", "author").of(Holds::CommentAuthor),
+    any("comment", "initials").of(Holds::CommentAuthor),
+    any("presenceInfo", "userId").of(Holds::CommentAuthor),
+    // The comment authors come first: every other author is a change's.
+    TextAttribute::new((Ns::Any, Local::Any), (Ns::Any, "author")).of(Holds::ChangeAuthor),
+    any("listEntry", "val").of(Holds::FormField),
+    any("listItem", "displayText").of(Holds::FormField),
+    any("listItem", "value").of(Holds::FormField),
+    any("default", "val").of(Holds::FormField),
+    word("helpText", "val").of(Holds::FormField),
+    word("statusText", "val").of(Holds::FormField),
+    word("alias", "val").of(Holds::FormField),
+    word("tag", "val").of(Holds::FormField),
+    word("tblCaption", "val").of(Holds::AltText),
+    word("tblDescription", "val").of(Holds::AltText),
+];
+
+/// The edits of every WordprocessingML part. The dates go even when comments
+/// or revisions are kept.
+const EDITS: Gated = &[
+    (Gate::Always, &EDITING_SESSION_IDS),
+    (Gate::Always, &DOCUMENT_IDS),
+    (Gate::Always, &CREDENTIALS),
+    (Gate::Always, &LINKS),
+    (Gate::Always, &DATA_CONNECTIONS),
+    (Gate::Always, &VARIABLES),
+    (Gate::Always, &BINDINGS),
+    (Gate::Always, &COMMENT_DATES),
+    (Gate::Always, &CHANGE_DATES),
+    (Gate::UnlessKept, &DeletedTableParts),
+    (Gate::UnlessKept, &REVISIONS),
+    (Gate::UnlessKept, &CommentAnchors::ALL),
 ];
 
 impl Sanitizer for WordFormat {
-    fn edits(&self, kind: PartKind, policy: HiddenContentPolicy) -> Edits<'static> {
-        let wordprocessing = matches!(
-            kind,
-            PartKind::Main | PartKind::Story | PartKind::Comments | PartKind::Structure
-        );
-        if !wordprocessing {
-            return Vec::new();
+    fn edits(&self, kind: PartKind) -> Gated {
+        match kind {
+            PartKind::Main | PartKind::Story | PartKind::Comments | PartKind::Structure => EDITS,
+            _ => &[],
         }
-        let mut edits: Edits<'static> = vec![
-            &EDITING_SESSION_IDS,
-            &DOCUMENT_IDS,
-            &CREDENTIALS,
-            &LINKS,
-            &DATA_CONNECTIONS,
-            &VARIABLES,
-            &BINDINGS,
-            &FORM_LABELS,
-            &TABLE_ALTERNATIVE_TEXT,
-            &COMMENT_DATES,
-            &CHANGE_DATES,
-        ];
-        if !policy.collaboration.treats_as_content() {
-            edits.push(&DeletedTableParts);
-            edits.push(&REVISIONS);
-            edits.push(&COMMENT_ANCHORS);
-        }
-        edits
     }
 }
 

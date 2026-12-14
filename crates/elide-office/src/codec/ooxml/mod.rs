@@ -1,12 +1,12 @@
 //! The shared OOXML codec layer: helpers common to the docx, pptx, and xlsx
-//! adapters over this crate's package engine.
+//! adapters.
 //!
 //! The two text-only OOXML formats decode to the same [`OoxmlPackage`] and
 //! build the same [`Document`][elide_codec::Document] the same way; this module
 //! holds the pieces that would otherwise be copy-pasted across them: extract
 //! element-text blocks addressed by `(part, span, OffsetMap)` into a body
 //! [`ExtractStream`] (the [`addresser`] maps decoded↔raw), surface embeddings
-//! as blobs and document-property parts as metadata streams, and re-pack (the
+//! as blobs and document-property parts as properties streams, and re-pack (the
 //! native document, [`document`]). The only per-format differences — the engine
 //! format, the codec [`FormatId`], and the extension (also the label used in
 //! errors) and MIME type it resolves by — are named by the [`OoxmlCodec`] seam.
@@ -22,15 +22,16 @@ mod addresser;
 mod document;
 mod loader;
 pub(crate) mod props;
+mod units;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use bytes::Bytes;
 use elide_codec::content::ContentData;
 use elide_codec::extract::{ExtractedItem, OffsetMap, Passage};
-use elide_codec::{Blob, Format, LocalId, StrippedContent};
-use elide_core::redaction::HiddenContentPolicy;
+use elide_codec::{Blob, EncodeContext, Format, StrippedContent};
+use elide_core::content::EffectiveContentPolicy;
 use elide_core::{Error, Result};
 
 pub(crate) use self::addresser::OoxmlAddresser;
@@ -40,9 +41,11 @@ pub(crate) use self::loader::OoxmlLoader;
 #[cfg(test)]
 pub(crate) use self::loader::decode_native;
 use self::props::DocProps;
+use self::units::Removal;
 use super::{CodecIdentity, format_of, local_id, part_path};
+use crate::opc::package::index::Index;
 use crate::opc::sanitize::{Sanitized, Sanitizer, remove_parts, sanitize};
-use crate::opc::{Block, Embedding, Issue, PartPath, PartReplacement, Replacement};
+use crate::opc::{Block, Embedding, Holds, Issue, PartPath, PartReplacement, Replacement, Unit};
 use crate::text_package::OoxmlFormat;
 
 /// The document-local id of the body stream (not a zip entry), shared by every
@@ -73,23 +76,29 @@ pub(crate) struct OoxmlAddress {
     pub(crate) span: Range<usize>,
     /// The block's decoded-to-raw offset map.
     pub(crate) offsets: OffsetMap,
+    /// What the block holds, when it is not the body.
+    pub(crate) holds: Option<Holds>,
 }
 
 /// The extracted items of an OOXML text stream: one per block, its value the
-/// block's decoded text, addressed by its part, raw span, and offset map.
+/// block's decoded text, addressed by its part, raw span, and offset map, and
+/// of the class and label of what it holds when that is not the body (a
+/// comment and its author, a tracked deletion, alternative text).
 pub(crate) fn items(blocks: Vec<Block>) -> Vec<ExtractedItem<OoxmlAddress>> {
     blocks
         .into_iter()
-        .map(|block| ExtractedItem {
-            value: block.text.to_string(),
-            address: OoxmlAddress {
+        .map(|block| {
+            let address = OoxmlAddress {
                 part: block.part,
                 span: block.span,
                 offsets: block.offsets,
-            },
-            hints: Vec::new(),
-            passage: block.passage,
-            flag: block.flag,
+                holds: block.holds,
+            };
+            let mut item = ExtractedItem::new(address, block.text.as_str());
+            item.passage = block.passage;
+            item.class = block.holds.and_then(Holds::class);
+            item.label = block.holds.and_then(Holds::label);
+            item
         })
         .collect()
 }
@@ -105,7 +114,7 @@ pub(crate) fn items(blocks: Vec<Block>) -> Vec<ExtractedItem<OoxmlAddress>> {
 /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn sanitized(
     content: &ContentData,
-    policy: HiddenContentPolicy,
+    policy: EffectiveContentPolicy,
     sanitizer: &dyn Sanitizer,
 ) -> Result<(Bytes, StrippedContent)> {
     let source = content.to_bytes();
@@ -152,42 +161,74 @@ pub(crate) fn blobs(embeddings: Vec<Embedding>) -> Vec<Blob> {
         .collect()
 }
 
-/// The whole-part replacements of an encode: each property part's (possibly
-/// redacted) XML and each blob's current bytes, written over the package part
-/// its id names. An unredacted one's bytes equal the original, so its
-/// replacement is a no-op re-pack.
-pub(crate) fn part_replacements(properties: &DocProps, blobs: &[Blob]) -> Vec<PartReplacement> {
-    let blobs = blobs
-        .iter()
-        .map(|blob| PartReplacement::new(part_path(&blob.id), blob.content.to_bytes()));
-    properties.replacements().into_iter().chain(blobs).collect()
+/// What a decoded OOXML document keeps beside its text to encode it.
+#[derive(Default)]
+pub(crate) struct Retained {
+    /// The units of hidden content of each part, as extracted.
+    pub(crate) units: HashMap<PartPath, Vec<Unit>>,
+    /// The document-property parts, when the properties are kept.
+    pub(crate) properties: DocProps,
 }
 
-/// The text replacements that write each item's current value back over its raw
-/// span; a separator is never written back.
-pub(crate) fn replacements(items: &[ExtractedItem<OoxmlAddress>]) -> Vec<Replacement> {
-    items
-        .iter()
-        .filter(|item| item.passage != Passage::Separator)
-        .map(|item| Replacement {
-            part: item.address.part.clone(),
-            span: item.address.span.clone(),
-            text: item.value.clone().into(),
-        })
-        .collect()
-}
+impl Retained {
+    /// `items` encoded with the property parts and the redacted
+    /// `context.blobs`: each item's value written back over its raw span, each
+    /// unit the items emptied cut whole in the same splice, by `rewrite` (from
+    /// the text replacements and the whole-part ones); then what references a
+    /// unit cut, and the blobs `context.removed` names (each id is its zip entry
+    /// path) with every relationship and element that references one, removed
+    /// in one repack.
+    ///
+    /// # Errors
+    ///
+    /// [`MalformedInput`] if the package cannot be read or repacked, or what
+    /// `rewrite` fails with.
+    ///
+    /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    pub(crate) fn encode(
+        &self,
+        items: &[ExtractedItem<OoxmlAddress>],
+        context: EncodeContext<'_>,
+        rewrite: impl FnOnce(&[Replacement], &[PartReplacement]) -> Result<Vec<u8>>,
+    ) -> Result<ContentData> {
+        let mut removal = Removal::of(items, &self.units);
+        // An unredacted property part's or blob's bytes equal the original, so
+        // its replacement is a no-op re-pack.
+        let blobs = context
+            .blobs
+            .iter()
+            .map(|blob| PartReplacement::new(part_path(&blob.id), blob.content.to_bytes()));
+        let parts: Vec<PartReplacement> = self
+            .properties
+            .replacements()
+            .into_iter()
+            .chain(blobs)
+            .collect();
+        // A separator is never written back.
+        let written = items
+            .iter()
+            .filter(|item| item.passage != Passage::Separator);
+        let mut text: Vec<Replacement> = written
+            .map(|item| {
+                let address = &item.address;
+                Replacement::new(
+                    address.part.clone(),
+                    address.span.clone(),
+                    item.value.clone(),
+                )
+            })
+            .collect();
+        text.append(&mut removal.cuts);
+        let package = rewrite(&text, &parts)?;
 
-/// The re-packed `package` as encoded content, without the blobs `removed`
-/// names (each id is its zip entry path), along with every relationship and
-/// element that references one.
-///
-/// # Errors
-///
-/// [`MalformedInput`] if the package cannot be read or repacked.
-///
-/// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
-pub(crate) fn finish(package: Vec<u8>, removed: &[LocalId]) -> Result<ContentData> {
-    let gone: HashSet<PartPath> = removed.iter().map(part_path).collect();
-    let package = remove_parts(&package, gone)?.unwrap_or(package);
-    Ok(ContentData::new(Bytes::from(package)))
+        let gone: HashSet<PartPath> = context.removed.iter().map(part_path).collect();
+        if gone.is_empty() && removal.references_nothing() {
+            return Ok(ContentData::new(Bytes::from(package)));
+        }
+        let index = Index::read(&package)?;
+        let sheets = removal.sheet_cells(&index);
+        let edits = removal.edits(&index, &sheets);
+        let package = remove_parts(&package, &index, gone, &edits)?.unwrap_or(package);
+        Ok(ContentData::new(Bytes::from(package)))
+    }
 }

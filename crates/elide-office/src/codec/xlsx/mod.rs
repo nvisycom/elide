@@ -1,7 +1,9 @@
-//! XLSX codec: a workbook is a [`Document`] whose body is a [`Stream<Tabular>`]
-//! of cells, plus a text stream over its content outside the cells (comments,
-//! drawings, charts, external hyperlink targets), a [`Blob`] per embedding, and
-//! a metadata stream per document-property part.
+//! XLSX codec: a workbook as a document whose body is a stream of cells.
+//!
+//! Beside the [`Stream<Tabular>`] of cells, the [`Document`] has a text stream
+//! over its content outside them (comments, drawings, charts, external
+//! hyperlink targets), a [`Blob`] per embedding, and a properties stream per
+//! document-property part.
 //!
 //! A cell holds text, so a `TabularReplacement`'s cell treatment applies
 //! through the shared text-redaction helper. Only the *location* is tabular: a
@@ -22,19 +24,25 @@ mod state;
 mod stream;
 
 use elide_codec::{Format, FormatId};
+use elide_core::content::ContentClass;
 
 use self::loader::XlsxDocumentLoader;
 use super::{CodecIdentity, format_of};
 
 /// The XLSX codec's identity: SpreadsheetML workbooks.
 #[derive(Debug)]
-struct XlsxCodec;
+pub(super) struct XlsxCodec;
 
 impl CodecIdentity for XlsxCodec {
     const CONTENT_TYPE: &'static str =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     const EXTENSION: &'static str = "xlsx";
     const FORMAT_ID: FormatId = FormatId::new("elide.tabular.xlsx");
+    const SURFACES: &'static [ContentClass] = &[
+        ContentClass::Properties,
+        ContentClass::Comment,
+        ContentClass::AltText,
+    ];
 }
 
 /// The non-cell text stream's document-local id (not a zip entry), beside the

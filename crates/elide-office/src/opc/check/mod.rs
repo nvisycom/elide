@@ -11,7 +11,7 @@
 
 use std::collections::HashSet;
 
-use elide_core::redaction::HiddenContentPolicy;
+use elide_core::content::EffectiveContentPolicy;
 use elide_core::{Error, Result};
 use quick_xml::Reader;
 use quick_xml::events::Event;
@@ -19,7 +19,6 @@ use quick_xml::events::Event;
 use crate::opc::package::archive::RawPart;
 use crate::opc::package::index::{Index, text};
 use crate::opc::package::package_xml;
-use crate::opc::package::part::PartPath;
 use crate::opc::props::vocabulary::UnreviewedNamespaces;
 use crate::opc::sanitize::{Sanitized, Sanitizer, rebuilt, sanitize};
 use crate::opc::xml::edit;
@@ -39,7 +38,7 @@ use crate::opc::{PartKind, PartRole, malformed_xml};
 /// [`ErrorKind::Sanitization`]: elide_core::ErrorKind::Sanitization
 pub(crate) fn check(
     document: &[u8],
-    policy: HiddenContentPolicy,
+    policy: EffectiveContentPolicy,
     sanitizer: &dyn Sanitizer,
 ) -> Result<()> {
     check_sanitized(document, policy, sanitizer)?;
@@ -60,7 +59,7 @@ pub(crate) fn check(
 /// Check that sanitizing `document` again removes nothing and changes nothing.
 fn check_sanitized(
     document: &[u8],
-    policy: HiddenContentPolicy,
+    policy: EffectiveContentPolicy,
     sanitizer: &dyn Sanitizer,
 ) -> Result<()> {
     let Sanitized { bytes, stripped } = sanitize(document, policy, sanitizer)?;
@@ -68,7 +67,7 @@ fn check_sanitized(
         let place = entry.at.as_ref().map_or("the package", |at| at.as_str());
         return Err(Error::sanitization(format!(
             "encoded package still carries hidden content: {:?} in {place}",
-            entry.content
+            entry.class
         )));
     }
     // A rewrite that removes nothing still changes the package, which is then
@@ -84,7 +83,6 @@ fn check_sanitized(
 /// Check that every relationship of the package `index` reads targets a part it
 /// holds.
 fn check_relationships(index: &Index) -> Result<()> {
-    let present: HashSet<&PartPath> = index.parts.iter().map(|part| &part.path).collect();
     // In package order, so a failure names the same part every time.
     let in_order = index.parts.iter().filter_map(|part| {
         let rels = index.relationships.get(&part.path)?;
@@ -93,7 +91,7 @@ fn check_relationships(index: &Index) -> Result<()> {
     for (rels_path, rels) in in_order {
         for rel in &rels.relationships {
             if let Some(target) = rel.target_part(rels.source.as_ref())
-                && !present.contains(&target)
+                && index.part(&target).is_none()
             {
                 return Err(Error::sanitization(format!(
                     "encoded package has a dangling reference: relationship `{}` in \

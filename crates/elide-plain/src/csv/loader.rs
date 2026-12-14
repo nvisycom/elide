@@ -1,13 +1,12 @@
-//! CSV loader: decode bytes to text, auto-detect the delimiter, parse rows into
-//! a [`CsvHandler`], and strip the terminal control sequences in each cell
-//! ([`control`]).
+//! CSV loader: decode and parse CSV bytes into a [`CsvHandler`].
+//!
+//! The delimiter is auto-detected, and the terminal control sequences in each
+//! cell are stripped ([`control`]).
 //!
 //! [`control`]: crate::control
 
 use csv::{ReaderBuilder, StringRecord};
 use elide_codec::content::{Charset, ContentData};
-use elide_codec::{Decoded, DocumentLoader};
-use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
 
 use super::handler::{CsvData, CsvHandler};
@@ -91,13 +90,7 @@ impl Default for CsvLoader {
     }
 }
 
-impl DocumentLoader for CsvLoader {
-    /// Terminal control sequences are always stripped: they are undisplayed
-    /// content, which no policy chooses for.
-    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Decoded> {
-        Ok(self.load(content)?.into_decoded())
-    }
-}
+crate::loaded::decode_loaded!(CsvLoader);
 
 /// Guess the field delimiter from the first few lines.
 ///

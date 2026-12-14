@@ -1,5 +1,7 @@
-//! The names a workbook holds to Excel's rules, so a workbook whose names are
-//! redacted still opens (see [`opc::names`]).
+//! The names a workbook holds to Excel's rules.
+//!
+//! Holding them so means a workbook whose names are redacted still opens (see
+//! [`opc::names`]).
 //!
 //! - A sheet name is 1 to 31 characters, none of `\ / ? * [ ] :`, does not
 //!   start or end with an apostrophe, and is unique in the workbook.

@@ -29,11 +29,7 @@ fn splice_keeps_the_edge_whitespace_a_replacement_leaves() {
     );
     let raw = part.utf8_or_malformed().unwrap();
     let start = raw.find("Roe and").unwrap();
-    let replacement = Replacement {
-        part: part.path().clone(),
-        span: start..start + "Roe and".len(),
-        text: " and".into(),
-    };
+    let replacement = Replacement::new(part.path().clone(), start..start + "Roe and".len(), " and");
     assert_eq!(
         part.splice(&[&replacement]).unwrap(),
         r#"<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:r><w:t xml:space="preserve"> and</w:t></w:r></w:p>"#,
@@ -47,7 +43,7 @@ fn text_blocks_decodes_an_entity_and_maps_it_back_to_raw() {
     // `raw_ranges` over the whole decoded text covers the raw `&amp;`.
     let xml = "<w:document><w:t>a &amp; b</w:t></w:document>";
     let part = element(xml);
-    let blocks = part.text_blocks().expect("decodes");
+    let blocks = part.text_blocks().expect("decodes").0;
 
     let block = blocks
         .iter()
@@ -73,7 +69,7 @@ fn text_blocks_handles_a_leading_bom() {
     // right text.
     let xml = "\u{feff}<w:document><w:t>alice@example.com</w:t></w:document>";
     let part = element(xml);
-    let blocks = part.text_blocks().expect("decodes");
+    let blocks = part.text_blocks().expect("decodes").0;
 
     let block = blocks
         .iter()
@@ -96,7 +92,7 @@ const RELS: &str = concat!(
 #[test]
 fn relationship_blocks_extracts_only_the_external_hyperlink_target() {
     let part = rels(RELS);
-    let blocks = part.text_blocks().expect("decodes");
+    let blocks = part.text_blocks().expect("decodes").0;
 
     // The internal `styles.xml` relationship is not a hyperlink target, so
     // only the one external hyperlink surfaces.
@@ -117,18 +113,14 @@ fn relationship_blocks_ignores_an_internal_hyperlink() {
         r#"<Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="bookmark_anchor" Id="rIdX"/>"#,
         r#"</Relationships>"#,
     );
-    assert!(rels(xml).text_blocks().expect("decodes").is_empty());
+    assert!(rels(xml).text_blocks().expect("decodes").0.is_empty());
 }
 
 #[test]
 fn relationship_target_round_trips_through_a_splice() {
     let part = rels(RELS);
-    let block = &part.text_blocks().expect("decodes")[0];
-    let replacement = Replacement {
-        part: block.part.clone(),
-        span: block.span.clone(),
-        text: "mailto:[EMAIL]".into(),
-    };
+    let block = &part.text_blocks().expect("decodes").0[0];
+    let replacement = Replacement::new(block.part.clone(), block.span.clone(), "mailto:[EMAIL]");
     let out = part.splice(&[&replacement]).expect("splices");
 
     // The original email is gone; the redacted target sits in its place, and
@@ -150,7 +142,7 @@ fn relationship_blocks_handle_a_leading_bom() {
     // index the true bytes so the splice lands on the target value.
     let xml = format!("\u{feff}{RELS}");
     let part = rels(Bytes::from(xml.clone()));
-    let block = &part.text_blocks().expect("decodes")[0];
+    let block = &part.text_blocks().expect("decodes").0[0];
     assert_eq!(&xml[block.span.clone()], "mailto:alice@example.com");
 }
 
@@ -166,7 +158,7 @@ fn relationship_target_is_anchored_past_targetmode_and_single_quotes() {
         r#"</Relationships>"#,
     );
     let part = rels(xml);
-    let blocks = part.text_blocks().expect("decodes");
+    let blocks = part.text_blocks().expect("decodes").0;
     assert_eq!(blocks.len(), 1);
     assert_eq!(blocks[0].text, "mailto:carol@example.com");
     assert_eq!(&xml[blocks[0].span.clone()], "mailto:carol@example.com");
@@ -183,7 +175,7 @@ fn relationship_target_decodes_and_maps_an_escaped_value() {
         r#"</Relationships>"#,
     );
     let part = rels(xml);
-    let block = &part.text_blocks().expect("decodes")[0];
+    let block = &part.text_blocks().expect("decodes").0[0];
     // Decoded logical text has the literal `&`.
     assert_eq!(block.text, "https://x.example/?a=1&b=2");
     // The raw span covers the still-escaped bytes, entity and all.

@@ -1,6 +1,8 @@
-//! The text package: [`OoxmlPackage`], the shared facade a text-only OOXML
-//! format (WordprocessingML, PresentationML), whose text is element text, opens
-//! over the [`opc`] engine.
+//! The text package: [`OoxmlPackage`], the shared facade of a text-only OOXML
+//! format.
+//!
+//! A text-only format (WordprocessingML, PresentationML), whose text is element
+//! text, opens it over the [`opc`] engine.
 //!
 //! DOCX and PPTX are the same document to the engine: a bag of parts whose text
 //! lives as element text (with no shared-string indirection), extracted and
@@ -83,7 +85,7 @@ impl<F: OoxmlFormat> OoxmlPackage<F> {
     /// Extract the redactable text and embedded media of the package.
     ///
     /// Each [`Block`] is addressed by its part and an exact byte span into that
-    /// part's XML; each [`Embedding`] by its part. Metadata and structure parts
+    /// part's XML; each [`Embedding`] by its part. Property and structure parts
     /// are carried through untouched. Extraction is partial-success: a text
     /// part that cannot be parsed is recorded in [`issues`] rather than failing
     /// the whole document.

@@ -1,10 +1,11 @@
-//! [`Dialect`] and [`MarkupConfig`]: how the shared markup engine reads a
-//! document, strict XML, or lenient HTML.
+//! [`Dialect`] and [`MarkupConfig`]: how the markup engine reads a document.
 
+use elide_core::content::ContentClass;
+
+use super::vocabulary::HtmlVocabulary;
 use crate::references::CharacterReferences;
 
-/// The markup dialect a document is read in: strict XML, or lenient HTML with
-/// its element vocabulary.
+/// The markup dialect a document is read in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Dialect {
     /// Well-formed XML, kept as parsed.
@@ -20,99 +21,94 @@ pub(crate) enum Dialect {
 /// (`<br>`, `<img>`), stray end tags, and bare `&` that is not an entity, so
 /// HTML relaxes the reader (unmatched ends, dangling `&`, no end-name check).
 ///
-/// The engine is document-format-agnostic: it knows nothing of `<style>` or
-/// "block level". The caller supplies those as plain element-name lists, XML
-/// supplies none ([`xml`]); HTML supplies its own ([`html`]).
-///
-/// [`xml`]: Self::xml
-/// [`html`]: Self::html
+/// The engine knows nothing of `<style>` or "block level": HTML brings its
+/// [`HtmlVocabulary`], and XML has none.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct MarkupConfig<'a> {
-    /// The dialect the document is read in.
-    pub(crate) dialect: Dialect,
-    /// Element names (lowercased) whose text children form one sibling-hint
-    /// group. Empty disables sibling hints (the XML default).
-    pub(crate) block_elements: &'a [&'a str],
-    /// Element names (lowercased) whose body text is *not* emitted, an opaque
-    /// body the caller does not want scanned (HTML `<style>`). Empty scans
-    /// every element's text (the XML default).
-    pub(crate) skip_body_elements: &'a [&'a str],
-    /// Element names (lowercased) that end a passage besides the block elements
-    /// and skipped bodies: the elements text does not read across (HTML's
-    /// document structure, form controls, embedded content).
-    pub(crate) passage_bounds: &'a [&'a str],
-}
-
-impl MarkupConfig<'static> {
+pub(crate) enum MarkupConfig {
     /// Strict, well-formed XML: no leniency, no block grouping, a passage per
     /// text node, every body scanned.
-    pub(crate) fn xml() -> Self {
-        Self {
-            dialect: Dialect::Xml,
-            block_elements: &[],
-            skip_body_elements: &[],
-            passage_bounds: &[],
-        }
-    }
+    Xml,
+    /// Lenient HTML, read in its vocabulary: text reads on across every
+    /// element that does not bound a passage.
+    #[cfg_attr(
+        not(feature = "html"),
+        expect(dead_code, reason = "read by the HTML format")
+    )]
+    Html(&'static HtmlVocabulary),
 }
 
-impl<'a> MarkupConfig<'a> {
-    /// Lenient HTML with the caller's `block_elements` (sibling-hint groups and
-    /// passage bounds), `skip_body_elements` (bodies not to scan), and
-    /// `passage_bounds` (other elements that end a passage) vocabularies; text
-    /// reads on across every other element.
-    #[cfg(feature = "html")]
-    pub(crate) fn html(
-        block_elements: &'a [&'a str],
-        skip_body_elements: &'a [&'a str],
-        passage_bounds: &'a [&'a str],
-    ) -> Self {
-        Self {
-            dialect: Dialect::Html,
-            block_elements,
-            skip_body_elements,
-            passage_bounds,
+impl MarkupConfig {
+    /// The dialect the document is read in.
+    pub(crate) fn dialect(self) -> Dialect {
+        match self {
+            Self::Xml => Dialect::Xml,
+            Self::Html(_) => Dialect::Html,
+        }
+    }
+
+    /// The HTML vocabulary the document is read in, if HTML.
+    pub(crate) fn vocabulary(self) -> Option<&'static HtmlVocabulary> {
+        match self {
+            Self::Xml => None,
+            Self::Html(vocabulary) => Some(vocabulary),
+        }
+    }
+
+    /// What a document so read surfaces besides its body.
+    pub(crate) fn surfaces(self) -> &'static [ContentClass] {
+        match self {
+            Self::Xml => &[ContentClass::Comment],
+            Self::Html(_) => &[
+                ContentClass::FormField,
+                ContentClass::AltText,
+                ContentClass::Properties,
+                ContentClass::Comment,
+                ContentClass::Undisplayed,
+            ],
         }
     }
 
     /// The rules the dialect reads character references by.
-    pub(crate) fn references(&self) -> CharacterReferences {
-        match self.dialect {
-            Dialect::Xml => CharacterReferences::Xml,
-            Dialect::Html => CharacterReferences::Html,
+    pub(crate) fn references(self) -> CharacterReferences {
+        match self {
+            Self::Xml => CharacterReferences::Xml,
+            Self::Html(_) => CharacterReferences::Html,
         }
     }
 
-    /// Whether text reads on across the elements outside `block_elements` as
-    /// one passage (HTML's inline elements), with a `<br>` as a line break in
-    /// it. Off, every element bounds a passage (XML).
-    pub(crate) fn inline_passages(&self) -> bool {
-        self.dialect == Dialect::Html
+    /// Whether text reads on across the elements outside the blocks as one
+    /// passage (HTML's inline elements), with a `<br>` as a line break in it.
+    /// Off, every element bounds a passage (XML).
+    pub(crate) fn inline_passages(self) -> bool {
+        self.vocabulary().is_some()
     }
 
     /// Whether `name` (lowercased) is a block element that bounds a
     /// sibling-hint group.
-    pub(crate) fn is_block(&self, name: &str) -> bool {
-        self.block_elements.contains(&name)
+    pub(crate) fn is_block(self, name: &str) -> bool {
+        self.vocabulary().is_some_and(|html| html.is_block(name))
+    }
+
+    /// Whether `name` (lowercased) is a void element, which encloses nothing.
+    pub(crate) fn is_void(self, name: &str) -> bool {
+        self.vocabulary().is_some_and(|html| html.is_void(name))
     }
 
     /// Whether `name` (lowercased) is an element whose body text is not
     /// emitted.
-    pub(crate) fn skips_body(&self, name: &str) -> bool {
-        self.skip_body_elements.contains(&name)
+    pub(crate) fn skips_body(self, name: &str) -> bool {
+        self.vocabulary().is_some_and(|html| html.skips_body(name))
     }
 
     /// Whether the element `name` (lowercased) ends the passage before it.
-    pub(crate) fn bounds_passage(&self, name: &str) -> bool {
-        !self.inline_passages()
-            || self.is_block(name)
-            || self.skips_body(name)
-            || self.passage_bounds.contains(&name)
+    pub(crate) fn bounds_passage(self, name: &str) -> bool {
+        self.vocabulary()
+            .is_none_or(|html| html.bounds_passage(name))
     }
 
     /// Whether the element `name` (lowercased) is a line break inside its
     /// passage.
-    pub(crate) fn is_line_break(&self, name: &str) -> bool {
+    pub(crate) fn is_line_break(self, name: &str) -> bool {
         self.inline_passages() && name == "br"
     }
 }

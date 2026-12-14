@@ -1,5 +1,7 @@
-//! JSON handler: the source's keys, string values, and scalars as an
-//! [`ExtractStream`], spliced back into the source at their exact positions.
+//! JSON handler: the source's keys, string values, and scalars as a stream.
+//!
+//! They stream as an [`ExtractStream`] and are spliced back into the source at
+//! their exact positions.
 //!
 //! The loader lexes the source once into [`JsonItem`]s, each a decoded value
 //! (what a recognizer sees) and a [`JsonSpan`] mapping it back onto the source

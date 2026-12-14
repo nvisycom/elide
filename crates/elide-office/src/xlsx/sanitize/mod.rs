@@ -7,38 +7,37 @@
 //!   hash).
 //! - **External references**, always: the workbook's list of linked external
 //!   workbooks, whose parts are removed.
-//! - **Comment notes**, under [`KeepOnlyEssential`]: the legacy VML shape that
-//!   draws each comment's note, left behind by the comments part. Under
-//!   [`FlagEverything`] the shape stays, for the comment it draws, without any
-//!   text of its own.
-//! - **Threaded-comment dates and mentions**, when comments are redacted: when
-//!   a comment was written, and its mentions, which point into the comment's
+//! - **Comment notes**, unless comments are kept: the legacy VML shape that
+//!   draws each comment's note, left behind by the comments part. Kept, the
+//!   shape stays; the markup of its text box is outside the VML schema, so the
+//!   rebuild leaves it out, and the comment is read from the comments part.
+//! - **Threaded-comment dates and mentions**, when comments are kept: when a
+//!   comment was written, and its mentions, which point into the comment's
 //!   text by offset and would point at the wrong text once it is redacted (the
 //!   mentioned name stays in the text and is redacted with it).
-//!
-//! [`KeepOnlyEssential`]: elide_core::redaction::Disposition::KeepOnlyEssential
-//! [`FlagEverything`]: elide_core::redaction::Disposition::FlagEverything
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 use elide_core::Result;
-use elide_core::redaction::{Disposition, HiddenContent, HiddenContentPolicy};
+use elide_core::content::ContentClass;
 use quick_xml::events::Event;
 
 use super::SheetFormat;
 use super::names::{
     DEFINED_NAME, HYPERLINK_LOCATION, SHEET_NAME, TABLE_COLUMN_NAME, TABLE_DISPLAY_NAME, TABLE_NAME,
 };
-use crate::opc::sanitize::{Edits, Sanitizer};
-use crate::opc::xml::edit::{Cut, Declared, Edit, Edited, Local, SpannedReader};
+use crate::opc::sanitize::{Gate, Gated, Sanitizer};
+use crate::opc::xml::edit::{Declared, Edit, Edited, Local, SpannedReader};
 use crate::opc::xml::ns::{THREADED, VML, VML_EXCEL, X, X15AC, XR, XR2, XR3, XR6, XR10};
 use crate::opc::{
-    Collaboration, HiddenAttributes, Ns, PartKind, TextAttribute, attribute_value, malformed_xml,
+    HiddenAttributes, Holds, Ns, PartKind, TextAttribute, attribute_value, malformed_xml, unescape,
 };
+use crate::xlsx::CellCoord;
 
 /// The revision ids Excel stamps on the workbook, sheets, and tables.
 const EDITING_SESSION_IDS: Declared =
-    Declared::removing(HiddenContent::EditingSessionId, &[(XR, "revisionPtr")]).with_attributes(&[
+    Declared::removing(ContentClass::Identifier, &[(XR, "revisionPtr")]).with_attributes(&[
         (XR, Local::Any),
         (XR2, Local::Any),
         (XR3, Local::Any),
@@ -47,18 +46,18 @@ const EDITING_SESSION_IDS: Declared =
     ]);
 
 /// The absolute path the workbook was last saved to.
-const FILE_PATH: Declared = Declared::removing(HiddenContent::FilePath, &[(X15AC, "absPath")]);
+const FILE_PATH: Declared = Declared::removing(ContentClass::FilePath, &[(X15AC, "absPath")]);
 
 /// The file-sharing reservation: a user name and a password hash.
-const CREDENTIALS: Declared = Declared::removing(HiddenContent::Credential, &[(X, "fileSharing")]);
+const CREDENTIALS: Declared = Declared::removing(ContentClass::Credential, &[(X, "fileSharing")]);
 
 /// The workbook's list of linked external workbooks.
 const EXTERNAL_WORKBOOKS: Declared =
-    Declared::removing(HiddenContent::Link, &[(X, "externalReferences")]);
+    Declared::removing(ContentClass::Link, &[(X, "externalReferences")]);
 
 /// When a threaded comment was written.
 const COMMENT_DATES: HiddenAttributes = HiddenAttributes::strip(
-    HiddenContent::Comment,
+    ContentClass::Comment,
     &[TextAttribute::new(
         (Ns::In(THREADED), Local::Exact("threadedComment")),
         (Ns::Unqualified, "dT"),
@@ -66,73 +65,70 @@ const COMMENT_DATES: HiddenAttributes = HiddenAttributes::strip(
 );
 
 /// A threaded comment's mentions.
-const MENTIONS: Declared = Declared::removing(HiddenContent::Comment, &[(THREADED, "mentions")]);
+const MENTIONS: Declared = Declared::removing(ContentClass::Comment, &[(THREADED, "mentions")]);
 
-/// The VML shapes that draw comment notes: a `v:shape` whose `x:ClientData` has
-/// `ObjectType="Note"`. A shape's kind is in a child, so this edit reads each
-/// shape whole before cutting it.
-struct CommentNotes;
+/// The VML shapes that draw comment notes, all of them or those on some cells:
+/// a `v:shape` whose `x:ClientData` has `ObjectType="Note"`. A shape's kind is
+/// in a child, so this edit reads each shape whole before cutting it.
+pub(crate) struct CommentNotes<'a>(Option<&'a HashSet<CellCoord>>);
 
-/// The text in the text boxes of the [comment notes], which leaves the shapes
-/// in place.
-///
-/// [comment notes]: CommentNotes
-struct CommentNoteText;
+impl CommentNotes<'static> {
+    /// Every note shape.
+    pub(crate) const ALL: Self = Self(None);
+}
 
-/// An open VML shape as [`cut_notes`] reads it.
+impl<'a> CommentNotes<'a> {
+    /// The note shapes on `cells`.
+    pub(crate) fn on(cells: &'a HashSet<CellCoord>) -> Self {
+        Self(Some(cells))
+    }
+}
+
+impl Edit for CommentNotes<'_> {
+    fn content(&self) -> Option<ContentClass> {
+        Some(ContentClass::Comment)
+    }
+
+    fn apply(&self, raw: &str) -> Result<Option<Edited>> {
+        // The cuts may nest: a crafted drawing can put a shape inside another.
+        let notes = read_notes(raw)?
+            .into_iter()
+            .filter(|(_, cell)| match self.0 {
+                Some(cells) => cell.is_some_and(|cell| cells.contains(&cell)),
+                None => true,
+            })
+            .map(|(range, _)| range)
+            .collect();
+        Ok(Edited::removing(raw, notes))
+    }
+}
+
+/// An open VML shape as [`read_notes`] reads it.
+#[derive(Default)]
 struct OpenShape {
     start: usize,
     note: bool,
-    /// The non-blank text of its text box.
-    text: Vec<Range<usize>>,
+    row: Option<u32>,
+    column: Option<u32>,
 }
 
-impl Edit for CommentNotes {
-    fn content(&self) -> Option<HiddenContent> {
-        Some(HiddenContent::Comment)
-    }
-
-    fn apply(&self, raw: &str) -> Result<Option<Edited>> {
-        cut_notes(raw, NoteCut::Shape)
-    }
+/// The field of a note's client data whose text is being read.
+#[derive(Clone, Copy)]
+enum Field {
+    Row,
+    Column,
 }
 
-impl Edit for CommentNoteText {
-    fn content(&self) -> Option<HiddenContent> {
-        Some(HiddenContent::Comment)
-    }
-
-    fn apply(&self, raw: &str) -> Result<Option<Edited>> {
-        cut_notes(raw, NoteCut::Text)
-    }
-}
-
-/// What [`cut_notes`] cuts of a comment note.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum NoteCut {
-    /// The whole shape.
-    Shape,
-    /// The text of its text box.
-    Text,
-}
-
-/// What an open element of a VML drawing is, as [`cut_notes`] reads it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Opened {
-    Shape,
-    TextBox,
-    Other,
-}
-
-/// `raw` without its comment notes, each cut as `cut` says. The count is of the
-/// notes changed.
-fn cut_notes(raw: &str, cut: NoteCut) -> Result<Option<Edited>> {
+/// The shapes that draw the comment notes of the drawing `raw`, each with the
+/// cell its client data names, in the order they end. A kind that does not
+/// decode may be a note, so it is one.
+fn read_notes(raw: &str) -> Result<Vec<(Range<usize>, Option<CellCoord>)>> {
     let mut reader = SpannedReader::new_ns(raw);
     let mut shapes: Vec<OpenShape> = Vec::new();
-    // What each open element is.
-    let mut open: Vec<Opened> = Vec::new();
-    let mut cuts: Vec<Range<usize>> = Vec::new();
-    let mut count = 0;
+    // Whether each open element is a shape.
+    let mut open: Vec<bool> = Vec::new();
+    let mut field: Option<Field> = None;
+    let mut notes = Vec::new();
     loop {
         let resolved = reader.read_resolved_event().map_err(malformed_xml)?;
         match resolved.event {
@@ -141,69 +137,63 @@ fn cut_notes(raw: &str, cut: NoteCut) -> Result<Option<Edited>> {
                 let local = e.local_name();
                 let local = local.into_inner();
                 let in_ns = |ns: &str| resolved.namespace.as_deref() == Some(ns);
-                if in_ns(VML_EXCEL) && local == "ClientData" {
-                    // The kind as XML reads it, its references decoded; one
-                    // that does not decode may be a note.
-                    let mut note = false;
-                    for attr in e.attributes() {
-                        let attr = attr.map_err(malformed_xml)?;
-                        note |= attr.key.as_ref() == "ObjectType"
-                            && attribute_value(&attr.value).map_or(true, |kind| kind == "Note");
-                    }
-                    if note && let Some(shape) = shapes.last_mut() {
-                        shape.note = true;
+                let opens = matches!(resolved.event, Event::Start(_));
+                if in_ns(VML_EXCEL) {
+                    match local {
+                        "ClientData" => {
+                            let mut note = false;
+                            for attr in e.attributes() {
+                                let attr = attr.map_err(malformed_xml)?;
+                                note |= attr.key.as_ref() == "ObjectType"
+                                    && attribute_value(&attr.value)
+                                        .map_or(true, |kind| kind == "Note");
+                            }
+                            if note && let Some(shape) = shapes.last_mut() {
+                                shape.note = true;
+                            }
+                        }
+                        "Row" if opens => field = Some(Field::Row),
+                        "Column" if opens => field = Some(Field::Column),
+                        _ => {}
                     }
                 }
-                if matches!(resolved.event, Event::Start(_)) {
+                if opens {
                     let shape = in_ns(VML) && local == "shape";
                     if shape {
                         shapes.push(OpenShape {
                             start: resolved.span.start,
-                            note: false,
-                            text: Vec::new(),
+                            ..OpenShape::default()
                         });
                     }
-                    open.push(if shape {
-                        Opened::Shape
-                    } else if in_ns(VML) && local == "textbox" {
-                        Opened::TextBox
-                    } else {
-                        Opened::Other
-                    });
+                    open.push(shape);
                 }
             }
-            Event::Text(_) | Event::GeneralRef(_) | Event::CData(_)
-                if open.contains(&Opened::TextBox)
-                    && !raw[resolved.span.clone()].trim().is_empty() =>
-            {
-                if let Some(shape) = shapes.last_mut() {
-                    shape.text.push(resolved.span);
+            Event::Text(_) => {
+                if let (Some(field), Some(shape)) = (field, shapes.last_mut()) {
+                    let value = unescape(&raw[resolved.span])
+                        .ok()
+                        .and_then(|value| value.trim().parse().ok());
+                    match field {
+                        Field::Row => shape.row = value,
+                        Field::Column => shape.column = value,
+                    }
                 }
             }
             Event::End(_) => {
-                if open.pop() == Some(Opened::Shape)
+                field = None;
+                if open.pop() == Some(true)
                     && let Some(shape) = shapes.pop()
                     && shape.note
                 {
-                    match cut {
-                        NoteCut::Shape => {
-                            count += 1;
-                            cuts.push(shape.start..resolved.span.end);
-                        }
-                        NoteCut::Text if !shape.text.is_empty() => {
-                            count += 1;
-                            cuts.extend(shape.text);
-                        }
-                        NoteCut::Text => {}
-                    }
+                    let cell = shape.row.zip(shape.column);
+                    let cell = cell.map(|(row, column)| CellCoord::new(row, column));
+                    notes.push((shape.start..resolved.span.end, cell));
                 }
             }
             _ => {}
         }
     }
-    // The cuts may nest: a crafted drawing can put a shape inside another.
-    let cuts: Vec<Cut<&str>> = cuts.into_iter().map(Cut::remove).collect();
-    Ok(Edited::from_cuts(raw, cuts, count))
+    Ok(notes)
 }
 
 /// The text attributes a workbook surfaces for detection: its sheet, defined,
@@ -228,32 +218,32 @@ pub(super) const TEXT_ATTRIBUTES: &[TextAttribute] = &[
     TextAttribute::unqualified("dataValidation", "error"),
     TextAttribute::unqualified("scenario", "name"),
     TextAttribute::unqualified("scenario", "comment"),
-    TextAttribute::unqualified("scenario", "user").of(Collaboration::Author),
+    TextAttribute::unqualified("scenario", "user").of(Holds::PersonName),
     TextAttribute::unqualified("customWorkbookView", "name"),
-    TextAttribute::unqualified("person", "displayName").of(Collaboration::Author),
-    TextAttribute::unqualified("person", "userId").of(Collaboration::Author),
+    TextAttribute::unqualified("person", "displayName").of(Holds::CommentAuthor),
+    TextAttribute::unqualified("person", "userId").of(Holds::CommentAuthor),
 ];
 
 impl Sanitizer for SheetFormat {
-    fn edits(&self, kind: PartKind, policy: HiddenContentPolicy) -> Edits<'static> {
+    fn edits(&self, kind: PartKind) -> Gated {
         match kind {
-            PartKind::Comments => vec![&EDITING_SESSION_IDS, &COMMENT_DATES, &MENTIONS],
-            PartKind::Drawing if !policy.collaboration.treats_as_content() => {
-                vec![&EDITING_SESSION_IDS, &CommentNotes]
-            }
-            PartKind::Drawing if policy.collaboration == Disposition::FlagEverything => {
-                vec![&EDITING_SESSION_IDS, &CommentNoteText]
-            }
-            PartKind::Main => vec![
-                &EDITING_SESSION_IDS,
-                &FILE_PATH,
-                &CREDENTIALS,
-                &EXTERNAL_WORKBOOKS,
+            PartKind::Comments => &[
+                (Gate::Always, &EDITING_SESSION_IDS),
+                (Gate::Always, &COMMENT_DATES),
+                (Gate::Always, &MENTIONS),
             ],
-            PartKind::Story | PartKind::Structure | PartKind::Drawing => {
-                vec![&EDITING_SESSION_IDS]
-            }
-            _ => Vec::new(),
+            PartKind::Drawing => &[
+                (Gate::Always, &EDITING_SESSION_IDS),
+                (Gate::UnlessKept, &CommentNotes::ALL),
+            ],
+            PartKind::Main => &[
+                (Gate::Always, &EDITING_SESSION_IDS),
+                (Gate::Always, &FILE_PATH),
+                (Gate::Always, &CREDENTIALS),
+                (Gate::Always, &EXTERNAL_WORKBOOKS),
+            ],
+            PartKind::Story | PartKind::Structure => &[(Gate::Always, &EDITING_SESSION_IDS)],
+            _ => &[],
         }
     }
 }

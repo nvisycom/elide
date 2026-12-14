@@ -1,13 +1,13 @@
-use elide_core::redaction::Disposition;
+use elide_core::content::HiddenContentPolicy;
 
 use super::*;
 
 fn html(policy: HiddenContentPolicy) -> MarkupSanitizer {
-    MarkupSanitizer::new(Dialect::Html, policy)
+    MarkupSanitizer::new(Dialect::Html, policy.resolve(|_| true))
 }
 
 fn xml(policy: HiddenContentPolicy) -> MarkupSanitizer {
-    MarkupSanitizer::new(Dialect::Xml, policy)
+    MarkupSanitizer::new(Dialect::Xml, policy.resolve(|_| true))
 }
 
 /// `raw` rebuilt by `sanitizer`, checked to be a fixed point.
@@ -34,16 +34,17 @@ fn refused(sanitizer: MarkupSanitizer, raw: &str) -> bool {
     sanitizer.sanitize(raw.to_owned()).is_err()
 }
 
-/// What `stripped` records, as `(content, count)` in order.
-fn removals(stripped: &StrippedContent) -> Vec<(HiddenContent, usize)> {
+/// What `stripped` records, as `(class, count)` in order.
+fn removals(stripped: &StrippedContent) -> Vec<(ContentClass, usize)> {
     stripped
         .iter()
-        .map(|entry| (entry.content, entry.count))
+        .map(|entry| (entry.class, entry.count))
         .collect()
 }
 
+/// The default policy, but keeping content of `class`.
 fn keep_comments() -> HiddenContentPolicy {
-    HiddenContentPolicy::default().with_collaboration(Disposition::ScanAsContent)
+    HiddenContentPolicy::scanning([ContentClass::Comment])
 }
 
 #[test]
@@ -80,20 +81,41 @@ fn a_script_url_spelled_with_html_references_is_removed() {
 #[test]
 fn a_construct_a_browser_ends_early_is_refused() {
     // A browser reads each `<img>` here as an element, quick-xml as the
-    // text of a comment, processing instruction, CDATA section, or
-    // document type.
+    // text of a comment or document type.
     for raw in [
         "<p><!--><img src=x onerror=steal()>--></p>",
         "<p><!---><img src=x onerror=steal()>--></p>",
         "<p><!-- a --!><img src=x onerror=steal()>--></p>",
-        "<p><?x><img src=x onerror=steal()>?></p>",
-        "<p><![CDATA[><img src=x onerror=steal()>]]></p>",
         "<!DOCTYPE html [<!-- x -->]><p>t</p>",
     ] {
         let error = html(keep_comments())
             .sanitize(raw.to_owned())
             .expect_err(raw);
         assert!(error.to_string().contains("earlier `>`"), "{raw}: {error}");
+    }
+}
+
+/// A browser ends a processing instruction, and a CDATA section outside SVG
+/// and MathML, at its first `>`, so markup quick-xml reads inside one renders:
+/// either goes whole, whatever the policy keeps, and is recorded as never
+/// displayed, and the check refuses it.
+#[test]
+fn what_html_reads_as_a_comment_goes_whatever_the_policy() {
+    let sanitizer = html(HiddenContentPolicy::scanning([ContentClass::Undisplayed]));
+    for raw in [
+        "<p>a</p><![CDATA[><img src=x onerror=alert(1)>]]>",
+        "<p>a</p><?x><img src=x onerror=alert(1)>?>",
+    ] {
+        let rebuilt = sanitizer.sanitize(raw.to_owned()).expect(raw);
+        assert_eq!(rebuilt.text, "<p>a</p>", "{raw}");
+        assert!(rebuilt.undisplayed.is_empty(), "{raw}");
+        assert_eq!(
+            removals(&rebuilt.stripped),
+            [(ContentClass::Undisplayed, 1)],
+            "{raw}"
+        );
+        assert!(sanitizer.check(raw).is_err(), "{raw}");
+        assert!(sanitizer.check(&rebuilt.text).is_ok(), "{raw}");
     }
 }
 
@@ -118,30 +140,30 @@ fn an_unclosed_script_runs_to_the_end() {
 }
 
 #[test]
-fn comments_follow_the_collaboration_action() {
+fn comments_go_unless_the_policy_keeps_them() {
     let raw = "<p>a<!-- ask Jane --></p>";
     assert_eq!(rebuilt(raw), "<p>a</p>");
     assert_eq!(sanitize(html(keep_comments()), raw), raw);
 }
 
 #[test]
-fn meta_fields_follow_the_metadata_disposition_but_render_tags_stay() {
+fn meta_fields_go_unless_the_policy_keeps_properties_but_render_tags_stay() {
     let raw = r#"<head><meta charset="utf-8"><meta name="viewport" content="w"><meta name="author" content="Jane Roe"><meta http-equiv="content-type" content="text/html"></head>"#;
     let out = rebuilt(raw);
     assert_eq!(
         out,
         r#"<head><meta charset="utf-8"><meta name="viewport" content="w"><meta http-equiv="content-type" content="text/html"></head>"#
     );
-    let redact = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let redact = HiddenContentPolicy::scanning([ContentClass::Properties]);
     assert_eq!(sanitize(html(redact), raw), raw);
 }
 
 /// A redirect or a cookie acts when the page opens, so it goes whatever the
-/// metadata disposition, and a `javascript:` redirect with it.
+/// policy, and a `javascript:` redirect with it.
 #[test]
 fn acting_meta_directives_go_under_every_policy() {
     let raw = r#"<head><meta http-equiv="refresh" content="0;url=javascript:steal()"><meta http-equiv="Set-Cookie" content="id=1"></head>"#;
-    let redact = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let redact = HiddenContentPolicy::scanning([ContentClass::Properties]);
     assert_eq!(sanitize(html(redact), raw), "<head></head>");
 }
 
@@ -151,12 +173,12 @@ fn acting_meta_directives_go_under_every_policy() {
 fn an_encoded_acting_directive_is_still_caught() {
     let raw =
         r#"<head><meta http-equiv="re&#102;resh" content="0;url=https://example.com/"></head>"#;
-    let redact = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let redact = HiddenContentPolicy::scanning([ContentClass::Properties]);
     assert_eq!(sanitize(html(redact), raw), "<head></head>");
 }
 
-/// A tag that names a field is metadata, even when it also sets something that
-/// renders the page.
+/// A tag that names a field is a property, even when it also sets something
+/// that renders the page.
 #[test]
 fn a_rendering_attribute_does_not_keep_a_field() {
     for raw in [
@@ -231,14 +253,14 @@ fn what_the_allowlist_does_not_name_goes() {
     assert_eq!(sanitized.text, r#"<p class="c">a</p><p>b</p>"#);
     assert_eq!(
         removals(&sanitized.stripped),
-        [(HiddenContent::ApplicationData, 4)]
+        [(ContentClass::ApplicationData, 4)]
     );
 }
 
 #[test]
 fn a_meta_tag_repeating_an_attribute_goes_under_every_policy() {
     let raw = r#"<head><meta name="viewport" name="author" content="Jane Roe"></head>"#;
-    let keep = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let keep = HiddenContentPolicy::scanning([ContentClass::Properties]);
     assert_eq!(sanitize(html(keep), raw), "<head></head>");
 }
 
@@ -301,10 +323,7 @@ fn xml_drops_instructions_doctype_and_includes() {
     );
     assert_eq!(
         removals(&sanitized.stripped),
-        [
-            (HiddenContent::Link, 2),
-            (HiddenContent::ApplicationData, 2)
-        ]
+        [(ContentClass::Link, 2), (ContentClass::ApplicationData, 2)]
     );
     let external = r#"<!DOCTYPE doc SYSTEM "https://t/doc.dtd"><doc/>"#;
     assert!(refused(xml(HiddenContentPolicy::default()), external));
@@ -323,10 +342,10 @@ fn the_record_names_each_removal_by_what_it_is() {
     assert_eq!(
         removals(&stripped),
         [
-            (HiddenContent::Properties, 1),
-            (HiddenContent::Comment, 1),
-            (HiddenContent::Script, 2),
-            (HiddenContent::Control, 1),
+            (ContentClass::Properties, 1),
+            (ContentClass::Comment, 1),
+            (ContentClass::Script, 2),
+            (ContentClass::Control, 1),
         ]
     );
 }
@@ -352,6 +371,55 @@ fn check_refuses_what_a_rebuild_would_change() {
     assert!(sanitizer.check("<p>clean</p>").is_ok());
     assert!(sanitizer.check("<p>a<!-- x --></p>").is_err());
     assert!(sanitizer.check(r#"<p data-x="1">a</p>"#).is_err());
+}
+
+/// Content of a class the policy strips is refused in an output, wherever a
+/// policy that keeps it let it through.
+#[test]
+fn check_refuses_what_the_policy_strips() {
+    let sanitizer = html(HiddenContentPolicy::default());
+    for raw in [
+        r#"<head><meta name="author" content="Jane"></head>"#,
+        "<p>a<!-- Jane --></p>",
+        "<p>a<span hidden>Jane</span></p>",
+        r#"<p title="a" title="Jane">x</p>"#,
+        "<p>a<?Jane?></p>",
+    ] {
+        assert!(sanitizer.check(raw).is_err(), "{raw}");
+    }
+}
+
+/// Kept, content never displayed is rebuilt as what it otherwise is, and
+/// where it reaches is recorded.
+#[test]
+fn kept_undisplayed_content_is_rebuilt_and_located() {
+    let sanitizer = html(HiddenContentPolicy::scanning([ContentClass::Undisplayed]));
+    let raw = concat!(
+        r#"<p>a<span hidden>Jane<script>s()</script></span></p>"#,
+        r#"<p hidden>b<p>c</p><input type="hidden" value="1"><b title="t" title="u">d</b>"#,
+        "<math><mphantom><mi>x</mi></mphantom><annotation-xml>y</annotation-xml></math>",
+    );
+    let rebuilt = sanitizer.sanitize(raw.to_owned()).expect("sanitize");
+    assert_eq!(
+        removals(&rebuilt.stripped),
+        [(ContentClass::Undisplayed, 1), (ContentClass::Script, 1)]
+    );
+    let hidden: Vec<&str> = rebuilt
+        .undisplayed
+        .iter()
+        .map(|range| &rebuilt.text[range.clone()])
+        .collect();
+    assert_eq!(
+        hidden,
+        [
+            "<span hidden>Jane</span>",
+            "<p hidden>b",
+            r#"<input type="hidden" value="1">"#,
+            r#"title="u""#,
+            "<mphantom><mi>x</mi></mphantom>",
+        ]
+    );
+    assert!(sanitizer.check(&rebuilt.text).is_ok());
 }
 
 #[test]
@@ -897,12 +965,18 @@ fn a_cdata_section_in_svg_or_mathml_holds_a_gt() {
         assert_eq!(sanitize(html(keep_comments()), raw), raw);
     }
     // In HTML read inside them, a browser reads it as a comment ended at
-    // its first `>`.
-    for raw in [
-        "<math><mtext><b><![CDATA[a > b]]></b></mtext></math>",
-        "<svg><desc><p><![CDATA[a > b]]></p></desc></svg>",
+    // its first `>`, which goes.
+    for (raw, out) in [
+        (
+            "<math><mtext><b><![CDATA[a > b]]></b></mtext></math>",
+            "<math><mtext><b></b></mtext></math>",
+        ),
+        (
+            "<svg><desc><p><![CDATA[a > b]]></p></desc></svg>",
+            "<svg><desc><p></p></desc></svg>",
+        ),
     ] {
-        assert!(refused(html(keep_comments()), raw), "{raw}");
+        assert_eq!(sanitize(html(keep_comments()), raw), out);
     }
 }
 
@@ -975,12 +1049,18 @@ fn an_end_tag_held_open_by_an_element_inside_does_not_end_a_removal() {
 /// innermost element of its name with everything inside it.
 #[test]
 fn an_end_tag_in_svg_or_mathml_closes_its_ancestor() {
-    // After `</math>`, the CDATA section is an HTML comment.
-    for raw in [
-        "<math><mtext></math><![CDATA[><img src=x onerror=alert(1)>]]>",
-        "<svg><desc></svg><![CDATA[><img src=x onerror=alert(1)>]]>",
+    // After `</math>`, the CDATA section is an HTML comment, which goes.
+    for (raw, out) in [
+        (
+            "<math><mtext></math><![CDATA[><img src=x onerror=alert(1)>]]>",
+            "<math><mtext></math>",
+        ),
+        (
+            "<svg><desc></svg><![CDATA[><img src=x onerror=alert(1)>]]>",
+            "<svg><desc></svg>",
+        ),
     ] {
-        assert!(refused(html(keep_comments()), raw), "{raw}");
+        assert_eq!(sanitize(html(keep_comments()), raw), out);
     }
     // After `</mrow>`, the `math` is open, where it is a CDATA section.
     let raw = "<math><mrow><mi></mrow><![CDATA[a > b]]></math>";
@@ -1061,7 +1141,11 @@ fn a_br_or_p_end_tag_leaves_svg_and_mathml() {
         "<math></br><![CDATA[><img src=x onerror=alert(1)>]]>",
         "<svg><g></p><![CDATA[><img src=x onerror=alert(1)>]]>",
     ] {
-        assert!(refused(html(keep_comments()), raw), "{raw}");
+        let out = sanitize(html(keep_comments()), raw);
+        assert!(
+            !out.contains("CDATA") && !out.contains("<img"),
+            "{raw}: {out}"
+        );
     }
     assert_eq!(
         rebuilt("<svg><g></p><![CDATA[Jane]]><p>a</p>"),
@@ -1152,4 +1236,21 @@ fn rewritten_text_maps_onto_the_bytes_it_stands_for() {
             "{raw}"
         );
     }
+}
+
+/// Many attributes kept as content never displayed, each followed by a cut of
+/// the output, are rebuilt in linear time.
+#[test]
+fn hidden_attributes_kept_across_many_cuts_stay_linear() {
+    let n = 50_000;
+    let raw = format!(
+        "<p>{}</p>",
+        r#"<b title="a" title="b">x</b>&ab<!---->cd"#.repeat(n)
+    );
+    let sanitizer = html(HiddenContentPolicy::scanning([ContentClass::Undisplayed]));
+    let started = std::time::Instant::now();
+    let rebuilt = sanitizer.sanitize(raw).expect("sanitize");
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    assert_eq!(rebuilt.undisplayed.len(), n);
+    assert!(rebuilt.text.ends_with(r#"title="b">x</b>&amp;abcd</p>"#));
 }

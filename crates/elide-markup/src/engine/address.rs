@@ -1,6 +1,8 @@
-//! [`MarkupSpan`]: where a markup item's value was read from and how a new
-//! value is written back, and the [`MarkupAddresser`] that maps a decoded range
-//! to and from the raw bytes through it.
+//! [`MarkupSpan`]: where a markup item's value was read from and is written
+//! back.
+//!
+//! The [`MarkupAddresser`] maps a decoded range to and from the raw bytes
+//! through it.
 
 use std::fmt::Write as _;
 use std::ops::Range;
@@ -47,6 +49,9 @@ pub(crate) struct MarkupSpan {
     /// The value as read, which a write-back compares the current value
     /// against.
     pub(crate) read: String,
+    /// The whole markup the value stands for (a comment, a `<meta>` tag), which
+    /// goes with it once a redaction empties it.
+    pub(crate) unit: Option<Range<usize>>,
 }
 
 /// How a new value is escaped where an [`MarkupSpan`] lands.
@@ -118,7 +123,24 @@ impl MarkupSpan {
             offsets,
             kind,
             read,
+            unit: None,
         }
+    }
+
+    /// This span, standing for the whole markup at `unit` of the document.
+    #[must_use]
+    pub(crate) fn with_unit(mut self, unit: Range<usize>) -> Self {
+        self.unit = Some(unit);
+        self
+    }
+
+    /// The whole markup that goes when the value is `value`: the unit this
+    /// span stands for, once a redaction has emptied it. A unit read empty
+    /// stays while its value does.
+    pub(crate) fn removal(&self, value: &str) -> Option<&Range<usize>> {
+        self.unit
+            .as_ref()
+            .filter(|_| value.is_empty() && !self.read.is_empty())
     }
 
     /// The [`Splice`] that writes `value` back over this span; `None` while

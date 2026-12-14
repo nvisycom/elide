@@ -5,7 +5,7 @@
 //! roles and the sanitizer's removals both read the kind from here, so the two
 //! can never disagree about what a part is.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt::Display;
 use std::str;
 
@@ -31,6 +31,8 @@ struct Incoming {
     reached: Reached,
     /// Whether the source of one of them has comments.
     from_commented: bool,
+    /// The parts whose relationships target it.
+    sources: Vec<PartPath>,
 }
 
 /// The package read once: its parts, their content types, and every part's
@@ -40,6 +42,8 @@ pub(crate) struct Index {
     pub(crate) content_types: ContentTypes,
     /// Each relationships part, keyed by its path.
     pub(crate) relationships: HashMap<PartPath, RelsPart>,
+    /// Where each part sits in [`parts`](Self::parts).
+    positions: HashMap<PartPath, usize>,
     /// What reaches each part of the package that a relationship targets.
     incoming: HashMap<PartPath, Incoming>,
 }
@@ -61,9 +65,14 @@ impl Index {
             archive::MAX_PART_BYTES,
             archive::MAX_PACKAGE_BYTES,
         )?;
-        let manifest = parts
+        let positions: HashMap<PartPath, usize> = parts
             .iter()
-            .find(|part| part.path.is_content_types())
+            .enumerate()
+            .map(|(at, part)| (part.path.clone(), at))
+            .collect();
+        let manifest = positions
+            .get(&PartPath::from(CONTENT_TYPES_PART))
+            .map(|&at| &parts[at])
             .ok_or_else(|| Error::malformed(format!("missing `{CONTENT_TYPES_PART}`")))?;
         let content_types = ContentTypes::parse(text(&manifest.path, &manifest.bytes)?)?;
         let mut relationships = HashMap::new();
@@ -78,6 +87,7 @@ impl Index {
             parts,
             content_types,
             relationships,
+            positions,
             incoming: HashMap::new(),
         };
         index.incoming = index.read_incoming();
@@ -90,7 +100,6 @@ impl Index {
     /// to classify, and keyed anyway it would grow the index past what the
     /// archive's size caps bound.
     fn read_incoming(&self) -> HashMap<PartPath, Incoming> {
-        let present: HashSet<&PartPath> = self.parts.iter().map(|part| &part.path).collect();
         let mut incoming: HashMap<PartPath, Incoming> = HashMap::new();
         for RelsPart {
             source,
@@ -105,15 +114,40 @@ impl Index {
             for rel in relationships {
                 if let Some(target) = rel
                     .target_part(source.as_ref())
-                    .filter(|target| present.contains(target))
+                    .filter(|target| self.positions.contains_key(target))
                 {
                     let reaching = incoming.entry(target).or_default();
                     reaching.reached.record(&rel.rel_type);
                     reaching.from_commented |= from_commented;
+                    reaching.sources.extend(source.clone());
                 }
             }
         }
         incoming
+    }
+
+    /// The part at `path`, if the package has it.
+    pub(crate) fn part(&self, path: &PartPath) -> Option<&RawPart> {
+        self.positions.get(path).map(|&at| &self.parts[at])
+    }
+
+    /// The parts whose relationships target `part`.
+    pub(crate) fn sources(&self, part: &PartPath) -> &[PartPath] {
+        self.incoming
+            .get(part)
+            .map_or(&[], |incoming| incoming.sources.as_slice())
+    }
+
+    /// The parts `part`'s relationships of type `rel_type` target.
+    pub(crate) fn related<'a>(
+        &'a self,
+        part: &'a PartPath,
+        rel_type: &'a str,
+    ) -> impl Iterator<Item = PartPath> + 'a {
+        self.relationships_of(part)
+            .iter()
+            .filter(move |rel| rel.rel_type == rel_type)
+            .filter_map(move |rel| rel.target_part(Some(part)))
     }
 
     /// The relationships whose source is `part`.

@@ -1,7 +1,8 @@
-//! Reading a start tag: [`start_tag`], the name and redactable attributes the
-//! engine reads from a tag in either dialect, over [`HtmlTagExt`], which reads
-//! an HTML tag's name and attributes the way a browser does, as an extension of
-//! quick-xml's tag events.
+//! Reading a start tag's name and redactable attributes, in either dialect.
+//!
+//! [`start_tag`] reads them over [`HtmlTagExt`], which reads an HTML tag's name
+//! and attributes the way a browser does, as an extension of quick-xml's tag
+//! events.
 //!
 //! quick-xml finds where a tag starts and ends, but reads its name and
 //! attributes by XML's rules, which differ from the HTML tokenizer's (WHATWG
@@ -18,33 +19,35 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use elide_codec::extract::ItemFlag;
-use elide_core::redaction::HiddenContentKind;
 use elide_core::{Error, Result};
 use quick_xml::events::{BytesEnd, BytesStart};
 
 use super::config::Dialect;
-use super::meta::MetaTag;
+use super::meta::{MetaField, MetaTag};
 use crate::references::{CharacterReferences, decoded};
 
 /// A start tag as the engine reads it.
-pub(crate) struct StartTag {
+pub(crate) struct StartTag<'a> {
     /// The name, lowercased for matching.
     pub(crate) name: String,
     /// The name as written, for its context hint.
     pub(crate) written: String,
-    /// The redactable attributes, in source order.
-    pub(crate) attributes: Vec<AttributeSpan>,
+    /// The redactable attributes, in source order, but for a `property`.
+    pub(crate) attributes: Vec<AttributeSpan<'a>>,
+    /// The `content` of an HTML `<meta>` that is a field of the document's
+    /// properties: the field, and its value.
+    pub(crate) property: Option<(MetaField, AttributeSpan<'a>)>,
+    /// The `type` of an HTML `<input>`, read as a keyword.
+    pub(crate) input_type: Option<String>,
 }
 
-/// One redactable attribute's source spans: its `value` (the redactable inner
-/// bytes) and its `name` (the located context hint), the latter `None` when the
-/// name could not be placed in the source.
-pub(crate) struct AttributeSpan {
-    pub(crate) name: Option<Range<usize>>,
+/// One redactable attribute: its `key`, and the source spans of its `name`
+/// (the located context hint) and its `value` (the redactable inner bytes).
+pub(crate) struct AttributeSpan<'a> {
+    /// The attribute's name, as written.
+    pub(crate) key: &'a str,
+    pub(crate) name: Range<usize>,
     pub(crate) value: Range<usize>,
-    /// The hidden content the value is, when its format flags it.
-    pub(crate) flag: Option<ItemFlag>,
 }
 
 /// The start tag `e`, read from `raw`, as the engine reads it: its name, and
@@ -54,40 +57,52 @@ pub(crate) struct AttributeSpan {
 /// attribute name.
 ///
 /// HTML reads the tag as a browser does ([`HtmlTagExt`]): unquoted and missing
-/// values, and a `/` between attributes, included; every `content` of a
-/// `<meta>` field is flagged as the metadata it is. Strict XML validates
+/// values, and a `/` between attributes, included; the `content` of a `<meta>`
+/// field is read apart as the property it is. Strict XML validates
 /// attributes (rejecting e.g. a duplicate key or an unquoted value) and reports
 /// an [`AttrError`] as [`ErrorKind::MalformedInput`]. An attribute without a
 /// value, or with only whitespace, has nothing to redact and is left out.
 ///
 /// [`AttrError`]: quick_xml::events::attributes::AttrError
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-pub(crate) fn start_tag(raw: &str, e: &BytesStart<'_>, dialect: Dialect) -> Result<StartTag> {
+pub(crate) fn start_tag<'a>(
+    raw: &'a str,
+    e: &BytesStart<'_>,
+    dialect: Dialect,
+) -> Result<StartTag<'a>> {
     let mut attributes = Vec::new();
     if dialect == Dialect::Html {
         let tag = e.html5_tag(raw)?;
-        let meta = if tag.name.eq_ignore_ascii_case("meta") {
-            MetaTag::from_html(&tag.attributes).label()
+        let mut field = if tag.name.eq_ignore_ascii_case("meta") {
+            MetaTag::from_html(&tag.attributes).field()
         } else {
             None
         };
+        let mut property = None;
         for attr in &tag.attributes {
             let Some(value) = attr.value else {
                 continue;
             };
-            let flag = meta
-                .clone()
-                .filter(|_| attr.name.eq_ignore_ascii_case("content"))
-                .map(|label| ItemFlag::new(label, HiddenContentKind::Metadata));
-            if let Some(mut span) = AttributeSpan::placed(raw, attr.name, value)? {
-                span.flag = flag;
-                attributes.push(span);
+            let Some(span) = AttributeSpan::placed(raw, attr.name, value)? else {
+                continue;
+            };
+            // A browser reads the first `content`; a tag repeating it is
+            // never kept.
+            match field.take_if(|_| span.key.eq_ignore_ascii_case("content")) {
+                Some(field) => property = Some((field, span)),
+                None => attributes.push(span),
             }
         }
+        let name = tag.name.to_ascii_lowercase();
+        let input_type = (name == "input")
+            .then(|| attribute_keyword(&tag.attributes, "type"))
+            .flatten();
         return Ok(StartTag {
-            name: tag.name.to_ascii_lowercase(),
+            name,
             written: tag.name.to_owned(),
             attributes,
+            property,
+            input_type,
         });
     }
     for attr in e.attributes() {
@@ -106,23 +121,26 @@ pub(crate) fn start_tag(raw: &str, e: &BytesStart<'_>, dialect: Dialect) -> Resu
         name: written.to_ascii_lowercase(),
         written,
         attributes,
+        property: None,
+        input_type: None,
     })
 }
 
-impl AttributeSpan {
-    /// The attribute `name` with `value`, both borrowed from `raw`, unflagged,
-    /// or `None` when its value is blank. Fails closed when the value cannot be
-    /// placed in the source, which would leave it unredactable.
-    fn placed(raw: &str, name: &str, value: &str) -> Result<Option<Self>> {
-        let value_span = span_in(raw, value)
-            .ok_or_else(|| Error::malformed("an attribute value is not in the source"))?;
+impl<'a> AttributeSpan<'a> {
+    /// The attribute `name` with `value`, both borrowed from `raw`, or `None`
+    /// when its value is blank. Fails closed when either cannot be placed in
+    /// the source, which would leave the value unredactable.
+    fn placed(raw: &'a str, name: &str, value: &str) -> Result<Option<Self>> {
+        let (Some(name), Some(value_span)) = (span_in(raw, name), span_in(raw, value)) else {
+            return Err(Error::malformed("an attribute is not in the source"));
+        };
         if value.trim().is_empty() {
             return Ok(None);
         }
         Ok(Some(Self {
-            name: span_in(raw, name),
+            key: &raw[name.clone()],
+            name,
             value: value_span,
-            flag: None,
         }))
     }
 }
@@ -138,6 +156,15 @@ fn span_in(raw: &str, slice: &str) -> Option<Range<usize>> {
 /// `" hidden "` is no keyword at all.
 pub(crate) fn keyword(value: &str) -> String {
     decoded(value, CharacterReferences::Html).to_ascii_lowercase()
+}
+
+/// The value of the first of `attributes` named `key`, the one a browser
+/// reads, as a [`keyword`]; one written without a value reads empty.
+pub(crate) fn attribute_keyword(attributes: &[HtmlAttribute<'_>], key: &str) -> Option<String> {
+    attributes
+        .iter()
+        .find(|attr| attr.name.eq_ignore_ascii_case(key))
+        .map(|attr| keyword(attr.value.unwrap_or_default()))
 }
 
 /// An HTML tag as a browser reads it.

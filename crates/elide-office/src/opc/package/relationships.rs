@@ -1,5 +1,7 @@
-//! [`Relationship`]: one entry of an OPC relationships part, and the path
-//! arithmetic that ties a relationships part to its source part and resolves a
+//! [`Relationship`]: one entry of an OPC relationships part, and its path
+//! arithmetic.
+//!
+//! The arithmetic ties a relationships part to its source part and resolves a
 //! relationship's target to a package part.
 //!
 //! Every part that references another (a document its header, a slide its
@@ -31,6 +33,15 @@ pub(crate) const HYPERLINK: &str =
 /// The relationship type of a part's comments.
 pub(crate) const COMMENTS: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments";
+
+/// The relationship type of a sheet's legacy drawing, which draws its comment
+/// notes.
+pub(crate) const VML_DRAWING: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing";
+
+/// The relationship type of a sheet's threaded comments.
+pub(crate) const THREADED_COMMENTS: &str =
+    "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment";
 
 /// The relationship type that names the package thumbnail.
 pub(crate) const THUMBNAIL: &str =

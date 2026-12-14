@@ -1,5 +1,7 @@
-//! [`decode_references`]: decoding a markup text's character references by
-//! XML's or HTML's rules, with the [`OffsetMap`] back to its raw bytes.
+//! [`decode_references`]: decoding a markup text's character references.
+//!
+//! References are decoded by XML's or HTML's rules, with the [`OffsetMap`] back
+//! to the text's raw bytes.
 //!
 //! A text a reader sees has its references resolved (`&amp;` reads as `&`,
 //! `&#64;` as `@`), so detection reads the decoded text and a redaction maps

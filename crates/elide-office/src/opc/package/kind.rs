@@ -1,5 +1,7 @@
-//! [`PartKind`]: what an OOXML package part is, read from its content type and
-//! the relationship that reaches it, never guessed from its path.
+//! [`PartKind`]: what an OOXML package part is.
+//!
+//! The kind is read from the part's content type and the relationship that
+//! reaches it, never guessed from its path.
 //!
 //! One table serves DOCX, PPTX, and XLSX: the three share OPC's packaging, its
 //! metadata and embedding parts, and DrawingML, and differ only in the content
@@ -9,7 +11,7 @@
 //!
 //! [`Unknown`]: PartKind::Unknown
 
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 
 use crate::opc::block::EmbeddingKind;
 use crate::opc::package::content_types::{self, ContentType, PML, SML, WML};
@@ -54,7 +56,7 @@ pub(crate) enum PartKind {
     /// by what it is: the thumbnail, a macro project, an ActiveX control, an
     /// add-in, a link to an external workbook, a data connection, printer
     /// settings, a signature, or application-private data.
-    Hidden(HiddenContent),
+    Hidden(ContentClass),
     /// Structure that carries no user content: styles, themes, settings,
     /// numbering, fonts tables, properties of the view.
     Structure,
@@ -94,7 +96,7 @@ impl PartKind {
         // The thumbnail and imported chunks are typed by the relationship that
         // reaches them: their content types are a plain image or document type.
         if reached.thumbnail {
-            return Self::Hidden(HiddenContent::Thumbnail);
+            return Self::Hidden(ContentClass::Thumbnail);
         }
         if reached.imported_chunk {
             return Self::Embedding(EmbeddingKind::Object);
@@ -128,7 +130,7 @@ impl PartKind {
             // Detection reads the property parts only at their usual paths:
             // one anywhere else would ship unread.
             Self::Properties if !props::SURFACED_PARTS.iter().any(|name| part.is(name)) => {
-                Self::Hidden(HiddenContent::Properties)
+                Self::Hidden(ContentClass::Properties)
             }
             kind => kind,
         }
@@ -171,7 +173,7 @@ impl PartKind {
             "comments+xml" => Self::Comments,
             "styles+xml" | "settings+xml" | "websettings+xml" | "fonttable+xml"
             | "numbering+xml" => Self::Structure,
-            "printersettings" => Self::Hidden(HiddenContent::PrinterSettings),
+            "printersettings" => Self::Hidden(ContentClass::Printer),
             _ => Self::Unknown,
         }
     }
@@ -185,8 +187,8 @@ impl PartKind {
             "comments+xml" => Self::Comments,
             "commentauthors+xml" => Self::CommentAuthors,
             "presprops+xml" | "viewprops+xml" | "tablestyles+xml" => Self::Structure,
-            "tags+xml" => Self::Hidden(HiddenContent::ApplicationData),
-            "printersettings" => Self::Hidden(HiddenContent::PrinterSettings),
+            "tags+xml" => Self::Hidden(ContentClass::ApplicationData),
+            "printersettings" => Self::Hidden(ContentClass::Printer),
             _ => Self::Unknown,
         }
     }
@@ -205,12 +207,12 @@ impl PartKind {
             | "table+xml"
             | "sheetmetadata+xml"
             | "volatiledependencies+xml" => Self::Structure,
-            "externallink+xml" => Self::Hidden(HiddenContent::Link),
-            "connections+xml" | "querytable+xml" => Self::Hidden(HiddenContent::DataConnection),
+            "externallink+xml" => Self::Hidden(ContentClass::Link),
+            "connections+xml" | "querytable+xml" => Self::Hidden(ContentClass::DataConnection),
             "pivottable+xml" | "pivotcachedefinition+xml" | "pivotcacherecords+xml" => {
                 Self::Unsupported
             }
-            "printersettings" => Self::Hidden(HiddenContent::PrinterSettings),
+            "printersettings" => Self::Hidden(ContentClass::Printer),
             _ => Self::Unknown,
         }
     }
@@ -248,7 +250,7 @@ impl PartKind {
             "application/vnd.ms-word.commentsextended+xml"
             | "application/vnd.ms-word.commentsids+xml"
             | "application/vnd.ms-word.commentsextensible+xml"
-            | "application/vnd.ms-excel.threadedcomments+xml"
+            | content_types::THREADED_COMMENTS
             | "application/vnd.ms-powerpoint.comments+xml" => Self::Comments,
             "application/vnd.ms-word.people+xml"
             | "application/vnd.ms-excel.person+xml"
@@ -259,25 +261,25 @@ impl PartKind {
             | "application/vnd.ms-office.vbaprojectsignaturev3"
             | "application/vnd.ms-word.vbadata+xml"
             | "application/vnd.ms-word.keymapcustomizations+xml" => {
-                Self::Hidden(HiddenContent::Macro)
+                Self::Hidden(ContentClass::Macro)
             }
             "application/vnd.ms-office.activex+xml" | "application/vnd.ms-office.activex" => {
-                Self::Hidden(HiddenContent::Control)
+                Self::Hidden(ContentClass::Control)
             }
             "application/vnd.ms-office.webextension+xml"
             | "application/vnd.ms-office.webextensiontaskpanes+xml" => {
-                Self::Hidden(HiddenContent::AddIn)
+                Self::Hidden(ContentClass::AddIn)
             }
             "application/vnd.openxmlformats-package.digital-signature-origin"
             | "application/vnd.openxmlformats-package.digital-signature-xmlsignature+xml"
             | "application/vnd.openxmlformats-package.digital-signature-certificate" => {
-                Self::Hidden(HiddenContent::Signature)
+                Self::Hidden(ContentClass::Signature)
             }
             "application/vnd.ms-powerpoint.revisioninfo+xml" => {
-                Self::Hidden(HiddenContent::EditingSessionId)
+                Self::Hidden(ContentClass::Identifier)
             }
             "application/vnd.ms-office.intelligence2+xml" => {
-                Self::Hidden(HiddenContent::ApplicationData)
+                Self::Hidden(ContentClass::ApplicationData)
             }
             "application/vnd.ms-excel.slicer+xml"
             | "application/vnd.ms-excel.slicercache+xml"
@@ -330,7 +332,7 @@ mod tests {
                 "word/vbaProject.bin",
                 "application/vnd.ms-office.vbaProject"
             ),
-            PartKind::Hidden(HiddenContent::Macro)
+            PartKind::Hidden(ContentClass::Macro)
         );
     }
 
@@ -356,7 +358,7 @@ mod tests {
                 ..Reached::default()
             },
         );
-        assert_eq!(thumbnail, PartKind::Hidden(HiddenContent::Thumbnail));
+        assert_eq!(thumbnail, PartKind::Hidden(ContentClass::Thumbnail));
         assert_eq!(
             kind("customXml/item1.xml", "application/xml"),
             PartKind::CustomXml

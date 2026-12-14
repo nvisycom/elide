@@ -10,6 +10,7 @@
 //! [`OoxmlPackage::extract`]: crate::text_package::OoxmlPackage::extract
 
 use elide_codec::{Format, FormatId};
+use elide_core::content::ContentClass;
 
 use super::CodecIdentity;
 use super::ooxml::{self, OoxmlCodec};
@@ -24,6 +25,13 @@ impl CodecIdentity for DocxCodec {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     const EXTENSION: &'static str = "docx";
     const FORMAT_ID: FormatId = FormatId::new("elide.document.docx");
+    const SURFACES: &'static [ContentClass] = &[
+        ContentClass::Properties,
+        ContentClass::Comment,
+        ContentClass::Revision,
+        ContentClass::AltText,
+        ContentClass::FormField,
+    ];
 }
 
 impl OoxmlCodec for DocxCodec {
@@ -40,9 +48,9 @@ mod tests {
     use elide_codec::content::{Charset, ContentData};
     use elide_codec::extract::ExtractStream;
     use elide_codec::{EncodeContext, Native, Stream};
+    use elide_core::content::EffectiveContentPolicy;
     use elide_core::modality::Chunk;
     use elide_core::modality::text::{SourceRef, Text, TextLocation};
-    use elide_core::redaction::HiddenContentPolicy;
 
     use super::*;
     use crate::codec::ooxml::{OoxmlAddress, OoxmlDocument, decode_native};
@@ -78,7 +86,7 @@ mod tests {
 
     /// Decode `content` into its native DOCX document.
     fn decode(content: ContentData) -> OoxmlDocument<DocxCodec> {
-        decode_native::<DocxCodec>(content, HiddenContentPolicy::default()).unwrap()
+        decode_native::<DocxCodec>(content, EffectiveContentPolicy::strip_all()).unwrap()
     }
 
     /// The first chunk whose decoded text equals `value`.
@@ -187,5 +195,206 @@ mod tests {
         let body = String::from_utf8(body_bytes).expect("body part is UTF-8");
         assert!(body.contains("Alice [NAME]"), "body was: {body}");
         assert!(!body.contains("Alice Bob"));
+    }
+
+    /// Decoding, redacting, and re-encoding a whole document under a policy,
+    /// the way the engine drives a format.
+    mod surfaces {
+        use elide_codec::Document;
+        use elide_core::content::{ContentDisposition, HiddenContentPolicy};
+        use elide_core::entity::{LabelRef, builtins};
+        use elide_core::modality::ChunkReader;
+
+        use super::*;
+
+        const CORE_PART: &str = "docProps/core.xml";
+
+        /// A document whose body holds a tracked deletion beside a comment, and
+        /// whose core properties name its author and last editor.
+        fn document() -> ContentData {
+            let w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+            let body = format!(
+                r#"<?xml version="1.0"?><w:document xmlns:w="{w}"><w:body><w:p><w:r><w:t>kept</w:t></w:r><w:del w:id="1" w:author="Jane Roe"><w:r><w:delText>gone</w:delText></w:r></w:del></w:p></w:body></w:document>"#
+            );
+            let comments = format!(
+                r#"<?xml version="1.0"?><w:comments xmlns:w="{w}"><w:comment w:id="0" w:author="John Doe"><w:p><w:r><w:t>check this</w:t></w:r></w:p></w:comment></w:comments>"#
+            );
+            let core = r#"<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Jane Roe</dc:creator><cp:lastModifiedBy>John Doe</cp:lastModifiedBy></cp:coreProperties>"#;
+            let package = fixtures::pack_typed(&[
+                (
+                    BODY_PART,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+                    body.as_bytes(),
+                ),
+                (
+                    "word/comments.xml",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml",
+                    comments.as_bytes(),
+                ),
+                (
+                    CORE_PART,
+                    "application/vnd.openxmlformats-package.core-properties+xml",
+                    core.as_bytes(),
+                ),
+            ]);
+            ContentData::new(package.into())
+        }
+
+        /// The policy keeping `classes`, flagged.
+        fn flagging(classes: &[ContentClass]) -> HiddenContentPolicy {
+            classes
+                .iter()
+                .fold(HiddenContentPolicy::default(), |policy, &class| {
+                    policy.with_class(class, ContentDisposition::Flag)
+                })
+        }
+
+        async fn decode(policy: &HiddenContentPolicy) -> Document {
+            format().decode(document(), policy).await.unwrap()
+        }
+
+        /// How many items of `class` decode stripped from `doc`.
+        fn stripped(doc: &Document, class: ContentClass) -> usize {
+            doc.stripped()
+                .iter()
+                .filter(|entry| entry.class == class)
+                .map(|entry| entry.count)
+                .sum()
+        }
+
+        /// A segment as a test reads it: its id, text, label, and class.
+        type Segment = (Option<String>, String, Option<String>, Option<ContentClass>);
+
+        /// Each chunk of the text stream `id`.
+        fn segments(doc: &mut Document, id: &str) -> Vec<Segment> {
+            doc.stream_mut::<Text>(id)
+                .unwrap()
+                .chunks()
+                .unwrap()
+                .into_iter()
+                .map(|chunk| {
+                    (
+                        chunk.id.as_deref().map(str::to_owned),
+                        chunk.data.as_str().to_owned(),
+                        chunk.label.map(|label| label.as_str().to_owned()),
+                        chunk.class,
+                    )
+                })
+                .collect()
+        }
+
+        fn label(builtin: &LabelRef) -> Option<String> {
+            Some(builtin.as_str().to_owned())
+        }
+
+        #[test]
+        fn the_format_surfaces_what_its_decode_keeps() {
+            assert_eq!(
+                format().surfaces(),
+                [
+                    ContentClass::Body,
+                    ContentClass::Properties,
+                    ContentClass::Comment,
+                    ContentClass::Revision,
+                    ContentClass::AltText,
+                    ContentClass::FormField,
+                ]
+            );
+        }
+
+        #[tokio::test]
+        async fn hidden_content_is_stripped_and_recorded_by_default() {
+            let mut doc = decode(&HiddenContentPolicy::default()).await;
+            assert_eq!(stripped(&doc, ContentClass::Properties), 1);
+            assert_eq!(stripped(&doc, ContentClass::Comment), 1);
+            assert!(stripped(&doc, ContentClass::Revision) > 0);
+            assert!(doc.stream_mut::<Text>(CORE_PART).is_none());
+            let body = segments(&mut doc, "body");
+            assert_eq!(body, [(None, "kept".to_owned(), None, None)]);
+        }
+
+        #[tokio::test]
+        async fn kept_properties_are_a_stream_of_named_fields() {
+            let policy = flagging(&[ContentClass::Properties]);
+            let mut doc = decode(&policy).await;
+            assert_eq!(stripped(&doc, ContentClass::Properties), 0);
+            let stream = doc.stream_mut::<Text>(CORE_PART).unwrap();
+            assert_eq!(stream.class(), ContentClass::Properties);
+            let person = label(&builtins::PERSON_NAME.to_ref());
+            assert_eq!(
+                segments(&mut doc, CORE_PART),
+                [
+                    (
+                        Some("dc:creator".to_owned()),
+                        "Jane Roe".to_owned(),
+                        person.clone(),
+                        None
+                    ),
+                    (
+                        Some("cp:lastModifiedBy".to_owned()),
+                        "John Doe".to_owned(),
+                        person,
+                        None
+                    ),
+                ]
+            );
+        }
+
+        #[tokio::test]
+        async fn kept_comments_and_revisions_are_segments_of_their_class() {
+            let policy = flagging(&[ContentClass::Comment, ContentClass::Revision]);
+            let mut doc = decode(&policy).await;
+            let body = segments(&mut doc, "body");
+            let segment = |text: &str| {
+                body.iter()
+                    .find(|(_, read, ..)| read == text)
+                    .map(|(_, _, label, class)| (label.clone(), *class))
+                    .unwrap_or_else(|| panic!("{text} not in {body:?}"))
+            };
+            let person = label(&builtins::PERSON_NAME.to_ref());
+            let says = label(&builtins::COMMUNICATIONS_CONTENT.to_ref());
+            assert_eq!(segment("kept"), (None, None));
+            assert_eq!(
+                segment("gone"),
+                (says.clone(), Some(ContentClass::Revision))
+            );
+            assert_eq!(
+                segment("Jane Roe"),
+                (person.clone(), Some(ContentClass::Revision))
+            );
+            assert_eq!(segment("check this"), (says, Some(ContentClass::Comment)));
+            assert_eq!(segment("John Doe"), (person, Some(ContentClass::Comment)));
+            // Unredacted, the output is what decode read.
+            doc.encode().unwrap();
+        }
+
+        /// Kept revisions do not keep comments, nor the other way round.
+        #[tokio::test]
+        async fn each_class_is_kept_on_its_own() {
+            let mut doc = decode(&flagging(&[ContentClass::Revision])).await;
+            assert_eq!(stripped(&doc, ContentClass::Comment), 1);
+            let classes: Vec<Option<ContentClass>> = segments(&mut doc, "body")
+                .into_iter()
+                .map(|(.., class)| class)
+                .collect();
+            assert!(
+                !classes.contains(&Some(ContentClass::Comment)),
+                "{classes:?}"
+            );
+            assert!(
+                classes.contains(&Some(ContentClass::Revision)),
+                "{classes:?}"
+            );
+            doc.encode().unwrap();
+        }
+
+        /// The output check refuses a document holding what its policy strips.
+        #[test]
+        fn validate_rejects_content_the_policy_strips() {
+            let doc = decode_native::<DocxCodec>(document(), EffectiveContentPolicy::strip_all())
+                .unwrap();
+            let error = doc.validate(&document()).unwrap_err();
+            assert_eq!(error.kind(), elide_core::ErrorKind::Sanitization);
+        }
     }
 }
