@@ -1,4 +1,4 @@
-//! [`Discard`]: leaves what the layers drop out of the analysis.
+//! [`DiscardLayer`]: leaves what the layers drop out of the analysis.
 
 use elide_core::Component;
 use elide_core::entity::Entity;
@@ -6,7 +6,7 @@ use elide_core::modality::Modality;
 use elide_core::primitive::ComponentId;
 use elide_core::recognition::Context;
 
-use super::CatalogFilter;
+use super::CatalogLayer;
 use crate::layer::{Layer, Next, Outcome};
 
 /// Leaves what the layers inside it drop out of the analysis, instead of
@@ -20,18 +20,18 @@ use crate::layer::{Layer, Next, Outcome};
 /// Like any layer, it wraps only the layers added after it: what a layer added
 /// before it drops is kept. [`all`] leaves out every drop only as the first
 /// layer. [`out_of_scope`] covers what the request's catalog drops, which runs
-/// innermost, wherever it is added.
+/// after every layer the caller adds, wherever it is added.
 ///
 /// [`all`]: Self::all
 /// [`out_of_scope`]: Self::out_of_scope
 #[derive(Debug, Clone, Component)]
 #[component(name = "discard")]
-pub struct Discard {
+pub struct DiscardLayer {
     /// The layer whose drops it leaves out; `None` for every layer's.
     by: Option<ComponentId>,
 }
 
-impl Discard {
+impl DiscardLayer {
     /// Leave out everything the layers inside it drop.
     #[must_use]
     pub fn all() -> Self {
@@ -55,7 +55,7 @@ impl Discard {
     /// the anonymizer has a rule for it (a fallback, say).
     #[must_use]
     pub fn out_of_scope() -> Self {
-        Self::of(&CatalogFilter)
+        Self::of(&CatalogLayer)
     }
 
     /// Whether `entity`, dropped, is one it leaves out.
@@ -67,7 +67,7 @@ impl Discard {
     }
 }
 
-impl<M: Modality> Layer<M> for Discard {
+impl<M: Modality> Layer<M> for DiscardLayer {
     fn apply(&self, entities: Vec<Entity<M>>, _ctx: &Context<'_>, next: Next<'_, M>) -> Outcome<M> {
         next.run(entities.into())
             .discarding(|dropped| self.matches(dropped))

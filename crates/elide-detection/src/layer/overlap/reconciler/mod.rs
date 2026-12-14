@@ -56,10 +56,9 @@ pub enum Disposition {
 /// The `R` parameter of [`ReconcileLayer`].
 ///
 /// Pairwise: the layer owns clustering and folds the per-pair [`Disposition`]s.
-/// The crate ships [`Structural`] (geometry-aware: nesting keeps both, subsumed
-/// junk resolves, true conflict resolves or contests), [`Exclusive`] (always
-/// resolve), and [`Permissive`] (always keep both). A consumer can supply their
-/// own.
+/// The crate ships [`Structural`] (geometry-aware: nesting keeps both, true
+/// conflict resolves or contests), [`Exclusive`] (always resolve), and
+/// [`Permissive`] (always keep both). A consumer can supply their own.
 ///
 /// A reconciler is a [`Component`]: its [`id`] is recorded on the provenance of
 /// resolved and contested entities, names the [`ReconcileLayer`] it runs in,

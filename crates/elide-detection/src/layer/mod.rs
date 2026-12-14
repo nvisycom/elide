@@ -124,9 +124,10 @@ impl<M: Modality> From<Vec<Entity<M>>> for LayerOutput<M> {
 ///
 /// Concrete layers: [`FuseLayer`] (fuse each cluster of the same finding),
 /// [`ReconcileLayer`] (keep, contest, or resolve each overlapping pair),
-/// [`ThresholdLayer`] (drop by confidence), [`Discard`] (leave drops out of the
-/// analysis), and [`CatalogFilter`] (drop what the request did not ask for),
-/// which the analyzer runs innermost, after every other.
+/// [`SubsumeLayer`] (drop a finding nested in one that subsumes it),
+/// [`ThresholdLayer`] (drop by confidence), [`DiscardLayer`] (leave drops out
+/// of the analysis), and [`CatalogLayer`] (drop what the request did not ask
+/// for), which the analyzer runs innermost, after every other.
 ///
 /// A layer is a [`Component`]: its [`id`] names it on everything it drops.
 ///
@@ -144,9 +145,10 @@ impl<M: Modality> From<Vec<Entity<M>>> for LayerOutput<M> {
 ///
 /// [`FuseLayer`]: overlap::FuseLayer
 /// [`ReconcileLayer`]: overlap::ReconcileLayer
+/// [`SubsumeLayer`]: overlap::SubsumeLayer
 /// [`ThresholdLayer`]: filter::ThresholdLayer
-/// [`CatalogFilter`]: filter::CatalogFilter
-/// [`Discard`]: filter::Discard
+/// [`CatalogLayer`]: filter::CatalogLayer
+/// [`DiscardLayer`]: filter::DiscardLayer
 /// [`id`]: Component::id
 pub trait Layer<M: Modality>: Component + Send + Sync {
     /// Decide the fate of each of `entities` in the request `ctx`, and run the

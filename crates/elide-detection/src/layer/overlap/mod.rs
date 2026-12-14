@@ -10,6 +10,8 @@
 //!   [`Reconciler`]: keep both, contest, or resolve to a winner (by default,
 //!   [`CrossLabel`] overlaps).
 //!
+//! A third, [`SubsumeLayer`], drops a finding nested in one that subsumes it.
+//!
 //! The [`Reconciler`]s, [`Structural`], [`Exclusive`], [`Permissive`], sit here
 //! at the root. The customization traits live in topic modules: [`group`]
 //! (which entities cluster), [`scoring`] (how fusion pools confidences), and
@@ -25,6 +27,7 @@ pub mod tiebreaker;
 mod fold;
 mod fuse;
 mod reconciler;
+mod subsume;
 
 use std::collections::HashMap;
 
@@ -39,6 +42,7 @@ use self::group::{CrossLabel, GroupPredicate};
 pub use self::reconciler::{
     Disposition, Exclusive, OnConflict, Permissive, Reconciler, Structural, Winner,
 };
+pub use self::subsume::SubsumeLayer;
 use super::{Layer, Next, Outcome};
 
 /// One cluster: the indices (into the working `entities`) of entities that
@@ -198,32 +202,17 @@ mod tests {
         assert_eq!(out.kept().len(), 2);
     }
 
-    /// A weak contained match subsumed by a strong container is dropped.
+    /// A nesting is kept whatever the confidences: whether the container
+    /// subsumes what it contains is the `SubsumeLayer`'s call.
     #[test]
-    fn structural_drops_subsumed_weak() {
+    fn structural_keeps_a_nesting_whatever_the_confidences() {
         let entities = vec![
             entity("iban", 0..27, 0.85),
             entity("drivers_license", 0..4, 0.4),
         ];
         let out = structural().run(entities);
-        assert_eq!(out.kept().len(), 1);
-        assert_eq!(*out.kept()[0].label(), LabelRef::new("iban"));
-        assert_eq!(out.dropped().len(), 1);
-    }
-
-    /// A contained match exactly `margin` (0.25) weaker than its container is
-    /// subsumed, not kept: the boundary is inclusive, so a junk sub-match (a
-    /// digit run inside a payment card) does not slip through by a hair.
-    #[test]
-    fn structural_drops_contained_at_margin_boundary() {
-        let entities = vec![
-            entity("payment_card", 0..17, 0.65),
-            entity("postal_code", 5..11, 0.40), // 0.40 + 0.25 == 0.65
-        ];
-        let out = structural().run(entities);
-        assert_eq!(out.kept().len(), 1);
-        assert_eq!(*out.kept()[0].label(), LabelRef::new("payment_card"));
-        assert_eq!(out.dropped().len(), 1);
+        assert_eq!(out.kept().len(), 2);
+        assert!(out.dropped().is_empty());
     }
 
     /// A near-coincident cross-label overlap is a true conflict: the winner
@@ -309,8 +298,7 @@ mod tests {
     }
 
     /// Two labels on exactly the same span are a true conflict, not a nesting:
-    /// the more confident wins whichever comes first, whether the two are
-    /// further apart than the nesting margin or within it.
+    /// the more confident wins whichever comes first, however close the two.
     #[test]
     fn structural_resolves_identical_spans_in_either_order() {
         for (weak, strong) in [(0.5, 0.9), (0.8, 0.9)] {

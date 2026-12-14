@@ -70,6 +70,19 @@ async fn an_ssn_needs_its_keyword_unless_dashed() {
 }
 
 #[tokio::test]
+async fn a_grouped_npi_needs_its_keyword() {
+    let id = builtins::MEDICAL_ID.to_ref();
+    // A year and two amounts in a table row read as `2013 850 849`, which passes
+    // the NPI checksum.
+    assert!(values(&accepted("2013 850 849").await, &id).is_empty());
+    assert!(values(&accepted("2013-850-849").await, &id).is_empty());
+    assert_eq!(
+        values(&accepted("NPI: 2013 850 849").await, &id),
+        ["2013 850 849"]
+    );
+}
+
+#[tokio::test]
 async fn a_decimal_beside_a_currency_is_one_amount() {
     let found = accepted("1.6 USD").await;
     assert_eq!(values(&found, &builtins::MONETARY_AMOUNT.to_ref()), ["1.6"]);
@@ -188,6 +201,8 @@ fn shared_shapes() -> impl Iterator<Item = Shape> {
         Shape::grouped(&[3, 3, 4], '-'),
         Shape::grouped(&[3, 2, 4], ' '),
         Shape::grouped(&[3, 2, 4], '.'),
+        Shape::grouped(&[4, 3, 3], ' '),
+        Shape::grouped(&[4, 3, 3], '-'),
         Shape::grouped(&[4, 4, 4], ' '),
         Shape::grouped(&[4, 4, 4], '-'),
     ];

@@ -142,17 +142,19 @@ and this project adheres to
   backend; a provider's configuration refuses fields it does not have
 - Speech-to-text and OCR enrichers that make audio and images text-recognizable
 - An `Analyzer` per modality that runs enrichers, then recognizers, then the
-  layers that fuse, arbitrate, and threshold their findings, then restricts
-  them to the request's catalog; every entity it drops stays in the analysis
+  layers that fuse, arbitrate, subsume (drop a finding nested in one at least
+  as confident), and threshold their findings, then restricts them to the
+  request's catalog; every entity it drops stays in the analysis
   and the report, suppressed, its trail holding a `Dropped` event naming the
   component that dropped it and the entity it lost to, which records the
   loser's id in turn, so a reviewer can read why a finding is missing and
   confirm it. A layer is a middleware over the layers added after it, the
   catalog innermost: it records its decisions in a `LayerOutput` and hands
-  them to `Next`, which runs the rest and returns their `Outcome`. A `Discard`
-  layer leaves drops out: everything the layers inside it drop
-  (`Discard::all()`, first to cover them all), or one layer's (`Discard::of`),
-  such as what the catalog drops (`Discard::out_of_scope()`), but for an
+  them to `Next`, which runs the rest and returns their `Outcome`. A
+  `DiscardLayer` leaves drops out: everything the layers inside it drop
+  (`DiscardLayer::all()`, first to cover them all), or one layer's
+  (`DiscardLayer::of`), such as what the catalog drops
+  (`DiscardLayer::out_of_scope()`), but for an
   entity a retained drop lost an overlap to, which stays so the loser's
   trail resolves; recognizer decorators `resilient`, `chunked`, `escalating`, and
   `calibrated`, the last scaling a recognizer's confidence by a multiplier for
