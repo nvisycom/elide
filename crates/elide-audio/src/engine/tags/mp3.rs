@@ -133,6 +133,12 @@ fn within(len: usize, available: usize, what: &str) -> Result<usize> {
 }
 
 /// The length of the ID3v2 tag closing `bytes` with a `3DI` footer, or `None`.
+///
+/// The footer is a copy of the tag's header, so it closes a tag only when the
+/// header it sizes opens one: an `ID3` header of the same version, flags (the
+/// footer's among them), and size. A footer without one is refused rather
+/// than read as audio: what it closes is no frame of the stream, and keeping
+/// it would carry whatever it holds into the output.
 fn id3v2_footer_tag(bytes: &[u8]) -> Result<Option<usize>> {
     let Some(footer) = bytes.len().checked_sub(10).map(|at| &bytes[at..]) else {
         return Ok(None);
@@ -141,9 +147,14 @@ fn id3v2_footer_tag(bytes: &[u8]) -> Result<Option<usize>> {
         return Ok(None);
     }
     let len = id3::syncsafe(&footer[6..10])
+        .and_then(|len| len.checked_add(20))
         .ok_or_else(|| Error::malformed("ID3v2 footer size is not syncsafe"))?;
-    let len = 20 + len;
-    within(len, bytes.len(), "ID3v2 footer tag").map(Some)
+    let len = within(len, bytes.len(), "ID3v2 footer tag")?;
+    let header = &bytes[bytes.len() - len..][..10];
+    if footer[5] & 0x10 == 0 || !header.starts_with(b"ID3") || header[3..] != footer[3..] {
+        return Err(Error::malformed("ID3v2 footer does not match its header"));
+    }
+    Ok(Some(len))
 }
 
 /// The length of the ID3v1 tag (with its enhanced `TAG+` block, when present)
@@ -183,7 +194,8 @@ fn apev2_tag(bytes: &[u8]) -> Result<Option<usize>> {
     } else {
         0
     };
-    let len = size + header;
+    let len =
+        (size.checked_add(header)).ok_or_else(|| Error::malformed("APEv2 tag size overflows"))?;
     within(len, bytes.len(), "APEv2 tag").map(Some)
 }
 
@@ -234,7 +246,7 @@ mod tests {
     use symphonia::default::get_probe;
 
     use super::*;
-    use crate::engine::tags::id3::build::tag;
+    use crate::engine::tags::id3::build::{frame, tag};
     use crate::fixtures;
 
     /// What `untag` finds in `bytes`, and their frames once it is removed.
@@ -359,6 +371,31 @@ mod tests {
         bytes.extend(id3v1("Jane"));
         let (untagged, frames) = strip(&bytes).unwrap();
         assert_eq!((untagged.unread, &frames[..]), (4, FRAMES));
+    }
+
+    #[test]
+    fn strips_an_id3v2_tag_closed_by_a_footer() {
+        let tagged = tag(4, 0x10, &frame(4, b"TPE1", 0, b"\x03Jane"));
+        let mut footer = tagged[..10].to_vec();
+        footer[..3].copy_from_slice(b"3DI");
+        let mut bytes = FRAMES.to_vec();
+        bytes.extend(&tagged);
+        bytes.extend(&footer);
+        let (untagged, frames) = strip(&bytes).unwrap();
+        assert_eq!((untagged.fields.len(), &frames[..]), (1, FRAMES));
+    }
+
+    /// A footer no header of its own opens is refused, not cut from the audio
+    /// nor kept in it.
+    #[test]
+    fn a_footer_without_its_header_is_refused() {
+        let mut bytes = FRAMES.to_vec();
+        bytes.extend(b"3DI\x04\x00\x10\x00\x00\x00\x01");
+        assert!(strip(&bytes).is_err());
+        // As is one whose size runs past the file.
+        let mut bytes = FRAMES.to_vec();
+        bytes.extend(b"3DI\x04\x00\x10\x7F\x7F\x7F\x7F");
+        assert!(strip(&bytes).is_err());
     }
 
     #[test]

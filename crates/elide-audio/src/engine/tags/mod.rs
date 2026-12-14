@@ -275,12 +275,10 @@ mod latin1 {
         bytes.iter().copied().map(char::from).collect()
     }
 
-    /// `text` in ISO-8859-1, a character it lacks written as `?`.
+    /// `text` in ISO-8859-1, or `None` when it lacks one of its characters.
     #[cfg(feature = "wav")]
-    pub(super) fn encode(text: &str) -> Vec<u8> {
-        text.chars()
-            .map(|c| u8::try_from(c).unwrap_or(b'?'))
-            .collect()
+    pub(super) fn encode(text: &str) -> Option<Vec<u8>> {
+        text.chars().map(|c| u8::try_from(c).ok()).collect()
     }
 }
 

@@ -790,6 +790,32 @@ mod tests {
         );
     }
 
+    /// A coordinate takes no replacement: it is removed whatever replaces it,
+    /// and reads as removed, with the rest of its group.
+    #[tokio::test]
+    async fn a_replaced_coordinate_reads_as_removed() {
+        let mut doc = decode(
+            &HiddenContentPolicy::scanning([ContentClass::Properties]),
+            fixtures::jpeg_with_tags(true, &[("Artist", "Jane Roe")]),
+        )
+        .await;
+        edit_field(
+            &mut doc,
+            "GPSLatitude",
+            TextReplacement::Replaced("[LOCATION]".to_owned()),
+        )
+        .await;
+        let ids: Vec<_> = properties(&mut doc)
+            .chunks()
+            .unwrap()
+            .into_iter()
+            .filter_map(|chunk| chunk.id)
+            .collect();
+        assert_eq!(ids, ["Artist"]);
+        let out = doc.encode().unwrap();
+        assert!(!fixtures::has_gps(out.as_bytes()));
+    }
+
     /// The output check refuses a field, a thumbnail, or a thumbnail's own
     /// metadata that the decode would have stripped.
     #[test]

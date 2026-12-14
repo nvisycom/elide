@@ -9,7 +9,9 @@
 //! A field is removed with its whole group (the GPS IFD for a coordinate, the
 //! device tags for a camera's make), so a redaction of one field removes the
 //! fields of its group too: the stream reflects that, leaving each of them
-//! blank, read as removed, as the encoded image will have them.
+//! blank, read as removed, as the encoded image will have them. So does a
+//! field a replacement cannot be written into (a coordinate, a timestamp):
+//! it is removed whatever the replacement, and reads so.
 
 use elide_codec::extract::FieldStream;
 use elide_codec::{FormatId, Stream};
@@ -78,10 +80,15 @@ impl DataReader<Text> for PropertiesStream {
 
 impl DataWriter<Text> for PropertiesStream {
     /// Write `redactions`, then remove each field, not itself edited, whose
-    /// group an edited field clears.
+    /// group an edited field clears, and each edited field its new value
+    /// cannot be written into ([`Field::written`]).
     async fn write_at(&mut self, redactions: Redactions<Text>) -> Result<()> {
         self.fields.write_at(redactions).await?;
-        let edited: Vec<Field> = self.edits().into_iter().map(|(field, _)| field).collect();
+        let edits = self.edits();
+        let edited: Vec<Field> = edits.iter().map(|&(field, _)| field).collect();
+        let unwritten = (edits.iter())
+            .filter(|(field, value)| !value.is_empty() && field.written(value).is_none())
+            .map(|(field, _)| field.key());
         let cleared: Vec<&str> = self
             .groups
             .iter()
@@ -89,6 +96,7 @@ impl DataWriter<Text> for PropertiesStream {
             .flat_map(|(_, siblings)| siblings)
             .filter(|sibling| !edited.contains(sibling))
             .map(|sibling| sibling.key())
+            .chain(unwritten)
             .collect();
         if cleared.is_empty() {
             return Ok(());

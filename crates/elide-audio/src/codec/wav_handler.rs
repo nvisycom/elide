@@ -217,7 +217,7 @@ mod tests {
         assert!(contains(out.as_bytes(), b"caf\xE9\x00"));
         assert!(!contains(out.as_bytes(), "caf\u{e9}".as_bytes()));
 
-        // A redaction is re-encoded in it too, a character it lacks replaced.
+        // A redaction it cannot hold whole is written in UTF-8 instead.
         let bytes = with_chunk(
             &fixtures::wav_ramp(1),
             b"LIST\x10\x00\x00\x00INFOICMT\x04\x00\x00\x00caf\xE9",
@@ -230,6 +230,7 @@ mod tests {
         )
         .await;
         let out = doc.encode().expect("encode");
-        assert!(contains(out.as_bytes(), b"ICMT\x03\x00\x00\x00\xE9?\x00"));
+        let utf8 = b"ICMT\x06\x00\x00\x00\xC3\xA9\xE2\x86\x92\x00";
+        assert!(contains(out.as_bytes(), utf8));
     }
 }

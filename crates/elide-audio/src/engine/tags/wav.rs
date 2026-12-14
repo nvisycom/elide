@@ -24,13 +24,20 @@ const PADDING_CHUNKS: [&[u8; 4]; 3] = [b"JUNK", b"PAD ", b"FLLR"];
 
 /// What the WAV `bytes` carry beside the chunks that play them, read into
 /// `into`; an error if they are no RIFF `WAVE` file or a chunk overruns it.
+///
+/// The chunks are the RIFF form's, up to the end its size declares (the file's,
+/// when it declares more); bytes past it are no chunk and count as one item. A
+/// playback chunk's pad byte that is not zero is counted as padding.
 pub(super) fn untag(bytes: &[u8], mut into: Untagged) -> Result<Untagged> {
     if bytes.len() < 12 || !bytes.starts_with(b"RIFF") || &bytes[8..12] != b"WAVE" {
         return Err(Error::malformed("not a RIFF WAVE file"));
     }
-    for chunk in chunks(bytes, 12) {
+    let form = form_end(bytes);
+    into.unread += usize::from(form < bytes.len());
+    for chunk in chunks(&bytes[..form], 12) {
         let chunk = chunk?;
         if PLAYBACK_CHUNKS.contains(&&chunk.id) {
+            into.padding += usize::from(chunk.pad().is_some_and(|pad| bytes[pad] != 0));
             match into.kept.last_mut() {
                 Some(last) if last.end == chunk.span.start => last.end = chunk.span.end,
                 _ => into.kept.push(chunk.span),
@@ -51,10 +58,17 @@ pub(super) fn untag(bytes: &[u8], mut into: Untagged) -> Result<Untagged> {
     Ok(into)
 }
 
-/// The WAV `bytes` with only their `kept` chunks: `bytes` itself when they
-/// hold nothing else.
+/// Where the RIFF form of the WAV `bytes` ends: past the size its header
+/// declares, or at the end of the file when that runs past it.
+fn form_end(bytes: &[u8]) -> usize {
+    le(&bytes[4..8]).saturating_add(8).min(bytes.len())
+}
+
+/// The WAV `bytes` with only their `kept` chunks, each pad byte zero: `bytes`
+/// itself when they hold nothing else.
 pub(super) fn body(bytes: Bytes, kept: &[Range<usize>]) -> Result<Bytes> {
-    if matches!(kept, [all] if *all == (12..bytes.len())) && le(&bytes[4..8]) == bytes.len() - 8 {
+    let whole = matches!(kept, [all] if *all == (12..bytes.len()));
+    if whole && le(&bytes[4..8]) == bytes.len() - 8 && dirty_pads(&bytes).next().is_none() {
         return Ok(bytes);
     }
     let len = kept.iter().map(ExactSizeIterator::len).sum::<usize>();
@@ -64,7 +78,17 @@ pub(super) fn body(bytes: Bytes, kept: &[Range<usize>]) -> Result<Bytes> {
         out.extend_from_slice(&bytes[range.clone()]);
     }
     set_size(&mut out, 0)?;
+    for pad in dirty_pads(&out).collect::<Vec<_>>() {
+        out[pad] = 0;
+    }
     Ok(out.into())
+}
+
+/// Where the pad bytes of the chunks of the WAV `bytes` that are not zero lie.
+fn dirty_pads(bytes: &[u8]) -> impl Iterator<Item = usize> {
+    (chunks(bytes, 12).map_while(Result::ok))
+        .filter_map(|chunk| chunk.pad())
+        .filter(|&pad| bytes[pad] != 0)
 }
 
 /// One RIFF chunk: its id, its data, and the bytes it takes up.
@@ -74,6 +98,13 @@ struct Chunk<'a> {
     span: Range<usize>,
 }
 
+impl Chunk<'_> {
+    /// Where its pad byte lies, when it has one.
+    fn pad(&self) -> Option<usize> {
+        (self.span.len() > 8 + self.data.len()).then(|| self.span.end - 1)
+    }
+}
+
 /// The chunks of `bytes` from `at` on, each spanning its pad byte (which the
 /// last may lack), ended by an error at one that runs past them.
 fn chunks(bytes: &[u8], mut at: usize) -> impl Iterator<Item = Result<Chunk<'_>>> {
@@ -81,12 +112,15 @@ fn chunks(bytes: &[u8], mut at: usize) -> impl Iterator<Item = Result<Chunk<'_>>
         if at >= bytes.len() {
             return None;
         }
-        let chunk = bytes.get(at..at + 8).and_then(|header| {
+        let header = at.checked_add(8).and_then(|end| bytes.get(at..end));
+        let chunk = header.and_then(|header| {
             let size = le(&header[4..8]);
+            let end = (at + 8).checked_add(size)?;
             Some(Chunk {
                 id: header[..4].try_into().ok()?,
-                data: bytes.get(at + 8..at + 8 + size)?,
-                span: at..(at + 8 + size + size % 2).min(bytes.len()),
+                data: bytes.get(at + 8..end)?,
+                // The last chunk may lack its pad byte.
+                span: at..(end + size % 2).min(bytes.len()),
             })
         });
         at = chunk.as_ref().map_or(bytes.len(), |chunk| chunk.span.end);
@@ -162,15 +196,16 @@ pub(super) fn label(id: &[u8; 4]) -> Option<&'static Label> {
 /// `text` as an INFO chunk holds it, in ISO-8859-1 when it was read in it.
 ///
 /// An INFO chunk declares no encoding, so a value read in ISO-8859-1 is
-/// written back in it and keeps its bytes when no redaction changed it. A
-/// character ISO-8859-1 lacks is written as `?`. It is written in UTF-8 when
-/// those bytes would read back as UTF-8, as they then would.
+/// written back in it and keeps its bytes when no redaction changed it. It is
+/// written in UTF-8 when ISO-8859-1 lacks one of its characters (a
+/// replacement's), or when its bytes would read back as UTF-8, as they then
+/// would.
 fn encode_info(text: &str, latin1: bool) -> Cow<'_, [u8]> {
-    if latin1 {
-        let bytes = latin1::encode(text);
-        if str::from_utf8(&bytes).is_err() {
-            return Cow::Owned(bytes);
-        }
+    if latin1
+        && let Some(bytes) = latin1::encode(text)
+        && str::from_utf8(&bytes).is_err()
+    {
+        return Cow::Owned(bytes);
     }
     Cow::Borrowed(text.as_bytes())
 }
@@ -382,8 +417,12 @@ mod tests {
             let clip = wav(&[chunk(b"fmt ", &[1; 16])]);
             retag(&clip, vec![info(b"ICMT", true, value)], &mut out).unwrap()
         };
-        // A character ISO-8859-1 lacks is written as `?`.
-        assert_eq!(written("\u{e9}\u{2192}"), [info(b"ICMT", true, "\u{e9}?")]);
+        // A value ISO-8859-1 cannot hold whole is UTF-8; one it can keeps it.
+        assert_eq!(
+            written("\u{e9}\u{2192}"),
+            [info(b"ICMT", false, "\u{e9}\u{2192}")]
+        );
+        assert_eq!(written("caf\u{e9}"), [info(b"ICMT", true, "caf\u{e9}")]);
         // ASCII, and bytes that would read as other UTF-8 text, are UTF-8.
         assert_eq!(written("ab"), [info(b"ICMT", false, "ab")]);
         assert_eq!(
@@ -404,8 +443,9 @@ mod tests {
             chunk(b"id3 ", b"not a tag"),
         ]);
         let (untagged, _) = strip(&bytes).unwrap();
-        assert_eq!(untagged.fields.len(), 2);
-        assert_eq!((untagged.unread, untagged.padding), (1, 1));
+        // The second tag's artist replaces the first's.
+        assert_eq!(untagged.fields.len(), 1);
+        assert_eq!((untagged.unread, untagged.padding), (2, 1));
     }
 
     #[test]
@@ -416,6 +456,30 @@ mod tests {
         // One that runs past the file by more than its pad byte is refused.
         let bytes = wav(&[fmt, b"data\x04\x00\x00\x00abc".to_vec()]);
         assert!(strip(&bytes).is_err());
+    }
+
+    #[test]
+    fn bytes_past_the_riff_form_are_stripped_and_counted() {
+        let fmt = chunk(b"fmt ", &[1; 16]);
+        let data = chunk(b"data", &[2; 4]);
+        let clip = wav(&[fmt, data]);
+        let mut bytes = clip.clone();
+        bytes.extend(chunk(b"data", b"Jane Roe"));
+        let (untagged, body) = strip(&bytes).unwrap();
+        assert_eq!((body, untagged.unread), (clip.into(), 1));
+    }
+
+    #[test]
+    fn a_kept_chunks_pad_byte_is_zeroed() {
+        let fmt = chunk(b"fmt ", &[1; 16]);
+        let data = chunk(b"data", b"abc");
+        let clean = wav(&[fmt.clone(), data.clone()]);
+        let mut dirty = data;
+        *dirty.last_mut().unwrap() = b'J';
+        let bytes = wav(&[fmt, dirty]);
+        let (untagged, body) = strip(&bytes).unwrap();
+        assert_eq!((&body[..], untagged.padding), (&clean[..], 1));
+        assert_eq!(untag(&body, Untagged::new(true)).unwrap().padding, 0);
     }
 
     #[test]
@@ -434,8 +498,7 @@ mod tests {
 
     #[test]
     fn rejects_a_chunk_that_overruns_the_file() {
-        let mut bytes = wav(&[chunk(b"fmt ", &[1; 16])]);
-        bytes.extend(b"data\xFF\x00\x00\x00");
+        let bytes = wav(&[chunk(b"fmt ", &[1; 16]), b"data\xFF\x00\x00\x00".to_vec()]);
         assert!(strip(&bytes).is_err());
         assert!(strip(b"not a wav").is_err());
     }

@@ -218,8 +218,10 @@ impl<'a> Source<'a> {
             .filter(|block| matches!(block.kind, BlockKind::JfifThumbnail | BlockKind::Jfxx))
             .count();
         // The model's own block, emptied, is counted by its tags; a duplicate
-        // EXIF block, like any other block, by itself.
-        let emptied = exif.is_some() && cut.iter().any(|block| block.kind == BlockKind::Exif);
+        // EXIF block, like any other block, by itself. While the model is
+        // kept, its block is, so every EXIF block cut is a duplicate.
+        let emptied =
+            !keep_exif && exif.is_some() && cut.iter().any(|block| block.kind == BlockKind::Exif);
         let counts = StrippedMetadata {
             properties: cut.len() - thumbnails - usize::from(emptied),
             thumbnails,
@@ -403,6 +405,9 @@ fn survived(what: &str) -> Error {
 
 #[cfg(all(test, feature = "jpeg"))]
 mod tests {
+    #[cfg(any(feature = "png", feature = "tiff"))]
+    use std::io::Cursor;
+
     use exifkit::ifd::{Entry, Owner};
     use exifkit::tag::{self, Orientation, Tag, TagOf};
     use exifkit::value::{EncodedText, Rational, Value};
@@ -522,21 +527,24 @@ mod tests {
         out
     }
 
+    /// A 4x4 TIFF whose Exif carries a JPEG thumbnail.
+    #[cfg(feature = "tiff")]
+    fn tiff_with_thumbnail() -> Vec<u8> {
+        let mut tiff = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(4, 4, image::Rgb([10, 20, 30])))
+            .write_to(&mut Cursor::new(&mut tiff), image::ImageFormat::Tiff)
+            .expect("encode tiff");
+        let (mut exif, _) = ExifReader::new().read(&tiff).expect("read tiff");
+        exif.set_thumbnail(Some(bare_jpeg()));
+        ExifWriter::new().write(&exif, &tiff).expect("write tiff")
+    }
+
     /// A TIFF's Exif thumbnail is a preview like a JPEG's: a strip removes it
     /// and keeps the page, whose pixels are the file's own.
     #[cfg(feature = "tiff")]
     #[test]
     fn a_strip_cuts_a_tiffs_thumbnail_and_keeps_its_pixels() {
-        let mut tiff = Vec::new();
-        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(4, 4, image::Rgb([10, 20, 30])))
-            .write_to(
-                &mut std::io::Cursor::new(&mut tiff),
-                image::ImageFormat::Tiff,
-            )
-            .expect("encode tiff");
-        let (mut exif, _) = ExifReader::new().read(&tiff).expect("read tiff");
-        exif.set_thumbnail(Some(bare_jpeg()));
-        let bytes = ExifWriter::new().write(&exif, &tiff).expect("write tiff");
+        let bytes = tiff_with_thumbnail();
         let tiff = |bytes| Source::new(bytes, ImageFormat::Tiff);
         assert!(exif_of(&bytes).has_previews());
         #[cfg(feature = "codec")]
@@ -681,10 +689,7 @@ mod tests {
     fn strip_on_a_bare_png_is_a_successful_no_op() {
         let mut bytes = Vec::new();
         image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3])))
-            .write_to(
-                &mut std::io::Cursor::new(&mut bytes),
-                image::ImageFormat::Png,
-            )
+            .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)
             .expect("encode png");
         let png = Source::new(&bytes, ImageFormat::Png);
         let stripped = scrub(png, false, false);
@@ -723,6 +728,8 @@ mod tests {
         assert!(!contains(&stripped.bytes, b"Jane"));
         // The first block in the file is the one read and kept.
         let reduced = reduce(&bytes, true);
+        // The duplicate block and the trailer.
+        assert_eq!(reduced.removed, 2);
         assert!(!contains(&reduced.bytes, b"Jane Roe"));
         assert!(!contains(&reduced.bytes, b"appended preview"));
         let values = source(&reduced.bytes).values().expect("values");
@@ -1100,16 +1107,7 @@ mod tests {
     #[cfg(feature = "tiff")]
     #[test]
     fn a_tiffs_thumbnail_is_never_kept() {
-        let mut tiff = Vec::new();
-        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(4, 4, image::Rgb([10, 20, 30])))
-            .write_to(
-                &mut std::io::Cursor::new(&mut tiff),
-                image::ImageFormat::Tiff,
-            )
-            .expect("encode tiff");
-        let (mut exif, _) = ExifReader::new().read(&tiff).expect("read tiff");
-        exif.set_thumbnail(Some(bare_jpeg()));
-        let bytes = ExifWriter::new().write(&exif, &tiff).expect("write tiff");
+        let bytes = tiff_with_thumbnail();
         let reduced = scrub(Source::new(&bytes, ImageFormat::Tiff), false, true);
         assert_eq!(reduced.thumbnails, 1);
         assert!(!exif_of(&reduced.bytes).has_previews());

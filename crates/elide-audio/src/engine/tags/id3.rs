@@ -38,14 +38,35 @@ fn footer_len(flags: u8) -> usize {
 /// frames that are none, and stale bytes in its padding.
 ///
 /// What is left of the tag at a frame that does not parse counts as one item.
+/// A field an earlier tag read is replaced by the same frame of this one (an
+/// update tag appended to a file), and counted.
 pub(super) fn read(tag: &[u8], into: &mut Untagged) {
     let from = into.fields.len();
     if read_frames(tag, into).is_none() {
         into.unread += 1;
     }
     let fields = into.fields.split_off(from);
-    let fields = to_v2_4(fields, &mut into.unread);
+    let version = tag.get(3).copied().unwrap_or_default();
+    let fields = to_v2_4(version, fields, &mut into.unread);
+    let before = into.fields.len();
+    (into.fields).retain(|earlier| !fields.iter().any(|later| earlier.is_same_frame(later)));
+    into.unread += before - into.fields.len();
     into.fields.extend(fields);
+}
+
+impl TagField {
+    /// Whether it and `other` are the same ID3 frame, of which a tag holds
+    /// one: a text frame by its id, a user-defined text frame by its
+    /// description, a comment or lyrics by its language and description.
+    fn is_same_frame(&self, other: &Self) -> bool {
+        self.key == other.key
+            && self.key.block == Block::Id3
+            && match &self.key.id {
+                b"TXXX" | b"COMM" | b"USLT" => self.description == other.description,
+                [b'T', ..] => true,
+                _ => false,
+            }
+    }
 }
 
 /// Read the frames of `tag` into `into`; `None` at the first that does not
@@ -119,6 +140,7 @@ impl<'a> Frame<'a> {
         } else {
             be(size)
         };
+        let end = header_len.checked_add(len)?;
         Some(Self {
             id: if version == 2 {
                 v2_2_id(id)
@@ -126,14 +148,14 @@ impl<'a> Frame<'a> {
                 id.try_into().ok()
             },
             flags: if version == 2 { 0 } else { header[9] },
-            data: bytes.get(header_len..header_len + len)?,
-            len: header_len + len,
+            data: bytes.get(header_len..end)?,
+            len: end,
         })
     }
 }
 
-/// The v2.3 id of the v2.2 text, comment, or lyrics frame `id`, or `None` for
-/// any other frame.
+/// The v2.3 id of the v2.2 text, involved people, comment, or lyrics frame
+/// `id`, or `None` for any other frame.
 fn v2_2_id(id: &[u8]) -> Option<[u8; 4]> {
     let id = match id {
         b"TT1" => b"TIT1",
@@ -171,6 +193,7 @@ fn v2_2_id(id: &[u8]) -> Option<[u8; 4]> {
         b"TRC" => b"TSRC",
         b"TDY" => b"TDLY",
         b"TXX" => b"TXXX",
+        b"IPL" => b"IPLS",
         b"COM" => b"COMM",
         b"ULT" => b"USLT",
         _ => return None,
@@ -188,7 +211,7 @@ fn frames_start(version: u8, flags: u8, body: &[u8]) -> Option<usize> {
     // A v2.3 extended header's size leaves out its own four bytes; a v2.4
     // one's is syncsafe and takes them in.
     let len = match version {
-        3 => 4 + be(size),
+        3 => be(size).checked_add(4)?,
         _ => syncsafe(size)?,
     };
     (len <= body.len()).then_some(len)
@@ -236,7 +259,8 @@ fn field(id: [u8; 4], data: &[u8]) -> Option<TagField> {
             });
             described(encoding, rest)?
         }
-        [b'T', ..] => (None, rest),
+        // v2.3's involved people are text, its role and name pairs a list.
+        b"IPLS" | [b'T', ..] => (None, rest),
         _ => return None,
     };
     let mut values = Vec::new();
@@ -305,10 +329,12 @@ fn resync(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-/// `fields`, read from one tag, under their ID3v2.4 ids: v2.3's dates and
-/// times merged into a timestamp, its original release year moved to v2.4's
-/// frame. Each frame left with no place in v2.4 is counted in `unread`.
-fn to_v2_4(fields: Vec<TagField>, unread: &mut usize) -> Vec<TagField> {
+/// `fields`, read from one tag of `version`, as ID3v2.4 holds them: v2.3's
+/// dates and times merged into a timestamp, its original release year and
+/// involved people moved to v2.4's frames, and its lists of people separated
+/// by `/` split into values. Each frame left with no place in v2.4 is counted
+/// in `unread`.
+fn to_v2_4(version: u8, fields: Vec<TagField>, unread: &mut usize) -> Vec<TagField> {
     let digits = |field: &TagField| match field.values.as_slice() {
         [value] if value.len() == 4 && value.bytes().all(|b| b.is_ascii_digit()) => {
             Some(value.clone())
@@ -343,6 +369,21 @@ fn to_v2_4(fields: Vec<TagField>, unread: &mut usize) -> Vec<TagField> {
                 *b"TDRC"
             }
             b"TORY" => *b"TDOR",
+            b"IPLS" => *b"TIPL",
+            // v2.4 separates the values of a list with NULs, so a slash in
+            // its text is text.
+            b"TCOM" | b"TEXT" | b"TOLY" | b"TOPE" | b"TPE1" if version < 4 => {
+                field.values = (field.values.iter())
+                    .flat_map(|value| value.split('/'))
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                if field.values.is_empty() {
+                    *unread += 1;
+                    continue;
+                }
+                field.key.id
+            }
             b"TYER" | b"TRDA" | b"TDAT" | b"TIME" | b"TSIZ" => {
                 *unread += 1;
                 continue;
@@ -362,7 +403,7 @@ pub(super) fn label(id: &[u8; 4]) -> Option<&'static Label> {
         // Artists, band, conductor, remixer, composer, lyricist, original
         // artist and lyricist, file owner, involved people, musicians.
         b"TPE1" | b"TPE2" | b"TPE3" | b"TPE4" | b"TCOM" | b"TEXT" | b"TOPE" | b"TOLY" | b"TOWN"
-        | b"IPLS" | b"TIPL" | b"TMCL" => &builtins::PERSON_NAME,
+        | b"TIPL" | b"TMCL" => &builtins::PERSON_NAME,
         // Recording, release, original release, encoding, and tagging times.
         b"TDRC" | b"TDRL" | b"TDOR" | b"TDEN" | b"TDTG" => &builtins::DATE_TIME,
         // Titles, album, original album, set subtitle, comment, lyrics.
@@ -660,6 +701,62 @@ mod tests {
             (fields, unread),
             (vec![tag_field(b"TDRC", None, &["2021"])], 1)
         );
+    }
+
+    #[test]
+    fn a_later_tag_replaces_the_frames_it_carries_again() {
+        let mut first = frame(3, b"TIT2", 0, b"\x00Old");
+        first.extend(frame(3, b"TPE1", 0, b"\x00Jane"));
+        first.extend(frame(3, b"TXXX", 0, b"\x00Mood\x00calm"));
+        first.extend(frame(3, b"TXXX", 0, b"\x00Key\x00C"));
+        let mut second = frame(4, b"TIT2", 0, b"\x03New");
+        second.extend(frame(4, b"TXXX", 0, b"\x03Mood\x00loud"));
+        let mut untagged = read_tag(&tag(3, 0, &first));
+        read(&tag(4, 0, &second), &mut untagged);
+        assert_eq!(
+            fields(&untagged),
+            [
+                ("TPE1".to_owned(), None, vec!["Jane"]),
+                ("TXXX".to_owned(), Some("Key"), vec!["C"]),
+                ("TIT2".to_owned(), None, vec!["New"]),
+                ("TXXX".to_owned(), Some("Mood"), vec!["loud"]),
+            ]
+        );
+        // The two frames replaced are dropped.
+        assert_eq!(untagged.unread, 2);
+    }
+
+    #[test]
+    fn involved_people_are_read_as_v2_4s() {
+        let pairs = b"\x00producer\x00Jane\x00mixer\x00John\x00";
+        let expected = [tag_field(
+            b"TIPL",
+            None,
+            &["producer", "Jane", "mixer", "John"],
+        )];
+        let v2_3 = read_tag(&tag(3, 0, &frame(3, b"IPLS", 0, pairs)));
+        assert_eq!(v2_3.fields, expected);
+        let v2_2 = read_tag(&tag(2, 0, &frame(2, b"IPL", 0, pairs)));
+        assert_eq!(v2_2.fields, expected);
+        let v2_4 = read_tag(&tag(4, 0, &frame(4, b"TIPL", 0, pairs)));
+        assert_eq!(v2_4.fields, expected);
+    }
+
+    #[test]
+    fn a_v2_3_list_of_people_is_split_at_its_slashes() {
+        let (fields, _) = read_v2_3(&[(b"TPE1", "Jane/John"), (b"TRCK", "4/9")]);
+        assert_eq!(
+            fields,
+            [
+                tag_field(b"TPE1", None, &["Jane", "John"]),
+                tag_field(b"TRCK", None, &["4/9"]),
+            ]
+        );
+        let v2_2 = read_tag(&tag(2, 0, &frame(2, b"TCM", 0, b"\x00Jane/John")));
+        assert_eq!(v2_2.fields, [tag_field(b"TCOM", None, &["Jane", "John"])]);
+        // v2.4 separates a list with NULs, so a slash is text.
+        let v2_4 = read_tag(&tag(4, 0, &frame(4, b"TPE1", 0, b"\x03AC/DC")));
+        assert_eq!(v2_4.fields, [tag_field(b"TPE1", None, &["AC/DC"])]);
     }
 
     #[test]

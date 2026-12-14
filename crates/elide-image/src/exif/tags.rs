@@ -132,7 +132,7 @@ impl Field {
     /// can't hold as written, removes it too.
     ///
     /// [`takes_text`]: Self::takes_text
-    pub(super) fn written(self, value: &str) -> Option<String> {
+    pub(crate) fn written(self, value: &str) -> Option<String> {
         let value: String = value
             .chars()
             .map(|c| if c == TextReplacement::MARK { 'X' } else { c })
