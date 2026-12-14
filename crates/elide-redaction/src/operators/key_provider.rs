@@ -1,5 +1,6 @@
-//! [`KeyProvider`]: supplies secret key material to the keyed operators
-//! ([`HmacHash`], [`AesEncrypt`]) at apply time.
+//! [`KeyProvider`]: supplies secret key material to the keyed operators.
+//!
+//! The keyed operators ([`HmacHash`], [`AesEncrypt`]) read it at apply time.
 //!
 //! [`HmacHash`]: crate::operators::HmacHash
 //! [`AesEncrypt`]: crate::operators::AesEncrypt

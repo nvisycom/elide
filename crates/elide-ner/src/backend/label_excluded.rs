@@ -1,9 +1,9 @@
-//! [`LabelExcluded`]: a NER backend decorator that drops spans whose label is
-//! in a configured set.
+//! [`LabelExcluded`]: a NER backend decorator that drops excluded labels.
 //!
-//! Wraps any inner backend and removes every span whose label is excluded, for
-//! filtering out labels a model emits but the caller doesn't care about (`O`
-//! from BIO tagging, `MISC` from generic schemas, …):
+//! The excluded labels are a configured set. It wraps any inner backend and
+//! removes every span whose label is excluded, for filtering out labels a model
+//! emits but the caller doesn't care about (`O` from BIO tagging, `MISC` from
+//! generic schemas, …):
 //!
 //! ```ignore
 //! let backend = LabelExcluded::new(inner, [LabelRef::new("MISC")]);

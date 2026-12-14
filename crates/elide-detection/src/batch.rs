@@ -1,5 +1,7 @@
-//! The one-entity-list-per-subject contract of a batch recognizer, checked
-//! wherever entity lists are paired back with the subjects they came from.
+//! The one-entity-list-per-subject contract of a batch recognizer.
+//!
+//! It is checked wherever entity lists are paired back with the subjects they
+//! came from.
 
 use elide_core::entity::Entity;
 use elide_core::modality::Modality;

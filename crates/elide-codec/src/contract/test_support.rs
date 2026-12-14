@@ -1,5 +1,6 @@
-//! Throwaway unit-test doubles shared across the `contract` unit tests: a
-//! minimal one-string [`Stream<Text>`] and a native document that only joins
+//! Throwaway unit-test doubles shared across the `contract` unit tests.
+//!
+//! A minimal one-string [`Stream<Text>`] and a native document that only joins
 //! its blobs. These are crate-internal, not the cross-crate mock surface (see
 //! `crate::mocks`).
 

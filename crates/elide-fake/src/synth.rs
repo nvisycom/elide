@@ -1,6 +1,8 @@
-//! The shared value-minting core behind both [`Fake`] (an [`Operator`]) and
-//! [`FakeGenerator`] (a [`Generator`]): pick a locale, seed a deterministic RNG
-//! per entity, and dispatch to the per-label fake generators.
+//! The value-minting core shared by [`Fake`] and [`FakeGenerator`].
+//!
+//! [`Fake`] is an [`Operator`] and [`FakeGenerator`] a [`Generator`]; both pick
+//! a locale, seed a deterministic RNG per entity, and dispatch to the per-label
+//! fake generators through this core.
 //!
 //! Kept free of the operator/generator wrappers so both reuse one path: a
 //! coreferent mention seeds the same RNG and so mints the same fake value,

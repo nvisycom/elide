@@ -1,5 +1,6 @@
-//! [`HmacHash`]: replace the matched value with a keyed HMAC digest. Distinct
-//! from [`Sha2Hash`], whose salt is not a secret key.
+//! [`HmacHash`]: replace the matched value with a keyed HMAC digest.
+//!
+//! Distinct from [`Sha2Hash`], whose salt is not a secret key.
 //!
 //! [`Sha2Hash`]: crate::operators::Sha2Hash
 

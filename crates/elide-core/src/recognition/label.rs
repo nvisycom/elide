@@ -1,5 +1,6 @@
-//! Label handling at the recognizer boundary: the [`LabelMap`], which
-//! translates a backend's raw label vocabulary into the toolkit's canonical
+//! Label handling at the recognizer boundary: the [`LabelMap`].
+//!
+//! It translates a backend's raw label vocabulary into the toolkit's canonical
 //! entity labels.
 
 use std::collections::HashMap;

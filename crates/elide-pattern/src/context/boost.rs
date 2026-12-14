@@ -1,5 +1,7 @@
-//! The context pass: lift each match whose rule's keywords are found near it,
-//! or whose anchor sits beside it.
+//! The context pass: lift each match that has context near it.
+//!
+//! A match is lifted when its rule's keywords are found near it, or when its
+//! anchor sits beside it.
 
 use std::ops::Range;
 

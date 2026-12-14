@@ -1,21 +1,23 @@
-//! [`Decoded`]: what a [`DocumentLoader`] reads from a document's bytes, before
-//! its format makes it a [`Document`].
+//! [`Decoded`]: what a [`DocumentLoader`] reads from a document's bytes.
+//!
+//! Its format then makes it a [`Document`].
 //!
 //! [`DocumentLoader`]: crate::DocumentLoader
 
 use std::fmt;
 
 use elide_core::audit::AuditDigest;
+use elide_core::content::{EffectiveContentPolicy, HiddenContentPolicy};
 use elide_core::modality::Modality;
-use elide_core::redaction::HiddenContentPolicy;
 
 use super::{Blob, Document, Encode, LeafDocument, Native, StrippedContent};
 use crate::content::Charset;
 use crate::contract::{FormatId, Stream};
 
-/// What a [`DocumentLoader`] decoded: the format's [`Native`] document, the
-/// blobs embedded in it, what decode stripped from it, and for text the charset
-/// it was read in.
+/// What a [`DocumentLoader`] decoded from a document's bytes.
+///
+/// It holds the format's [`Native`] document, the blobs embedded in it, what
+/// decode stripped from it, and for text the charset it was read in.
 ///
 /// [`Format::decode`] makes it a [`Document`], recording the format, the policy
 /// it was decoded under, and its source, so every [`Document`] is tied to the
@@ -68,13 +70,14 @@ impl Decoded {
         self
     }
 
-    /// The [`Document`] of format `format_id`, decoded under `policy` from what
-    /// `source` digests.
+    /// The [`Document`] of format `format_id`, decoded under `resolved` (what
+    /// its format made of `policy`) from what `source` digests.
     pub(crate) fn into_document(
         self,
         format_id: FormatId,
         source: AuditDigest,
         policy: HiddenContentPolicy,
+        resolved: EffectiveContentPolicy,
     ) -> Document {
         Document {
             format_id,
@@ -83,6 +86,7 @@ impl Decoded {
             removed: Vec::new(),
             stripped: self.stripped,
             policy,
+            resolved,
             source,
             charset: self.charset,
         }

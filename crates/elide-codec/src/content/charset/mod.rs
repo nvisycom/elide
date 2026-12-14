@@ -1,13 +1,13 @@
-//! [`Charset`]: how a text format's bytes are read as text, and its text
-//! written back as bytes in the same charset.
+//! [`Charset`]: how a text format's bytes are read as text and written back.
 //!
-//! A text format (plain text, CSV, JSON, HTML, XML) works on UTF-8 text, but
-//! its content may be in any charset. Read finds which: a byte-order mark, the
-//! `charset` its content type declares, the declaration the document makes of
-//! itself (an HTML `<meta charset>`, an XML declaration), UTF-8 when the bytes
-//! are valid UTF-8, and else a guess from the bytes. Write puts the text back
-//! in that charset, the byte-order mark included, so a document comes out in
-//! the charset it came in, its own declaration still true.
+//! Its text is written back as bytes in the same charset. A text format (plain
+//! text, CSV, JSON, HTML, XML) works on UTF-8 text, but its content may be in
+//! any charset. Read finds which: a byte-order mark, the `charset` its content
+//! type declares, the declaration the document makes of itself (an HTML
+//! `<meta charset>`, an XML declaration), UTF-8 when the bytes are valid UTF-8,
+//! and else a guess from the bytes. Write puts the text back in that charset,
+//! the byte-order mark included, so a document comes out in the charset it came
+//! in, its own declaration still true.
 //!
 //! A redaction can write a character the charset lacks. A format escapes it
 //! where it lands, asking [`Charset::has`]: markup writes a character

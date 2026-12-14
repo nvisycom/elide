@@ -1,5 +1,7 @@
-//! [`Clamp`]: collapse a numeric value above a ceiling or below a floor into a
-//! bucket label, passing the middle range through unchanged.
+//! [`Clamp`]: collapse a numeric value out of range into a bucket label.
+//!
+//! A value above a ceiling or below a floor collapses into its bucket label;
+//! the middle range passes through unchanged.
 
 use elide_core::entity::Entity;
 use elide_core::modality::TextRedactable;

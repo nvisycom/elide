@@ -1,7 +1,7 @@
-//! The [`ReversibleRegistry`]: an ordered list of `(matcher, operator)` rules
-//! resolving which reversible operator recovers which entity.
+//! The [`ReversibleRegistry`]: an ordered list of `(matcher, operator)` rules.
 //!
-//! The reverse-direction counterpart to the anonymizer's registry, kept
+//! The rules resolve which reversible operator recovers which entity. The
+//! reverse-direction counterpart to the anonymizer's registry, kept
 //! deliberately small: reversal is keyed by label (you decrypt the labels you
 //! encrypted) with a catch-all fallback. Rules are tried in registration order;
 //! the first match wins.

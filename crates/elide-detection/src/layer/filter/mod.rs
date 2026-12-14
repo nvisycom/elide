@@ -1,5 +1,6 @@
-//! Layers that drop entities below a threshold or outside the requested
-//! catalog, and that leave drops out of the analysis.
+//! Layers dropping entities below a threshold or outside the requested catalog.
+//!
+//! Also the layer that leaves drops out of the analysis.
 
 mod discard;
 

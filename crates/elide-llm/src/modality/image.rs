@@ -1,5 +1,7 @@
-//! [`LlmModality`] for [`Image`]: scale each candidate's normalised box to
-//! pixel space and build the entity.
+//! [`LlmModality`] for [`Image`]: turn each candidate into an image entity.
+//!
+//! Each candidate's normalised box is scaled to pixel space and the entity
+//! built from it.
 
 use elide_core::entity::Entity;
 use elide_image::modality::{Image, ImageData, ImageLocation};

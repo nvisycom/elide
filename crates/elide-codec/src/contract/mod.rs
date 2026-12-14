@@ -32,4 +32,4 @@ pub use self::document::{
 pub use self::format::{Format, FormatId};
 pub use self::loader::{DocumentLoader, Loader};
 pub(crate) use self::loader::{DynDocumentLoader, LeafLoader};
-pub use self::stream::{FlaggedItem, Stream, StreamMut, TypedStream};
+pub use self::stream::{Stream, StreamMut, TypedStream};

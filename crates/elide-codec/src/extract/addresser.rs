@@ -70,12 +70,21 @@ pub trait SourceAddresser<A>: Send + Sync {
     }
 }
 
-/// A [`SourceAddresser`] over text read from bytes in another charset: what
-/// `inner` addresses in the text, mapped onto the bytes through `offsets`
-/// ([`Charset::offsets`]).
+/// The [`SourceAddresser`] of items with no source pre-image to offer.
 ///
-/// A reference into the bytes must cover whole characters: one taking only part
-/// of a character's bytes addresses nothing.
+/// These are named fields a format writes back by their key (document
+/// properties, EXIF tags), whose locations are their decoded spans alone.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Unaddressed;
+
+impl<A> SourceAddresser<A> for Unaddressed {}
+
+/// A [`SourceAddresser`] over text read from bytes in another charset.
+///
+/// What `inner` addresses in the text is mapped onto the bytes through
+/// `offsets` ([`Charset::offsets`]). A reference into the bytes must cover
+/// whole characters: one taking only part of a character's bytes addresses
+/// nothing.
 ///
 /// [`Charset::offsets`]: crate::content::Charset::offsets
 pub struct ReadFrom<S> {

@@ -1,5 +1,6 @@
-//! [`BatchChunked`]: a [`Backend`] decorator that splits an oversized batch
-//! into provider-sized sub-batches.
+//! [`BatchChunked`]: split an oversized batch into provider-sized sub-batches.
+//!
+//! It is a [`Backend`] decorator.
 
 use elide_core::Result;
 use elide_core::backend::{Backend, BackendBatchExt};

@@ -1,12 +1,14 @@
-//! The `charset` parameter of a MIME content type (RFC 2045): read past the
-//! comments and quoting the grammar allows, and written.
+//! The `charset` parameter of a MIME content type (RFC 2045).
+//!
+//! It is read past the comments and quoting the grammar allows, and written.
 
 use std::borrow::Cow;
 use std::iter;
 
-/// The value of the `charset` parameter of `content_type`, unquoted, its quoted
-/// pairs read (`"utf\-8"` is `utf-8`), and without the comments RFC 2045 lets
-/// surround it (`us-ascii (Plain text)`).
+/// The value of the `charset` parameter of `content_type`, unquoted.
+///
+/// Its quoted pairs are read (`"utf\-8"` is `utf-8`), and the comments RFC 2045
+/// lets surround it (`us-ascii (Plain text)`) are left out.
 pub fn charset_param(content_type: &str) -> Option<Cow<'_, str>> {
     segments(content_type).skip(1).find_map(|param| {
         let (name, value) = split_param(param)?;

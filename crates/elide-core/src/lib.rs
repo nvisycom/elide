@@ -10,6 +10,7 @@ mod asserts;
 pub mod audit;
 pub mod backend;
 mod component;
+pub mod content;
 pub mod enrichment;
 pub mod entity;
 mod error;

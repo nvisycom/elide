@@ -1,5 +1,6 @@
-//! [`Rule`]: a first-class anonymizer selection rule, a matcher, an operator,
-//! and an optional policy [`Attribution`].
+//! [`Rule`]: a first-class anonymizer selection rule.
+//!
+//! A rule is a matcher, an operator, and an optional policy [`Attribution`].
 
 use std::sync::Arc;
 

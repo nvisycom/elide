@@ -1,7 +1,7 @@
-//! Entity-assertion macros shared by the test suites of this crate and the
-//! downstream crates that detect entities.
+//! Entity-assertion macros shared by the test suites of detecting crates.
 //!
-//! They are `macro_rules!` rather than functions so a failure is reported at
+//! They serve this crate and the downstream crates that detect entities. They
+//! are `macro_rules!` rather than functions so a failure is reported at
 //! the *test* call site (like `assert_eq!`), and each takes one or more labels
 //! in a single call. They operate on any slice of [`Entity<M>`], so a text,
 //! tabular, or image suite uses the same assertions. An entity detection

@@ -1,9 +1,9 @@
-//! Candidate localization: map a [`TextCandidate`] to a byte range in the
-//! source text using its `context` hint.
+//! Candidate localization: map a [`TextCandidate`] to a source byte range.
 //!
-//! Both context and source are normalized (NFC + whitespace collapse) before
-//! searching to absorb LLM whitespace drift. Byte offsets returned are in the
-//! *original*, un-normalized text.
+//! The candidate's `context` hint locates it in the source text. Both context
+//! and source are normalized (NFC + whitespace collapse) before searching to
+//! absorb LLM whitespace drift. Byte offsets returned are in the *original*,
+//! un-normalized text.
 
 use std::ops::Range;
 

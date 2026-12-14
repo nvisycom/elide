@@ -1,5 +1,7 @@
-//! Reading traits: [`DataReader`] (random access at a location) and
-//! [`ChunkReader`] (every decoded chunk, and the lift back to source).
+//! Reading traits: [`DataReader`] and [`ChunkReader`].
+//!
+//! [`DataReader`] reads at random access by location; [`ChunkReader`] yields
+//! every decoded chunk, and lifts back to source.
 
 use super::{Chunk, Modality};
 use crate::entity::Entity;

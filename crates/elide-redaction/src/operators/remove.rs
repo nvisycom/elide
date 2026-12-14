@@ -4,7 +4,6 @@
 use elide_audio::modality::{Audio, AudioReplacement};
 use elide_core::entity::Entity;
 use elide_core::modality::Modality;
-use elide_core::modality::metadata::Metadata;
 #[cfg(feature = "tabular")]
 use elide_core::modality::tabular::{Tabular, TabularReplacement};
 use elide_core::modality::text::{Text, TextReplacement};
@@ -16,11 +15,11 @@ use serde::{Deserialize, Serialize};
 /// Removes an entity entirely, leaving nothing in its place.
 ///
 /// The strongest treatment: nothing of the value, its content or its extent,
-/// remains. Text drops the characters, a table cell its text, a metadata field
-/// its value, and audio cuts the interval. An image can't lose its pixels, so
-/// [`Remove`] doesn't apply to one; [`Cover`] hides a region in place. A
-/// downstream modality that can remove a value implements [`Operator`] for
-/// [`Remove`] itself.
+/// remains. Text drops the characters (a whole segment, such as a document
+/// property, drops with them), a table cell its text, and audio cuts the
+/// interval. An image can't lose its pixels, so [`Remove`] doesn't apply to
+/// one; [`Cover`] hides a region in place. A downstream modality that can
+/// remove a value implements [`Operator`] for [`Remove`] itself.
 ///
 /// [`Cover`]: crate::operators::Cover
 #[derive(Debug, Clone, Copy, Default, Component)]
@@ -33,9 +32,10 @@ use serde::{Deserialize, Serialize};
         description = "Removes an entity entirely, leaving nothing in its place.\n\
         \n\
         The strongest treatment: nothing of the value, its content or its extent, \
-        remains. Text drops the characters, a table cell its text, a metadata field \
-        its value, and audio cuts the interval. An image can't lose its pixels, so \
-        it is not applied to one; `cover` hides an image region instead."
+        remains. Text drops the characters (a whole segment, such as a document \
+        property, drops with them), a table cell its text, and audio cuts the \
+        interval. An image can't lose its pixels, so it is not applied to one; \
+        `cover` hides an image region instead."
     )
 )]
 pub struct Remove;
@@ -60,7 +60,6 @@ macro_rules! removes {
 }
 
 removes!(Text => TextReplacement::Removed);
-removes!(Metadata => TextReplacement::Removed);
 #[cfg(feature = "tabular")]
 removes!(Tabular => TabularReplacement::CellRedacted(TextReplacement::Removed));
 #[cfg(feature = "audio")]

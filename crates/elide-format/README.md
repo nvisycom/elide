@@ -25,7 +25,7 @@ registry is cheap, so build it once and share it.
 ```rust
 use elide_codec::content::ContentData;
 use elide_core::modality::text::Text;
-use elide_core::redaction::HiddenContentPolicy;
+use elide_core::content::HiddenContentPolicy;
 use elide_format::FormatRegistry;
 
 # #[cfg(not(feature = "txt"))]
@@ -36,7 +36,7 @@ use elide_format::FormatRegistry;
 let registry = FormatRegistry::with_builtin();
 let content = ContentData::from_text("Contact alice@example.com").with_filename("notes.txt");
 let mut document = registry
-    .decode_content(content, HiddenContentPolicy::default())
+    .decode_content(content, &HiddenContentPolicy::default())
     .await?;
 
 assert_eq!(document.format_id().as_str(), "elide.text.txt");

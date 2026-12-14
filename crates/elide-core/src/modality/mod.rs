@@ -11,17 +11,23 @@
 //! `M::Location`; the human-readable [`Modality::NAME`] is available for
 //! serialization and logging.
 //!
-//! The core defines the traits and ships [`text`] and [`metadata`]
-//! unconditionally, with `tabular` behind its own feature so a consumer that
-//! reads no tables doesn't pay for it. Each modality defines its marker type,
-//! its data/location/replacement types, and the `impl Modality` that ties them
-//! together (tabular and metadata reuse the text payload or replacement,
-//! varying the location); image and audio live in their own crates
+//! A modality is a shape, never a meaning: what a piece of content *is* (a
+//! document property, a comment) is its [`ContentClass`], carried by its
+//! stream and its chunks, so the same shape serves visible and hidden content
+//! alike.
+//!
+//! The core defines the traits and ships [`text`] unconditionally, with
+//! `tabular` behind its own feature so a consumer that reads no tables doesn't
+//! pay for it. Each modality defines its marker type, its
+//! data/location/replacement types, and the `impl Modality` that ties them
+//! together (tabular reuses the text payload and replacement, varying the
+//! location); image and audio live in their own crates
 //! (`elide-image`, `elide-audio`), and any other medium can do the same,
 //! needing no change here.
 //!
 //! [`Data`]: Modality::Data
 //! [`Location`]: Modality::Location
+//! [`ContentClass`]: crate::content::ContentClass
 
 use std::cmp::Ordering;
 use std::fmt;
@@ -29,7 +35,6 @@ use std::num::NonZeroU32;
 
 use crate::audit::AuditHash;
 
-pub mod metadata;
 #[cfg(feature = "tabular")]
 pub mod tabular;
 pub mod text;
@@ -41,7 +46,7 @@ mod hint;
 mod text_recognizable;
 mod text_redactable;
 
-pub use self::chunk::Chunk;
+pub use self::chunk::{Chunk, repeated_id};
 pub use self::data_reader::{ChunkReader, DataReader};
 pub use self::data_writer::DataWriter;
 pub use self::hint::{Hint, ResolvedHint};
@@ -220,7 +225,7 @@ pub trait ModalityArtifact:
 {
 }
 
-/// The artifact of a medium with nothing to enrich, such as metadata.
+/// The artifact of a medium with nothing to enrich.
 ///
 /// It has no values, so such a medium never has an artifact: an
 /// `Option<NoArtifact>` is always [`None`], no enricher can produce one, and an
@@ -231,7 +236,7 @@ pub trait ModalityArtifact:
 #[cfg_attr(
     feature = "schema",
     schemars(
-        description = "The artifact of a medium with nothing to enrich, such as metadata. It has no \
+        description = "The artifact of a medium with nothing to enrich. It has no \
         values, so no such artifact is ever present."
     )
 )]
@@ -270,4 +275,22 @@ pub trait Modality: Copy + fmt::Debug + Eq + Send + Sync + 'static {
     /// It is unique among modalities: a report names each part's modality by
     /// it.
     const NAME: &'static str;
+
+    /// Whether each chunk of a stream of this modality is a segment that can
+    /// say what it is.
+    ///
+    /// Such a segment names, labels, and classes itself ([`Chunk::id`],
+    /// [`Chunk::label`], [`Chunk::class`]): a passage of text, a cell. An image
+    /// or a recording is one piece of its stream's class.
+    const SEGMENTED: bool = false;
+
+    /// The location covering the whole of `chunk`, in the chunk's own
+    /// coordinates.
+    ///
+    /// [`ChunkReader::lift`] maps it to where the segment sits in its source,
+    /// as it maps a finding inside it. By default the chunk's own location,
+    /// for a modality whose lift re-anchors any location onto its chunk.
+    fn segment_location(chunk: &Chunk<Self>) -> Self::Location {
+        chunk.location.clone()
+    }
 }

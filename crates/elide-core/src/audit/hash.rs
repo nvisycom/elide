@@ -54,11 +54,11 @@ pub trait AuditHash {
     }
 }
 
-/// Streaming builder for an [`AuditDigest`]: a value folds in through
-/// [`write`], and [`finish`] yields the digest.
+/// Streaming builder for an [`AuditDigest`].
 ///
-/// Only an [`AuditHash`] value can be written, and floating-point numbers are
-/// not [`AuditHash`], so no digest depends on how a float reads back from a
+/// A value folds in through [`write`], and [`finish`] yields the digest. Only
+/// an [`AuditHash`] value can be written, and floating-point numbers are not
+/// [`AuditHash`], so no digest depends on how a float reads back from a
 /// serialized form. Feeds a BLAKE3 hasher directly, with no intermediate
 /// buffer.
 ///
@@ -213,6 +213,12 @@ impl<T: AuditHash> AuditHash for Range<T> {
 impl<A: AuditHash, B: AuditHash> AuditHash for (A, B) {
     fn hash_into(&self, hasher: &mut AuditHasher) {
         hasher.write(&self.0).write(&self.1);
+    }
+}
+
+impl<A: AuditHash, B: AuditHash, C: AuditHash> AuditHash for (A, B, C) {
+    fn hash_into(&self, hasher: &mut AuditHasher) {
+        hasher.write(&self.0).write(&self.1).write(&self.2);
     }
 }
 

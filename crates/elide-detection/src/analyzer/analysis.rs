@@ -1,5 +1,7 @@
-//! [`Analysis`]: the output of one analysis — the entities found, and the
-//! enrichment artifact they were produced from.
+//! [`Analysis`]: the output of one analysis.
+//!
+//! It holds the entities found, and the enrichment artifact they were produced
+//! from.
 
 use elide_core::entity::Entity;
 use elide_core::modality::Modality;

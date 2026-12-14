@@ -1,5 +1,6 @@
-//! [`Calibration`]: how a [`Calibrated`] rescales its recognizer's confidence,
-//! by [`Multiplier`]s.
+//! [`Calibration`]: how a [`Calibrated`] rescales its recognizer's confidence.
+//!
+//! It rescales by [`Multiplier`]s.
 //!
 //! [`Calibrated`]: super::Calibrated
 

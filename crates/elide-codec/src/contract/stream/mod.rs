@@ -16,15 +16,14 @@
 //! [`Blob`]: super::Blob
 
 mod erased;
-mod flagged;
 
 use std::any::Any;
 
+use elide_core::content::ContentClass;
 use elide_core::modality::{Chunk, DataReader, DataWriter, Modality};
 use elide_core::{Component, Result};
 
 pub use self::erased::{StreamMut, TypedStream};
-pub use self::flagged::FlaggedItem;
 
 /// A redactable modality stream, owned by its format's [`Native`] document.
 ///
@@ -32,9 +31,14 @@ pub use self::flagged::FlaggedItem;
 /// (`read_at`) and batch redaction (`write_at`) come from those shared traits,
 /// so a codec-backed stream plugs straight into anything that bounds on them
 /// (the toolkit's anonymizer). On top of that base it adds the codec surface:
-/// hand back its decoded chunks ([`chunks`]) and the hidden content its format
-/// labels ([`flagged`]), and lift a chunk-local finding back to source
-/// coordinates ([`lift`]).
+/// say what its content is ([`class`]), hand back its decoded chunks, each a
+/// segment that may say what it is in turn ([`chunks`]), and lift a
+/// chunk-local finding back to source coordinates ([`lift`]).
+///
+/// A stream's modality is its content's shape, its class what the content is:
+/// a document's properties are a text stream of class
+/// [`Properties`](ContentClass::Properties), each property a chunk named by
+/// its key and labelled by what it holds.
 ///
 /// A stream is a [`Component`] named after its format's [`FormatId`] (e.g.
 /// `elide.text.txt`): its [`id`] is recorded on everything it flags.
@@ -51,7 +55,7 @@ pub use self::flagged::FlaggedItem;
 /// [`write_at`]: elide_core::modality::DataWriter::write_at
 /// [`Native`]: super::Native
 /// [`chunks`]: Stream::chunks
-/// [`flagged`]: Stream::flagged
+/// [`class`]: Stream::class
 /// [`lift`]: Stream::lift
 /// [`FormatId`]: crate::FormatId
 /// [`id`]: Component::id
@@ -65,15 +69,10 @@ pub trait Stream<M: Modality>:
     /// Returns the source's decode error.
     fn chunks(&self) -> Result<Vec<Chunk<M>>>;
 
-    /// The items of hidden content this stream keeps and its format labels
-    /// (metadata fields, comments, their authors, tracked deletions), front to
-    /// back. Empty by default: a stream of visible content flags nothing.
-    ///
-    /// # Errors
-    ///
-    /// Returns the source's decode error.
-    fn flagged(&self) -> Result<Vec<FlaggedItem<M>>> {
-        Ok(Vec::new())
+    /// What this stream's content is: the document's body by default. A
+    /// chunk may say otherwise for itself ([`Chunk::class`]).
+    fn class(&self) -> ContentClass {
+        ContentClass::Body
     }
 
     /// Promote a `local` location, expressed in `chunk`'s own coordinate

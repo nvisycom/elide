@@ -1,5 +1,7 @@
-//! [`MockBackend`]: stand-in NER backend for tests, examples, and as a default
-//! before a real backend is configured.
+//! [`MockBackend`]: a stand-in NER backend.
+//!
+//! It serves tests, examples, and as a default before a real backend is
+//! configured.
 
 use elide_core::Result;
 use elide_core::audit::recognition::ModelId;

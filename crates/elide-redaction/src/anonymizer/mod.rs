@@ -483,10 +483,11 @@ mod tests {
     use elide_core::audit::redaction::RuleMatch;
     use elide_core::audit::review::{Manual, ManualIntent};
     use elide_core::audit::{AuditEvent, AuditKind};
+    use elide_core::content::ContentClass;
     use elide_core::entity::LabelRef;
     use elide_core::modality::text::{Text, TextDoc};
     use elide_core::primitive::{ComponentId, Confidence};
-    use elide_core::redaction::{Attribution, HiddenContentKind};
+    use elide_core::redaction::Attribution;
 
     use super::*;
     use crate::operators::{Keep, Mask, Remove, Replace};
@@ -900,7 +901,7 @@ mod tests {
                 ComponentId::new("t", "1"),
                 "COMMENT",
                 comment.location().clone(),
-                HiddenContentKind::Collaboration,
+                ContentClass::Comment,
             ),
         ));
         let mut entities = vec![comment, entity("NAME", 4, 7)];

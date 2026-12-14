@@ -1,10 +1,12 @@
-//! The mutable decoded item stream (`SpliceState<A>`) an [`ExtractStream`]
-//! owns, with its offset index.
+//! The mutable decoded item stream an [`ExtractStream`] owns.
+//!
+//! It is a `SpliceState<A>`, kept with its offset index.
 //!
 //! [`ExtractStream`]: super::ExtractStream
 
 use std::ops::Range;
 
+use elide_core::content::ContentClass;
 use elide_core::modality::text::TextReplacement;
 use elide_core::{Error, Result};
 
@@ -76,14 +78,31 @@ impl<A> SpliceState<A> {
     }
 
     /// The item index range of each passage, in order.
-    pub(super) fn passages(&self) -> Vec<Range<usize>> {
+    pub(super) fn passages(&self, stream: ContentClass) -> Vec<Range<usize>> {
         let mut passages = Vec::new();
         let mut start = 0;
-        for (i, item) in self.items.iter().enumerate().skip(1) {
-            if item.passage == Passage::Start {
+        // A passage ends where an item does not join it: a new passage, a
+        // segment of its own, or an item of another label or class. A
+        // separator joins whatever is before it, so the last item that is not
+        // one decides; separators leading the stream belong to the first
+        // passage.
+        let Some(first) = self
+            .items
+            .iter()
+            .position(|item| item.passage != Passage::Separator)
+        else {
+            return Vec::new();
+        };
+        let mut last = first;
+        for (i, item) in self.items.iter().enumerate().skip(first + 1) {
+            if item.passage == Passage::Separator {
+                continue;
+            }
+            if !item.joins(&self.items[last], stream) {
                 passages.push(start..i);
                 start = i;
             }
+            last = i;
         }
         if start < self.items.len() {
             passages.push(start..self.items.len());

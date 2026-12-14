@@ -38,9 +38,10 @@ pub fn splice(source: &str, splices: Vec<Splice>) -> Result<String> {
     splice_mapped(source, splices).map(|(out, _)| out)
 }
 
-/// [`splice`], and the map from the spliced text back onto `source`: each
-/// stretch copied one-for-one onto where it was, and what each splice wrote
-/// atomically onto all it replaced.
+/// [`splice`], and the map from the spliced text back onto `source`.
+///
+/// The map takes each stretch copied one-for-one onto where it was, and what
+/// each splice wrote atomically onto all it replaced.
 ///
 /// # Errors
 ///

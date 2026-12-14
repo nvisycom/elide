@@ -33,6 +33,7 @@ impl Modality for Tabular {
     type Replacement = TabularReplacement;
 
     const NAME: &'static str = "tabular";
+    const SEGMENTED: bool = true;
 }
 
 impl TextRecognizable for Tabular {

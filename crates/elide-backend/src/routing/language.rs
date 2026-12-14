@@ -1,5 +1,7 @@
-//! [`LanguageRouted`]: a [`Backend`] decorator that dispatches each request to
-//! a backend registered for its language.
+//! [`LanguageRouted`]: dispatch each request to the backend for its language.
+//!
+//! It is a [`Backend`] decorator; each request goes to a backend registered for
+//! its language.
 
 use elide_core::Result;
 use elide_core::backend::{Backend, BatchSplit, Request};

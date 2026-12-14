@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use elide_core::Result;
 use elide_core::audit::{AuditDigest, AuditHasher};
-use elide_core::redaction::HiddenContentPolicy;
+use elide_core::content::{ContentClass, EffectiveContentPolicy, HiddenContentPolicy};
 use hipstr::HipStr;
 
 use super::{Document, DocumentLoader, DynDocumentLoader, LeafLoader, Loader};
@@ -76,6 +76,7 @@ pub struct Format {
     pub(crate) id: FormatId,
     pub(crate) extensions: Vec<Cow<'static, str>>,
     pub(crate) content_types: Vec<Cow<'static, str>>,
+    pub(crate) surfaces: Vec<ContentClass>,
     pub(crate) loader: Arc<dyn DynDocumentLoader>,
 }
 
@@ -95,6 +96,7 @@ impl Format {
             id,
             extensions: Vec::new(),
             content_types: Vec::new(),
+            surfaces: vec![ContentClass::Body],
             loader: Arc::new(LeafLoader(loader)),
         }
     }
@@ -110,6 +112,7 @@ impl Format {
             id,
             extensions: Vec::new(),
             content_types: Vec::new(),
+            surfaces: vec![ContentClass::Body],
             loader: Arc::new(loader),
         }
     }
@@ -148,6 +151,40 @@ impl Format {
         self.id
     }
 
+    /// Declare the classes of content this format can surface: keep in a
+    /// stream and redact in place. Every format surfaces its
+    /// [`Body`](ContentClass::Body); a class it does not declare is stripped
+    /// whatever a policy asks, and reported as stripped by the format.
+    ///
+    /// A class that can never be kept ([`ContentClass::is_never_kept`]) is
+    /// stripped even if declared, and declaring one is a bug.
+    #[must_use]
+    pub fn with_surfaces(mut self, classes: impl IntoIterator<Item = ContentClass>) -> Self {
+        for class in classes {
+            debug_assert!(
+                !class.is_never_kept(),
+                "{} declares it surfaces {class}, which is never kept",
+                self.id
+            );
+            if !self.surfaces.contains(&class) {
+                self.surfaces.push(class);
+            }
+        }
+        self
+    }
+
+    /// The classes of content this format surfaces.
+    pub fn surfaces(&self) -> &[ContentClass] {
+        &self.surfaces
+    }
+
+    /// `policy` resolved against what this format surfaces: what its loader
+    /// decodes under.
+    #[must_use]
+    pub fn resolve(&self, policy: &HiddenContentPolicy) -> EffectiveContentPolicy {
+        policy.resolve(|class| self.surfaces.contains(&class))
+    }
+
     /// File extensions (lowercased, no leading dot) that resolve to this
     /// format.
     pub fn extensions(&self) -> &[Cow<'static, str>] {
@@ -161,13 +198,15 @@ impl Format {
     }
 
     /// Decode raw content into a [`Document`], stripping hidden content under
-    /// `policy`.
+    /// `policy` as this format resolves it ([`resolve`](Self::resolve)).
     ///
-    /// The format's loader decodes the bytes, and `policy` is recorded on the
-    /// document so every document embedded in it is decoded under the same one
-    /// ([`Document::hidden_content_policy`]), as is the digest of the bytes and
-    /// that policy ([`Document::source`]). Equivalent to resolving the format
-    /// yourself and calling `FormatRegistry::decode`.
+    /// Both policies are recorded on the document: the one asked for, so every
+    /// document embedded in it is decoded under the same one, resolved against
+    /// its own format ([`Document::hidden_content_policy`]); and the one this
+    /// format resolved it to ([`Document::effective_policy`]). So is the digest
+    /// of the bytes and the policy asked ([`Document::source`]), which decides
+    /// the embedded documents as well as this one. Equivalent
+    /// to resolving the format yourself and calling `FormatRegistry::decode`.
     ///
     /// # Errors
     ///
@@ -175,21 +214,27 @@ impl Format {
     pub async fn decode(
         &self,
         content: ContentData,
-        policy: HiddenContentPolicy,
+        policy: &HiddenContentPolicy,
     ) -> Result<Document> {
         let bytes = content.to_bytes();
-        let decoded = self.loader.decode(content, policy).await?;
+        let resolved = self.resolve(policy);
+        let decoded = self.loader.decode(content, resolved).await?;
         let source = source(&bytes, policy, decoded.charset.as_ref());
-        Ok(decoded.into_document(self.id, source, policy))
+        Ok(decoded.into_document(self.id, source, policy.clone(), resolved))
     }
 }
 
-/// The digest of what a document is decoded from: its `bytes`, the `policy` its
-/// hidden content is handled under, and for text the `charset` it was read in,
-/// as the same bytes decode to another document under another policy, or read
-/// in another charset (one a content type declares). A document that is not
-/// text digests its bytes and policy only.
-fn source(bytes: &[u8], policy: HiddenContentPolicy, charset: Option<&Charset>) -> AuditDigest {
+/// The digest of what a document is decoded from: its `bytes`, the `policy`
+/// asked for it, and the `charset` its text was read in, as the same bytes
+/// decode to another document under another policy, or read in another
+/// charset.
+///
+/// The policy as asked, not as this format resolved it: the documents embedded
+/// in this one decode under it too, each resolving it against its own format,
+/// so two policies this format treats alike can still decode another tree. It
+/// counts by what it asks of each class, so two policies written apart that
+/// ask the same digest alike.
+fn source(bytes: &[u8], policy: &HiddenContentPolicy, charset: Option<&Charset>) -> AuditDigest {
     let mut hasher = AuditHasher::new();
     hasher
         .bytes(bytes)
@@ -210,7 +255,7 @@ impl fmt::Debug for Format {
 
 #[cfg(test)]
 mod tests {
-    use elide_core::redaction::Disposition;
+    use elide_core::content::{ContentCategory, ContentDisposition};
 
     use super::*;
 
@@ -219,12 +264,15 @@ mod tests {
     #[test]
     fn the_charset_and_policy_count_toward_the_source() {
         let policy = HiddenContentPolicy::default();
-        let other = HiddenContentPolicy {
-            metadata: Disposition::FlagEverything,
-            ..policy
-        };
-        let plain = source(b"x", policy, None);
-        assert_ne!(source(b"x", policy, Some(Charset::utf8())), plain);
-        assert_ne!(source(b"x", other, None), plain);
+        let other = HiddenContentPolicy::default()
+            .with_category(ContentCategory::Metadata, ContentDisposition::Flag);
+        let plain = source(b"x", &policy, None);
+        assert_ne!(source(b"x", &policy, Some(Charset::utf8())), plain);
+        assert_ne!(source(b"x", &other, None), plain);
+        let same = HiddenContentPolicy::default()
+            .with_class(ContentClass::Properties, ContentDisposition::Flag)
+            .with_class(ContentClass::CustomData, ContentDisposition::Flag)
+            .with_class(ContentClass::Transport, ContentDisposition::Flag);
+        assert_eq!(source(b"x", &same, None), source(b"x", &other, None));
     }
 }

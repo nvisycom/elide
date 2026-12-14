@@ -1,5 +1,6 @@
-//! [`AuditKind`]: the tagged union over the per-kind payload structs, plus how
-//! a kind folds into the tamper-evident hash.
+//! [`AuditKind`]: the tagged union over the per-kind payload structs.
+//!
+//! It also defines how a kind folds into the tamper-evident hash.
 
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -76,7 +77,7 @@ pub enum AuditKind<M: Modality> {
     /// A model / NER recognizer matched here.
     #[audit_hash(tag = 1)]
     Model(Model<M>),
-    /// An item of hidden content its format labels (a metadata field, a
+    /// An item of hidden content its format labels (a document property, a
     /// comment, an author, a tracked deletion) was flagged here as a redaction
     /// subject.
     #[audit_hash(tag = 10)]

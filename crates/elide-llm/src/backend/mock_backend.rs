@@ -1,5 +1,7 @@
-//! [`MockBackend`]: a no-op LLM backend for tests, examples, and as a default
-//! before a real provider is configured.
+//! [`MockBackend`]: a no-op LLM backend.
+//!
+//! It serves tests, examples, and as a default before a real provider is
+//! configured.
 
 use std::marker::PhantomData;
 

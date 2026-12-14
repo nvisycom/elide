@@ -1,5 +1,6 @@
-//! [`AuditEventView`]: an [`AuditEvent`] read without naming its modality, and
-//! the [`AuditKindTag`] of its kind.
+//! [`AuditEventView`]: an [`AuditEvent`] read without naming its modality.
+//!
+//! Also the [`AuditKindTag`] of an event's kind.
 
 use jiff::Timestamp;
 #[cfg(feature = "serde")]

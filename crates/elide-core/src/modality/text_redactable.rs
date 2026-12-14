@@ -3,7 +3,7 @@
 use crate::modality::Modality;
 use crate::modality::text::TextReplacement;
 
-/// A modality redacted as text: plain text, a table cell, a metadata field.
+/// A modality redacted as text: plain text, a table cell.
 ///
 /// Its data reads as a string, and a [`TextReplacement`] converts into its
 /// replacement and back out of it, so one text [`Operator`] or [`Generator`] (a
@@ -31,7 +31,6 @@ impl<M> TextRedactable for M where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modality::metadata::Metadata;
     #[cfg(feature = "tabular")]
     use crate::modality::tabular::Tabular;
     use crate::modality::text::Text;
@@ -44,6 +43,5 @@ mod tests {
         redactable::<Text>();
         #[cfg(feature = "tabular")]
         redactable::<Tabular>();
-        redactable::<Metadata>();
     }
 }

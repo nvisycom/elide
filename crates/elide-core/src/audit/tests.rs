@@ -6,11 +6,12 @@ use super::recognition::{Flagged, Model, ModelId, Pattern, PatternRule};
 use super::redaction::{Redacted, RuleMatch, Selected};
 use super::review::{Included, Manual, ManualIntent};
 use super::*;
+use crate::content::ContentClass;
 use crate::entity::{Entity, EntityCoRef, LabelRef};
 use crate::modality::Hint;
 use crate::modality::text::{Text, TextLocation};
 use crate::primitive::{ComponentId, Confidence, Multiplier};
-use crate::redaction::{Attribution, HiddenContentKind, LeakProfile};
+use crate::redaction::{Attribution, LeakProfile};
 
 /// `event` stamped at the Unix epoch, so its hash is reproducible.
 fn fixed(mut event: AuditEvent<Text>) -> AuditEvent<Text> {
@@ -69,7 +70,7 @@ fn every_kind() -> AuditLog<Text> {
                 ComponentId::new("t", "1"),
                 "author",
                 at.clone(),
-                HiddenContentKind::Collaboration,
+                ContentClass::Comment,
             ),
         ),
         AuditEvent::new(conf, Fused::new(ComponentId::new("union", "1"), at.clone())),
@@ -161,21 +162,21 @@ fn every_kind_hashes_to_its_pinned_digest() {
 const PINNED: [&str; 17] = [
     "54e8c45612c659383381683a845b616c13ee3f23453a2651d4a7177200b7755f", // pattern
     "5f969c5ff1b8fe7b06d8554d81d936db45fbba46d29e156f876a644ddda03511", // model
-    "3d6f9307f498b6e8a04208029b9f01f610ca059e5e631ea1421a058647d5a1f4", // flagged
-    "3b0b9ed8b4f228585a610d90454cf384877650d8aa48f26ff57ef0f1adcffa30", // fused
-    "74fc4afcfa11b685fb3df8339b8a46d6f139e18e1c1fef70a33b4075d21a0a68", // resolved
-    "2f51472eff79dd8aa0b2ed5e1d7dd43efce1889326eb5b6ef8ca6be50465a013", // contested
-    "ff3bddb1d53a3e643c70317613ec9d243181e90eb8c931e744f86ab759009aa5", // calibrated
-    "2ff88dc76627a8e271af22fcf3844cbe9310b126be5e43a5222cd8ceecd76647", // refined
-    "fa40c28f9dbed1c789319578f3c336fb9996d30cad4e33a8f2baea78a09f22e4", // selected
-    "13d8bf6ba93f5579b62866737002c44a16d1547f03ba3ed26c1c22056b53e936", // redacted
-    "6e637590ccf2a0df5a5d5e1ad7702614f7c51254ddb92b48752aa3449309ac42", // included
-    "538f75d58efd453cf9c1376b29b73f1f3f23b49a44df7643a6c163105bcb0b66", // relabel
-    "6f40365ce983114e825d8661646f5741e555338fd13cade3343b68d4758efccf", // relocate
-    "58b7210fcc306e2627c157cbde33d0b1982f94ed35e8e0aee4250fb0eaef456b", // suppress
-    "9856bd447d336c565ffcb189a3a5be3592c6c8bb803d099199544c9c66ec81a7", // confirm
-    "61fdc43ac546ea4d87ebd350fc82563a228d4a614f63a254ae4253e67a700d55", // annotated
-    "10ee7c7578bc95090ef167af6b455262808909eac4ed9d4d270a71dcaaf53ce6", // dropped
+    "89127d751975c6224f19fb81d2d075fb758d2871f6cc4c66a2d70fdc6aa328fc", // flagged
+    "6d69e463758ee47a4c7cb2d0e38d778ad0107d75dc25b93b5dcf411976ed61d6", // fused
+    "c0bae2046a9f83bf6576acde73998033af4ed5321a17caa4d6e0a5ccbccd991d", // resolved
+    "dcb97eafe3a4df48e1a0c7a68d1be8732d945eccc18b4da390fceba2bb23224a", // contested
+    "e7e060f051b9f7e359cab3e26a9fb037522e3a7159d0ffdb33343cd864a2091e", // calibrated
+    "6ebc9356fc7e2ec06d5b20499e24de194befce8adc5abda40faa46a532bd8fbe", // refined
+    "a6fed3a20502f03cbaa396a9f11bf41d9f6526edbefad0ad2033e3a73dd71df3", // selected
+    "e8192a6e250aa281d60891a6cf1dbe2d45a1b30992449df5cb22b3528c04c94f", // redacted
+    "dc5ae4e63ef3a4d9f51f1b1c10e7c423b9915c3d678ea2b9cf95a7ffd86cad33", // included
+    "c61663b7133a9799adf0997afdca93d9b1d50baf4fd8a9d696a09d1b222799c4", // relabel
+    "daca351691fd46da9057f376c19f31ede884c869c2899ee48d43bc5a13b5a461", // relocate
+    "33a6b4def8f678ade7c4ea0372f0b34d102c45ff6f1a8b2974f0232bf55c566b", // suppress
+    "5a78ae5f9f7cf392260ac4aa97beb96ba7ac83aee5c519bb756b3a934efc4cf0", // confirm
+    "31f019bf1fdc012979f35971b4e18e8fec41f07f4b608f828e4038d356fb6cbe", // annotated
+    "438a74fa0df513b2c8bb6c30d9c62b65b00d3f240d213c3817fac08b07e0f961", // dropped
 ];
 
 /// Every event names who acted, typed to what can act there: a component for a

@@ -1,5 +1,6 @@
-//! Region-aware phone-number validator backed by the `phonenumber` crate (Rust
-//! port of Google's libphonenumber).
+//! Region-aware phone-number validator backed by the `phonenumber` crate.
+//!
+//! The crate is a Rust port of Google's libphonenumber.
 //!
 //! Two paths:
 //!

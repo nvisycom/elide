@@ -1,5 +1,6 @@
-//! [`PatternRecognizerBuilder`]: collects rules and compiles them into a
-//! [`PatternRecognizer`].
+//! [`PatternRecognizerBuilder`]: collects and compiles rules.
+//!
+//! The rules compile into a [`PatternRecognizer`].
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};

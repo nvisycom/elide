@@ -1,6 +1,8 @@
-//! [`TextLocation`]: where an entity sits in text — a [`Detected`] span the
-//! pipeline found over decoded text, or a reviewer's [`Marked`] selection on a
-//! medium with no decoded text. Each carries where that text physically lives.
+//! [`TextLocation`]: where an entity sits in text.
+//!
+//! It is a [`Detected`] span the pipeline found over decoded text, or a
+//! reviewer's [`Marked`] selection on a medium with no decoded text. Each
+//! carries where that text physically lives.
 
 use std::cmp::Ordering;
 use std::num::NonZeroU32;

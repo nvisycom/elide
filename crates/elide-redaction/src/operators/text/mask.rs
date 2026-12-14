@@ -1,5 +1,7 @@
-//! [`Mask`]: replace characters of the matched value with a fixed mask
-//! character, optionally leaving a prefix and/or suffix visible.
+//! [`Mask`]: replace characters of the matched value with a mask character.
+//!
+//! The mask character is fixed, and a prefix and/or suffix can optionally be
+//! left visible.
 
 use elide_core::entity::Entity;
 use elide_core::modality::TextRedactable;
