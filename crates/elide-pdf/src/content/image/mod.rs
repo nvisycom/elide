@@ -5,11 +5,11 @@
 //!
 //! Every image XObject surfaces as the file the pipeline reads, wherever it is
 //! drawn from ([`Images`]): a JPEG or JPEG 2000 image as it is stored, raw
-//! samples decoded to a PNG. One that cannot surface (fax or JBIG2 samples, a
-//! JPEG under a further filter, samples of an unsupported kind, a stencil mask,
-//! an inline image) is left behind by the rebuild at decode. An
-//! [`ImageRedaction`] writes a redacted image back over its XObject and removes
-//! one no codec could read.
+//! samples (a stencil mask's among them) decoded to a PNG. One that cannot
+//! surface (fax or JBIG2 samples, a JPEG under a further filter, samples of an
+//! unsupported kind, an inline image) is left behind by the rebuild at
+//! decode. An [`ImageRedaction`] writes a redacted image back over its XObject
+//! and removes one no codec could read.
 
 mod read;
 mod redact;
