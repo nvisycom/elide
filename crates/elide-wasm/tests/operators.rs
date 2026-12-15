@@ -130,7 +130,7 @@ async fn generalize_date_keeps_the_unit_asked_for() {
     assert_eq!(year, "1987");
     let month = applied(
         ok(Operator::generalize_date(Some(config(
-            r#"{ "granularity": "yearMonth", "style": "us" }"#,
+            r#"{ "granularity": "month", "syntaxes": ["iso8601", "monthFirst"] }"#,
         )))),
         "03/14/1987",
         "date_of_birth",

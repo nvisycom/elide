@@ -22,7 +22,7 @@ changes depends on the format:
 | XML | `codec-xml` | Text nodes and attribute values |
 | HTML | `codec-html` | Text nodes and attribute values; scripts are removed, `<style>` is not scanned |
 | CSV | `codec-csv` | Cells, as the `Tabular` modality |
-| XLSX | `codec-xlsx` | Cells, comment, drawing, and chart text, and embedded images |
+| XLSX | `codec-xlsx` | Text and number cells (a date cell as its ISO date), comment, drawing, and chart text, and embedded images |
 | DOCX | `codec-docx` | Body, header, footer, note, chart, and SmartArt text, and embedded images |
 | PPTX | `codec-pptx` | Slide, notes, chart, and SmartArt text, and embedded images |
 | PDF | `codec-pdf` | The text layer and attached files; `codec-pdf-render` adds rendered pages |

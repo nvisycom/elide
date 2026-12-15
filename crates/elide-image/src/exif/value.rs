@@ -1,11 +1,13 @@
 //! Render a surfaced EXIF field's value as the text a reader would see.
 //!
 //! A string is unwrapped, a user comment decoded from its character code, a
-//! GPS coordinate given in decimal degrees with its hemisphere.
+//! GPS coordinate given in decimal degrees with its hemisphere, a timestamp
+//! given in ISO 8601.
 
 use exifkit::Exif;
 use exifkit::tag::{self, Tag};
 use exifkit::value::{Value, ValueError};
+use jiff::civil::DateTime;
 
 use super::tags::Field;
 
@@ -27,9 +29,32 @@ impl Field {
                 ['E', 'W'],
             ),
             Self::UserComment => user_comment(exif),
+            Self::DateTimeOriginal => text(exif.entry(self.tag())?.value()).map(iso_timestamp),
             _ => text(exif.entry(self.tag())?.value()),
         }
     }
+}
+
+/// How EXIF writes a timestamp (EXIF 2.32, 4.6.5): `1987:03:14 09:32:15`, a
+/// full date and time with no offset.
+const TIMESTAMP: &str = "%Y:%m:%d %H:%M:%S";
+
+/// The ISO 8601 form a timestamp is surfaced in, and read back from.
+const ISO_TIMESTAMP: &str = "%Y-%m-%dT%H:%M:%S";
+
+/// The EXIF timestamp `raw` in ISO 8601, as it is surfaced, or `raw` itself
+/// when it is no timestamp.
+fn iso_timestamp(raw: String) -> String {
+    DateTime::strptime(TIMESTAMP, &raw)
+        .map(|at| at.strftime(ISO_TIMESTAMP).to_string())
+        .unwrap_or(raw)
+}
+
+/// The ISO 8601 timestamp `value` in EXIF's syntax, or `None` when it is not
+/// a full date and time, which is all EXIF's syntax holds.
+pub(super) fn exif_timestamp(value: &str) -> Option<String> {
+    let at = DateTime::strptime(ISO_TIMESTAMP, value).ok()?;
+    Some(at.strftime(TIMESTAMP).to_string())
 }
 
 /// The fields `exif` carries a readable value for, in [`Field::ALL`] order.
@@ -127,6 +152,28 @@ mod tests {
             Field::UserComment.render(&exif).as_deref(),
             Some("Jane Roe\nAnn Lee")
         );
+    }
+
+    /// A timestamp is surfaced in ISO 8601, and read back into EXIF's syntax
+    /// only as a full date and time.
+    #[test]
+    fn a_timestamp_round_trips_through_iso_8601() {
+        let mut exif = Exif::new();
+        exif.set(
+            TagOf::<String>::new(Tag::DATE_TIME_ORIGINAL),
+            "2024:01:02 03:04:05",
+        )
+        .unwrap();
+        assert_eq!(
+            Field::DateTimeOriginal.render(&exif).as_deref(),
+            Some("2024-01-02T03:04:05")
+        );
+        assert_eq!(
+            exif_timestamp("2024-01-02T03:04:05").as_deref(),
+            Some("2024:01:02 03:04:05")
+        );
+        assert_eq!(exif_timestamp("2024"), None);
+        assert_eq!(exif_timestamp("[date_time]"), None);
     }
 
     fn gps(build: impl FnOnce(&mut Exif)) -> Exif {
