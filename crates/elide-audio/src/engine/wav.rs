@@ -1,5 +1,7 @@
-//! WAV sample codec: `hound` reads samples, the shared redact pass mutates the
-//! buffer, and `hound` re-writes them at the source clip's spec.
+//! WAV sample codec: read, redact, and re-write a WAV clip's samples.
+//!
+//! `hound` reads samples, the shared redact pass mutates the buffer, and
+//! `hound` re-writes them at the source clip's spec.
 
 use std::io::Cursor;
 use std::result;

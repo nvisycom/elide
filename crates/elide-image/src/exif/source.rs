@@ -1,83 +1,245 @@
-//! [`Source`]: a borrowed image container plus its format, the receiver for the
-//! EXIF read / strip / field-edit / transfer operations.
+//! [`Source`]: a borrowed image container, the receiver for EXIF operations.
 
+use bytes::Bytes;
 use elide_core::{Error, Result};
-#[cfg(feature = "codec")]
-use exifkit::container::blocks;
 use exifkit::container::{BlockKind, retain_blocks};
 use exifkit::diagnostic::Diagnostics;
+use exifkit::ifd::{Ifd, IfdKind};
 use exifkit::tag::TagOf;
-use exifkit::{Error as ExifError, Exif, ExifReader, ExifWriter, MakerNotePolicy, Strip};
+use exifkit::{Error as ExifError, Exif, ExifReader, ExifWriter, MakerNotePolicy};
 
 use super::tags::{Field, keeps};
+use super::value::surfaced;
+use crate::StrippedMetadata;
 use crate::modality::ImageFormat;
 
-/// A container with metadata dropped: the remaining bytes, how many metadata
-/// blocks or tags (JPEG segments, PNG chunks, EXIF and TIFF tags) were dropped,
-/// and how many embedded thumbnails.
+/// A container with metadata dropped: its bytes, `None` when nothing changed,
+/// and what went.
 #[derive(Debug)]
 pub(crate) struct Scrubbed {
-    pub(crate) bytes: Vec<u8>,
-    pub(crate) removed: usize,
-    pub(crate) thumbnails: usize,
+    pub(crate) bytes: Option<Vec<u8>>,
+    pub(crate) removed: StrippedMetadata,
 }
 
-/// A borrowed image container with its format, the receiver for the metadata
-/// operations.
-///
-/// A thin lifetime wrapper over `&[u8]` so the bytes and the format that
-/// interprets them travel together, and the read/strip/transfer operations read
-/// as methods on the source rather than free functions taking a loose pair.
+/// A borrowed image container with its format.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Source<'a> {
     bytes: &'a [u8],
     format: ImageFormat,
+    /// Whether the EXIF is the container itself (a TIFF's IFDs) rather than a
+    /// block beside the pixels: it is written in place, an unreadable one is a
+    /// malformed file, and its IFD1 is a page of its own, never a surfaced
+    /// thumbnail.
+    container: bool,
+}
+
+/// What reading a source's EXIF found.
+enum Read {
+    Absent,
+    /// An EXIF block outside a TIFF that cannot be parsed.
+    Unreadable,
+    Parsed(Exif, Diagnostics),
 }
 
 impl<'a> Source<'a> {
     /// Wrap `bytes` interpreted as `format`.
     pub(crate) fn new(bytes: &'a [u8], format: ImageFormat) -> Self {
-        Self { bytes, format }
-    }
-
-    /// Whether the container is a TIFF, whose EXIF is its own IFD structure
-    /// rather than a block beside the pixels.
-    fn is_tiff(&self) -> bool {
-        self.format == ImageFormat::Tiff
-    }
-
-    /// The source's EXIF and what reading it found, or `None` when it carries
-    /// none.
-    fn read(&self) -> Result<Option<(Exif, Diagnostics)>, ExifError> {
-        match ExifReader::new().read(self.bytes) {
-            Ok(read) => Ok(Some(read)),
-            Err(ExifError::NoExif) => Ok(None),
-            Err(error) => Err(error),
+        Self {
+            bytes,
+            format,
+            container: format == ImageFormat::Tiff,
         }
     }
 
-    /// Parse the source's EXIF, or `None` when it carries none or, outside a
-    /// TIFF, none that can be read. An unreadable EXIF block surfaces nothing,
-    /// so it goes with every other block a strip does not keep; the container
-    /// around it is still checked when its blocks are listed.
+    /// Read the source's EXIF.
     ///
     /// # Errors
     ///
     /// [`ErrorKind::MalformedInput`] if a TIFF's IFDs cannot be read.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-    fn parse(&self) -> Result<Option<(Exif, Diagnostics)>> {
-        match self.read() {
-            Ok(exif) => Ok(exif),
-            Err(_) if !self.is_tiff() => Ok(None),
-            Err(error) => Err(exif_error(&error)),
+    fn read(&self) -> Result<Read> {
+        match ExifReader::new().read(self.bytes) {
+            Ok((exif, diagnostics)) => Ok(Read::Parsed(exif, diagnostics)),
+            Err(ExifError::NoExif) => Ok(Read::Absent),
+            Err(error) if self.container => Err(exif_error(&error)),
+            Err(_) => Ok(Read::Unreadable),
         }
     }
 
+    /// Parse the source's EXIF, or `None` when it carries none that can be
+    /// read. An unreadable EXIF block surfaces nothing, so it goes with every
+    /// other block a reduction does not keep.
+    fn parse(&self) -> Result<Option<(Exif, Diagnostics)>> {
+        Ok(match self.read()? {
+            Read::Parsed(exif, diagnostics) => Some((exif, diagnostics)),
+            Read::Absent | Read::Unreadable => None,
+        })
+    }
+
+    /// Reduce the metadata to what renders the image, the structure, the EXIF
+    /// tags the surfaced fields read when `fields`, and the IFD1 thumbnail
+    /// `thumbnail` keeps, returning the result and the EXIF model it holds.
+    ///
+    /// - Every other EXIF tag (a maker note, a vendor tag, one no surfaced
+    ///   field reads), every other preview, and every block outside EXIF (XMP,
+    ///   IPTC, comments, text chunks, appended images) goes.
+    /// - `thumbnail` is given the IFD1 thumbnail, outside a TIFF, and returns
+    ///   what to keep in its place, or `None` to remove it.
+    pub(crate) fn reduce(
+        &self,
+        fields: bool,
+        thumbnail: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+    ) -> Result<(Scrubbed, Option<Exif>)> {
+        let Some((mut exif, diagnostics)) = self.parse()? else {
+            let (bytes, removed) = self.rewrite(None, false)?;
+            return Ok((Scrubbed { bytes, removed }, None));
+        };
+        let surfaced = kept_fields(&exif, fields);
+        let mut previews = exif.remove_previews();
+        // Every entry the model loses is a removed property, the previews'
+        // own and their data references among them, but none a kept
+        // thumbnail takes back with its IFD.
+        let mut removed = previews.entry_count();
+        let mut thumbnails = previews.image_count();
+        let mut replaced = false;
+        if !self.container
+            && let Some(jpeg) = previews.thumbnail.take()
+        {
+            match thumbnail(&jpeg) {
+                Some(kept) => {
+                    let ifd1 = previews
+                        .ifds
+                        .iter()
+                        .position(|ifd| ifd.kind() == IfdKind::Thumbnail)
+                        .map(|at| previews.ifds.remove(at));
+                    removed -= ifd1.as_ref().map_or(0, entry_count);
+                    thumbnails -= 1;
+                    replaced = kept != jpeg;
+                    // The IFD's tags are held below to what lays it out.
+                    restore_thumbnail(&mut exif, ifd1, kept);
+                }
+                None => previews.thumbnail = Some(jpeg),
+            }
+        }
+        removed += exif.retain(|ifd, entry| keeps(ifd, entry.tag(), &surfaced));
+        // What the writer leaves out (a repeated tag's later entries among
+        // it) surfaces nothing.
+        removed += exif.remove_unwritable();
+        let changed = removed > 0
+            || replaced
+            || !previews.is_empty()
+            || diagnostics.unreferenced() != Some(0);
+        let (bytes, cut) = self.rewrite(Some(&exif), changed)?;
+        let removed = StrippedMetadata {
+            properties: removed + cut.properties,
+            thumbnails: thumbnails + cut.thumbnails,
+        };
+        Ok((Scrubbed { bytes, removed }, Some(exif)))
+    }
+
+    /// The source's metadata with `edits` applied (as `edit` does) and `thumbnail`
+    /// as its IFD1 thumbnail, written onto `pixels` (freshly re-encoded) or,
+    /// without them, back into the source. `None` when that is the source as
+    /// it is.
+    ///
+    /// Onto fresh pixels the metadata is merged into theirs, so they keep
+    /// their own layout; the source's thumbnail, a preview of the pixels
+    /// before the edit, is not carried, `thumbnail` is.
+    pub(crate) fn write(
+        &self,
+        edits: &[(Field, String)],
+        thumbnail: Option<&[u8]>,
+        pixels: Option<Bytes>,
+    ) -> Result<Option<Bytes>> {
+        if pixels.is_none() && edits.is_empty() && thumbnail.is_none() {
+            return Ok(None);
+        }
+        let Some((mut exif, _)) = self.parse()? else {
+            return Ok(pixels);
+        };
+        let edited = edit(&mut exif, edits, thumbnail);
+        match pixels {
+            Some(pixels) => self.transfer(&exif, pixels, thumbnail).map(Some),
+            None if edited => Ok(self.rewrite(Some(&exif), true)?.0.map(Bytes::from)),
+            None => Ok(None),
+        }
+    }
+
+    /// Merge `exif` into the metadata of `dest`, freshly re-encoded pixels of
+    /// this source, with `thumbnail` and its IFD as the IFD1 thumbnail. A
+    /// maker note and unknown IFD0 tags belong to the source file and are not
+    /// carried.
+    fn transfer(&self, exif: &Exif, dest: Bytes, thumbnail: Option<&[u8]>) -> Result<Bytes> {
+        let mut target = Source::new(&dest, self.format)
+            .parse()?
+            .map_or_else(Exif::new, |(exif, _)| exif);
+        let mut copied = target.merge(exif, |_, _| true);
+        if let Some(jpeg) = thumbnail {
+            let ifd1 = exif.ifd(IfdKind::Thumbnail).cloned();
+            restore_thumbnail(&mut target, ifd1, jpeg.to_vec());
+            copied += 1;
+        }
+        if copied == 0 {
+            return Ok(dest);
+        }
+        write(&target, &dest).map(Bytes::from)
+    }
+
+    /// Write `exif`, as an operation left it, back into the container, and cut
+    /// every block outside EXIF but what renders the image, returning the
+    /// result and what the cut blocks counted. `changed` says the model, or
+    /// the block it was read from, differs from what a write gives; with that
+    /// false and no block cut, the result is `None`, the source as it is.
+    ///
+    /// A TIFF's metadata is its IFDs, so the model is written back in place.
+    /// Any other container keeps the EXIF block a reader takes, rewritten from
+    /// the model, or none when the model holds neither a tag nor a thumbnail.
+    fn rewrite(
+        &self,
+        exif: Option<&Exif>,
+        changed: bool,
+    ) -> Result<(Option<Vec<u8>>, StrippedMetadata)> {
+        let none = StrippedMetadata::default();
+        if self.container {
+            return match exif {
+                Some(exif) if changed => Ok((Some(write(exif, self.bytes)?), none)),
+                _ => Ok((None, none)),
+            };
+        }
+        let keep_exif =
+            exif.is_some_and(|exif| exif.entries().next().is_some() || exif.thumbnail().is_some());
+        let (base, cut) = retain_blocks(self.bytes, |block| {
+            block.kind.is_rendering() || (block.kind == BlockKind::Exif && keep_exif)
+        })
+        .map_err(|error| exif_error(&error))?;
+        let thumbnails = cut
+            .iter()
+            .filter(|block| matches!(block.kind, BlockKind::JfifThumbnail | BlockKind::Jfxx))
+            .count();
+        // The model's own block, emptied, is counted by its tags; a duplicate
+        // EXIF block, like any other block, by itself. While the model is
+        // kept, its block is, so every EXIF block cut is a duplicate.
+        let emptied =
+            !keep_exif && exif.is_some() && cut.iter().any(|block| block.kind == BlockKind::Exif);
+        let counts = StrippedMetadata {
+            properties: cut.len() - thumbnails - usize::from(emptied),
+            thumbnails,
+        };
+        if !changed && cut.is_empty() {
+            return Ok((None, counts));
+        }
+        let bytes = match exif {
+            Some(exif) if keep_exif => write(exif, &base)?,
+            _ => base,
+        };
+        Ok((Some(bytes), counts))
+    }
+
     /// Every surfaced field the image carries, with its value rendered as the
-    /// text a reader would see, in [`Field::ALL`] order. Empty when the image
-    /// carries no EXIF (the common case for PNG).
-    pub(super) fn rendered(&self) -> Result<Vec<(Field, String)>> {
+    /// text a reader would see.
+    #[cfg(all(test, feature = "jpeg"))]
+    fn values(&self) -> Result<Vec<(Field, String)>> {
         let Some((exif, _)) = self.parse()? else {
             return Ok(Vec::new());
         };
@@ -87,191 +249,27 @@ impl<'a> Source<'a> {
             .collect())
     }
 
-    /// [`rendered`], keyed by each field's key.
-    ///
-    /// [`rendered`]: Self::rendered
-    #[cfg(test)]
-    fn values(&self) -> Result<Vec<(&'static str, String)>> {
+    /// The IFD1 JPEG thumbnail, if the image carries one.
+    #[cfg(all(test, feature = "codec", feature = "jpeg"))]
+    pub(crate) fn thumbnail(&self) -> Result<Option<Vec<u8>>> {
         Ok(self
-            .rendered()?
-            .into_iter()
-            .map(|(field, value)| (field.key(), value))
-            .collect())
+            .parse()?
+            .and_then(|(exif, _)| exif.thumbnail().map(<[u8]>::to_vec)))
     }
+}
 
-    /// Remove every metadata block but what a viewer needs to render the image
-    /// (its orientation, colour, and pixel layout), returning the resulting
-    /// container and what was removed.
+#[cfg(feature = "codec")]
+impl Source<'_> {
+    /// Check that this container carries no metadata a decode-time reduction
+    /// keeping `keep` would remove, the check run on an encoded image.
     ///
-    /// The whole container is scrubbed, not only its EXIF: XMP, IPTC, comments,
-    /// text chunks, and appended images go too, so nothing the field table does
-    /// not name can survive.
-    pub(crate) fn strip(&self) -> Result<Scrubbed> {
-        self.reduce(false)
-    }
-
-    /// Reduce the metadata to what [`ScanAsContent`] can stand behind: every
-    /// EXIF tag a field the image surfaces reads, what the image needs to
-    /// render, and the structure. Every other EXIF tag (one no surfaced field
-    /// stands for, an embedded thumbnail, a maker note, a vendor tag) and every
-    /// block outside EXIF is removed, since none of it can reach detection.
-    /// Returns the resulting container and what was removed.
-    ///
-    /// [`ScanAsContent`]: elide_core::redaction::Disposition::ScanAsContent
-    pub(crate) fn reduce_to_surfaced(&self) -> Result<Scrubbed> {
-        self.reduce(true)
-    }
-
-    /// The reduction behind [`strip`] and [`reduce_to_surfaced`]: keep only the
-    /// tags [`keeps`] names, with the surfaced fields when `keep_fields`.
-    ///
-    /// [`strip`]: Self::strip
-    /// [`reduce_to_surfaced`]: Self::reduce_to_surfaced
-    fn reduce(&self, keep_fields: bool) -> Result<Scrubbed> {
-        let parsed = self.parse()?;
-        let clean = parsed
-            .as_ref()
-            .is_none_or(|(_, diagnostics)| diagnostics.unreferenced() == Some(0));
-        let mut exif = parsed.map(|(exif, _)| exif);
-        let read = exif.clone();
-        let mut removed = 0;
-        let mut thumbnails = 0;
-        if let Some(exif) = exif.as_mut() {
-            let surfaced = if keep_fields {
-                surfaced(exif)
-            } else {
-                Vec::new()
-            };
-            let previews = exif.remove_previews();
-            thumbnails = previews.image_count();
-            // The previews' tags are removed properties too.
-            removed = previews.entry_count();
-            removed += exif.retain(|ifd, entry| keeps(ifd, entry.tag(), &surfaced));
-            // What the writer leaves out (a repeated tag's later entries
-            // among it) surfaces nothing.
-            removed += exif.remove_unwritable();
-        }
-        let unchanged = clean && exif == read;
-        self.rewrite(exif.as_ref(), unchanged, removed, thumbnails)
-    }
-
-    /// Write each field's new value (keyed by an EXIF field key such as
-    /// `"GPSLatitude"`), a blank value removing the field, leaving all other
-    /// EXIF fields intact, then scrub every metadata block outside EXIF,
-    /// returning the resulting container and how many blocks outside EXIF were
-    /// removed.
-    ///
-    /// Unlike [`strip`], which drops everything but the render tags, this edits
-    /// only the caller's chosen keys, so a per-field redaction decision (from
-    /// picked entities) maps straight to the byte edit. A field is cleared with
-    /// its whole logical group (the GPS IFD for a coordinate, every time tag
-    /// for a capture time, the camera and lens tags for a device), and a new
-    /// value is then written back alone; a field that cannot hold text is only
-    /// cleared. A field not edited goes with its group when another field of
-    /// the group is: clearing the group is what makes the redaction hold. A key
-    /// the image does not carry, or not one this crate maps to a tag, is
-    /// skipped: it neither clears a group nor is written. The blocks outside
-    /// EXIF (XMP, IPTC, comments, text chunks, and a TIFF's XMP, IPTC and
-    /// Photoshop tags) cannot be addressed as fields, so they are always
-    /// removed, even when nothing is edited. The maker note is dropped with any
-    /// edit, as its vendor offsets cannot be kept valid.
-    ///
-    /// [`strip`]: Self::strip
-    pub(crate) fn edit(&self, fields: &[(&str, &str)]) -> Result<Scrubbed> {
-        let mut exif = self.parse()?.map(|(exif, _)| exif);
-        let mut removed = 0;
-        if let Some(exif) = exif.as_mut() {
-            let fields: Vec<_> = fields
-                .iter()
-                .filter_map(|&(key, value)| Some((Field::from_key(key)?, value)))
-                .filter(|(field, _)| field.reads().any(|tag| exif.copies(tag).next().is_some()))
-                .collect();
-            for (field, _) in &fields {
-                field.clear(exif);
-            }
-            for (field, value) in fields {
-                // A value the tag cannot hold (a fixed-length ID of another
-                // length) is refused, and the field stays removed.
-                if let Some(value) = field.written(value) {
-                    exif.set(TagOf::<String>::new(field.tag()), value).ok();
-                }
-            }
-            removed = exif.strip(Strip::EMBEDDED);
-        }
-        let mut scrubbed = self.rewrite(exif.as_ref(), false, removed, 0)?;
-        scrubbed.thumbnails = 0;
-        Ok(scrubbed)
-    }
-
-    /// Write `exif`, as an operation left it, back into the container, and cut
-    /// every block outside EXIF but what renders the image. `unchanged` says
-    /// the model equals the block as read and the block holds no byte that no
-    /// tag references; with no block cut either, the source is returned as it
-    /// is. Otherwise the model is written, which leaves such bytes out.
-    /// `removed` and `thumbnails` only count what went, for the report.
-    ///
-    /// A TIFF's metadata is its IFDs, so the model is written back in place.
-    /// Any other container keeps the EXIF block a reader takes, rewritten from
-    /// the model, or none when the model is empty; a duplicate EXIF block is
-    /// cut.
-    fn rewrite(
-        &self,
-        exif: Option<&Exif>,
-        unchanged: bool,
-        mut removed: usize,
-        mut thumbnails: usize,
-    ) -> Result<Scrubbed> {
-        if self.is_tiff() {
-            let bytes = match exif {
-                Some(exif) if !unchanged => write(exif, self.bytes)?,
-                _ => self.bytes.to_vec(),
-            };
-            return Ok(Scrubbed {
-                bytes,
-                removed,
-                thumbnails,
-            });
-        }
-        let keep_exif = exif.is_some_and(|exif| exif.entries().next().is_some());
-        let (base, cut) = retain_blocks(self.bytes, |block| {
-            block.kind.is_rendering() || (block.kind == BlockKind::Exif && keep_exif)
-        })
-        .map_err(|error| exif_error(&error))?;
-        // An emptied model's own block is counted by its tags.
-        let mut emptied = exif.is_some() && !keep_exif;
-        for block in &cut {
-            match block.kind {
-                BlockKind::JfifThumbnail | BlockKind::Jfxx => thumbnails += 1,
-                BlockKind::Exif if std::mem::take(&mut emptied) => {}
-                _ => removed += 1,
-            }
-        }
-        if unchanged && cut.is_empty() {
-            return Ok(Scrubbed {
-                bytes: self.bytes.to_vec(),
-                removed,
-                thumbnails,
-            });
-        }
-        let bytes = match exif {
-            Some(exif) if keep_exif => write(exif, &base)?,
-            _ => base,
-        };
-        Ok(Scrubbed {
-            bytes,
-            removed,
-            thumbnails,
-        })
-    }
-
-    /// Check that this container carries no metadata a decode-time strip would
-    /// remove: no block outside EXIF (a duplicate EXIF block included), no
-    /// preview of the pixels ([`Exif::has_previews`]: a thumbnail, another
-    /// image, or outside a TIFF image data IFD0 points at), no EXIF byte that
-    /// no tag references, no entry the writer leaves out (a repeated tag among
-    /// them), and no EXIF tag beyond what the image needs to render and, when
-    /// `fields_allowed`, what its surfaced fields read where they read it. The
-    /// check run on an encoded image before it is returned.
+    /// - No block outside EXIF (a duplicate EXIF block included), no EXIF
+    ///   byte no tag references, and no entry the writer leaves out (a
+    ///   repeated tag among them).
+    /// - No EXIF tag beyond what renders the image and, with `keep.fields`,
+    ///   what the surfaced fields read, where they read them.
+    /// - No preview ([`Exif::has_previews`]) but, with `keep.thumbnail`, the
+    ///   IFD1 thumbnail, which must carry no metadata of its own.
     ///
     /// # Errors
     ///
@@ -280,8 +278,10 @@ impl<'a> Source<'a> {
     ///
     /// [`ErrorKind::Sanitization`]: elide_core::ErrorKind::Sanitization
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-    #[cfg(feature = "codec")]
-    pub(crate) fn check_stripped(&self, fields_allowed: bool) -> Result<()> {
+    pub(crate) fn check_stripped(&self, keep: super::Keep) -> Result<()> {
+        use exifkit::container::blocks;
+        use exifkit::ifd::Owner;
+
         let listed = blocks(self.bytes).map_err(|error| exif_error(&error))?;
         if let Some(block) = listed
             .iter()
@@ -289,63 +289,88 @@ impl<'a> Source<'a> {
         {
             return Err(survived(&format!("a {:?} block outside EXIF", block.kind)));
         }
-        let (exif, diagnostics) = match self.read() {
-            Ok(Some(read)) => read,
-            Ok(None) => return Ok(()),
-            Err(_) if !self.is_tiff() => return Err(survived("an unreadable EXIF block")),
-            Err(error) => return Err(exif_error(&error)),
+        let (mut exif, diagnostics) = match self.read()? {
+            Read::Absent => return Ok(()),
+            Read::Unreadable => return Err(survived("an unreadable EXIF block")),
+            Read::Parsed(exif, diagnostics) => (exif, diagnostics),
         };
-        if exif.has_previews() {
-            return Err(survived("an embedded image"));
-        }
         if diagnostics.unreferenced() != Some(0) {
             return Err(survived("EXIF data no tag references"));
         }
         if exif.has_unwritable() {
             return Err(survived("an EXIF entry the writer leaves out"));
         }
-        let surfaced = if fields_allowed {
-            surfaced(&exif)
-        } else {
-            Vec::new()
-        };
-        match exif
+        let surfaced = kept_fields(&exif, keep.fields);
+        if let Some((ifd, entry)) = exif
             .entries()
             .find(|(ifd, entry)| !keeps(*ifd, entry.tag(), &surfaced))
         {
-            Some((ifd, entry)) => Err(survived(&format!("EXIF tag {} in {ifd}", entry.tag()))),
-            None => Ok(()),
+            return Err(survived(&format!("EXIF tag {} in {ifd}", entry.tag())));
         }
-    }
-
-    /// Copy this source's metadata onto `dest` (freshly re-encoded pixels), so
-    /// the metadata a decode kept survives a pixel edit.
-    ///
-    /// The source's metadata is merged into `dest`'s own: `dest` keeps its
-    /// pixel layout, so a source whose layout differs from the encoder's (a
-    /// tiled TIFF against the strip-based re-encode) can never point the output
-    /// at the wrong pixels. A maker note, a thumbnail, and unknown IFD0 tags
-    /// belong to the source file and are not carried.
-    pub(crate) fn transfer(&self, dest: Vec<u8>) -> Result<Vec<u8>> {
-        let Some((source, _)) = self.parse()? else {
-            return Ok(dest);
-        };
-        let mut target = Source::new(&dest, self.format)
-            .parse()?
-            .map_or_else(Exif::new, |(exif, _)| exif);
-        if target.merge(&source, |_, _| true) == 0 {
-            return Ok(dest);
+        if keep.thumbnail
+            && !self.container
+            && let Some(jpeg) = exif.thumbnail()
+        {
+            Source::new(jpeg, ImageFormat::Jpeg).check_stripped(super::Keep::default())?;
+            // What is left once the kept thumbnail goes must be no preview.
+            exif.remove_image(Owner::Thumbnail)
+                .map_err(|error| exif_error(&error))?;
         }
-        write(&target, &dest)
+        if exif.has_previews() {
+            return Err(survived("an embedded image"));
+        }
+        Ok(())
     }
 }
 
-/// The fields `exif` surfaces.
-fn surfaced(exif: &Exif) -> Vec<Field> {
-    Field::ALL
-        .into_iter()
-        .filter(|field| field.render(exif).is_some())
-        .collect()
+/// Apply `edits` to `exif`, and `thumbnail` as its IFD1 thumbnail, returning
+/// whether anything changed.
+///
+/// - A field is cleared with its whole group ([`Field::clear`]), then its new
+///   value is written back alone; one its tag cannot hold ([`Field::written`])
+///   stays removed.
+/// - A field `exif` does not carry is skipped: it neither clears a group nor
+///   is written.
+fn edit(exif: &mut Exif, edits: &[(Field, String)], thumbnail: Option<&[u8]>) -> bool {
+    let edits: Vec<_> = edits
+        .iter()
+        .filter(|(field, _)| field.reads().any(|tag| exif.copies(tag).next().is_some()))
+        .collect();
+    for (field, _) in &edits {
+        field.clear(exif);
+    }
+    for (field, value) in &edits {
+        if let Some(value) = field.written(value) {
+            exif.set(TagOf::<String>::new(field.tag()), value).ok();
+        }
+    }
+    if let Some(jpeg) = thumbnail {
+        exif.set_thumbnail(Some(jpeg.to_vec()));
+    }
+    !edits.is_empty() || thumbnail.is_some()
+}
+
+/// The fields `exif` surfaces when `fields` are kept, else none.
+fn kept_fields(exif: &Exif, fields: bool) -> Vec<Field> {
+    if fields {
+        surfaced(exif).collect()
+    } else {
+        Vec::new()
+    }
+}
+
+/// Put the IFD1 thumbnail `jpeg` into `exif`, with `ifd1`, the IFD that lays
+/// it out, when there is one.
+fn restore_thumbnail(exif: &mut Exif, ifd1: Option<Ifd>, jpeg: Vec<u8>) {
+    if let Some(ifd1) = ifd1 {
+        exif.insert_ifd(ifd1);
+    }
+    exif.set_thumbnail(Some(jpeg));
+}
+
+/// How many entries `ifd` holds, a repeated tag's later ones among them.
+fn entry_count(ifd: &Ifd) -> usize {
+    ifd.entries().len() + ifd.duplicates().len()
 }
 
 /// Write `exif` into `container`, keeping nothing of its old EXIF block the
@@ -380,15 +405,78 @@ fn survived(what: &str) -> Error {
 
 #[cfg(all(test, feature = "jpeg"))]
 mod tests {
-    use exifkit::ifd::{Entry, IfdKind};
-    use exifkit::tag::{self, Orientation, Tag};
+    #[cfg(any(feature = "png", feature = "tiff"))]
+    use std::io::Cursor;
+
+    use exifkit::ifd::{Entry, Owner};
+    use exifkit::tag::{self, Orientation, Tag, TagOf};
     use exifkit::value::{EncodedText, Rational, Value};
 
     use super::*;
-    use crate::exif::testing::{bare_jpeg, contains, jpeg_with};
+    #[cfg(feature = "codec")]
+    use crate::exif::Keep;
+    use crate::exif::testing::{bare_jpeg, contains, jpeg_with, set_gps, with_unreferenced};
+
+    /// An output check keeping the surfaced fields.
+    #[cfg(feature = "codec")]
+    const FIELDS: Keep = Keep {
+        fields: true,
+        thumbnail: false,
+    };
 
     fn source(bytes: &[u8]) -> Source<'_> {
         Source::new(bytes, ImageFormat::Jpeg)
+    }
+
+    /// What a reduction left: the container and what went.
+    struct Out {
+        bytes: Vec<u8>,
+        removed: usize,
+        thumbnails: usize,
+    }
+
+    /// `source` reduced, keeping the surfaced fields when `fields` and the
+    /// thumbnail as it is when `thumbnail`.
+    fn scrub(source: Source<'_>, fields: bool, thumbnail: bool) -> Out {
+        let (scrubbed, _) = source
+            .reduce(fields, |jpeg| thumbnail.then(|| jpeg.to_vec()))
+            .expect("reduce");
+        Out {
+            bytes: scrubbed.bytes.unwrap_or_else(|| source.bytes.to_vec()),
+            removed: scrubbed.removed.properties,
+            thumbnails: scrubbed.removed.thumbnails,
+        }
+    }
+
+    /// `bytes` reduced, keeping the surfaced fields when `fields`.
+    fn reduce(bytes: &[u8], fields: bool) -> Out {
+        scrub(source(bytes), fields, false)
+    }
+
+    /// `bytes` stripped of every metadata but what renders it.
+    fn strip(bytes: &[u8]) -> Out {
+        reduce(bytes, false)
+    }
+
+    /// `bytes` with `edits` written into its metadata.
+    fn edit(bytes: &[u8], edits: &[(Field, &str)]) -> Vec<u8> {
+        let edits: Vec<_> = edits
+            .iter()
+            .map(|&(field, value)| (field, value.to_owned()))
+            .collect();
+        source(bytes)
+            .write(&edits, None, None)
+            .expect("edit")
+            .map_or_else(|| bytes.to_vec(), |bytes| bytes.to_vec())
+    }
+
+    /// The metadata of `bytes` carried onto fresh `pixels`.
+    fn transfer(bytes: &[u8], pixels: Vec<u8>) -> Vec<u8> {
+        source(bytes)
+            .write(&[], None, Some(pixels.into()))
+            .expect("transfer")
+            .expect("fresh pixels")
+            .to_vec()
     }
 
     /// The EXIF `bytes` carry, read straight from exifkit so no tag the field
@@ -401,13 +489,13 @@ mod tests {
         exif(bytes).is_some_and(|exif| exif.copies(tag).next().is_some())
     }
 
-    /// The surfaced field keys `bytes` carries.
-    fn keys(bytes: &[u8]) -> Vec<&'static str> {
+    /// The surfaced fields `bytes` carries.
+    fn keys(bytes: &[u8]) -> Vec<Field> {
         source(bytes)
             .values()
             .expect("read")
             .into_iter()
-            .map(|(key, _)| key)
+            .map(|(field, _)| field)
             .collect()
     }
 
@@ -439,34 +527,37 @@ mod tests {
         out
     }
 
+    /// A 4x4 TIFF whose Exif carries a JPEG thumbnail.
+    #[cfg(feature = "tiff")]
+    fn tiff_with_thumbnail() -> Vec<u8> {
+        let mut tiff = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(4, 4, image::Rgb([10, 20, 30])))
+            .write_to(&mut Cursor::new(&mut tiff), image::ImageFormat::Tiff)
+            .expect("encode tiff");
+        let (mut exif, _) = ExifReader::new().read(&tiff).expect("read tiff");
+        exif.set_thumbnail(Some(bare_jpeg()));
+        ExifWriter::new().write(&exif, &tiff).expect("write tiff")
+    }
+
     /// A TIFF's Exif thumbnail is a preview like a JPEG's: a strip removes it
     /// and keeps the page, whose pixels are the file's own.
     #[cfg(feature = "tiff")]
     #[test]
     fn a_strip_cuts_a_tiffs_thumbnail_and_keeps_its_pixels() {
-        let mut tiff = Vec::new();
-        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(4, 4, image::Rgb([10, 20, 30])))
-            .write_to(
-                &mut std::io::Cursor::new(&mut tiff),
-                image::ImageFormat::Tiff,
-            )
-            .expect("encode tiff");
-        let (mut exif, _) = ExifReader::new().read(&tiff).expect("read tiff");
-        exif.set_thumbnail(Some(bare_jpeg()));
-        let bytes = ExifWriter::new().write(&exif, &tiff).expect("write tiff");
+        let bytes = tiff_with_thumbnail();
         let tiff = |bytes| Source::new(bytes, ImageFormat::Tiff);
         assert!(exif_of(&bytes).has_previews());
         #[cfg(feature = "codec")]
-        assert!(tiff(&bytes).check_stripped(false).is_err());
+        assert!(tiff(&bytes).check_stripped(Keep::default()).is_err());
 
-        let stripped = tiff(&bytes).strip().expect("strip");
+        let stripped = scrub(tiff(&bytes), false, false);
         assert_eq!(stripped.thumbnails, 1);
         let left = exif_of(&stripped.bytes);
         assert!(!left.has_previews());
         assert!(left.ifd(IfdKind::Primary).is_some());
         #[cfg(feature = "codec")]
         tiff(&stripped.bytes)
-            .check_stripped(false)
+            .check_stripped(Keep::default())
             .expect("a stripped TIFF passes");
         let pixels = image::load_from_memory(&stripped.bytes).expect("decode tiff");
         assert_eq!((pixels.width(), pixels.height()), (4, 4));
@@ -480,7 +571,7 @@ mod tests {
     #[test]
     fn a_tag_no_surfaced_field_reads_is_stripped() {
         let bytes = jpeg_with(|exif| {
-            exif.set(tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
+            set_gps(exif);
             set(exif, Tag::GPS_LATITUDE_REF, "N");
             exif.set(tag::GPS_DEST_LATITUDE, degrees(52, 0)).unwrap();
             set(exif, Tag::MAKE, "Nvisy");
@@ -489,7 +580,7 @@ mod tests {
             set(exif, Tag::DATE_TIME_DIGITIZED, "2024:01:02 03:04:05");
             set(exif, Tag::DATE_TIME, "2024:01:02 03:04:05");
         });
-        let reduced = source(&bytes).reduce_to_surfaced().expect("reduce");
+        let reduced = reduce(&bytes, true);
         let has = |tag| carries(&reduced.bytes, tag);
         // What a surfaced field reads stays, its hemisphere included.
         assert!(has(Tag::GPS_LATITUDE));
@@ -521,11 +612,11 @@ mod tests {
                 .map(|(_, v)| v.as_str())
                 .unwrap_or_default()
         };
-        assert_eq!(value("Make"), "Nvisy");
-        assert_eq!(value("SerialNumber"), "SN-42");
-        assert_eq!(value("DateTimeOriginal"), "2024:01:02 03:04:05");
-        assert_eq!(value("Artist"), "Jane Roe");
-        assert_eq!(value("ImageDescription"), "Jane at the clinic");
+        assert_eq!(value(Field::Make), "Nvisy");
+        assert_eq!(value(Field::SerialNumber), "SN-42");
+        assert_eq!(value(Field::DateTimeOriginal), "2024:01:02 03:04:05");
+        assert_eq!(value(Field::Artist), "Jane Roe");
+        assert_eq!(value(Field::ImageDescription), "Jane at the clinic");
     }
 
     #[test]
@@ -543,9 +634,9 @@ mod tests {
                 .unwrap();
         });
         let values = source(&bytes).values().expect("read");
-        assert!(values.contains(&("GPSLatitude", "51.500000 N".to_owned())));
-        assert!(values.contains(&("Artist", "Jane Roe".to_owned())));
-        assert!(values.contains(&("UserComment", "meet at noon".to_owned())));
+        assert!(values.contains(&(Field::GpsLatitude, "51.500000 N".to_owned())));
+        assert!(values.contains(&(Field::Artist, "Jane Roe".to_owned())));
+        assert!(values.contains(&(Field::UserComment, "meet at noon".to_owned())));
     }
 
     /// A second string after a NUL is surfaced too, so a reduction keeping the
@@ -560,7 +651,7 @@ mod tests {
             .unwrap();
         });
         let values = source(&bytes).values().expect("read");
-        assert_eq!(values, [("Artist", "Jane Roe\nAnn Lee".to_owned())]);
+        assert_eq!(values, [(Field::Artist, "Jane Roe\nAnn Lee".to_owned())]);
     }
 
     #[test]
@@ -568,10 +659,10 @@ mod tests {
         let bytes = jpeg_with(|exif| {
             set(exif, Tag::MAKE, "Nvisy");
             set(exif, Tag::ARTIST, "Jane Roe");
-            exif.set(tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
+            set_gps(exif);
             exif.set(tag::ORIENTATION, Orientation::Rotate90).unwrap();
         });
-        let stripped = source(&bytes).strip().expect("strip");
+        let stripped = strip(&bytes);
         assert!(
             keys(&stripped.bytes).is_empty(),
             "left: {:?}",
@@ -587,7 +678,7 @@ mod tests {
     #[test]
     fn strip_on_a_bare_image_is_a_successful_no_op() {
         let bytes = bare_jpeg();
-        let stripped = source(&bytes).strip().expect("strip a bare image");
+        let stripped = strip(&bytes);
         assert_eq!(stripped.bytes, bytes);
         assert_eq!((stripped.removed, stripped.thumbnails), (0, 0));
     }
@@ -598,13 +689,10 @@ mod tests {
     fn strip_on_a_bare_png_is_a_successful_no_op() {
         let mut bytes = Vec::new();
         image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3])))
-            .write_to(
-                &mut std::io::Cursor::new(&mut bytes),
-                image::ImageFormat::Png,
-            )
+            .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)
             .expect("encode png");
         let png = Source::new(&bytes, ImageFormat::Png);
-        let stripped = png.strip().expect("strip a bare png");
+        let stripped = scrub(png, false, false);
         assert_eq!(stripped.bytes, bytes);
         assert!(png.values().expect("read").is_empty());
     }
@@ -616,7 +704,7 @@ mod tests {
         // II*, IFD0 at 8 with one entry: Artist (0x013B) ASCII "Jane", inline.
         let tiff = b"II*\0\x08\0\0\0\x01\0\x3B\x01\x02\0\x04\0\0\0Jane\0\0\0\0";
         let bytes = with_segment(&bare_jpeg(), &segment(0xE1, tiff));
-        let stripped = source(&bytes).strip().expect("strip");
+        let stripped = strip(&bytes);
         assert_eq!(stripped.removed, 1);
         assert!(!contains(&stripped.bytes, b"Jane"));
     }
@@ -635,15 +723,17 @@ mod tests {
         bytes.extend_from_slice(b"appended preview of Jane");
         assert!(contains(&bytes, b"Ann Lee"));
 
-        let stripped = source(&bytes).strip().expect("strip");
+        let stripped = strip(&bytes);
         assert!(!contains(&stripped.bytes, b"Ann Lee"));
         assert!(!contains(&stripped.bytes, b"Jane"));
         // The first block in the file is the one read and kept.
-        let reduced = source(&bytes).reduce_to_surfaced().expect("reduce");
+        let reduced = reduce(&bytes, true);
+        // The duplicate block and the trailer.
+        assert_eq!(reduced.removed, 2);
         assert!(!contains(&reduced.bytes, b"Jane Roe"));
         assert!(!contains(&reduced.bytes, b"appended preview"));
         let values = source(&reduced.bytes).values().expect("values");
-        assert_eq!(values, [("Artist", "Ann Lee".to_owned())]);
+        assert_eq!(values, [(Field::Artist, "Ann Lee".to_owned())]);
     }
 
     /// An image appended after the primary image's end, as a multi-picture JPEG
@@ -654,23 +744,23 @@ mod tests {
     fn strip_cuts_an_appended_image_with_gps() {
         let mut bytes = bare_jpeg();
         bytes.extend(jpeg_with(|exif| {
-            exif.set(tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
+            set_gps(exif);
             set(exif, Tag::GPS_LATITUDE_REF, "N");
         }));
-        assert!(source(&bytes).check_stripped(false).is_err());
+        assert!(source(&bytes).check_stripped(Keep::default()).is_err());
 
-        let stripped = source(&bytes).strip().expect("strip");
+        let stripped = strip(&bytes);
         assert_eq!(stripped.bytes, bare_jpeg());
         source(&stripped.bytes)
-            .check_stripped(false)
+            .check_stripped(Keep::default())
             .expect("a stripped image passes");
     }
 
     #[test]
     fn transfer_carries_metadata_onto_fresh_bytes() {
         let with_exif = jpeg_with(|exif| set(exif, Tag::MAKE, "Nvisy"));
-        let merged = source(&with_exif).transfer(bare_jpeg()).expect("transfer");
-        assert_eq!(keys(&merged), ["Make"]);
+        let merged = transfer(&with_exif, bare_jpeg());
+        assert_eq!(keys(&merged), [Field::Make]);
     }
 
     #[test]
@@ -679,8 +769,8 @@ mod tests {
             set(exif, Tag::ARTIST, "Jane Roe");
             set(exif, Tag::MAKE, "Nvisy");
         });
-        let edited = source(&bytes).edit(&[("Artist", "")]).expect("edit").bytes;
-        assert_eq!(keys(&edited), ["Make"]);
+        let edited = edit(&bytes, &[(Field::Artist, "")]);
+        assert_eq!(keys(&edited), [Field::Make]);
         assert!(!contains(&edited, b"Jane Roe"));
     }
 
@@ -690,13 +780,10 @@ mod tests {
             set(exif, Tag::ARTIST, "Jane Roe");
             set(exif, Tag::MAKE, "Nvisy");
         });
-        let edited = source(&bytes)
-            .edit(&[("Artist", "[REDACTED]")])
-            .expect("edit")
-            .bytes;
+        let edited = edit(&bytes, &[(Field::Artist, "[REDACTED]")]);
         let values = source(&edited).values().expect("values");
-        assert!(values.contains(&("Artist", "[REDACTED]".to_owned())));
-        assert!(values.contains(&("Make", "Nvisy".to_owned())));
+        assert!(values.contains(&(Field::Artist, "[REDACTED]".to_owned())));
+        assert!(values.contains(&(Field::Make, "Nvisy".to_owned())));
         assert!(!contains(&edited, b"Jane Roe"));
     }
 
@@ -710,10 +797,7 @@ mod tests {
                 "0123456789abcdef0123456789abcdef",
             );
         });
-        let edited = source(&bytes)
-            .edit(&[("ImageUniqueID", "[ID]")])
-            .expect("edit")
-            .bytes;
+        let edited = edit(&bytes, &[(Field::ImageUniqueId, "[ID]")]);
         assert!(!contains(&edited, b"0123456789abcdef"));
         assert!(!carries(&edited, Tag::IMAGE_UNIQUE_ID));
     }
@@ -722,8 +806,8 @@ mod tests {
     #[test]
     fn removing_an_absent_key_keeps_its_group() {
         let bytes = jpeg_with(|exif| set(exif, Tag::SOFTWARE, "Nvisy Editor"));
-        let edited = source(&bytes).edit(&[("Make", "")]).expect("edit").bytes;
-        assert_eq!(keys(&edited), ["Software"]);
+        let edited = edit(&bytes, &[(Field::Make, "")]);
+        assert_eq!(keys(&edited), [Field::Software]);
     }
 
     /// An EXIF block whose TIFF header is unreadable surfaces nothing: a strip
@@ -733,14 +817,11 @@ mod tests {
     fn an_unreadable_exif_block_is_cut() {
         let bytes = with_segment(&bare_jpeg(), &segment(0xE1, b"Exif\0\0XX*\0junk of Jane"));
         assert!(source(&bytes).values().expect("values").is_empty());
-        let stripped = source(&bytes).strip().expect("strip");
+        let stripped = strip(&bytes);
         assert_eq!(stripped.bytes, bare_jpeg());
-        assert_eq!(
-            source(&bytes).transfer(bare_jpeg()).expect("transfer"),
-            bare_jpeg()
-        );
+        assert_eq!(transfer(&bytes, bare_jpeg()), bare_jpeg());
         #[cfg(feature = "codec")]
-        assert!(source(&bytes).check_stripped(false).is_err());
+        assert!(source(&bytes).check_stripped(Keep::default()).is_err());
     }
 
     /// A strip that removes no tag still rewrites a block holding bytes no tag
@@ -752,26 +833,20 @@ mod tests {
                 .map(drop)
                 .unwrap()
         });
-        let start = jpeg.windows(6).position(|w| w == b"Exif\0\0").unwrap() - 4;
-        let length = usize::from(u16::from_be_bytes([jpeg[start + 2], jpeg[start + 3]]));
-        let mut bytes = jpeg[..start + 2].to_vec();
         let junk = b"hidden note of Jane";
-        bytes.extend_from_slice(&u16::try_from(length + junk.len()).unwrap().to_be_bytes());
-        bytes.extend_from_slice(&jpeg[start + 4..start + 2 + length]);
-        bytes.extend_from_slice(junk);
-        bytes.extend_from_slice(&jpeg[start + 2 + length..]);
+        let bytes = with_unreferenced(&jpeg, junk);
         assert!(source(&bytes).values().is_ok());
 
         #[cfg(feature = "codec")]
-        assert!(source(&bytes).check_stripped(false).is_err());
+        assert!(source(&bytes).check_stripped(Keep::default()).is_err());
 
-        let stripped = source(&bytes).strip().expect("strip");
+        let stripped = strip(&bytes);
         assert_eq!(stripped.removed, 0);
         assert!(!contains(&stripped.bytes, junk));
         assert!(carries(&stripped.bytes, Tag::ORIENTATION));
         #[cfg(feature = "codec")]
         source(&stripped.bytes)
-            .check_stripped(false)
+            .check_stripped(Keep::default())
             .expect("a stripped image passes");
     }
 
@@ -784,7 +859,7 @@ mod tests {
                 .map(drop)
                 .unwrap()
         });
-        let stripped = source(&bytes).strip().expect("strip");
+        let stripped = strip(&bytes);
         assert_eq!(stripped.removed, 0);
         assert_eq!(stripped.bytes, bytes);
     }
@@ -806,32 +881,29 @@ mod tests {
         let bytes = with_segment(&bare_jpeg(), &segment(0xE1, &block));
         assert_eq!(
             source(&bytes).values().expect("values"),
-            [("Artist", "A".to_owned())]
+            [(Field::Artist, "A".to_owned())]
         );
 
         #[cfg(feature = "codec")]
-        assert!(source(&bytes).check_stripped(true).is_err());
+        assert!(source(&bytes).check_stripped(FIELDS).is_err());
 
-        let reduced = source(&bytes).reduce_to_surfaced().expect("reduce");
+        let reduced = reduce(&bytes, true);
         assert_eq!(reduced.removed, 1);
         assert!(!contains(&reduced.bytes, b"Jan"));
-        assert_eq!(keys(&reduced.bytes), ["Artist"]);
+        assert_eq!(keys(&reduced.bytes), [Field::Artist]);
         #[cfg(feature = "codec")]
         source(&reduced.bytes)
-            .check_stripped(true)
+            .check_stripped(FIELDS)
             .expect("a reduced image passes");
     }
 
     #[test]
     fn overwriting_a_coordinate_removes_it() {
         let bytes = jpeg_with(|exif| {
-            exif.set(tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
+            set_gps(exif);
             set(exif, Tag::GPS_LATITUDE_REF, "N");
         });
-        let edited = source(&bytes)
-            .edit(&[("GPSLatitude", "[REDACTED]")])
-            .expect("edit")
-            .bytes;
+        let edited = edit(&bytes, &[(Field::GpsLatitude, "[REDACTED]")]);
         assert!(keys(&edited).is_empty());
     }
 
@@ -842,7 +914,7 @@ mod tests {
     #[test]
     fn removing_a_gps_key_clears_the_whole_gps_ifd() {
         let bytes = jpeg_with(|exif| {
-            exif.set(tag::GPS_LATITUDE, degrees(51, 0)).unwrap();
+            set_gps(exif);
             set(exif, Tag::GPS_LATITUDE_REF, "N");
             exif.set(tag::GPS_LONGITUDE, degrees(0, 7)).unwrap();
             set(exif, Tag::GPS_LONGITUDE_REF, "W");
@@ -850,10 +922,7 @@ mod tests {
             set(exif, Tag::GPS_DATE_STAMP, "2024:01:02");
             set(exif, Tag::MAKE, "Nvisy");
         });
-        let edited = source(&bytes)
-            .edit(&[("GPSLatitude", "")])
-            .expect("edit")
-            .bytes;
+        let edited = edit(&bytes, &[(Field::GpsLatitude, "")]);
         let exif = exif(&edited).expect("exif");
         assert!(exif.ifd(IfdKind::GPS).is_none(), "the GPS IFD survived");
         assert!(exif.entry(Tag::MAKE).is_some());
@@ -871,10 +940,7 @@ mod tests {
             set(exif, Tag::LENS_SERIAL_NUMBER, "LS-7");
             set(exif, Tag::ARTIST, "Jane Roe");
         });
-        let edited = source(&bytes)
-            .edit(&[("DateTimeOriginal", ""), ("Make", "")])
-            .expect("edit")
-            .bytes;
+        let edited = edit(&bytes, &[(Field::DateTimeOriginal, ""), (Field::Make, "")]);
         let exif = exif(&edited).expect("exif");
         for tag in [
             Tag::DATE_TIME_ORIGINAL,
@@ -887,12 +953,12 @@ mod tests {
         assert!(exif.entry(Tag::ARTIST).is_some());
     }
 
-    /// Under `ScanAsContent` only what a surfaced field reads stays: a maker
+    /// With the fields kept only what a surfaced field reads stays: a maker
     /// note and a tag no field surfaces go, and the output check holds the
     /// reduced image to the same allowlist.
     #[cfg(feature = "codec")]
     #[test]
-    fn scan_as_content_keeps_only_what_a_field_surfaces() {
+    fn kept_fields_keep_only_what_a_field_surfaces() {
         let bytes = jpeg_with(|exif| {
             set(exif, Tag::ARTIST, "Jane Roe");
             exif.insert(Entry::new(
@@ -902,25 +968,29 @@ mod tests {
             .unwrap();
             exif.set(tag::EXPOSURE_TIME, Rational::new(1, 100)).unwrap();
         });
-        assert!(source(&bytes).check_stripped(true).is_err());
+        assert!(source(&bytes).check_stripped(FIELDS).is_err());
 
-        let reduced = source(&bytes).reduce_to_surfaced().expect("reduce");
+        let reduced = reduce(&bytes, true);
         assert_eq!(reduced.removed, 2);
-        assert_eq!(keys(&reduced.bytes), ["Artist"]);
+        assert_eq!(keys(&reduced.bytes), [Field::Artist]);
         assert!(!carries(&reduced.bytes, Tag::MAKER_NOTE));
         assert!(!contains(&reduced.bytes, b"body serial 1234"));
         source(&reduced.bytes)
-            .check_stripped(true)
+            .check_stripped(FIELDS)
             .expect("a reduced image passes");
-        assert!(source(&reduced.bytes).check_stripped(false).is_err());
+        assert!(
+            source(&reduced.bytes)
+                .check_stripped(Keep::default())
+                .is_err()
+        );
     }
 
-    /// Under `ScanAsContent` a surfaced tag stays only where its field reads
+    /// With the fields kept a surfaced tag stays only where its field reads
     /// it: a second copy in another IFD reached no detection, so it goes, and
     /// the output check refuses it.
     #[cfg(feature = "codec")]
     #[test]
-    fn scan_as_content_drops_a_misplaced_copy_of_a_field() {
+    fn kept_fields_drop_a_misplaced_copy_of_a_field() {
         let bytes = jpeg_with(|exif| {
             set(exif, Tag::ARTIST, "Jane Roe");
             exif.ifd_mut(IfdKind::EXIF)
@@ -929,22 +999,23 @@ mod tests {
         });
         assert_eq!(
             source(&bytes).values().expect("values"),
-            [("Artist", "Jane Roe".to_owned())]
+            [(Field::Artist, "Jane Roe".to_owned())]
         );
-        assert!(source(&bytes).check_stripped(true).is_err());
+        assert!(source(&bytes).check_stripped(FIELDS).is_err());
 
-        let reduced = source(&bytes).reduce_to_surfaced().expect("reduce");
+        let reduced = reduce(&bytes, true);
         assert!(!contains(&reduced.bytes, b"Ann Lee"));
         assert!(contains(&reduced.bytes, b"Jane Roe"));
         source(&reduced.bytes)
-            .check_stripped(true)
+            .check_stripped(FIELDS)
             .expect("a reduced image passes");
     }
 
-    /// An embedded thumbnail is a preview of the unredacted pixels:
-    /// `ScanAsContent` strips it, counted as a thumbnail rather than as tags.
+    /// An embedded thumbnail is a preview of the unredacted pixels: kept
+    /// fields do not keep it, and it is counted as a thumbnail rather than as
+    /// tags.
     #[test]
-    fn scan_as_content_strips_an_embedded_thumbnail() {
+    fn kept_fields_strip_an_embedded_thumbnail() {
         let preview = b"\xFF\xD8 preview of Jane \xFF\xD9".to_vec();
         let bytes = jpeg_with(|exif| {
             set(exif, Tag::ARTIST, "Jane Roe");
@@ -952,10 +1023,94 @@ mod tests {
         });
         assert!(contains(&bytes, b"preview of Jane"));
 
-        let reduced = source(&bytes).reduce_to_surfaced().expect("reduce");
+        let reduced = reduce(&bytes, true);
         assert_eq!((reduced.thumbnails, reduced.removed), (1, 0));
         assert!(!contains(&reduced.bytes, b"preview of Jane"));
-        assert_eq!(keys(&reduced.bytes), ["Artist"]);
+        assert_eq!(keys(&reduced.bytes), [Field::Artist]);
+    }
+
+    /// A kept thumbnail stays with its IFD while the rest goes, and the output
+    /// check allows it only when kept.
+    #[cfg(feature = "codec")]
+    #[test]
+    fn a_kept_thumbnail_stays() {
+        let preview = bare_jpeg();
+        let bytes = jpeg_with(|exif| {
+            set(exif, Tag::ARTIST, "Jane Roe");
+            exif.set_thumbnail(Some(preview.clone()));
+        });
+        let keep = Keep {
+            fields: false,
+            thumbnail: true,
+        };
+        let reduced = scrub(source(&bytes), false, true);
+        assert_eq!((reduced.thumbnails, reduced.removed), (0, 1));
+        assert_eq!(
+            source(&reduced.bytes).thumbnail().expect("thumbnail"),
+            Some(preview)
+        );
+        assert!(keys(&reduced.bytes).is_empty());
+        source(&reduced.bytes)
+            .check_stripped(keep)
+            .expect("a kept thumbnail passes");
+        assert!(source(&reduced.bytes).check_stripped(FIELDS).is_err());
+    }
+
+    /// A kept thumbnail's IFD, its layout and JPEG references among it, is
+    /// no removed property.
+    #[test]
+    fn a_kept_thumbnails_layout_is_not_counted_removed() {
+        let bytes = jpeg_with(|exif| {
+            exif.set_thumbnail(Some(bare_jpeg()));
+            exif.ifd_mut(IfdKind::Thumbnail)
+                .insert(Entry::new(Tag::COMPRESSION, Value::Short(vec![6])))
+                .expect("set compression");
+        });
+        let reduced = scrub(source(&bytes), false, true);
+        assert_eq!((reduced.thumbnails, reduced.removed), (0, 0));
+        let left = exif(&reduced.bytes).expect("exif");
+        assert!(left.thumbnail().is_some());
+        assert!(
+            left.ifd(IfdKind::Thumbnail)
+                .is_some_and(|ifd1| ifd1.entry(Tag::COMPRESSION).is_some())
+        );
+    }
+
+    /// Any edit removes the maker note, which a reduction would have, even
+    /// from an image no reduction went over.
+    #[test]
+    fn an_edit_removes_the_maker_note() {
+        let bytes = jpeg_with(|exif| {
+            set(exif, Tag::ARTIST, "Jane Roe");
+            exif.ifd_mut(IfdKind::Exif(Owner::Primary))
+                .insert(Entry::new(
+                    Tag::MAKER_NOTE,
+                    Value::Undefined(b"VENDOR NOTE OF JANE".to_vec()),
+                ))
+                .expect("set maker note");
+        });
+        assert!(carries(&bytes, Tag::MAKER_NOTE));
+        let edited = edit(&bytes, &[(Field::Artist, "")]);
+        assert!(!carries(&edited, Tag::MAKER_NOTE));
+        assert!(!contains(&edited, b"VENDOR NOTE"));
+        // Onto fresh pixels too.
+        let edits = [(Field::Artist, String::new())];
+        let moved = source(&bytes)
+            .write(&edits, None, Some(bare_jpeg().into()))
+            .expect("transfer")
+            .expect("fresh pixels");
+        assert!(!carries(&moved, Tag::MAKER_NOTE));
+        assert!(!contains(&moved, b"VENDOR NOTE"));
+    }
+
+    /// A TIFF's thumbnail is never kept: it is a page of the file's own chain.
+    #[cfg(feature = "tiff")]
+    #[test]
+    fn a_tiffs_thumbnail_is_never_kept() {
+        let bytes = tiff_with_thumbnail();
+        let reduced = scrub(Source::new(&bytes, ImageFormat::Tiff), false, true);
+        assert_eq!(reduced.thumbnails, 1);
+        assert!(!exif_of(&reduced.bytes).has_previews());
     }
 
     /// A JFIF thumbnail is a preview too: the strip cuts it and keeps the JFIF
@@ -966,7 +1121,7 @@ mod tests {
         jfif.extend_from_slice(&[2, 1]);
         jfif.extend_from_slice(b"JANE!!");
         let bytes = with_segment(&bare_jpeg(), &segment(0xE0, &jfif));
-        let stripped = source(&bytes).strip().expect("strip");
+        let stripped = strip(&bytes);
         assert_eq!(stripped.thumbnails, 1);
         assert!(!contains(&stripped.bytes, b"JANE!!"));
         assert!(contains(&stripped.bytes, b"JFIF\0"));

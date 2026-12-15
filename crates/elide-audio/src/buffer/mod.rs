@@ -6,14 +6,10 @@ use bytes::Bytes;
 use elide_core::redaction::Redactions;
 use elide_core::{Error, Result};
 
-#[cfg(feature = "mp3")]
-use crate::engine::tags::strip_mp3;
-#[cfg(feature = "wav")]
-use crate::engine::tags::strip_wav;
 use crate::modality::{Audio, AudioFormat, AudioLocation, AudioReplacement};
 use crate::primitive::TimeSpan;
 
-/// An audio clip to decode, strip, and redact: the crate's single entry point.
+/// An audio clip to decode and redact: the crate's single entry point.
 ///
 /// Unlike a decoded raster image, an `AudioBuffer` retains the **encoded**
 /// bytes and its format, and decodes to samples only on [`encode`]. This is
@@ -53,12 +49,17 @@ impl AudioBuffer {
     /// [`ErrorKind::CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn open(bytes: &[u8], format: AudioFormat) -> Result<Self> {
+        Self::from_bytes(Bytes::copy_from_slice(bytes), format)
+    }
+
+    /// Open `source` as `format`, as [`open`](Self::open) does, without
+    /// copying it.
+    pub(crate) fn from_bytes(source: Bytes, format: AudioFormat) -> Result<Self> {
         if !format.can_decode() {
             return Err(Error::capability_unavailable(format!(
                 "no codec for {format:?} in this build"
             )));
         }
-        let source = Bytes::copy_from_slice(bytes);
         Self::validate(&source, format)?;
         Ok(Self::wrap(source, format))
     }
@@ -158,70 +159,6 @@ impl AudioBuffer {
         }
     }
 
-    /// Remove every tag block the clip carries beside its samples, in place.
-    ///
-    /// That is the ID3, APE, and Lyrics3 tags of an MP3, and every chunk of a
-    /// WAV but its format and sample data. Returns what was removed.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorKind::MalformedInput`] if a tag block overruns the container.
-    ///
-    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-    pub fn strip_metadata(&mut self) -> Result<StrippedTags> {
-        let untagged = Self::strip(&self.source, self.format)?;
-        let stripped = StrippedTags {
-            tags: untagged.tags,
-            padding: untagged.padding,
-        };
-        if stripped != StrippedTags::default() {
-            self.source = Bytes::from(untagged.bytes);
-        }
-        Ok(stripped)
-    }
-
-    /// Whether the `format` clip `bytes` carries a tag block [`strip_metadata`]
-    /// would remove.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorKind::MalformedInput`] if a tag block overruns the container.
-    ///
-    /// [`strip_metadata`]: Self::strip_metadata
-    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-    pub fn carries_metadata(bytes: &[u8], format: AudioFormat) -> Result<bool> {
-        let untagged = Self::strip(bytes, format)?;
-        Ok(untagged.tags + untagged.padding > 0)
-    }
-
-    /// The `format` clip `bytes` with every tag block removed.
-    fn strip(bytes: &[u8], format: AudioFormat) -> Result<Untagged> {
-        match format {
-            AudioFormat::Wav => {
-                #[cfg(feature = "wav")]
-                {
-                    strip_wav(bytes)
-                }
-                #[cfg(not(feature = "wav"))]
-                {
-                    let _ = bytes;
-                    unreachable!("a wav buffer requires the wav codec")
-                }
-            }
-            AudioFormat::Mp3 => {
-                #[cfg(feature = "mp3")]
-                {
-                    strip_mp3(bytes)
-                }
-                #[cfg(not(feature = "mp3"))]
-                {
-                    let _ = bytes;
-                    unreachable!("an mp3 buffer requires the mp3 codec")
-                }
-            }
-        }
-    }
-
     /// Stage a batch of redactions, appended to any already accumulated.
     ///
     /// They apply together on the next [`encode`]; staging does not decode the
@@ -283,26 +220,6 @@ impl AudioBuffer {
             }
         }
     }
-}
-
-/// A clip with its tag blocks removed: the remaining bytes, how many tag blocks
-/// were removed, and how many padding chunks.
-#[derive(Debug)]
-pub(crate) struct Untagged {
-    pub(crate) bytes: Vec<u8>,
-    pub(crate) tags: usize,
-    pub(crate) padding: usize,
-}
-
-/// What a tag strip removed from a clip: its tag blocks and padding chunks.
-///
-/// Padding is space a writer reserved, which can keep stale bytes.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct StrippedTags {
-    /// Tag blocks: ID3, APE, and Lyrics3 tags, and WAV metadata chunks.
-    pub tags: usize,
-    /// Padding chunks.
-    pub padding: usize,
 }
 
 #[cfg(all(test, feature = "wav"))]

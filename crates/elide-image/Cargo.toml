@@ -34,28 +34,30 @@ png = ["image/png"]
 ## The TIFF format: decode/encode and lossless metadata strip.
 tiff = ["image/tiff"]
 
-## EXIF metadata: read the privacy-relevant fields, strip them, and surface each
-## as a labelled metadata field so it flows through the same detect/audit
-## pipeline as a redacted text span. Pulls in `exifkit`; a bytes-only
-## consumer (pixel decode without metadata) needn't enable it.
+## EXIF metadata: strip an image's metadata down to what renders it, and read
+## and edit the privacy-relevant fields the `codec` surfaces. Pulls in
+## `exifkit`; a bytes-only consumer (pixel decode without metadata) needn't
+## enable it.
 exif = ["dep:exifkit"]
 
 ## Adapt the image formats to the `elide-codec` `Stream`/`Loader` contracts:
-## the per-format loaders (PNG, JPEG, TIFF), each decoding into a pixel stream
-## and an EXIF metadata stream, and their `*_format()` descriptors the format
-## registry assembles. Pulls `exif` (the metadata stream reads and edits EXIF
-## fields); needs at least one format feature (`png`/`jpeg`/`tiff`) to register
-## a pixel format.
-codec = ["dep:elide-codec", "exif"]
+## the per-format loaders (PNG, JPEG, TIFF), each decoding into a pixel stream,
+## and as the hidden-content policy keeps them, a properties stream of the
+## EXIF fields (a text segment per field) and a thumbnail stream, and their
+## `*_format()` descriptors the format registry assembles. Pulls `exif` (the
+## properties stream reads and edits EXIF fields) and `elide-codec`'s
+## `extract` (the field stream); needs at least one format feature
+## (`png`/`jpeg`/`tiff`) to register a pixel format.
+codec = ["dep:elide-codec", "elide-codec/extract", "exif"]
 
 ## Expose `fixtures`: build small in-memory image fixtures (a JPEG carrying a
 ## GPS EXIF tag) and inspect them, so a downstream crate can exercise the EXIF
 ## path without depending on `image`/`exifkit` itself. Implies `exif`.
 fixtures = ["exif", "jpeg", "png"]
 
-## Derive `serde::{Serialize, Deserialize}` on the metadata model, so a caller
-## can ship a metadata read across a boundary. Implies the same on elide-core's
-## image types the engine speaks in.
+## Derive `serde::{Serialize, Deserialize}` on the image modality's types, so a
+## caller can ship them across a boundary. Implies the same on elide-core's
+## types the engine speaks in.
 serde = ["dep:serde", "elide-core/serde"]
 
 ## Derive `schemars::JsonSchema` on the schema-relevant types (the image

@@ -26,6 +26,13 @@ the metadata segment is removed without recompressing the pixel data, so a
 stripped image is byte-faithful outside the metadata it drops, never degraded to
 erase a GPS tag.
 
+Behind the `codec` feature each format decodes into a document of streams: the
+pixels, and as the hidden-content policy keeps them, the image's properties (a
+text segment per privacy-relevant EXIF field, named by its tag and labelled
+with what it holds) and its EXIF thumbnail (an image of its own). Whatever the
+policy strips, and whatever no stream can surface (XMP, IPTC, comments, text
+chunks, maker notes, other previews), is removed at decode and recorded.
+
 ## Documentation
 
 See [`docs/`](../../docs/) for architecture, security, and API documentation.

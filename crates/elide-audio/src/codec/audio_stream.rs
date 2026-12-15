@@ -1,5 +1,4 @@
-//! [`AudioStream`]: the clip body part — streams the whole clip as one chunk,
-//! accumulates redactions, and re-encodes on demand.
+//! [`AudioStream`]: the clip body part, streamed as one chunk.
 
 use elide_codec::{FormatId, Stream};
 use elide_core::modality::{Chunk, DataReader, DataWriter};
@@ -65,11 +64,10 @@ impl AudioStream {
 
 impl Stream<Audio> for AudioStream {
     fn chunks(&self) -> Result<Vec<Chunk<Audio>>> {
-        Ok(vec![Chunk {
-            location: AudioLocation::from_millis(0, self.duration_ms),
-            data: AudioData::new(self.clip.encode()?, self.clip.format()),
-            hints: Vec::new(),
-        }])
+        Ok(vec![Chunk::new(
+            AudioLocation::from_millis(0, self.duration_ms),
+            AudioData::new(self.clip.encode()?, self.clip.format()),
+        )])
     }
 }
 

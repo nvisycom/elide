@@ -90,6 +90,17 @@ pub fn jpeg_with_tags(gps: bool, tags: &[(&str, &str)]) -> Bytes {
     Bytes::from(write(&exif, &bytes))
 }
 
+/// A small JPEG whose EXIF carries an artist and a JPEG thumbnail.
+#[must_use]
+pub fn jpeg_with_thumbnail() -> Bytes {
+    let bytes = solid(4, 4, image::ImageFormat::Jpeg);
+    let mut exif = Exif::new();
+    exif.set(tag::ARTIST, "Jane Roe")
+        .expect("set exif fixture tag");
+    exif.set_thumbnail(Some(solid(2, 2, image::ImageFormat::Jpeg)));
+    Bytes::from(write(&exif, &bytes))
+}
+
 /// The EXIF `ImageDescription` that `jpeg` carries, if any, for assertions.
 #[must_use]
 pub fn description(jpeg: &[u8]) -> Option<String> {

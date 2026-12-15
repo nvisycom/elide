@@ -1,38 +1,47 @@
 //! Codec adapters for images: the PNG, JPEG, and TIFF formats.
 //!
 //! Each raster format decodes into a [`Document`]: the pixel [`Stream`] (the
-//! decoded image, redacted in place and re-encoded) and, when the
-//! hidden-content policy treats metadata as content, the `#exif` stream (the
-//! surfaced EXIF fields, as the `Metadata` modality). Both edit one shared
-//! buffer, which the native document encodes once. The three formats differ
-//! only in their id and lookup keys (the `impl_image_handler!` macro); the
-//! shared decode-redact-recompose body is `ImageDocumentLoader`, split across
-//! `image_loader` (decode into parts), `image_state` (the shared decoded
-//! buffer), `image_stream` (the pixel body part), `exif_stream` (the metadata
-//! part), and `image_document` (encoding the buffer).
+//! decoded image, redacted in place and re-encoded), and, as the resolved
+//! hidden-content policy keeps them, the `#exif` stream (the image's
+//! properties: a text segment per surfaced EXIF field) and the `#thumbnail`
+//! stream (the EXIF thumbnail's pixels). The native document encodes the
+//! pixels once, with the redacted fields and thumbnail written into their
+//! metadata. The three formats differ only in their id, lookup keys, and the
+//! classes they surface (the `impl_image_handler!` macro); the shared
+//! decode-redact-recompose body is `ImageDocumentLoader`, split across
+//! `image_loader` (decode into parts), `image_stream` (a pixel part),
+//! `properties` (the properties part), and `image_document` (encoding the
+//! image).
 //!
 //! [`Document`]: elide_codec::Document
 //! [`Stream`]: elide_codec::Stream
 
 mod macros;
 
-mod exif_stream;
 mod image_document;
 mod image_loader;
-mod image_state;
 mod image_stream;
 #[cfg(feature = "jpeg")]
 mod jpeg_handler;
 #[cfg(feature = "png")]
 mod png_handler;
+mod properties;
 #[cfg(feature = "tiff")]
 mod tiff_handler;
 
-/// The `#exif` part id: the image's surfaced EXIF fields, as `Metadata`.
+/// The `#exif` part id: the image's properties, a text segment per surfaced
+/// EXIF field.
 const EXIF_PART_ID: &str = "#exif";
 
 /// The pixel body part id: the decoded (redacted) image.
 const PIXEL_PART_ID: &str = "pixels";
+
+/// The `#thumbnail` part id: the EXIF thumbnail's pixels.
+const THUMBNAIL_PART_ID: &str = "#thumbnail";
+
+/// The JPEG format's id, which names the JPEG format and every `#thumbnail`
+/// stream, an EXIF thumbnail being a JPEG whatever its host's format.
+const JPEG_FORMAT_ID: &str = "elide.image.jpeg";
 
 #[cfg(feature = "jpeg")]
 pub use self::jpeg_handler::format as jpeg_format;
@@ -40,3 +49,18 @@ pub use self::jpeg_handler::format as jpeg_format;
 pub use self::png_handler::format as png_format;
 #[cfg(feature = "tiff")]
 pub use self::tiff_handler::format as tiff_format;
+
+#[cfg(all(test, feature = "png", not(feature = "jpeg")))]
+mod tests {
+    use elide_core::content::ContentClass;
+
+    /// Without the JPEG decoder an EXIF thumbnail never opens, so a PNG does
+    /// not declare it.
+    #[test]
+    fn without_the_jpeg_decoder_no_thumbnail_is_surfaced() {
+        assert_eq!(
+            super::png_format().surfaces(),
+            [ContentClass::Body, ContentClass::Properties]
+        );
+    }
+}
