@@ -1275,7 +1275,6 @@ mod tests {
             back.parts().stripped().collect::<Vec<_>>(),
             applied.parts().stripped().collect::<Vec<_>>()
         );
-        assert_eq!(back.certificate(), applied.certificate());
 
         let tampered = json.replace("\"count\":3", "\"count\":1");
         assert_ne!(tampered, json);

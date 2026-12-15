@@ -5,7 +5,7 @@ use std::{fmt, iter};
 use uuid::Uuid;
 
 use super::{Entity, EntityCoRef, LabelRef};
-use crate::audit::{AuditEventView, AuditLog};
+use crate::audit::{AuditEventView, AuditLog, Visibility};
 use crate::content::ContentClass;
 use crate::modality::Modality;
 use crate::primitive::Confidence;
@@ -23,7 +23,6 @@ use crate::primitive::Confidence;
 pub struct EntityView<'a> {
     id: Uuid,
     label: &'a LabelRef,
-    class: Option<ContentClass>,
     confidence: Confidence,
     coref: Option<&'a EntityCoRef>,
     dropped: bool,
@@ -39,6 +38,12 @@ trait Trail: Send + Sync {
     fn event(&self, index: usize) -> AuditEventView<'_>;
     /// The index of the first parent of the event at `index`.
     fn first_parent(&self, index: usize) -> Option<usize>;
+    /// The class of hidden content the entity is, as [`Entity::class`]
+    /// reads it.
+    fn class(&self) -> Option<ContentClass>;
+    /// What redaction's output does with the entity, as
+    /// [`AuditLog::visibility`] reads it.
+    fn visibility(&self) -> Visibility<'_>;
 }
 
 impl<M: Modality> Trail for AuditLog<M> {
@@ -53,6 +58,14 @@ impl<M: Modality> Trail for AuditLog<M> {
     fn first_parent(&self, index: usize) -> Option<usize> {
         AuditLog::first_parent(self, index)
     }
+
+    fn class(&self) -> Option<ContentClass> {
+        self.flagged().map(|flagged| flagged.class)
+    }
+
+    fn visibility(&self) -> Visibility<'_> {
+        AuditLog::visibility(self)
+    }
 }
 
 impl<M: Modality> Entity<M> {
@@ -62,7 +75,6 @@ impl<M: Modality> Entity<M> {
         EntityView {
             id: self.id(),
             label: self.label(),
-            class: self.class(),
             confidence: self.confidence(),
             coref: self.coref(),
             dropped: self.is_dropped(),
@@ -89,7 +101,7 @@ impl<'a> EntityView<'a> {
     /// as [`Entity::class`] reads it.
     #[must_use]
     pub fn class(&self) -> Option<ContentClass> {
-        self.class
+        self.trail.class()
     }
 
     /// The entity's confidence.
@@ -116,6 +128,13 @@ impl<'a> EntityView<'a> {
     #[must_use]
     pub fn is_suppressed(&self) -> bool {
         self.suppressed
+    }
+
+    /// What redaction's output does with the entity, as
+    /// [`AuditLog::visibility`] reads it.
+    #[must_use]
+    pub fn visibility(&self) -> Visibility<'a> {
+        self.trail.visibility()
     }
 
     /// The events of the entity's audit trail, in the order they were recorded.
@@ -151,7 +170,7 @@ impl fmt::Debug for EntityView<'_> {
         f.debug_struct("EntityView")
             .field("id", &self.id)
             .field("label", &self.label)
-            .field("class", &self.class)
+            .field("class", &self.class())
             .field("confidence", &self.confidence)
             .field("coref", &self.coref)
             .field("dropped", &self.dropped)

@@ -20,10 +20,9 @@ pub use elide_core::entity;
 #[doc(inline)]
 pub use elide_core::{Component, Error, ErrorKind, Result};
 // The orchestration engine: the `Orchestrator` at the root, and its reports,
-// reviews, certificates, and the schema that reads them back, each in its own
-// module.
+// reviews, and the schema that reads them back, each in its own module.
 #[doc(inline)]
-pub use elide_engine::{EraseFlagged, Orchestrator, PartId, certificate, report, review, schema};
+pub use elide_engine::{EraseFlagged, Orchestrator, PartId, report, review, schema};
 
 pub mod prelude;
 
@@ -76,7 +75,7 @@ mod book {
         Containers: "containers.md",
         HiddenContent: "hidden-content.md",
         Review: "review.md",
-        Certificates: "certificates.md",
+        AppliedReports: "applied-reports.md",
         Metadata: "metadata.md",
         Images: "images.md",
         Audio: "audio.md",

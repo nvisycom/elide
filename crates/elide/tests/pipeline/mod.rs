@@ -2,8 +2,8 @@
 #![allow(dead_code)]
 
 mod analyze;
+mod applied;
 mod audit;
-mod certificate;
 mod context;
 mod nested;
 mod pick;

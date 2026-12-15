@@ -3,7 +3,7 @@
 use super::detection::Dropped;
 use super::redaction::{Redacted, Selected};
 use super::review::ManualIntent;
-use super::{AuditEvent, AuditKind, AuditLog, Standing};
+use super::{AuditEvent, AuditKind, AuditLog, Standing, Visibility};
 use crate::modality::Modality;
 use crate::primitive::Confidence;
 
@@ -132,6 +132,42 @@ impl<M: Modality> AuditLog<M> {
             },
             _ => None,
         })
+    }
+
+    /// What redaction's output does with this entity.
+    ///
+    /// Detection's drop and a reviewer's suppression leave it as it was.
+    /// Otherwise it is withheld when a redaction applied its current
+    /// [`selection`] and that leaves less than the original exposed; a
+    /// redaction of an earlier selection, which a later decision to keep it
+    /// superseded, hides nothing. Else it is kept by its selection, or
+    /// unchosen when it has none.
+    ///
+    /// [`selection`]: Self::selection
+    pub fn visibility(&self) -> Visibility<'_> {
+        match self.standing() {
+            Some(Standing::Dropped) => return Visibility::Dropped,
+            Some(Standing::Suppressed) => return Visibility::Suppressed,
+            Some(Standing::Confirmed) | None => {}
+        }
+        let picked = self.selection_event().and_then(|event| match &event.kind {
+            AuditKind::Selected(selection) => Some((event.hash(), selection)),
+            _ => None,
+        });
+        let Some((picked, selection)) = picked else {
+            return Visibility::Unchosen;
+        };
+        match self.redaction() {
+            Some(redaction)
+                if redaction.selection == picked && redaction.leak_profile.withholds() =>
+            {
+                Visibility::Withheld {
+                    selection,
+                    leak_profile: redaction.leak_profile,
+                }
+            }
+            _ => Visibility::Kept { selection },
+        }
     }
 
     /// Why detection left this entity out, when it did: the [`Dropped`] event

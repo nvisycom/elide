@@ -24,9 +24,11 @@ mod standing;
 #[cfg(test)]
 mod tests;
 mod verify;
+mod visibility;
 
 pub use self::digest::AuditDigest;
 pub use self::event::{Actor, AuditEvent, AuditEventView, AuditKind, AuditKindTag};
 pub use self::hash::{AuditHash, AuditHasher};
 pub use self::log::AuditLog;
 pub use self::standing::Standing;
+pub use self::visibility::Visibility;

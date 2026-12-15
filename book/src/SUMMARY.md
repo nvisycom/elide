@@ -28,7 +28,7 @@
 - [Formats](formats.md)
 - [Containers](containers.md)
 - [Reviewing before redacting](review.md)
-- [Certificates](certificates.md)
+- [Applied reports](applied-reports.md)
 - [Hidden content](hidden-content.md)
 - [Properties](metadata.md)
 

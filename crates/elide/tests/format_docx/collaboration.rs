@@ -157,11 +157,10 @@ async fn a_plain_orchestrator_still_erases_what_is_flagged() {
     assert!(!comments.contains("Check with legal"), "{comments}");
 }
 
-/// The certificate counts what was stripped by item and names no part: the
-/// comments part is gone from the output, so its name stays with the issuer's
-/// report.
+/// The applied report counts the comments stripped, by the part they were
+/// stripped from, though that part is gone from the output.
 #[tokio::test]
-async fn a_certificate_counts_what_was_stripped_by_item_alone() {
+async fn the_applied_report_counts_the_comments_stripped() {
     let registry = FormatRegistry::with_builtin();
     let orchestrator = Orchestrator::new()
         .with_registry(registry.clone())
@@ -191,19 +190,5 @@ async fn a_certificate_counts_what_was_stripped_by_item_alone() {
         .map(|item| item.count)
         .sum();
 
-    let certificate = applied.certificate();
-    let comments: Vec<_> = certificate
-        .stripped
-        .iter()
-        .filter(|counted| counted.class == ContentClass::Comment)
-        .collect();
-    let [comments] = comments.as_slice() else {
-        panic!("one count of comments: {:?}", certificate.stripped);
-    };
-    assert_eq!(comments.count, reported);
-
-    let json = serde_json::to_string(&certificate).expect("a certificate serializes");
-    for part in &parts {
-        assert!(!json.contains(part.as_str()), "{part} named in {json}");
-    }
+    assert!(reported > 0, "no comment was counted as stripped");
 }

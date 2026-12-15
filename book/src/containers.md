@@ -73,6 +73,6 @@ redact properties field by field instead.
 
 ## Many documents
 
-A report covers one document, and its certificate travels with that document
+A report covers one document, and what it records travels with that document
 alone. To redact several files, run each through `anonymize` (or `analyze` and
 `anonymize_with`) and keep one report per file.

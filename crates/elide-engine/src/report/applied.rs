@@ -10,7 +10,6 @@ use uuid::Uuid;
 use super::coverage::Analyzed;
 use super::detected::Report;
 use super::parts::Parts;
-use crate::certificate::Certificate;
 use crate::schema::digest;
 
 /// A [`Report`] applied to its document: the record of what was redacted.
@@ -96,17 +95,5 @@ impl AppliedReport {
     #[must_use]
     pub fn analyzed(&self) -> &[Analyzed] {
         self.0.analyzed()
-    }
-
-    /// The record's [`Certificate`]: what it withheld from its document, and
-    /// why.
-    pub fn certificate(&self) -> Certificate {
-        let mut certificate = Certificate::new(self);
-        for (id, part) in &self.0.parts {
-            part.entities.certify(id, &mut certificate);
-        }
-        certificate.strip(self.parts().stripped());
-        certificate.decisions.sort_by_key(|decision| decision.at);
-        certificate
     }
 }

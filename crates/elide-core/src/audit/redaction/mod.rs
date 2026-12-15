@@ -113,7 +113,7 @@ impl Selected {
         It names the selection event it carried out by that event's hash, so which \
         operator ran and why are read from the selection. Its leak profile is the \
         treatment that ran, which can leak less than the selection's when the \
-        operator fell back. `location` is where the operator wrote: the entity's \
+        operator has a fallback. `location` is where the operator wrote: the entity's \
         location, with a mark resolved to the span it covers."
     )
 )]

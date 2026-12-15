@@ -5,7 +5,7 @@ person check its work: drop a false positive, add something it missed. The
 orchestrator splits a redaction in two for this. `analyze` finds entities
 and returns a `Report`; `anonymize_with` applies a report. Between them, a
 reviewer's decisions arrive as a `Review`, which `review` applies, and the
-[certificate](certificates.md) of the applied report records each of them.
+[applied report](applied-reports.md) records each of them.
 
 ```rust,no_run
 use elide::redaction::Attribution;
@@ -53,10 +53,11 @@ review
 // policy accepts them all, or none.
 orchestrator.review(&mut report, &review, "reviewer-7")?;
 
-// The applied report carries each entity's trail, every decision included,
-// and its certificate shows them.
+// The applied report carries each entity's trail, every decision included.
 let applied = orchestrator.anonymize_with(&mut document, report).await?;
-println!("{:?}", applied.certificate());
+for found in applied.parts().entities() {
+    println!("{}: {:?}", found.entity().id(), found.entity().visibility());
+}
 # Ok(())
 # }
 ```
@@ -97,11 +98,11 @@ location a relocation moved the entity to, the region a verdict covered.
 A human decision is never mistaken for an automatic one, and the trail says
 what the entity became.
 
-A reason is disclosed as written: the [certificate](certificates.md) handed out
-with the redacted document carries it beside each decision. Name the rule or
-the justification ("public company address", "consent on file"), never the
-value it is about, which would undo the redaction for whoever receives the
-certificate. Afterwards, `suppressed` and `unsuppressed` on a part
+A reason is recorded as written, beside each decision, and what a deployment
+[hands out](applied-reports.md#what-to-hand-out) with the redacted document may
+show it. Name the rule or the justification ("public company address", "consent
+on file"), never the value it is about, which would undo the redaction for
+whoever reads it. Afterwards, `suppressed` and `unsuppressed` on a part
 list which entities redaction leaves alone and which it considers.
 
 When the report is applied, each mark resolves to the span of text it covers,
