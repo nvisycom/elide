@@ -24,7 +24,8 @@ use elide_format::FormatRegistry;
 use elide_redaction::Anonymizer;
 
 pub use self::part_id::PartId;
-use self::pipeline::{ErasedPipeline, ModalityPipeline, metadata};
+pub use self::pipeline::EraseFlagged;
+use self::pipeline::{ErasedPipeline, ModalityPipeline};
 use self::report::{
     AnalyzedDocument, AppliedReport, Artifacts, Coverage, Report, Seen, WalkRecord,
 };
@@ -47,16 +48,16 @@ use self::traversal::{Analyze, Read, Redact, Walk};
 /// Holds the [`FormatRegistry`] used to decode each container part and an
 /// erased pipeline per modality, keyed by the modality's [`TypeId`].
 ///
-/// Every orchestrator drives [`Metadata`] without being configured: a field's
-/// format labels it, so each surfaced field the scope's catalog declares (every
-/// one, under [`Disposition::FlagEverything`]) is detected, and erased unless
-/// [`with_anonymizer`] sets another treatment. Under `FlagEverything` for
-/// collaboration, each comment, author, and tracked deletion a format labels is
-/// an entity too, so every orchestrator also drives text, with no recognizers
-/// until [`with_analyzer`] or [`with_modality`] sets some. Every pipeline's
-/// anonymizer ends in a rule erasing flagged hidden content its own rules do
-/// not cover, so a flagged item is redacted unless a caller rule (a [`Keep`],
-/// say) matches it first.
+/// Hidden content a document's policy keeps is a stream, or segments, of its
+/// class: a document's properties, its comments, a message's transport trace.
+/// Under [`ContentDisposition::Flag`] every segment of the class is an entity; under
+/// [`ContentDisposition::Scan`] each segment whose label (an author field is a
+/// person) the scope's catalog declares is one. Such content is mostly text,
+/// so every orchestrator drives text without being configured, with no
+/// recognizers until [`with_analyzer`] or [`with_modality`] sets some. Every
+/// pipeline's anonymizer ends in a rule erasing flagged hidden content its own
+/// rules do not cover, so a flagged segment is redacted unless a caller rule (a
+/// [`Keep`], say) matches it first.
 ///
 /// [`with_modality`]: Orchestrator::with_modality
 /// [`with_registry`]: Orchestrator::with_registry
@@ -66,8 +67,8 @@ use self::traversal::{Analyze, Read, Redact, Walk};
 /// [`with_anonymizer`]: Orchestrator::with_anonymizer
 /// [`with_analyzer`]: Orchestrator::with_analyzer
 /// [`Keep`]: elide_redaction::operators::Keep
-/// [`Metadata`]: elide_core::modality::metadata::Metadata
-/// [`Disposition::FlagEverything`]: elide_core::redaction::Disposition::FlagEverything
+/// [`ContentDisposition::Flag`]: elide_core::content::ContentDisposition::Flag
+/// [`ContentDisposition::Scan`]: elide_core::content::ContentDisposition::Scan
 pub struct Orchestrator {
     registry: FormatRegistry,
     pipelines: HashMap<TypeId, Box<dyn ErasedPipeline>>,
@@ -87,7 +88,6 @@ impl Default for Orchestrator {
             scope: Scope::default(),
             review_policy: Arc::new(|_: &ProposedEdit<'_>| Ok(())),
         };
-        orchestrator.insert_pipeline(metadata::pipeline());
         orchestrator.insert_pipeline(ModalityPipeline::<Text>::new(
             Analyzer::new(),
             Anonymizer::new(),
@@ -97,15 +97,14 @@ impl Default for Orchestrator {
 }
 
 impl Orchestrator {
-    /// A new orchestrator: only the built-in [`Metadata`] pipeline and a
-    /// [`Text`] pipeline that detects nothing and erases only flagged hidden
-    /// content, an empty [`Scope`], and an empty [`FormatRegistry`] (so
+    /// A new orchestrator: only a [`Text`] pipeline that detects nothing and
+    /// erases only flagged hidden content, an empty [`Scope`], and an empty
+    /// [`FormatRegistry`] (so
     /// container parts do not decode until one is supplied via
     /// [`with_registry`]).
     ///
     /// [`with_registry`]: Self::with_registry
     /// [`Text`]: elide_core::modality::text::Text
-    /// [`Metadata`]: elide_core::modality::metadata::Metadata
     pub fn new() -> Self {
         Self::default()
     }
@@ -159,8 +158,9 @@ impl Orchestrator {
     ///
     /// A part that decodes to `M` is driven by this pipeline; parts of a
     /// modality with no registered pipeline pass through untouched.
-    /// Re-registering a modality replaces both halves. For [`Metadata`] the
-    /// halves add to the flagged fields rather than replace them.
+    /// Re-registering a modality replaces both halves; flagged hidden content
+    /// is selected whatever the halves are, and erased unless a rule of the
+    /// new anonymizer treats it.
     ///
     /// When a modality only ever detects *or* only ever redacts, register just
     /// the half it needs with [`with_analyzer`] / [`with_anonymizer`] instead,
@@ -173,7 +173,6 @@ impl Orchestrator {
     ///
     /// [`with_analyzer`]: Self::with_analyzer
     /// [`with_anonymizer`]: Self::with_anonymizer
-    /// [`Metadata`]: elide_core::modality::metadata::Metadata
     /// [name]: elide_core::modality::Modality::NAME
     #[must_use]
     pub fn with_modality<M>(mut self, analyzer: Analyzer<M>, anonymizer: Anonymizer<M>) -> Self
@@ -251,7 +250,7 @@ impl Orchestrator {
     /// keyed by `TypeId::of::<M>()`.
     fn modality_pipeline_mut<M>(&mut self) -> Option<&mut ModalityPipeline<M>>
     where
-        M: Modality,
+        M: EraseFlagged,
     {
         self.pipelines
             .get_mut(&TypeId::of::<M>())?
@@ -458,8 +457,8 @@ impl Orchestrator {
         let applied = visitor.applied;
         // A part the walk never reached (a hand-built or edited report naming a
         // part the document does not have) would leave its entities unredacted.
-        if let Some(id) = report.parts.iter().find_map(|(id, entities)| {
-            (!entities.is_empty() && !applied.contains(id)).then_some(id)
+        if let Some(id) = report.parts.iter().find_map(|(id, part)| {
+            (!part.entities.is_empty() && !applied.contains(id)).then_some(id)
         }) {
             return Err(Error::malformed(format!(
                 "report part `{id}` names no part of the document"
@@ -528,9 +527,9 @@ impl Orchestrator {
     /// [`Anonymizer::pick`]: elide_redaction::Anonymizer::pick
     /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub fn pick(&self, report: &mut Report) -> Result<()> {
-        for entities in report.parts.values_mut() {
-            if let Some(pipeline) = self.pipelines.get(&entities.modality()) {
-                pipeline.pick(entities.as_mut(), &self.scope)?;
+        for part in report.parts.values_mut() {
+            if let Some(pipeline) = self.pipelines.get(&part.entities.modality()) {
+                pipeline.pick(part.entities.as_mut(), &self.scope)?;
             }
         }
         Ok(())

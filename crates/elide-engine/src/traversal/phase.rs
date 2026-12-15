@@ -1,21 +1,22 @@
-//! The two [`PartVisitor`]s the part-walk drives: [`Analyze`] (batch the stream
-//! leaves, scatter findings, never fold) and [`Redact`] (apply each stream's
-//! report entry in place, fold changed blob children back, remove unreadable
-//! ones).
+//! The two [`PartVisitor`]s the part-walk drives: [`Analyze`] and [`Redact`].
+//!
+//! [`Analyze`] batches the stream leaves, scatters findings, and never folds.
+//! [`Redact`] applies each stream's report entry in place, folds changed blob
+//! children back, and removes unreadable ones.
 
 use std::collections::{HashMap, HashSet};
 
 use elide_codec::StreamMut;
+use elide_core::content::{ContentClass, EffectiveContentPolicy};
 use elide_core::modality::{DataReader, Modality};
 use elide_core::recognition::Scope;
-use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
 
 use super::{Child, Fold, PartVisitor};
 use crate::Orchestrator;
 use crate::part_id::PartId;
 use crate::pipeline::{BoxFuture, PartAnalysis, Seeded};
-use crate::report::{Artifacts, Coverage, ModalityTag, Report, Seen};
+use crate::report::{Artifacts, Coverage, ModalityTag, Report, ReportPart, Seen};
 
 /// The analysis phase: batch each level's streams through the pipeline for
 /// their modality and scatter the findings and enrichment artifact into the
@@ -43,7 +44,7 @@ impl PartVisitor for Analyze<'_> {
         &'a mut self,
         orchestrator: &'a Orchestrator,
         mut streams: Vec<(PartId, StreamMut<'a>)>,
-        policy: HiddenContentPolicy,
+        policy: EffectiveContentPolicy,
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async move {
             // Same-modality parts analyze together, so an OCR/STT enricher issues
@@ -66,6 +67,7 @@ impl PartVisitor for Analyze<'_> {
                 }
                 self.coverage.record(analyzed);
                 let (ids, handles): (Vec<PartId>, Vec<StreamMut<'_>>) = mine.into_iter().unzip();
+                let classes: Vec<ContentClass> = handles.iter().map(StreamMut::class).collect();
                 let mut parts: Vec<Seeded<'_, '_>> = ids
                     .iter()
                     .zip(handles)
@@ -80,15 +82,20 @@ impl PartVisitor for Analyze<'_> {
                 let analyses = pipeline
                     .analyze_streams(&mut parts, self.scope, policy)
                     .await?;
-                for (id, PartAnalysis { entities, artifact }) in ids.into_iter().zip(analyses) {
+                for ((id, class), PartAnalysis { entities, artifact }) in
+                    ids.into_iter().zip(classes).zip(analyses)
+                {
                     let tag = ModalityTag::of_group(entities.as_ref());
-                    self.report.parts.insert(id.clone(), entities);
+                    self.report
+                        .parts
+                        .insert(id.clone(), ReportPart { class, entities });
                     if let Some(artifact) = artifact {
                         self.artifacts.set_part(id, tag, artifact);
                     }
                 }
             }
-            // What no pipeline claimed passes through unanalyzed.
+            // What no pipeline claimed passes through unanalyzed; the walk has
+            // refused it if it held hidden content the policy keeps.
             for (id, stream) in streams {
                 self.coverage
                     .unanalyzed
@@ -126,12 +133,12 @@ impl PartVisitor for Redact<'_> {
         &'a mut self,
         orchestrator: &'a Orchestrator,
         streams: Vec<(PartId, StreamMut<'a>)>,
-        _policy: HiddenContentPolicy,
+        _policy: EffectiveContentPolicy,
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async move {
             let mut changed = false;
             for (part_id, mut handle) in streams {
-                let Some(entities) = self.report.parts.get_mut(&part_id) else {
+                let Some(ReportPart { entities, .. }) = self.report.parts.get_mut(&part_id) else {
                     continue;
                 };
                 // Nothing to apply is nothing lost, whatever the group's modality.
@@ -223,11 +230,13 @@ impl<'r, M: Modality> Read<'r, M> {
 }
 
 impl<M: Modality> PartVisitor for Read<'_, M> {
+    const GUARDS_KEPT_HIDDEN: bool = false;
+
     fn visit_streams<'a>(
         &'a mut self,
         _orchestrator: &'a Orchestrator,
         streams: Vec<(PartId, StreamMut<'a>)>,
-        _policy: HiddenContentPolicy,
+        _policy: EffectiveContentPolicy,
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async move {
             for (part_id, handle) in streams {

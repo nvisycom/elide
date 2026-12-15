@@ -1,5 +1,7 @@
-//! The orchestrator's part-tree traversal: one recursive walk both analysis and
-//! redaction drive, and the two phase visitors that drive it.
+//! The orchestrator's part-tree traversal, shared by analysis and redaction.
+//!
+//! It is one recursive walk both analysis and redaction drive, and the two
+//! phase visitors that drive it.
 //!
 //! A document is a tree: its streams are the leaves, and each of its [`Blob`]s
 //! decodes into a child document of its own. Analyzing and redacting walk that
@@ -18,7 +20,7 @@ mod walk;
 use elide_codec::content::ContentData;
 use elide_codec::{Document, StreamMut};
 use elide_core::Result;
-use elide_core::redaction::HiddenContentPolicy;
+use elide_core::content::EffectiveContentPolicy;
 
 pub(crate) use self::phase::{Analyze, Read, Redact};
 pub(crate) use self::walk::Walk;
@@ -45,6 +47,11 @@ pub(crate) const MAX_CONTAINER_DEPTH: usize = 8;
 /// Analysis and redaction each implement this over their own mutable state
 /// (report / artifacts); the walk itself is phase-agnostic.
 pub(crate) trait PartVisitor: Send {
+    /// Whether the walk refuses a stream no pipeline claims that holds hidden
+    /// content the policy keeps, which analysis or redaction would pass
+    /// through as it was. A read changes nothing, so it does not.
+    const GUARDS_KEPT_HIDDEN: bool = true;
+
     /// Handle a level's streams, each paired with its [`PartId`]. Analysis
     /// batches them into one provider round-trip and scatters the results;
     /// redaction applies each stream's report entry in place. Returns whether
@@ -55,7 +62,7 @@ pub(crate) trait PartVisitor: Send {
         &'a mut self,
         orchestrator: &'a Orchestrator,
         streams: Vec<(PartId, StreamMut<'a>)>,
-        policy: HiddenContentPolicy,
+        policy: EffectiveContentPolicy,
     ) -> BoxFuture<'a, Result<bool>>;
 
     /// How a blob's `child` folds back into its parent: kept as-is, replaced by

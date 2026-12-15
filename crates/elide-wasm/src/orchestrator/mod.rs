@@ -15,8 +15,8 @@ use wasm_bindgen::prelude::*;
 
 use self::entities::{read_matched, to_entities};
 pub use self::report::{
-    CharsetRead, CharsetSource, Entity, HiddenContent, HiddenContentKind, LeakProfile, Location,
-    Modality, Rect, Redaction, Rendered, Report, Source, Span, Stripped,
+    CharsetRead, CharsetSource, ContentCategory, ContentClass, Entity, LeakProfile, Location,
+    Modality, Rect, Redaction, Rendered, Report, Source, Span, Stripped, StrippedBy,
 };
 use crate::analyzer::{Analyzer, StageModality};
 use crate::anonymizer::Anonymizer;
@@ -70,8 +70,8 @@ impl Orchestrator {
     /// handles.
     ///
     /// Text, tabular, and audio each detect-and-redact their own decoded
-    /// content; image always scrubs the picture's EXIF metadata and, with an
-    /// OCR-enriched analyzer, also redacts matched pixel regions.
+    /// content; image always strips the picture's EXIF and other metadata
+    /// and, with an OCR-enriched analyzer, also redacts matched pixel regions.
     ///
     /// # Errors
     ///
@@ -197,8 +197,8 @@ async fn run(pipeline: &Orchestrator, bytes: Vec<u8>, hint: Option<String>) -> R
     let registry = FormatRegistry::with_builtin();
     let policy = HiddenContentPolicy::default();
     let mut document = match hint.as_deref().filter(|hint| !hint.is_empty()) {
-        Some(hint) => registry.decode(bytes, hint, policy).await?,
-        None => registry.decode_content(bytes.into(), policy).await?,
+        Some(hint) => registry.decode(bytes, hint, &policy).await?,
+        None => registry.decode_content(bytes.into(), &policy).await?,
     };
     // Detect, read what each entity matched while the document still holds
     // it, then redact.
@@ -213,9 +213,10 @@ async fn run(pipeline: &Orchestrator, bytes: Vec<u8>, hint: Option<String>) -> R
         .stripped()
         .map(|item| Stripped {
             part: item.part.segments().map(str::to_owned).collect(),
-            kind: item.content.kind().into(),
-            item: item.content.into(),
+            category: item.class.category().into(),
+            class: item.class.into(),
             count: item.count,
+            stripped_by: item.stripped_by.into(),
         })
         .collect();
 

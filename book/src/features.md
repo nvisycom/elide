@@ -1,8 +1,7 @@
 # Feature flags
 
 Always compiled in are the document pipeline (the `Orchestrator`, `Report`,
-review, and the `FormatRegistry`), serialization, the `Text` and `Metadata`
-modalities, and the operators with no dependency of their own. The rest is
+review, and the `FormatRegistry`), serialization, the `Text` modality, and the operators with no dependency of their own. The rest is
 behind features, so a build compiles only the recognizers, modalities,
 formats, and operators it uses. The defaults are `pattern`, `ner`, and `llm`;
 set `default-features = false` to drop them.
@@ -24,8 +23,9 @@ set `default-features = false` to drop them.
 
 ## Modalities
 
-Text and metadata (EXIF and document properties) are always available. The
-others come with their codecs, or on their own:
+Text, which also carries a document's properties and comments when they are
+kept, is always available. The others come with their codecs, or on their
+own:
 
 | Feature | Enables |
 |---|---|

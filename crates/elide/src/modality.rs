@@ -2,7 +2,7 @@
 //! audio.
 //!
 //! Re-exports the core modality vocabulary (the [`Modality`] trait, its
-//! [`Text`]/`Tabular`/`Metadata` markers, [`Chunk`], the reader/writer traits,
+//! [`Text`]/`Tabular` markers, [`Chunk`], the reader/writer traits,
 //! …) from [`elide_core::modality`], plus the `image` and `audio` modalities
 //! from their own crates (`elide_image`, `elide_audio`, under the `image` /
 //! `audio` features) so the whole modality vocabulary reads as one namespace.

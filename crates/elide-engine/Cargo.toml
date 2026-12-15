@@ -42,10 +42,10 @@ schema = [
 
 ## The non-text modalities. A report can carry a group of any compiled-in
 ## modality, so these gate the matching arm of the `Report` JSON schema; `text`
-## and `metadata` are always available.
-image = ["dep:elide-image"]
-audio = ["dep:elide-audio"]
-tabular = ["elide-core/tabular"]
+## is always available.
+image = ["dep:elide-image", "elide-redaction/image"]
+audio = ["dep:elide-audio", "elide-redaction/audio"]
+tabular = ["elide-core/tabular", "elide-redaction/tabular"]
 
 [dependencies]
 # Internal crates

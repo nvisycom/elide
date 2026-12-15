@@ -133,12 +133,22 @@ sanitizing step, not only a parsing one.
 Each format rebuilds the document from an allowlist as it decodes it: an HTML
 element is copied only if it renders, an Office part only if the schema allows
 its elements where they sit, a PDF object only if it draws a page, links one, or
-is an attached file. Whatever is left out is recorded by what it is. Two
-categories, metadata and collaboration (comments, revisions, annotations), are
-the caller's choice through a hidden-content policy: drop them, keep them for
-detection to scan as content, or flag every field so redaction decides it. The
-rest, scripts and other active content above all, is always removed. Detection
-therefore sees exactly what the redacted file will carry.
+is an attached file. What a format needs to render the content (an image's
+orientation, a page's size, a charset) is structure: always kept, never
+exposed.
+
+Every piece of content has a class, named by what it is rather than the format
+that carries it: `body`, `properties`, `comment`, `revision`, `script`,
+`thumbnail`, and so on, each in a category (`visible`, `metadata`,
+`collaboration`, `active`, ...). Visible content is always kept and scanned.
+For hidden content the caller chooses, per category or per class, through a
+hidden-content policy: strip it, keep it for detection to scan as content, or
+flag every item so redaction decides it. A format declares which classes it
+can keep and redact in place, and the policy is resolved against that before
+decode: what a format cannot keep, and anything that runs, signs, or no format
+reads, is stripped whatever was asked, and the report says why. Whatever is
+stripped is recorded by its class. Detection therefore sees exactly what the
+redacted file will carry.
 
 The boundary is checked again on the way out. Before encoded bytes are
 returned, the format validates them: they must hold no hidden content the
@@ -168,11 +178,13 @@ of parts for an Office file, an object graph for a PDF, a single buffer for a
 plain-text file. It owns the streams and knows how to write the document back
 into native bytes, and how to check the result.
 
-A **stream** is one modality's redactable content: a text body, a table's
-cells, an image's pixels, an audio clip, a document's metadata fields. A plain
-text file is one stream; a workbook is its cells as a tabular stream and its
-comments and drawings as a text stream; an image is its pixels, plus its
-metadata as a stream of its own when the policy keeps metadata for redaction.
+A **stream** is one modality's redactable content of one class: a text body, a
+table's cells, an image's pixels, an audio clip, a document's properties. A
+plain text file is one stream; a workbook is its cells as a tabular stream and
+its comments and drawings as a text stream; an image is its pixels, plus its
+properties as a text stream of their own when the policy keeps them. A stream
+says what its content is (its class), and each of its segments may say so for
+itself: a comment inside a body, a tracked deletion.
 Each stream has a document-local id and is typed by its modality: the document
 lends its streams type-erased, and a caller refines one into a stream of a
 concrete modality, so a routine written for text cannot receive an image by
@@ -198,9 +210,12 @@ A stream exposes five capabilities:
    a passage of text, a cell, an image frame, a clip. The chunks are
    materialized when the document is decoded, so reading them never re-parses
    the source.
-2. **Flagging.** The stream lists the hidden content it keeps and its format
-   labels (metadata fields, comments and their authors, tracked deletions),
-   so a policy that flags hidden content can have each item decided on its own.
+2. **Classifying.** The stream says what its content is, and each chunk is a
+   segment that may carry the id its format names it by (`dc:creator`,
+   `GPSLatitude`), a label saying what the whole segment is (an author field
+   is a person), and a class of its own. A policy that flags a class makes each
+   of its segments an entity; one that scans it makes an entity of each
+   labelled segment the request's catalog declares.
 3. **Random-access reading.** Given a location, the stream returns the data at
    it, for stages that revisit units out of order: a review that shows what an
    entity covers, an operator that reads the value it replaces.
@@ -218,7 +233,9 @@ write itself out as one file.
 
 A modality ties together three things: the data a chunk carries, the location
 that addresses it, and the replacement that redaction writes. The toolkit
-defines five modalities:
+defines four, each a shape rather than a meaning: what content is belongs to
+its class, so a document's properties, a comment, and body text are all
+text:
 
 ```
 modality   data            location             replacement
@@ -228,7 +245,6 @@ tabular  | text payload  | row/column + span  | replace / cover / remove,
          |               |                    | drop row / drop column
 image    | pixel buffer  | bounding box       | blur / pixelate / cover
 audio    | sample stream | time span (ms)     | beep / cover / remove
-metadata | field value   | out-of-band key    | remove / cover / replace
 ```
 
 Text addresses a span within the decoded payload; a span read off a rendered
@@ -240,14 +256,11 @@ span. Image addresses a rectangle in pixel space and replaces it by compositing
 a blur, a pixelation, or a solid block. Audio addresses a half-open interval of
 time and replaces it with a tone, silence, or a cut.
 
-Metadata is the odd modality of the five: its subjects are not spans within the
-decoded content but a document's named out-of-band fields, a photo's EXIF tags
-or a Word document's core properties, each a `key -> value` pair that can name a
-person, place, device, or time just as content can. A field is addressed by its
-key rather than a spatial or temporal coordinate. The *source* of a field is not
-a modality distinction: EXIF and document properties are one metadata modality,
-told apart by the document they belong to, and each format reads and writes its
-own metadata within its single encode.
+A document's named fields (a photo's EXIF tags, a Word document's core
+properties, an HTML page's `<meta>` fields, a PDF's document information) are
+text too: a text stream of class `properties`, one segment per field, named by
+its key and labelled by what it holds. A field redacted whole is removed from
+the file; one redacted in part keeps the rest of its value.
 
 ## 8. The Decode-Redact-Encode Loop
 

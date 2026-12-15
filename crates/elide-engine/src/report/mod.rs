@@ -35,11 +35,12 @@ pub(crate) use self::artifacts::ModalityTag;
 pub use self::coverage::Analyzed;
 pub(crate) use self::coverage::Coverage;
 pub use self::detected::Report;
+pub(crate) use self::detected::ReportPart;
 pub(crate) use self::group::{ArtifactGroup, EntityGroup, ErasedEntity, ErasedGroup, GroupItem};
 pub use self::part::Part;
 pub use self::parts::{PartEntity, Parts};
 pub use self::walk::{CharsetItem, StrippedItem};
-pub(crate) use self::walk::{CharsetRecord, Kinded, Seen, StrippedRecord, WalkRecord};
+pub(crate) use self::walk::{CharsetRecord, Classed, Seen, StrippedRecord, WalkRecord};
 
 /// The result of an analysis: its findings and the enrichment behind them.
 ///
@@ -83,6 +84,23 @@ pub(crate) mod test_support {
         let included = Included::new("reviewer", LabelRef::new(label), location);
         Entity::new(Confidence::MAX, included)
     }
+
+    /// A text-shaped modality with nothing to enrich: any second modality a
+    /// third party registers beside text.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+    pub(crate) struct Keyed;
+
+    impl elide_core::modality::Modality for Keyed {
+        type Artifact = elide_core::modality::NoArtifact;
+        type Data = elide_core::modality::text::TextData;
+        type Location = elide_core::modality::text::TextLocation;
+        type Replacement = elide_core::modality::text::TextReplacement;
+
+        const NAME: &'static str = "keyed";
+    }
+
+    impl crate::EraseFlagged for Keyed {}
 
     /// The [`PartId`] of the document's own content.
     pub(crate) fn doc() -> PartId {

@@ -57,7 +57,7 @@ async fn main() -> Result<()> {
 
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(input, "txt", HiddenContentPolicy::default())
+        .decode(input, "txt", &HiddenContentPolicy::default())
         .await?;
 
     let analyzer = Analyzer::<Text>::new()

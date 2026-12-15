@@ -1,5 +1,6 @@
-//! [`Analyzed`]: how far an analysis reached into a document, which the report
-//! records for its issuer.
+//! [`Analyzed`]: how far an analysis reached into a document.
+//!
+//! The report records it for its issuer.
 
 use std::collections::BTreeMap;
 
@@ -15,8 +16,8 @@ use crate::PartId;
 /// A modality analyzed, with the recognizers and enrichers that ran over it.
 ///
 /// A modality with no recognizer had nothing search its parts for the labels in
-/// scope; what its format labels as hidden content (a metadata field, a comment
-/// under `FlagEverything`) is still found, as the policy says.
+/// scope; hidden content the policy flags (a document property, a comment) is
+/// still found, as the policy says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, AuditHash)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[cfg_attr(
@@ -25,8 +26,8 @@ use crate::PartId;
         description = "A modality analyzed, with the recognizers and enrichers that ran over it.\n\
         \n\
         A modality with no recognizer had nothing search its parts for the labels in \
-        scope; what its format labels as hidden content (a metadata field, a comment \
-        under `flag_everything`) is still found, as the policy says."
+        scope; hidden content the policy flags (a document property, a comment) is \
+        still found, as the policy says."
     )
 )]
 pub struct Analyzed {

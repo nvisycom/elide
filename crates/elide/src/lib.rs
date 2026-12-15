@@ -3,6 +3,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod backend;
+pub mod content;
 pub mod detection;
 pub mod enrichment;
 pub mod modality;
@@ -22,7 +23,7 @@ pub use elide_core::{Component, Error, ErrorKind, Result};
 // reviews, certificates, and the schema that reads them back, each in its own
 // module.
 #[doc(inline)]
-pub use elide_engine::{Orchestrator, PartId, certificate, report, review, schema};
+pub use elide_engine::{EraseFlagged, Orchestrator, PartId, certificate, report, review, schema};
 
 pub mod prelude;
 

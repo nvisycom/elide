@@ -1,32 +1,32 @@
-//! The hidden content a certificate shows stripped, counted by item.
+//! The content a certificate shows stripped, counted by class.
 
 #[cfg(feature = "schema")]
 use std::borrow::Cow;
 
-use elide_core::redaction::HiddenContent;
 #[cfg(feature = "schema")]
-use elide_core::redaction::HiddenContentKind;
+use elide_core::content::ContentCategory;
+use elide_core::content::ContentClass;
 #[cfg(feature = "schema")]
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::report::Kinded;
+use crate::report::Classed;
 #[cfg(doc)]
 use crate::report::StrippedItem;
 
-/// How much of one kind of hidden content was stripped.
+/// How many items of one class of content were stripped.
 ///
-/// It serializes as `{ kind, item, count }`, the item's [kind] beside it, as
-/// the report's [`StrippedItem`] does, but with no part: the certificate names
-/// only parts its recipient can already see.
+/// It serializes as `{ category, class, count }`, the class's [category]
+/// beside it, as the report's [`StrippedItem`] does, but with no part: the
+/// certificate names only parts its recipient can already see.
 ///
-/// [kind]: HiddenContent::kind
+/// [category]: ContentClass::category
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stripped {
-    /// The item stripped.
-    pub content: HiddenContent,
-    /// How many were stripped, across every part.
+    /// The class stripped.
+    pub class: ContentClass,
+    /// How many items were stripped, across every part.
     pub count: usize,
 }
 
@@ -35,11 +35,11 @@ impl Serialize for Stripped {
         #[derive(Serialize)]
         struct Wire {
             #[serde(flatten)]
-            item: Kinded,
+            class: Classed,
             count: usize,
         }
         Wire {
-            item: Kinded(self.content),
+            class: Classed(self.class),
             count: self.count,
         }
         .serialize(serializer)
@@ -47,24 +47,24 @@ impl Serialize for Stripped {
 }
 
 impl<'de> Deserialize<'de> for Stripped {
-    /// Deserialize from `{ kind, item, count }`, refusing a `kind` that is not
-    /// the item's, or a count of zero.
+    /// Deserialize from `{ category, class, count }`, refusing a `category`
+    /// that is not the class's, or a count of zero.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         struct Wire {
             #[serde(flatten)]
-            item: Kinded,
+            class: Classed,
             count: usize,
         }
         let wire = Wire::deserialize(deserializer)?;
         if wire.count == 0 {
             return Err(D::Error::custom(format!(
-                "stripped item `{:?}` has no count",
-                wire.item.0
+                "stripped class `{}` has no count",
+                wire.class.0
             )));
         }
         Ok(Self {
-            content: wire.item.0,
+            class: wire.class.0,
             count: wire.count,
         })
     }
@@ -84,11 +84,11 @@ impl JsonSchema for Stripped {
         json_schema!({
             "type": "object",
             "properties": {
-                "kind": generator.subschema_for::<HiddenContentKind>(),
-                "item": generator.subschema_for::<HiddenContent>(),
+                "category": generator.subschema_for::<ContentCategory>(),
+                "class": generator.subschema_for::<ContentClass>(),
                 "count": { "type": "integer", "minimum": 1 },
             },
-            "required": ["kind", "item", "count"],
+            "required": ["category", "class", "count"],
         })
     }
 }
@@ -101,13 +101,13 @@ mod tests {
 
     #[test]
     fn a_stripped_count_of_zero_is_refused() {
-        let zero = json!({ "kind": "collaboration", "item": "comment", "count": 0 });
+        let zero = json!({ "category": "collaboration", "class": "comment", "count": 0 });
         assert!(serde_json::from_value::<Stripped>(zero).is_err());
-        let one = json!({ "kind": "collaboration", "item": "comment", "count": 1 });
+        let one = json!({ "category": "collaboration", "class": "comment", "count": 1 });
         assert_eq!(
             serde_json::from_value::<Stripped>(one).unwrap(),
             Stripped {
-                content: HiddenContent::Comment,
+                class: ContentClass::Comment,
                 count: 1,
             }
         );

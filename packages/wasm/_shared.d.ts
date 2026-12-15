@@ -17,8 +17,9 @@ export type {
   LeakProfile,
   Report,
   Stripped,
-  HiddenContent,
-  HiddenContentKind,
+  ContentClass,
+  ContentCategory,
+  StrippedBy,
 } from "./dist/elide_wasm.js";
 
 /** The text modality: plain or structured text addressed by byte ranges. */
@@ -29,11 +30,8 @@ export type Tabular = "tabular";
 export type Image = "image";
 /** The audio modality: audio content addressed by time span. */
 export type Audio = "audio";
-/** The metadata modality: a document's named fields (e.g. EXIF), by key. */
-export type Metadata = "metadata";
-
-/** The modalities an analyzer stage can detect over (every modality but metadata). */
-export type StageModality = Exclude<Modality, Metadata>;
+/** The modalities an analyzer stage can detect over: every modality. */
+export type StageModality = Modality;
 
 // The brand sits in a contravariant (parameter) position, so a handle that
 // supports *more* modalities is assignable where *fewer* are required: a

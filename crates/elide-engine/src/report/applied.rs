@@ -1,9 +1,10 @@
-//! [`AppliedReport`]: a report once it has been applied to its document, the
-//! record of what was redacted.
+//! [`AppliedReport`]: a report once it has been applied to its document.
+//!
+//! It is the record of what was redacted.
 
 use elide_core::audit::AuditDigest;
+use elide_core::content::HiddenContentPolicy;
 use elide_core::entity::LabelRef;
-use elide_core::redaction::HiddenContentPolicy;
 use uuid::Uuid;
 
 use super::coverage::Analyzed;
@@ -63,9 +64,9 @@ impl AppliedReport {
         self.0.parts()
     }
 
-    /// The policy the document's hidden content was handled under.
+    /// The policy asked for the document's hidden content.
     #[must_use]
-    pub fn policy(&self) -> HiddenContentPolicy {
+    pub fn policy(&self) -> &HiddenContentPolicy {
         self.0.policy()
     }
 
@@ -101,8 +102,8 @@ impl AppliedReport {
     /// why.
     pub fn certificate(&self) -> Certificate {
         let mut certificate = Certificate::new(self);
-        for (id, entities) in &self.0.parts {
-            entities.certify(id, &mut certificate);
+        for (id, part) in &self.0.parts {
+            part.entities.certify(id, &mut certificate);
         }
         certificate.strip(self.parts().stripped());
         certificate.decisions.sort_by_key(|decision| decision.at);

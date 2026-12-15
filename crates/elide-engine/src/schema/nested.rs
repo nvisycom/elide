@@ -1,5 +1,7 @@
-//! [`StoredSeed`] and [`SchemaPending`]: how a [`Stored`] value nested in
-//! another is read under the [`Schema`] the outer one is read with.
+//! [`StoredSeed`] and [`SchemaPending`]: how a nested [`Stored`] value is read.
+//!
+//! A [`Stored`] value nested in another is read under the [`Schema`] the outer
+//! one is read with.
 
 use std::fmt;
 use std::marker::PhantomData;

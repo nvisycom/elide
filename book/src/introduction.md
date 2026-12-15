@@ -28,7 +28,7 @@ assert_eq!(*analysis.entities[0].label(), builtins::EMAIL_ADDRESS.to_ref());
 ## What Elide does for you
 
 - **One entity model across modalities**: a span of text, a cell, a region of
-  pixels, an interval of audio, a metadata field. A recognizer or operator
+  pixels, an interval of audio, a document property. A recognizer or operator
   written once serves every format.
 - **Several detection techniques at once**: regex, dictionary, and checksum
   patterns; named-entity models; LLMs and VLMs. Their findings are reconciled

@@ -3,12 +3,11 @@
 
 use elide_codec::Document;
 use elide_codec::mocks::{MOCK_EXT, encode_mock, mock_format};
+use elide_core::content::{ContentCategory, ContentClass, ContentDisposition, HiddenContentPolicy};
 use elide_core::entity::Entity;
 use elide_core::entity::builtins::EMAIL_ADDRESS;
-use elide_core::modality::metadata::Metadata;
 use elide_core::modality::text::{Text, TextLocation};
 use elide_core::modality::{Modality, NoArtifact};
-use elide_core::redaction::{Disposition, HiddenContentPolicy};
 use elide_core::{ErrorKind, Result};
 use elide_engine::report::Report;
 use elide_engine::{Orchestrator, PartId};
@@ -40,7 +39,7 @@ async fn setup() -> Result<(Orchestrator, Document)> {
         .decode(
             encode_mock("body text", &[]),
             MOCK_EXT,
-            HiddenContentPolicy::default(),
+            &HiddenContentPolicy::default(),
         )
         .await?;
     let orchestrator = Orchestrator::new().with_registry(registry);
@@ -80,24 +79,36 @@ async fn an_empty_part_that_cannot_be_applied_loses_nothing() -> Result<()> {
         .insert_part::<Unregistered>(PartId::root(), Vec::new())
         .insert_part::<Text>(PartId::leaf("missing.txt"), Vec::new());
     let _applied = orchestrator.anonymize_with(&mut document, report).await?;
-    let report = Report::new(document.source()).insert_part::<Metadata>(PartId::root(), Vec::new());
-    let _applied = orchestrator.anonymize_with(&mut document, report).await?;
     Ok(())
 }
 
-/// A document's source is its bytes and the policy it was decoded under: the
-/// same bytes under another policy decode to another document, whose text can
-/// differ, so a report made under one is refused under the other.
+/// A document's source is its bytes and the policy asked for it: the same
+/// bytes under another policy decode to another document, or embed documents
+/// decoded otherwise, so a report made under one is refused under the other,
+/// even when the policies differ only in what the document's own format
+/// cannot keep.
 #[tokio::test]
 async fn a_report_is_tied_to_the_policy_its_document_was_decoded_under() -> Result<()> {
-    let registry = FormatRegistry::new().with_format(mock_format());
+    let format = mock_format().with_surfaces([ContentClass::Properties]);
+    let registry = FormatRegistry::new().with_format(format);
     let bytes = encode_mock("body text", &[]);
-    let decode = |policy| registry.decode(bytes.clone(), MOCK_EXT, policy);
+    let decode = |policy: HiddenContentPolicy| {
+        let registry = registry.clone();
+        let bytes = bytes.clone();
+        async move { registry.decode(bytes, MOCK_EXT, &policy).await }
+    };
     let stripped = decode(HiddenContentPolicy::default()).await?;
     let again = decode(HiddenContentPolicy::default()).await?;
-    let scanned = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    // The mock keeps no comments, but a document it embeds may.
+    let comments = decode(
+        HiddenContentPolicy::default().with_class(ContentClass::Comment, ContentDisposition::Scan),
+    )
+    .await?;
+    let scanned = HiddenContentPolicy::default()
+        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
     let mut kept = decode(scanned).await?;
     assert_eq!(stripped.source(), again.source());
+    assert_ne!(stripped.source(), comments.source());
     assert_ne!(stripped.source(), kept.source());
 
     let report = Report::new(stripped.source());

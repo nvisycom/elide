@@ -30,7 +30,7 @@
 - [Reviewing before redacting](review.md)
 - [Certificates](certificates.md)
 - [Hidden content](hidden-content.md)
-- [Metadata](metadata.md)
+- [Properties](metadata.md)
 
 # Images and audio
 

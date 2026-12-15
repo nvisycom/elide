@@ -1,26 +1,29 @@
-//! End-to-end: a JPEG's EXIF metadata is detected and redacted through the real
-//! [`Orchestrator`], routed as the image's `#exif` metadata stream.
+//! End-to-end: a JPEG's EXIF properties are detected and redacted through the
+//! real [`Orchestrator`], surfaced as the image's `#exif` text stream of class
+//! `properties`, one segment per field.
 //!
-//! Under a hidden-content policy that treats metadata as content, the image is
-//! the root part and its `#exif` stream a depth-1 part. Every orchestrator
-//! detects the labelled fields the scope's catalog declares (or every labelled
-//! field, under `FlagEverything`) with no configuration, erases them by
-//! default, and encodes the image once.
+//! Under a policy that keeps metadata, the image is the root part and its
+//! `#exif` stream a depth-1 part. Every orchestrator detects the labelled
+//! fields the scope's catalog declares (or every field, when metadata is
+//! flagged) with no configuration, erases them by default, and encodes the
+//! image once.
 
 #![cfg(feature = "image")]
 
 use bytes::Bytes;
 use elide_core::audit::recognition::{Model, ModelId};
+use elide_core::content::{ContentCategory, ContentClass, ContentDisposition, HiddenContentPolicy};
 use elide_core::entity::{Entity, LabelCatalog, builtins};
-use elide_core::modality::metadata::Metadata;
+use elide_core::modality::text::Text;
 use elide_core::primitive::{ComponentId, Confidence};
 use elide_core::recognition::{Context, Recognizer, Scope, Subject};
-use elide_core::redaction::{Disposition, HiddenContentPolicy};
 use elide_core::{Component, Result};
 use elide_detection::Analyzer;
 use elide_engine::Orchestrator;
 use elide_format::FormatRegistry;
-use elide_image::fixtures::{has_gps, is_valid_image, jpeg_with_tags, pixel, text_tag};
+use elide_image::fixtures::{
+    has_gps, is_valid_image, jpeg_with_tags, jpeg_with_thumbnail, pixel, text_tag,
+};
 use elide_image::modality::{Image, ImageLocation};
 use elide_image::primitive::{BoundingBox, Dimensions, Point};
 use elide_redaction::operators::{Cover, Keep, Remove, Replace};
@@ -39,16 +42,20 @@ fn artist(jpeg: &[u8]) -> Option<String> {
 /// Decode `bytes` with metadata treated as content, run `orchestrator` over it,
 /// and return the redacted bytes.
 async fn redact(orchestrator: &Orchestrator, bytes: Bytes) -> Bytes {
-    redact_under(orchestrator, bytes, Disposition::ScanAsContent).await
+    redact_under(orchestrator, bytes, ContentDisposition::Scan).await
 }
 
-/// Decode `bytes` under the metadata disposition `metadata`, run `orchestrator`
+/// Decode `bytes` with metadata as `metadata` says, run `orchestrator`
 /// over it, and return the redacted bytes.
-async fn redact_under(orchestrator: &Orchestrator, bytes: Bytes, metadata: Disposition) -> Bytes {
+async fn redact_under(
+    orchestrator: &Orchestrator,
+    bytes: Bytes,
+    metadata: ContentDisposition,
+) -> Bytes {
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_metadata(metadata);
+    let policy = HiddenContentPolicy::default().with_category(ContentCategory::Metadata, metadata);
     let mut document = registry
-        .decode(bytes, "jpg", policy)
+        .decode(bytes, "jpg", &policy)
         .await
         .expect("decode jpeg");
     let _applied = orchestrator
@@ -72,18 +79,22 @@ async fn labelled_fields_are_detected_and_erased_with_nothing_configured() {
 
     let orchestrator = orchestrator();
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let policy = HiddenContentPolicy::default()
+        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
     let mut document = registry
-        .decode(original, "jpg", policy)
+        .decode(original, "jpg", &policy)
         .await
         .expect("decode jpeg");
     let analyzed = orchestrator.analyze(&mut document).await.expect("analyze");
 
-    // The `#exif` stream was reached: a depth-1 part exists.
+    // The `#exif` stream was reached: a depth-1 part of class properties.
+    let parts = analyzed.report.parts();
     assert!(
-        analyzed.report.parts().ids().any(|(id, _)| id.depth() == 1),
+        parts
+            .ids()
+            .any(|(id, _)| id.depth() == 1 && parts.class(id) == Some(ContentClass::Properties)),
         "the #exif stream should be analyzed; parts: {:?}",
-        analyzed.report.parts().ids().collect::<Vec<_>>()
+        parts.ids().collect::<Vec<_>>()
     );
 
     let _applied = orchestrator
@@ -98,7 +109,7 @@ async fn labelled_fields_are_detected_and_erased_with_nothing_configured() {
 
 #[tokio::test]
 async fn a_metadata_anonymizer_overwrites_what_it_can() {
-    let orchestrator = orchestrator().with_anonymizer::<Metadata>(
+    let orchestrator = orchestrator().with_anonymizer::<Text>(
         Anonymizer::new()
             .with(Rule::label(
                 builtins::PERSON_NAME.to_ref(),
@@ -127,9 +138,9 @@ async fn the_catalog_decides_which_fields_are_redacted() {
 }
 
 #[tokio::test]
-async fn flag_everything_redacts_every_field_without_a_catalog() {
+async fn flagging_redacts_every_field_without_a_catalog() {
     let orchestrator = Orchestrator::new().with_registry(FormatRegistry::with_builtin());
-    let out = redact_under(&orchestrator, jpeg_with_exif(), Disposition::FlagEverything).await;
+    let out = redact_under(&orchestrator, jpeg_with_exif(), ContentDisposition::Flag).await;
     assert_eq!(artist(&out), None, "artist survived");
     assert!(!has_gps(&out), "GPS survived");
 }
@@ -137,7 +148,7 @@ async fn flag_everything_redacts_every_field_without_a_catalog() {
 #[tokio::test]
 async fn a_metadata_anonymizer_treats_flagged_fields() {
     let orchestrator = Orchestrator::new()
-        .with_anonymizer::<Metadata>(
+        .with_anonymizer::<Text>(
             Anonymizer::new()
                 .with(Rule::label(
                     builtins::PERSON_NAME.to_ref(),
@@ -146,7 +157,7 @@ async fn a_metadata_anonymizer_treats_flagged_fields() {
                 .with(Rule::label(builtins::GEOLOCATION_METADATA.to_ref(), Keep)),
         )
         .with_registry(FormatRegistry::with_builtin());
-    let out = redact_under(&orchestrator, jpeg_with_exif(), Disposition::FlagEverything).await;
+    let out = redact_under(&orchestrator, jpeg_with_exif(), ContentDisposition::Flag).await;
     assert_eq!(artist(&out).as_deref(), Some("[REDACTED]"));
     assert!(has_gps(&out), "GPS was redacted despite a rule keeping it");
 }
@@ -162,18 +173,25 @@ async fn a_kept_field_goes_with_its_group() {
 
     let registry = FormatRegistry::with_builtin();
     let orchestrator = Orchestrator::new()
-        .with_anonymizer::<Metadata>(
+        .with_anonymizer::<Text>(
             Anonymizer::new()
-                .with(Rule::<Metadata>::predicate(
-                    |cx| cx.entity.location().key.as_str() != "Make",
+                .with(Rule::<Text>::predicate(
+                    |cx| {
+                        cx.entity
+                            .audit()
+                            .flagged()
+                            .and_then(|flagged| flagged.segment.as_deref())
+                            != Some("Make")
+                    },
                     Keep,
                 ))
                 .with(Rule::fallback(Remove)),
         )
         .with_registry(registry.clone());
-    let policy = HiddenContentPolicy::default().with_metadata(Disposition::FlagEverything);
+    let policy = HiddenContentPolicy::default()
+        .with_category(ContentCategory::Metadata, ContentDisposition::Flag);
     let mut document = registry
-        .decode(bytes, "jpg", policy)
+        .decode(bytes, "jpg", &policy)
         .await
         .expect("decode jpeg");
     let _applied = orchestrator
@@ -192,31 +210,31 @@ async fn a_kept_field_goes_with_its_group() {
 #[tokio::test]
 async fn overwriting_a_field_with_nothing_removes_it() {
     let orchestrator = Orchestrator::new()
-        .with_anonymizer::<Metadata>(Anonymizer::new().with(Rule::label(
+        .with_anonymizer::<Text>(Anonymizer::new().with(Rule::label(
             builtins::PERSON_NAME.to_ref(),
             Replace::new(""),
         )))
         .with_registry(FormatRegistry::with_builtin());
-    let out = redact_under(&orchestrator, jpeg_with_exif(), Disposition::FlagEverything).await;
+    let out = redact_under(&orchestrator, jpeg_with_exif(), ContentDisposition::Flag).await;
     assert_eq!(artist(&out), None);
 }
 
 #[tokio::test]
 async fn a_flagged_field_no_rule_covers_is_erased() {
     let orchestrator = Orchestrator::new()
-        .with_anonymizer::<Metadata>(Anonymizer::new().with(Rule::label(
+        .with_anonymizer::<Text>(Anonymizer::new().with(Rule::label(
             builtins::PERSON_NAME.to_ref(),
             Replace::new("[REDACTED]"),
         )))
         .with_registry(FormatRegistry::with_builtin());
-    let out = redact_under(&orchestrator, jpeg_with_exif(), Disposition::FlagEverything).await;
+    let out = redact_under(&orchestrator, jpeg_with_exif(), ContentDisposition::Flag).await;
     assert_eq!(artist(&out).as_deref(), Some("[REDACTED]"));
     assert!(!has_gps(&out), "GPS survived with no rule covering it");
 }
 
 #[tokio::test]
 async fn registering_a_metadata_analyzer_keeps_the_flagged_fields() {
-    let orchestrator = orchestrator().with_modality::<Metadata>(
+    let orchestrator = orchestrator().with_modality::<Text>(
         Analyzer::new(),
         Anonymizer::new().with(Rule::fallback(Remove)),
     );
@@ -256,7 +274,7 @@ impl Recognizer<Image> for WholeFrame {
 }
 
 /// Both tracks at once: a JPEG whose PIXELS are redacted (image pipeline) AND
-/// whose EXIF GPS is erased (built-in metadata pipeline) must compose into one
+/// whose EXIF GPS is erased (the text pipeline over its properties) must compose into one
 /// output carrying both edits, through the real analyze + anonymize.
 #[tokio::test]
 async fn pixel_redaction_and_gps_erasure_compose_end_to_end() {
@@ -269,10 +287,46 @@ async fn pixel_redaction_and_gps_erasure_compose_end_to_end() {
     );
     let out = redact(&orchestrator, original).await;
 
-    // Metadata track: GPS is gone.
+    // Properties track: GPS is gone.
     assert!(!has_gps(&out), "GPS survived the both-track redaction");
     // Pixel track: the frame was erased (blacked out), so the top-left pixel is
     // no longer the fixture's red.
     let after = pixel(&out, 0, 0).expect("decode output");
     assert_ne!(before, after, "pixels were not redacted");
+}
+
+/// A kept thumbnail is image content: with no image pipeline to detect in it
+/// or erase it, it would ship as it was, so the run is refused instead.
+#[tokio::test]
+async fn kept_hidden_content_no_pipeline_claims_is_refused() {
+    let registry = FormatRegistry::with_builtin();
+    let policy = HiddenContentPolicy::default()
+        .with_category(ContentCategory::Preview, ContentDisposition::Flag);
+    let mut document = registry
+        .decode(jpeg_with_thumbnail(), "jpg", &policy)
+        .await
+        .expect("decode jpeg");
+    let error = Orchestrator::new()
+        .with_registry(registry.clone())
+        .analyze(&mut document)
+        .await
+        .map(drop)
+        .expect_err("no image pipeline");
+    assert_eq!(error.kind(), elide_core::ErrorKind::CapabilityUnavailable);
+
+    // With one, the flagged thumbnail is covered.
+    let orchestrator = Orchestrator::new()
+        .with_registry(registry)
+        .with_modality::<Image>(Analyzer::new(), Anonymizer::new());
+    let applied = orchestrator
+        .anonymize(&mut document)
+        .await
+        .expect("anonymize");
+    assert!(
+        applied.parts().entities().count() > 0,
+        "the thumbnail is flagged"
+    );
+    assert!(is_valid_image(
+        &document.encode().expect("encode").to_bytes()
+    ));
 }

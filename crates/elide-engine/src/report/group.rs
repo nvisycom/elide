@@ -1,8 +1,12 @@
-//! The type-erased, downcastable groups the [`Report`], the [`Review`], and the
-//! [`Artifacts`] store, so a document's parts can span several modalities
-//! behind one type: an [`ErasedGroup`] of one modality's items (an
-//! [`EntityGroup`] of entities, a review's edit group of edits), and an
-//! [`ArtifactGroup`] (an [`M::Artifact`]). All are crate-internal: the public
+//! The type-erased, downcastable groups a report, review, and artifacts store.
+//!
+//! The [`Report`], the [`Review`], and the [`Artifacts`] store them so a
+//! document's parts can span several modalities behind one type: an
+//! [`ErasedGroup`] of one modality's items (an [`EntityGroup`] of entities, a
+//! review's edit group of edits), and an [`ArtifactGroup`] (an
+//! [`M::Artifact`]).
+//!
+//! All are crate-internal: the public
 //! construction bounds are expressed via `serde`, which the blanket impls
 //! satisfy, so no trait is named in a public signature, and a downstream
 //! modality's group qualifies automatically while no other type can pose as

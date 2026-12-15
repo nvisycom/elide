@@ -44,7 +44,7 @@ async fn main() -> Result<()> {
     //    document: one text stream part.
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(SAMPLE, "txt", HiddenContentPolicy::default())
+        .decode(SAMPLE, "txt", &HiddenContentPolicy::default())
         .await?;
 
     // 2. Assemble the analyzer once; it is reused for every chunk.

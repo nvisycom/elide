@@ -1,22 +1,25 @@
-//! The [`Report`] an [`Orchestrator`] run hands back to JavaScript: the
-//! redacted blob and the entities it found, in `Tsify`-generated TypeScript
-//! shapes.
+//! The [`Report`] an [`Orchestrator`] run hands back to JavaScript.
+//!
+//! It holds the redacted blob and the entities it found, in `Tsify`-generated
+//! TypeScript shapes.
 //!
 //! [`Orchestrator`]: super::Orchestrator
 
 use std::ops::Range;
 
 use elide::codec::CharsetSource as RustCharsetSource;
-use elide::primitive::UnitBoundingBox;
-use elide::redaction::{
-    HiddenContent as RustHiddenContent, HiddenContentKind as RustHiddenContentKind,
-    LeakProfile as RustLeakProfile,
+use elide::content::{
+    ContentCategory as RustContentCategory, ContentClass as RustContentClass,
+    StrippedBy as RustStrippedBy,
 };
+use elide::primitive::UnitBoundingBox;
+use elide::redaction::LeakProfile as RustLeakProfile;
 use serde::Serialize;
 use tsify::Tsify;
 
-/// The modality an entity was detected in: text, tabular, image, audio, or
-/// metadata. Each [`Location`] `kind` is one of these.
+/// The modality an entity was detected in: text, tabular, image, or audio.
+///
+/// Each [`Location`] `kind` is one of these.
 #[derive(Serialize, Tsify, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
 pub enum Modality {
@@ -28,8 +31,6 @@ pub enum Modality {
     Image,
     /// Audio content.
     Audio,
-    /// A document's named metadata fields.
-    Metadata,
 }
 
 /// One detected entity, in the shape the JavaScript side consumes.
@@ -52,7 +53,7 @@ pub struct Entity {
     /// Where the entity sits, in its modality's coordinate space.
     pub location: Location,
     /// The text the entity matched, as it was before redaction: a span of text,
-    /// the part of a cell or metadata value, or the words OCR read or a
+    /// the part of a cell, or the words OCR read or a
     /// transcript holds. Absent when nothing textual matched, like a region a
     /// vision model boxed.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -204,15 +205,6 @@ pub enum Location {
         #[serde(skip_serializing_if = "Option::is_none")]
         speaker: Option<String>,
     },
-    /// A named metadata field (e.g. an EXIF key).
-    Metadata {
-        /// The field's key.
-        key: String,
-        /// The byte span of the field's value the entity covers; absent for the
-        /// whole value.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        span: Option<Span>,
-    },
 }
 
 /// A half-open `[start, end)` range.
@@ -298,45 +290,58 @@ macro_rules! mirror {
 }
 
 mirror! {
-    /// The kind of an item of hidden content, like `collaboration` for a
+    /// The group a class of content belongs to, like `collaboration` for a
     /// comment.
-    HiddenContentKind from RustHiddenContentKind {
+    ContentCategory from RustContentCategory {
+        /// Content a reader perceives.
+        Visible,
         /// Descriptive data about the document.
         Metadata,
-        /// Comments, tracked changes, and annotations.
+        /// Comments, revisions, and annotations.
         Collaboration,
+        /// Content the file carries that is not part of what a reader sees.
+        Remnant,
         /// Rendered previews.
         Preview,
         /// References to resources outside the document.
-        ExternalReference,
+        Reference,
         /// Content that runs: scripts, macros, actions, controls, add-ins.
-        ActiveContent,
-        /// Traces that identify the author, their machine, or the file's
-        /// history.
-        Fingerprint,
-        /// Content the file carries that is not part of what a reader sees.
-        Remnant,
-        /// Content a reader can reach that no extraction reads.
-        Unextracted,
-        /// Embedded content no codec reads.
-        EmbeddedObject,
+        Active,
+        /// Traces of the document's origin.
+        Trace,
+        /// Embedded files no format reads.
+        Embedded,
     }
 }
 
 mirror! {
-    /// One item of hidden content, like a `comment` or the document's
+    /// What a piece of content is, like a `comment` or the document's
     /// `properties`.
-    HiddenContent from RustHiddenContent {
+    ContentClass from RustContentClass {
+        /// The document's main content.
+        Body,
+        /// A fillable field and its value.
+        FormField,
+        /// Bookmarks, outlines, article threads.
+        Navigation,
+        /// Text for assistive technology.
+        AltText,
         /// Descriptive fields: author, dates, device, location.
         Properties,
-        /// A custom data store bound into the document.
+        /// A data store an application binds into the document.
         CustomData,
-        /// A comment or reply.
+        /// The path a message travelled.
+        Transport,
+        /// A comment, a reply, or a note.
         Comment,
-        /// A tracked change or revision log.
-        TrackedChange,
-        /// A markup annotation over the page.
+        /// A tracked change.
+        Revision,
+        /// A markup annotation over the content.
         Annotation,
+        /// Content from an earlier save.
+        PriorVersion,
+        /// Content carried but never displayed.
+        Undisplayed,
         /// A rendered preview.
         Thumbnail,
         /// A reference to an outside resource.
@@ -353,53 +358,52 @@ mirror! {
         Control,
         /// An application add-in.
         AddIn,
-        /// An editing session, paragraph, or revision identifier.
-        EditingSessionId,
-        /// An identifier of the document or file.
-        DocumentId,
+        /// An identifier of the document, file, session, or revision.
+        Identifier,
         /// A path on the author's machine.
         FilePath,
         /// The last printer's settings.
-        PrinterSettings,
+        Printer,
         /// Data an application keeps for itself.
         ApplicationData,
         /// A digital signature.
         Signature,
         /// A password hash or a user holding the file.
         Credential,
-        /// Content from an earlier revision.
-        PriorRevision,
-        /// Content carried but never displayed.
-        Undisplayed,
-        /// An interactive form field and its value.
-        FormField,
-        /// Bookmarks and article threads.
-        Outline,
-        /// Text for assistive technology.
-        AlternativeText,
-        /// An optional-content layer.
-        Layer,
-        /// An embedded file no codec can read.
+        /// An embedded file no format reads.
         Unreadable,
     }
 }
 
-/// One item of hidden content the run stripped: where, what, and how many.
+mirror! {
+    /// Who stripped content.
+    StrippedBy from RustStrippedBy {
+        /// The policy, which asked for it.
+        Policy,
+        /// The format, which cannot keep what the policy asked.
+        Format,
+    }
+}
+
+/// Content the run stripped: where, what, how many items, and why.
 ///
 /// It mirrors the toolkit's `StrippedItem`: the part it came from (its path,
-/// one segment per container level), the item and its kind, and how many.
+/// one segment per container level), the class and its category, how many
+/// items, and why.
 #[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct Stripped {
     /// The path of the part it was stripped from, outermost segment first:
     /// empty for the document's own content.
     pub part: Vec<String>,
-    /// The kind of hidden content.
-    pub kind: HiddenContentKind,
-    /// The item of hidden content.
-    pub item: HiddenContent,
-    /// How many were stripped.
+    /// The category of the class.
+    pub category: ContentCategory,
+    /// The class of what was stripped.
+    pub class: ContentClass,
+    /// How many items were stripped.
     pub count: usize,
+    /// Who stripped it.
+    pub stripped_by: StrippedBy,
 }
 
 mirror! {
@@ -455,7 +459,7 @@ pub struct Report {
     pub redacted: Vec<u8>,
     /// Every entity the pipeline detected, across modalities.
     pub entities: Vec<Entity>,
-    /// Every item of hidden content stripped from the document.
+    /// Everything stripped from the document.
     pub stripped: Vec<Stripped>,
     /// The charset each text part not in UTF-8 was read in.
     pub charsets: Vec<CharsetRead>,

@@ -2,26 +2,23 @@
 //!
 //! The [`Anonymizer`] / [`Deanonymizer`] engines, the shipped [`operators`],
 //! the [`vault`] backing (the default [`InMemoryVault`]), and the pseudonym
-//! [`generator`]s (from [`elide_redaction`]), plus the core operator contract
-//! and the [`HiddenContentPolicy`] every codec decodes under, re-exported from
-//! [`elide_core::redaction`].
+//! [`generator`]s (from [`elide_redaction`]), plus the core operator contract,
+//! re-exported from [`elide_core::redaction`]. What a document's content is,
+//! and what to keep of it, is in [`content`](crate::content).
 //!
 //! [`Anonymizer`]: crate::redaction::Anonymizer
 //! [`Deanonymizer`]: crate::redaction::Deanonymizer
 //! [`Operator`]: elide_core::redaction::Operator
-//! [`HiddenContentPolicy`]: elide_core::redaction::HiddenContentPolicy
 //! [`operators`]: crate::redaction::operators
 //! [`vault`]: crate::redaction::vault
 //! [`InMemoryVault`]: crate::redaction::vault::InMemoryVault
 //! [`generator`]: crate::redaction::generator
 
-// The core operator contract and the hidden-content policy every codec decodes
-// under, re-surfaced through the redaction crate.
+// The core operator contract, re-surfaced through the redaction crate.
 #[doc(inline)]
 pub use elide_core::redaction::{
-    Attribution, CitedAttribution, Disposition, DynOperator, DynReversibleOperator,
-    FreeformAttribution, HiddenContent, HiddenContentKind, HiddenContentPolicy, LeakProfile,
-    Operator, Redactions, ReversibleOperator, Treatment,
+    Attribution, CitedAttribution, DynOperator, DynReversibleOperator, FreeformAttribution,
+    LeakProfile, Operator, Redactions, ReversibleOperator, Treatment,
 };
 #[doc(inline)]
 pub use elide_redaction::{

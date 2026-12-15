@@ -3,7 +3,9 @@
 #![doc = include_str!("../README.md")]
 
 //! WebAssembly bindings that run the Elide detect-and-redact pipeline in a
-//! browser, across every modality the browser can hand over as bytes.
+//! browser.
+//!
+//! They cover every modality the browser can hand over as bytes.
 //!
 //! The pipeline is exposed to JavaScript as a set of opaque handles composed by
 //! static factory methods, mirroring the [`elide`] facade's own split between

@@ -28,9 +28,9 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use elide_core::audit::{AuditDigest, AuditKind};
+use elide_core::content::ContentClass;
 use elide_core::entity::Entity;
 use elide_core::modality::{Modality, ModalityLocation};
-use elide_core::redaction::HiddenContent;
 use jiff::Timestamp;
 #[cfg(feature = "schema")]
 use schemars::JsonSchema;
@@ -105,7 +105,7 @@ pub struct Certificate {
     pub disclosed: Vec<Disclosed>,
     /// Each decision a reviewer made about a finding, in the order made.
     pub decisions: Vec<Decision>,
-    /// The hidden content stripped from the document, by item. It names no
+    /// The content stripped from the document, by class. It names no
     /// part: a part stripped whole is not in the output, and its name could
     /// tell the recipient what it held.
     pub stripped: Vec<Stripped>,
@@ -207,15 +207,15 @@ impl Certificate {
         }
     }
 
-    /// Count the stripped `items` by kind of hidden content, in order.
+    /// Count the stripped `items` by class, in order.
     pub(crate) fn strip(&mut self, items: impl IntoIterator<Item = StrippedItem>) {
-        let mut counts: BTreeMap<HiddenContent, usize> = BTreeMap::new();
+        let mut counts: BTreeMap<ContentClass, usize> = BTreeMap::new();
         for item in items {
-            *counts.entry(item.content).or_default() += item.count;
+            *counts.entry(item.class).or_default() += item.count;
         }
         self.stripped = counts
             .into_iter()
-            .map(|(content, count)| Stripped { content, count })
+            .map(|(class, count)| Stripped { class, count })
             .collect();
     }
 }

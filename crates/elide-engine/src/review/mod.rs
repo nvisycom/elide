@@ -22,6 +22,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 use elide_core::audit::AuditDigest;
+use elide_core::content::ContentClass;
 use elide_core::entity::LabelRef;
 use elide_core::modality::Modality;
 use elide_core::redaction::Attribution;
@@ -36,7 +37,7 @@ pub use self::policy::{
     And, Decision, Narrowed, ProposedEdit, Protect, RequireReason, ReviewPolicy,
 };
 use crate::PartId;
-use crate::report::Report;
+use crate::report::{Report, ReportPart};
 use crate::schema::digest;
 
 /// A reviewer's edits to a [`Report`], made against one version of it.
@@ -176,7 +177,7 @@ impl Review {
         let mut ids: HashSet<Uuid> = report
             .parts
             .values()
-            .flat_map(|entities| entities.ids())
+            .flat_map(|part| part.entities.ids())
             .collect();
         for (part, edits) in &self.parts {
             if let Some(id) = edits.included().into_iter().find(|id| !ids.insert(*id)) {
@@ -193,7 +194,7 @@ impl Review {
             // edited as if absent, whatever modality it was held as.
             let empty;
             let entities = match report.parts.get(id) {
-                Some(entities) if !entities.is_empty() => entities.as_ref(),
+                Some(part) if !part.entities.is_empty() => part.entities.as_ref(),
                 _ => {
                     empty = edits.empty_entities();
                     empty.as_ref()
@@ -201,7 +202,16 @@ impl Review {
             };
             reviewed.push((id.clone(), edits.apply(id, entities, reviewer)?));
         }
-        report.parts.extend(reviewed);
+        for (id, entities) in reviewed {
+            // A part the report did not hold, an include adds, holds the body.
+            match report.parts.get_mut(&id) {
+                Some(part) => part.entities = entities,
+                None => {
+                    let class = ContentClass::Body;
+                    report.parts.insert(id, ReportPart { class, entities });
+                }
+            }
+        }
         Ok(())
     }
 }
@@ -316,12 +326,11 @@ mod tests {
     use elide_core::audit::review::{Manual, ManualIntent};
     use elide_core::audit::{AuditEvent, AuditKind};
     use elide_core::entity::Entity;
-    use elide_core::modality::metadata::Metadata;
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::primitive::{ComponentId, Confidence};
 
     use super::*;
-    use crate::report::test_support::{SOURCE, doc};
+    use crate::report::test_support::{Keyed, SOURCE, doc};
     use crate::schema::Schema;
 
     /// The `Manual` decisions on `entity`'s trail, with who made them.
@@ -853,7 +862,7 @@ mod tests {
             .insert_part::<Text>(a.clone(), vec![Entity::fixture("EMAIL_ADDRESS", 0..10)])
             .insert_part::<Text>(b.clone(), vec![Entity::fixture("EMAIL_ADDRESS", 0..10)]);
         let mut review = Review::new(&report);
-        review.part::<Metadata>(&b).unwrap();
+        review.part::<Keyed>(&b).unwrap();
         review
             .part::<Text>(&a)
             .unwrap()
@@ -1068,12 +1077,12 @@ mod tests {
     fn an_empty_part_is_reopened_as_another_modality() {
         let report = Report::new(SOURCE);
         let mut review = Review::new(&report);
-        review.part::<Metadata>(&doc()).unwrap();
+        review.part::<Keyed>(&doc()).unwrap();
         review
             .part::<Text>(&doc())
             .unwrap()
             .include("SSN", TextLocation::inline(0..4));
-        let err = review.part::<Metadata>(&doc()).map(drop).unwrap_err();
+        let err = review.part::<Keyed>(&doc()).map(drop).unwrap_err();
         assert_eq!(err.kind(), ErrorKind::MalformedInput);
     }
 
@@ -1081,7 +1090,7 @@ mod tests {
     /// held as, as the digest leaves it out.
     #[test]
     fn an_empty_part_is_edited_as_absent() {
-        let mut report = Report::new(SOURCE).insert_part::<Metadata>(doc(), Vec::new());
+        let mut report = Report::new(SOURCE).insert_part::<Keyed>(doc(), Vec::new());
         let mut review = Review::new(&report);
         let id = review
             .part::<Text>(&doc())

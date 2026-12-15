@@ -1,14 +1,14 @@
-//! [`Report`]: the detected-but-not-yet-applied entities of a document,
-//! reviewed per part before [`anonymize_with`].
+//! [`Report`]: the detected-but-not-yet-applied entities of a document.
 //!
-//! Detection (`analyze`) and redaction (`anonymize_with`) are split so a
-//! reviewer can inspect the entities in between and say what to change through
-//! a [`Review`]: suppress a false positive, include a missed one, relabel or
-//! relocate a finding, each recorded on the entity's audit trail. A document's
-//! entities span several coordinate systems (its own modality, plus every
-//! container part's), so the report keeps them separated: every part's entities
-//! are keyed by its [`PartId`] path, each read through a typed accessor. There
-//! is no distinct "body", the document's own content is simply the [root] part.
+//! They are reviewed per part before [`anonymize_with`]. Detection (`analyze`)
+//! and redaction (`anonymize_with`) are split so a reviewer can inspect the
+//! entities in between and say what to change through a [`Review`]: suppress a
+//! false positive, include a missed one, relabel or relocate a finding, each
+//! recorded on the entity's audit trail. A document's entities span several
+//! coordinate systems (its own modality, plus every container part's), so the
+//! report keeps them separated: every part's entities are keyed by its
+//! [`PartId`] path, each read through a typed accessor. There is no distinct
+//! "body", the document's own content is simply the [root] part.
 //!
 //! The report serializes to a part-list view,
 //! `{ "source": "<hex>", parts: [ { "id": ["word/media/image1.png"], .. } ] }`,
@@ -31,9 +31,9 @@ use std::collections::BTreeMap;
 
 use elide_codec::Document;
 use elide_core::audit::AuditDigest;
+use elide_core::content::{ContentClass, HiddenContentPolicy};
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::Modality;
-use elide_core::redaction::HiddenContentPolicy;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
@@ -85,10 +85,9 @@ pub struct Report {
     pub(crate) id: Uuid,
     /// Its document's source.
     pub(crate) source: AuditDigest,
-    /// Every part's entities (a `Vec<Entity<M>>` of the part's modality), keyed
-    /// by its [`PartId`] path. The document's own content is the root;
-    /// container parts nest below.
-    pub(crate) parts: BTreeMap<PartId, Box<dyn EntityGroup>>,
+    /// Every part, keyed by its [`PartId`] path. The document's own content is
+    /// the root; container parts nest below.
+    pub(crate) parts: BTreeMap<PartId, ReportPart>,
     /// What the last walk over the document saw: the hidden content stripped,
     /// the policy, the format, and the engine.
     pub(crate) walk: WalkRecord,
@@ -138,10 +137,13 @@ impl Report {
         Parts::new(self)
     }
 
-    /// The policy the document's hidden content was handled under.
+    /// The policy asked for the document's hidden content. What each format
+    /// made of it shows in the [stripped] section, as each class's reason.
+    ///
+    /// [stripped]: Parts::stripped
     #[must_use]
-    pub fn policy(&self) -> HiddenContentPolicy {
-        self.walk.policy
+    pub fn policy(&self) -> &HiddenContentPolicy {
+        &self.walk.policy
     }
 
     /// The document's format, as its [`FormatId`] names it
@@ -232,6 +234,8 @@ impl Report {
 
     /// Set the entities of the part `id` as modality `P`, replacing any.
     ///
+    /// A part already in the report keeps its class; a new one is the body.
+    ///
     /// For rebuilding a report from out-of-band entities. [`anonymize_with`]
     /// re-decodes the part `id` from the container and applies these through
     /// the `P` pipeline.
@@ -241,9 +245,22 @@ impl Report {
     where
         P::Location: Serialize + DeserializeOwned,
     {
-        self.parts.insert(id, Box::new(entities));
+        let class = self
+            .parts
+            .get(&id)
+            .map_or(ContentClass::Body, |part| part.class);
+        let entities = Box::new(entities);
+        self.parts.insert(id, ReportPart { class, entities });
         self
     }
+}
+
+/// One part of a report: what its content is, and its entities.
+pub(crate) struct ReportPart {
+    /// What the part's content is: the body, or hidden content a format kept.
+    pub(crate) class: ContentClass,
+    /// Its entities, a `Vec<Entity<M>>` of the part's modality.
+    pub(crate) entities: Box<dyn EntityGroup>,
 }
 
 #[cfg(test)]
@@ -258,6 +275,19 @@ mod tests {
     use super::super::test_support::{SOURCE, doc};
     use super::*;
     use crate::schema::Schema;
+
+    /// Setting a part's entities again keeps what the part is.
+    #[test]
+    fn a_part_set_again_keeps_its_class() {
+        let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), Vec::new());
+        report.parts.get_mut(&doc()).unwrap().class = ContentClass::Properties;
+        let report = report
+            .insert_part::<Text>(doc(), vec![Entity::fixture("PERSON_NAME", 0..4)])
+            .insert_part::<Text>(doc().child("new"), Vec::new());
+        assert_eq!(report.parts[&doc()].class, ContentClass::Properties);
+        assert_eq!(report.parts[&doc()].entities.ids().len(), 1);
+        assert_eq!(report.parts[&doc().child("new")].class, ContentClass::Body);
+    }
 
     /// The digest moves with an entity dropped, and does not move with the
     /// order the entities were built in, or with a part holding none; an entity

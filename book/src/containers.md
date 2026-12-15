@@ -19,7 +19,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(bytes, "docx", HiddenContentPolicy::default())
+        .decode(bytes, "docx", &HiddenContentPolicy::default())
         .await?;
 
     let orchestrator = Orchestrator::new()
@@ -64,9 +64,11 @@ those that were hidden (a suppressed entity, or one a `Keep` rule selects, is
 recorded but left as it was). Keep it as the audit of the run; dropping it is
 a compiler warning.
 
-Parts in a modality with no pipeline are left untouched. The document
-properties and comments are removed at decode by default (see
-[Hidden content](hidden-content.md)); [Metadata](metadata.md) shows how to
+Parts in a modality with no pipeline are left untouched, with one exception:
+hidden content the policy keeps (a comment, a property) is refused when no
+pipeline would analyze it, since it would otherwise pass through unscanned.
+The document properties and comments are removed at decode by default (see
+[Hidden content](hidden-content.md)); [Properties](metadata.md) shows how to
 redact properties field by field instead.
 
 ## Many documents

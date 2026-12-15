@@ -43,7 +43,7 @@ let registry = FormatRegistry::with_builtin();
 
 // By extension.
 let mut document = registry
-    .decode("Hello, world", "txt", HiddenContentPolicy::default())
+    .decode("Hello, world", "txt", &HiddenContentPolicy::default())
     .await?;
 assert_eq!(document.streams_mut().len(), 1);
 # Ok(())
@@ -56,11 +56,12 @@ when there is neither.
 
 A document is a set of *streams*, plus the files embedded in it. A text or
 tabular format such as TXT or CSV has one stream, in one modality. An image has
-its pixels, plus its EXIF metadata as a `Metadata` stream when the
-hidden-content policy redacts metadata (see [Metadata](metadata.md)). A
+its pixels, plus its EXIF fields as a `Text` stream of class `properties` when
+the hidden-content policy keeps them (see [Properties](metadata.md)). A
 container can have several streams: an XLSX workbook has its cells as a
 `Tabular` stream and its other text (comments, drawings) as a `Text` stream,
-while a PDF has one `Text` stream. A file embedded in a container is not a
+while a PDF has its page text, its outline, and, when kept, its document
+information as `Text` streams. A file embedded in a container is not a
 stream but a blob, decoded as a document of its own: an image in a DOCX, and a
 PDF's images, attachments, and scanned pages. See
 [Containers](containers.md).

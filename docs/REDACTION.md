@@ -177,7 +177,6 @@ Text         byte range         replace | cover | remove
 Tabular      cell coordinate    replace | cover | remove, or drop row/column
 Image        bounding box       blur | pixelate | cover
 Audio        time interval      beep | cover (silence) | remove
-Metadata     field key          replace | cover | remove
 ```
 
 **Text.** A location is a half-open byte range. The replacement is a
@@ -207,12 +206,14 @@ interval (its amplitude is zeroed), beeps over it, or removes it (the buffer
 shrinks and downstream timestamps shift). As with image, the audio operators
 produce these treatments, and the audio codec applies them.
 
-**Metadata.** A location is a field's key. A field's value is text, so the text
-operators apply to it; removing it drops the field.
+Hidden content a policy keeps is redacted in its own modality: a document's
+properties, a comment, and a mail header are text, so the text operators apply
+to them, and removing a whole property, comment, or header drops it from the
+file.
 
 The split is deliberate. The text operators are written once against a
-text-backed notion that text, tabular and metadata satisfy, so a single masking
-implementation serves all three. Image and audio replacements have no
+text-backed notion that text and tabular satisfy, so a single masking
+implementation serves both. Image and audio replacements have no
 meaningful character-level definition, so each has operators of its own.
 `Cover` and `Remove` are implemented per modality, for each that can give them:
 every modality can be covered, and every one but image can have a value
