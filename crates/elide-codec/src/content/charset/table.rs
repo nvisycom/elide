@@ -1,5 +1,6 @@
-//! What a charset writes: each character it writes as itself, and what only its
-//! decoder reads, written back as the bytes it was read from.
+//! What a charset writes: each character it writes as itself, and the rest.
+//!
+//! What only its decoder reads is written back as the bytes it was read from.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;

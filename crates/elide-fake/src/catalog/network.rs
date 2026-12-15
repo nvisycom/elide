@@ -1,6 +1,7 @@
-//! Network category: usernames, URLs, and device identifiers. The structured
-//! kinds (IP address, MAC address) pattern-preserve their original and don't go
-//! through this module.
+//! Network category: usernames, URLs, and device identifiers.
+//!
+//! The structured kinds (IP address, MAC address) pattern-preserve their
+//! original and don't go through this module.
 
 use fake::Fake;
 use fake::faker::internet::raw as internet;

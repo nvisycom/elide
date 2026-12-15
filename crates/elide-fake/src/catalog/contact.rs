@@ -1,6 +1,7 @@
-//! Contact category: street-address composition. The structured contact kinds
-//! (email address, phone number, postal code) pattern-preserve their original
-//! and don't go through this module.
+//! Contact category: street-address composition.
+//!
+//! The structured contact kinds (email address, phone number, postal code)
+//! pattern-preserve their original and don't go through this module.
 
 use fake::faker::address::raw as address;
 use fake::rand::RngExt;

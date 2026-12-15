@@ -1,5 +1,6 @@
-//! [`ContiguousSpan`]: join the pieces of text a mark covers into one span,
-//! refusing pieces that text separates.
+//! [`ContiguousSpan`]: join the pieces of text a mark covers into one span.
+//!
+//! Pieces that text separates are refused.
 
 use std::ops::Range;
 

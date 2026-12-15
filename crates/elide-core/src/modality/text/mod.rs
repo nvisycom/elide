@@ -18,8 +18,8 @@ pub use self::source_ref::SourceRef;
 #[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
 pub use self::test_doc::TextDoc;
 pub use self::tokens::{Token, Tokens};
-use super::Modality;
 use super::text_recognizable::TextRecognizable;
+use super::{Chunk, Modality};
 use crate::audit::detection::Annotated;
 use crate::entity::Entity;
 
@@ -76,6 +76,11 @@ impl Modality for Text {
     type Replacement = TextReplacement;
 
     const NAME: &'static str = "text";
+    const SEGMENTED: bool = true;
+
+    fn segment_location(chunk: &Chunk<Self>) -> TextLocation {
+        TextLocation::inline(0..chunk.data.text.len())
+    }
 }
 
 impl TextRecognizable for Text {

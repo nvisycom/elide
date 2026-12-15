@@ -1,5 +1,6 @@
-//! [`Pseudonymize`]: replace an entity with a consistent synthetic value,
-//! backed by a vault so every mention of one entity reads the same.
+//! [`Pseudonymize`]: replace an entity with a consistent synthetic value.
+//!
+//! It is backed by a vault so every mention of one entity reads the same.
 
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::text::TextReplacement;

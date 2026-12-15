@@ -1,5 +1,7 @@
-//! [`TextDoc`], an in-memory [`Text`] read/write test double. Behind the
-//! `fixtures` feature; colocated with the `Text` modality it stands in for.
+//! [`TextDoc`], an in-memory [`Text`] read/write test double.
+//!
+//! Behind the `fixtures` feature; colocated with the `Text` modality it stands
+//! in for.
 
 use super::{Text, TextData, TextLocation};
 use crate::modality::{DataReader, DataWriter};

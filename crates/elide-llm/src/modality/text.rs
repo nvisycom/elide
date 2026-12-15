@@ -1,5 +1,7 @@
-//! [`LlmModality`] for [`Text`]: localize each text candidate into a byte range
-//! and build the entity.
+//! [`LlmModality`] for [`Text`]: turn each candidate into a text entity.
+//!
+//! Each text candidate is localized into a byte range and the entity built
+//! from it.
 
 use elide_core::entity::Entity;
 use elide_core::modality::text::{Text, TextData, TextLocation};

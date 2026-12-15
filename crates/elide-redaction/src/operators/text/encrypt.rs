@@ -170,9 +170,8 @@ impl<M: TextRedactable> Operator<M> for AesEncrypt {
     }
 }
 
-/// Recovery for the modalities whose value is a plain [`TextData`] (text and
-/// table cells): a metadata field's value carries its key and label too, which
-/// a ciphertext cannot restore.
+/// Recovery for the modalities whose value is a plain [`TextData`]: text and
+/// table cells, whose ciphertext restores the whole value.
 impl<M: TextRedactable<Data = TextData>> ReversibleOperator<M> for AesEncrypt {
     async fn deanonymize(
         &self,

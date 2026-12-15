@@ -1,5 +1,6 @@
-//! The HTTP client a [`RigBackend`] sends through: reqwest with
-//! exponential-backoff retry and tracing middleware.
+//! The HTTP client a [`RigBackend`] sends through.
+//!
+//! It is reqwest with exponential-backoff retry and tracing middleware.
 //!
 //! [`RigBackend`]: super::RigBackend
 

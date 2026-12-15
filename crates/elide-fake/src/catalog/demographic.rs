@@ -1,5 +1,6 @@
-//! Demographic category: personal attributes, age, gender, nationality,
-//! citizenship, and spoken language.
+//! Demographic category: personal attributes.
+//!
+//! These are age, gender, nationality, citizenship, and spoken language.
 
 use fake::Fake;
 use fake::faker::address::raw as address;

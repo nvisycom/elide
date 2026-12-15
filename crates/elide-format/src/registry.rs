@@ -1,5 +1,7 @@
-//! [`FormatRegistry`]: resolves an extension or content type to a registered
-//! [`Format`] and decodes content through its loader.
+//! [`FormatRegistry`]: resolves an extension or content type to a [`Format`].
+//!
+//! It resolves among the formats registered with it, and decodes content
+//! through the loader of the one it resolves.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -7,7 +9,7 @@ use std::sync::Arc;
 
 use elide_codec::content::ContentData;
 use elide_codec::{Document, Format, FormatId};
-use elide_core::redaction::HiddenContentPolicy;
+use elide_core::content::HiddenContentPolicy;
 use elide_core::{Error, Result};
 
 /// `s` lowercased for a case-insensitive key, borrowed when it already is.
@@ -214,7 +216,7 @@ impl FormatRegistry {
         &self,
         content: impl Into<ContentData>,
         extension: &str,
-        policy: HiddenContentPolicy,
+        policy: &HiddenContentPolicy,
     ) -> Result<Document> {
         let content = content.into();
         let format = self
@@ -256,7 +258,7 @@ impl FormatRegistry {
     pub async fn decode_content(
         &self,
         content: ContentData,
-        policy: HiddenContentPolicy,
+        policy: &HiddenContentPolicy,
     ) -> Result<Document> {
         let extension = content.extension();
         let content_type = content.content_type();

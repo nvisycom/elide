@@ -14,10 +14,10 @@ use hipstr::HipStr;
 use serde::{Deserialize, Serialize};
 
 use super::AuditHash;
+use crate::content::ContentClass;
 use crate::entity::LabelRef;
 use crate::modality::Modality;
 use crate::primitive::ComponentId;
-use crate::redaction::HiddenContentKind;
 
 /// Detail of a pattern or dictionary recognition: what, where, and by which
 /// rule.
@@ -167,9 +167,10 @@ impl<M: Modality> Model<M> {
 
 /// Detail of a flagged item: hidden content made a redaction subject.
 ///
-/// An item of hidden content its format labels (a metadata field, a comment, an
-/// author, a tracked deletion) was made a redaction subject of `label` at
-/// `location`, with its kind in `content`, by the stream that decoded it.
+/// An item of hidden content (a document property, a comment, an author, a
+/// tracked deletion) was made a redaction subject of `label` at `location` by
+/// the stream that decoded it, with its `class`, and the `segment` its format
+/// names it by when it has one.
 ///
 /// Distinct from [`Pattern`]/[`Model`] because a flagged item is not *matched*
 /// out of free content: the format names it, and it is simply present. There is
@@ -196,28 +197,40 @@ pub struct Flagged<M: Modality> {
     pub label: LabelRef,
     /// The item's location.
     pub location: M::Location,
-    /// The kind of hidden content the item is, whose [`Disposition`] flagged
-    /// it.
+    /// The class of hidden content the item is, whose [`ContentDisposition`]
+    /// flagged it.
     ///
-    /// [`Disposition`]: crate::redaction::Disposition
-    pub content: HiddenContentKind,
+    /// [`ContentDisposition`]: crate::content::ContentDisposition
+    pub class: ContentClass,
+    /// The id its format names the segment by (`dc:creator`, `GPSLatitude`),
+    /// when it has one, so a rule or a reviewer can address it by name.
+    #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    pub segment: Option<HipStr<'static>>,
 }
 
 impl<M: Modality> Flagged<M> {
-    /// An item of hidden content of kind `content`, flagged as `label` at
+    /// An item of hidden content of `class`, flagged as `label` at
     /// `location` by the stream `flagged_by`.
     pub fn new(
         flagged_by: ComponentId,
         label: impl Into<LabelRef>,
         location: M::Location,
-        content: HiddenContentKind,
+        class: ContentClass,
     ) -> Self {
         Self {
             flagged_by,
             label: label.into(),
             location,
-            content,
+            class,
+            segment: None,
         }
+    }
+
+    /// This item, the segment its format names `id`.
+    #[must_use]
+    pub fn with_segment(mut self, id: impl Into<HipStr<'static>>) -> Self {
+        self.segment = Some(id.into());
+        self
     }
 }
 

@@ -45,6 +45,11 @@ schema = ["serde", "elide-core/schema", "dep:schemars"]
 ## `string` and `content` helpers it builds on are always compiled.
 extract = []
 
+## Expose `conformance`: the checks every format's tests run against its own
+## documents, such as that its segment ids are unique and stable across a
+## decode and an encode.
+conformance = ["elide-core/tabular"]
+
 ## Expose `mocks`: a mock `Text` codec format (a body plus embedded container
 ## parts) for a downstream crate to exercise the registry, stream, and
 ## orchestration paths without a real file format.

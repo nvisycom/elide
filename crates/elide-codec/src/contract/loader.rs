@@ -11,8 +11,8 @@
 //! [`Format`]: super::Format
 
 use elide_core::Result;
+use elide_core::content::EffectiveContentPolicy;
 use elide_core::modality::Modality;
-use elide_core::redaction::HiddenContentPolicy;
 use futures::future::BoxFuture;
 
 use super::{Decoded, Encode, Stream};
@@ -24,8 +24,8 @@ use crate::content::ContentData;
 /// single [`Stream`]. Leaf formats with no hidden content (a `.txt`, a JSON or
 /// CSV file) implement this; [`Format::new`] turns it into a format whose
 /// documents have that one stream as their only part. A multi-part format, or
-/// one that carries metadata or other hidden content to sanitize under a
-/// [`HiddenContentPolicy`], implements [`DocumentLoader`] directly instead.
+/// one that carries hidden content to sanitize under a [`EffectiveContentPolicy`],
+/// implements [`DocumentLoader`] directly instead.
 ///
 /// # Implementing a third-party leaf format
 ///
@@ -65,18 +65,22 @@ pub trait Loader: Send + Sync + 'static {
 /// owns its streams, and the blobs embedded in it. Its [`Format`] makes that a
 /// [`Document`], tied to the bytes it was decoded from.
 ///
-/// Decoding is where a format applies the [`HiddenContentPolicy`]: hidden
-/// content the policy strips is gone before any part is built, so detection
-/// only sees what the encoded document will carry. A format records what it
-/// stripped on the document ([`with_stripped`]), naming each item by the
-/// [`HiddenContent`] vocabulary, so the strip is reported and the document is
-/// re-encoded even when detection finds nothing.
+/// Decoding is where a format applies the [`EffectiveContentPolicy`]: the caller's
+/// policy, already settled against the classes the [`Format`] says it surfaces
+/// ([`with_surfaces`]). Content of a class it strips is gone before any part is
+/// built, so detection only sees what the encoded document will carry; content
+/// of a class it keeps is surfaced as a stream, or a stream's chunks, of that
+/// class. A format reads only the resolved policy, so it never decides policy
+/// itself. It records what it stripped on the document ([`with_stripped`]),
+/// naming each item by its [`ContentClass`], so the strip is reported and the
+/// document is re-encoded even when detection finds nothing.
 ///
 /// [`Native`]: super::Native
 /// [`Format`]: super::Format
 /// [`Document`]: super::Document
 /// [`with_stripped`]: Decoded::with_stripped
-/// [`HiddenContent`]: elide_core::redaction::HiddenContent
+/// [`with_surfaces`]: super::Format::with_surfaces
+/// [`ContentClass`]: elide_core::content::ContentClass
 pub trait DocumentLoader: Send + Sync + 'static {
     /// Validate, sanitize under `policy`, and parse the content into a
     /// [`Decoded`] document.
@@ -88,7 +92,7 @@ pub trait DocumentLoader: Send + Sync + 'static {
     fn decode(
         &self,
         content: ContentData,
-        policy: HiddenContentPolicy,
+        policy: EffectiveContentPolicy,
     ) -> impl Future<Output = Result<Decoded>> + Send;
 }
 
@@ -99,7 +103,7 @@ pub(crate) trait DynDocumentLoader: Send + Sync + 'static {
     fn decode(
         &self,
         content: ContentData,
-        policy: HiddenContentPolicy,
+        policy: EffectiveContentPolicy,
     ) -> BoxFuture<'_, Result<Decoded>>;
 }
 
@@ -107,7 +111,7 @@ impl<D: DocumentLoader> DynDocumentLoader for D {
     fn decode(
         &self,
         content: ContentData,
-        policy: HiddenContentPolicy,
+        policy: EffectiveContentPolicy,
     ) -> BoxFuture<'_, Result<Decoded>> {
         Box::pin(DocumentLoader::decode(self, content, policy))
     }
@@ -117,14 +121,18 @@ impl<D: DocumentLoader> DynDocumentLoader for D {
 ///
 /// Its one stream becomes a [`LeafDocument`]: the bridge for a leaf format that
 /// has only a [`Loader`] and no embedded files. Such a format carries no hidden
-/// content, so the [`HiddenContentPolicy`] has nothing to act on; a format with
+/// content, so the [`EffectiveContentPolicy`] has nothing to act on; a format with
 /// hidden content implements [`DocumentLoader`] itself.
 ///
 /// [`LeafDocument`]: super::LeafDocument
 pub(crate) struct LeafLoader<L>(pub(crate) L);
 
 impl<L: Loader> DocumentLoader for LeafLoader<L> {
-    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Decoded> {
+    async fn decode(
+        &self,
+        content: ContentData,
+        _policy: EffectiveContentPolicy,
+    ) -> Result<Decoded> {
         let stream = Loader::decode(&self.0, content).await?;
         Ok(Decoded::leaf(stream))
     }

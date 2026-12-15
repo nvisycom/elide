@@ -1,5 +1,7 @@
-//! [`Truncate`]: physically remove the middle of a value, keeping a prefix
-//! and/or suffix. Distinct from [`Mask`], which preserves length.
+//! [`Truncate`]: physically remove the middle of a value.
+//!
+//! It keeps a prefix and/or suffix. Distinct from [`Mask`], which preserves
+//! length.
 //!
 //! [`Mask`]: crate::operators::Mask
 

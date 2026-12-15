@@ -1,5 +1,6 @@
-//! [`Scope`]: the caller-asserted, modality-independent scope of one analysis,
-//! and its free-form [`ScopeMetadata`].
+//! [`Scope`]: the caller-asserted, modality-independent scope of one analysis.
+//!
+//! Also its free-form [`ScopeMetadata`].
 
 use hipstr::HipStr;
 #[cfg(feature = "serde")]

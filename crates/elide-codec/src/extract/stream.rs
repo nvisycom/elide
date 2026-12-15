@@ -3,6 +3,7 @@
 
 use std::ops::Range;
 
+use elide_core::content::ContentClass;
 use elide_core::modality::text::{Marked, SourceRef, Text, TextData, TextLocation};
 use elide_core::modality::{Chunk, DataReader, DataWriter, ResolvedHint};
 use elide_core::redaction::Redactions;
@@ -10,7 +11,7 @@ use elide_core::{Component, Error, Result};
 
 use super::{ExtractedItem, ItemEdit, Passage, SourceAddresser, SpliceState};
 use crate::string::DisjointSpans;
-use crate::{FlaggedItem, FormatId, Stream};
+use crate::{FormatId, Stream};
 
 /// The [`Stream`] over a structured document's extracted, redactable items.
 ///
@@ -30,12 +31,14 @@ use crate::{FlaggedItem, FormatId, Stream};
 pub struct ExtractStream<A> {
     #[component(name)]
     format_id: FormatId,
+    class: ContentClass,
     state: SpliceState<A>,
     addresser: Box<dyn SourceAddresser<A>>,
 }
 
 impl<A: Send + Sync + 'static> ExtractStream<A> {
-    /// Build a stream over the decoded `items`, addressed by `addresser`.
+    /// Build a stream of the document's body over the decoded `items`,
+    /// addressed by `addresser`.
     pub fn new(
         format_id: FormatId,
         items: Vec<ExtractedItem<A>>,
@@ -43,9 +46,17 @@ impl<A: Send + Sync + 'static> ExtractStream<A> {
     ) -> Self {
         Self {
             format_id,
+            class: ContentClass::Body,
             state: SpliceState::new(items),
             addresser: Box::new(addresser),
         }
+    }
+
+    /// This stream, of content of `class` (a document's properties).
+    #[must_use]
+    pub fn with_class(mut self, class: ContentClass) -> Self {
+        self.class = class;
+        self
     }
 
     /// The (possibly redacted) items, in document order.
@@ -162,26 +173,38 @@ impl<A: Send + Sync + 'static> ExtractStream<A> {
 impl<A: Send + Sync + 'static> Stream<Text> for ExtractStream<A> {
     fn chunks(&self) -> Result<Vec<Chunk<Text>>> {
         let state = &self.state;
+        // An empty passage holds nothing to read or redact: flagged, it would
+        // be redacted into text the source never had.
         Ok(state
-            .passages()
+            .passages(self.class)
             .into_iter()
+            .filter(|passage| state.item_starts[passage.start] < state.item_starts[passage.end])
             .map(|passage| {
                 let start = state.item_starts[passage.start];
                 let end = state.item_starts[passage.end];
                 let items = &state.items[passage];
-                Chunk {
-                    location: TextLocation::inline(start..end),
-                    data: TextData::new(
-                        items
-                            .iter()
-                            .map(|item| item.value.as_str())
-                            .collect::<String>(),
-                    ),
-                    hints: items
+                let data = TextData::new(
+                    items
                         .iter()
-                        .flat_map(|item| item.hints.iter().map(|hint| self.hint_in_source(hint)))
-                        .collect(),
+                        .map(|item| item.value.as_str())
+                        .collect::<String>(),
+                );
+                let hints = items
+                    .iter()
+                    .flat_map(|item| item.hints.iter().map(|hint| self.hint_in_source(hint)))
+                    .collect();
+                // Located inline: a segment flagged whole is lifted to the
+                // source bytes it came from, as a finding in it is.
+                let mut chunk =
+                    Chunk::new(TextLocation::inline(start..end), data).with_hints(hints);
+                // What the passage is, its first item that is no separator
+                // says: every other item joined it by being the same.
+                if let Some(first) = items.iter().find(|item| item.passage != Passage::Separator) {
+                    chunk.id = first.id.clone();
+                    chunk.label = first.label.clone();
+                    chunk.class = first.class;
                 }
+                chunk
             })
             .collect())
     }
@@ -213,27 +236,8 @@ impl<A: Send + Sync + 'static> Stream<Text> for ExtractStream<A> {
         Ok(TextLocation::source(span, refs.clone()))
     }
 
-    fn flagged(&self) -> Result<Vec<FlaggedItem<Text>>> {
-        let flagged: Vec<_> = {
-            let state = &self.state;
-            state
-                .items
-                .iter()
-                .enumerate()
-                .filter(|(_, item)| item.passage != Passage::Separator)
-                .filter_map(|(index, item)| {
-                    let flag = item.flag.clone()?;
-                    let range = state.item_starts[index]..state.item_starts[index + 1];
-                    (!range.is_empty()).then_some((range, flag))
-                })
-                .collect()
-        };
-        Ok(flagged
-            .into_iter()
-            .map(|(range, flag)| {
-                FlaggedItem::new(self.source_location(range), flag.label, flag.kind)
-            })
-            .collect())
+    fn class(&self) -> ContentClass {
+        self.class
     }
 }
 
@@ -271,17 +275,13 @@ impl<A: Send + Sync + 'static> DataWriter<Text> for ExtractStream<A> {
 #[cfg(test)]
 mod tests {
     use elide_core::ErrorKind;
+    use elide_core::entity::LabelRef;
     use elide_core::modality::text::TextReplacement;
     use elide_core::modality::{DataReader, ModalityLocation};
     use elide_core::primitive::Color;
 
     use super::*;
-    use crate::extract::{ItemEdit, OffsetMap, OffsetRun, ReadFrom};
-
-    /// Addresses nothing: the items carry no source pre-image.
-    struct Unaddressed;
-
-    impl SourceAddresser<()> for Unaddressed {}
+    use crate::extract::{ItemEdit, OffsetMap, OffsetRun, ReadFrom, Unaddressed};
 
     /// Addresses each item's value as its own source: a reference is a range of
     /// the concatenated values, within one item. It reads `item.value`, so it
@@ -314,11 +314,8 @@ mod tests {
 
     fn item(value: &str, passage: Passage) -> ExtractedItem<()> {
         ExtractedItem {
-            address: (),
-            value: value.to_owned(),
-            hints: Vec::new(),
             passage,
-            flag: None,
+            ..ExtractedItem::new((), value)
         }
     }
 
@@ -342,6 +339,91 @@ mod tests {
             .iter()
             .map(|item| item.value.clone())
             .collect()
+    }
+
+    /// An item of another label or class, or one named by its own id, is a
+    /// segment of its own; a separator joins the segment it is in.
+    #[test]
+    fn a_segment_ends_where_what_the_items_are_changes() {
+        let labelled = |value: &str, passage| ExtractedItem {
+            label: Some(LabelRef::from("PERSON")),
+            class: Some(ContentClass::Comment),
+            ..item(value, passage)
+        };
+        let field = |key: &'static str, value: &str| ExtractedItem {
+            id: Some(key.into()),
+            ..item(value, Passage::Continue)
+        };
+        let items = vec![
+            item("Body ", Passage::Start),
+            labelled("Jane", Passage::Continue),
+            item("\t", Passage::Separator),
+            labelled("Roe", Passage::Continue),
+            item(" more", Passage::Continue),
+            field("dc:creator", "Jane"),
+            field("dc:title", "Plan"),
+        ];
+        let stream = ExtractStream::new(FormatId::new("test"), items, Unaddressed)
+            .with_class(ContentClass::Properties);
+        assert_eq!(Stream::class(&stream), ContentClass::Properties);
+        let chunks = stream.chunks().unwrap();
+        // Each chunk's text, id, label, and class.
+        type Read<'a> = (
+            &'a str,
+            Option<&'a str>,
+            Option<&'a str>,
+            Option<ContentClass>,
+        );
+        let read: Vec<Read<'_>> = chunks
+            .iter()
+            .map(|chunk| {
+                (
+                    chunk.data.as_str(),
+                    chunk.id.as_deref(),
+                    chunk.label.as_ref().map(LabelRef::as_str),
+                    chunk.class,
+                )
+            })
+            .collect();
+        assert_eq!(
+            read,
+            [
+                ("Body ", None, None, None),
+                (
+                    "Jane\tRoe",
+                    None,
+                    Some("PERSON"),
+                    Some(ContentClass::Comment)
+                ),
+                (" more", None, None, None),
+                ("Jane", Some("dc:creator"), None, None),
+                ("Plan", Some("dc:title"), None, None),
+            ]
+        );
+    }
+
+    /// A separator leading the stream belongs to the first passage, an item
+    /// naming its stream's own class joins one that names none, and an empty
+    /// segment is no chunk at all.
+    #[test]
+    fn segments_hold_text_and_resolve_their_class() {
+        let items = vec![
+            item("\n", Passage::Separator),
+            item("Jo", Passage::Start),
+            ExtractedItem {
+                class: Some(ContentClass::Properties),
+                ..item("hn", Passage::Continue)
+            },
+            ExtractedItem {
+                id: Some("dc:title".into()),
+                ..item("", Passage::Start)
+            },
+        ];
+        let stream = ExtractStream::new(FormatId::new("test"), items, Unaddressed)
+            .with_class(ContentClass::Properties);
+        let chunks = stream.chunks().unwrap();
+        let texts: Vec<&str> = chunks.iter().map(|chunk| chunk.data.as_str()).collect();
+        assert_eq!(texts, ["\nJohn"]);
     }
 
     #[test]
@@ -584,13 +666,7 @@ mod tests {
     /// `{"a":"long secret","b":"Bob"}` as read: its two values, at their source
     /// bytes.
     fn spans() -> ExtractStream<Range<usize>> {
-        let item = |value: &str, at: usize| ExtractedItem {
-            address: at..at + value.len(),
-            value: value.to_owned(),
-            hints: Vec::new(),
-            passage: Passage::Start,
-            flag: None,
-        };
+        let item = |value: &str, at: usize| ExtractedItem::new(at..at + value.len(), value);
         let items = vec![item("long secret", 6), item("Bob", 24)];
         ExtractStream::new(FormatId::new("test"), items, Spans)
     }
@@ -664,13 +740,7 @@ mod tests {
     /// refused.
     #[tokio::test]
     async fn a_removal_at_the_end_of_the_stream_resolves_empty() {
-        let item = ExtractedItem {
-            address: 6..17,
-            value: "long secret".to_owned(),
-            hints: Vec::new(),
-            passage: Passage::Start,
-            flag: None,
-        };
+        let item = ExtractedItem::new(6..17, "long secret");
         let mut stream = ExtractStream::new(FormatId::new("test"), vec![item], Spans);
         stream
             .write_at(Redactions::from([(

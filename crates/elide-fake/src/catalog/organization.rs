@@ -1,5 +1,7 @@
-//! Organization category: company and department names, occupations, and the
-//! operator-defined internal identifiers (internal id, case number).
+//! Organization category: company and department names, and occupations.
+//!
+//! It also covers the operator-defined internal identifiers (internal id, case
+//! number).
 
 use fake::faker::company::raw as company;
 use fake::faker::job::raw as job;

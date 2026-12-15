@@ -1,7 +1,7 @@
-//! Recognizer layer: the [`NerRecognizer`] that drives any NER backend and
-//! emits entities from the canonical spans it returns.
+//! Recognizer layer: the [`NerRecognizer`] that drives any NER backend.
 //!
-//! Implements [`Recognizer<Text>`] so it composes with the rest of the platform
+//! It emits entities from the canonical spans the backend returns, and
+//! implements [`Recognizer<Text>`] so it composes with the rest of the platform
 //! through the same trait every other text recognizer uses.
 //!
 //! [`Recognizer<Text>`]: elide_core::recognition::Recognizer

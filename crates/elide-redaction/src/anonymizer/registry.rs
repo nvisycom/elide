@@ -1,10 +1,10 @@
-//! The [`OperatorRegistry`]: an ordered list of [`Rule`]s resolving which
-//! operator hides which entity.
+//! The [`OperatorRegistry`]: an ordered list of [`Rule`]s.
 //!
-//! Rules are tried in registration order; the first whose matcher accepts the
-//! entity wins. An exact-label mapping, a tag mapping, an arbitrary predicate,
-//! and a catch-all fallback are all just matchers, so one ordered list
-//! expresses every selection policy with no hidden precedence between kinds.
+//! The rules resolve which operator hides which entity. Rules are tried in
+//! registration order; the first whose matcher accepts the entity wins. An
+//! exact-label mapping, a tag mapping, an arbitrary predicate, and a catch-all
+//! fallback are all just matchers, so one ordered list expresses every
+//! selection policy with no hidden precedence between kinds.
 
 use elide_core::audit::redaction::RuleMatch;
 use elide_core::entity::{Entity, LabelCatalog};

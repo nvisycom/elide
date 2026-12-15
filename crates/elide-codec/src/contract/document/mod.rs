@@ -1,14 +1,14 @@
-//! [`Document`]: a decoded document, its format's [`Native`] document (which
-//! owns the streams) plus the [`Blob`]s embedded in it.
+//! [`Document`]: a decoded document, its [`Native`] document and [`Blob`]s.
 //!
-//! A leaf (a `.txt`) is one stream; a container (a `.docx`) is a body stream,
-//! perhaps others (document properties), and blobs (embedded images and files).
-//! A stream is redacted in place through the [`StreamMut`] its native document
-//! lends; a blob is re-decoded through the registry into its own child
-//! `Document`, redacted, and folded back. [`Document::encode`] writes the
-//! (possibly redacted) document into native bytes through its [`Native`]
-//! document; the engine re-encodes blob children first (post-order), so a
-//! nested container is written before the level above needs its bytes.
+//! The format's [`Native`] document owns the streams; the [`Blob`]s are
+//! embedded in it. A leaf (a `.txt`) is one stream; a container (a `.docx`) is
+//! a body stream, perhaps others (document properties), and blobs (embedded
+//! images and files). A stream is redacted in place through the [`StreamMut`]
+//! its native document lends; a blob is re-decoded through the registry into
+//! its own child `Document`, redacted, and folded back. [`Document::encode`]
+//! writes the (possibly redacted) document into native bytes through its
+//! [`Native`] document; the engine re-encodes blob children first (post-order),
+//! so a nested container is written before the level above needs its bytes.
 
 mod decoded;
 mod local_id;
@@ -18,8 +18,8 @@ mod stripped;
 use std::fmt;
 
 use elide_core::audit::AuditDigest;
+use elide_core::content::{EffectiveContentPolicy, HiddenContentPolicy};
 use elide_core::modality::Modality;
-use elide_core::redaction::HiddenContentPolicy;
 use elide_core::{Error, Result};
 
 pub use self::decoded::Decoded;
@@ -29,9 +29,9 @@ pub use self::stripped::{Stripped, StrippedContent};
 use super::{FormatId, StreamMut, TypedStream};
 use crate::content::{Charset, ContentData};
 
-/// A decoded document: its format's [`Native`] document and the blobs embedded
-/// in it, tied to the bytes it was decoded from.
+/// A decoded document, tied to the bytes it was decoded from.
 ///
+/// It holds its format's [`Native`] document and the blobs embedded in it.
 /// Only [`Format::decode`] makes one, from what its loader [decoded], so every
 /// document has a [source].
 ///
@@ -46,8 +46,10 @@ pub struct Document {
     removed: Vec<LocalId>,
     /// What decode stripped from the content.
     stripped: StrippedContent,
-    /// The policy the document's hidden content was handled under.
+    /// The policy asked for, which documents embedded in it decode under.
     policy: HiddenContentPolicy,
+    /// The policy as its format resolved it, which it was decoded under.
+    resolved: EffectiveContentPolicy,
     /// The digest of the bytes and policy it was decoded from.
     source: AuditDigest,
     /// The charset its text was read in, for a text format.
@@ -106,21 +108,29 @@ impl Document {
         !self.stripped.is_empty()
     }
 
-    /// The [`HiddenContentPolicy`] this document and its embedded ones decode
-    /// under.
+    /// The [`HiddenContentPolicy`] asked for this document, which the
+    /// documents embedded in it decode under too.
     ///
-    /// Every document embedded in it is decoded under the same policy, so one
-    /// policy governs the whole tree. [`Format::decode`] records it.
+    /// One policy governs the whole tree, each document resolving it against
+    /// its own format. [`Format::decode`] records it.
     ///
     /// [`Format::decode`]: crate::Format::decode
-    pub fn hidden_content_policy(&self) -> HiddenContentPolicy {
-        self.policy
+    pub fn hidden_content_policy(&self) -> &HiddenContentPolicy {
+        &self.policy
     }
 
-    /// The digest of what the document was decoded from: its bytes and the
-    /// [policy] its hidden content was handled under, which together fix what
-    /// it holds. A report on it carries the digest, so a report is applied only
-    /// to the document it was made from.
+    /// The policy as this document's format resolved it: what was done with
+    /// each class of its content, and why what was stripped was.
+    pub fn effective_policy(&self) -> EffectiveContentPolicy {
+        self.resolved
+    }
+
+    /// The digest of what the document was decoded from.
+    ///
+    /// It covers its bytes and the [policy] asked for it, which together fix
+    /// what it and the documents embedded in it hold. A report on it carries
+    /// the digest, so a report is applied only to the document it was made
+    /// from.
     ///
     /// [policy]: Self::hidden_content_policy
     #[must_use]
@@ -279,6 +289,7 @@ mod tests {
             FormatId::new("elide.test"),
             source,
             HiddenContentPolicy::default(),
+            EffectiveContentPolicy::strip_all(),
         )
     }
 

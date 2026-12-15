@@ -1,6 +1,7 @@
-//! [`GeneralizeDate`]: reduce a date/timestamp to a coarser granularity (year,
-//! year-month, or hour), preserving analytical utility while removing
-//! identifier-level precision.
+//! [`GeneralizeDate`]: reduce a date/timestamp to a coarser granularity.
+//!
+//! The granularity is year, year-month, or hour, preserving analytical utility
+//! while removing identifier-level precision.
 
 use elide_core::entity::Entity;
 use elide_core::modality::TextRedactable;

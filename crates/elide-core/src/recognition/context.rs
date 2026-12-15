@@ -1,5 +1,6 @@
-//! [`Context`]: the analysis-wide inputs an [`Enricher`] and [`Recognizer`]
-//! read alongside each [`Subject`].
+//! [`Context`]: the analysis-wide inputs a recognizer reads with each subject.
+//!
+//! An [`Enricher`] and a [`Recognizer`] read it alongside each [`Subject`].
 //!
 //! [`Enricher`]: crate::enrichment::Enricher
 //! [`Recognizer`]: super::Recognizer

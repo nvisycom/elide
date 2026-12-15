@@ -1,7 +1,8 @@
-//! [`Native`]: a format's decoded document, which owns its streams and writes
-//! itself back into native bytes with an [`EncodeContext`]; [`Encode`] and
-//! [`LeafDocument`], the native document of a format that is one self-encoding
-//! stream.
+//! [`Native`]: a format's decoded document, which owns its streams.
+//!
+//! A native document writes itself back into native bytes with an
+//! [`EncodeContext`]. [`Encode`] and [`LeafDocument`] are the native document
+//! of a format that is one self-encoding stream.
 
 use std::marker::PhantomData;
 
@@ -12,8 +13,10 @@ use super::{Blob, LocalId};
 use crate::content::{Charset, ContentData};
 use crate::{Stream, StreamMut};
 
-/// What a document is written back with: its blobs' current content, the blobs
-/// dropped since decode, and the charset its text is written in.
+/// What a document is written back with.
+///
+/// It carries its blobs' current content, the blobs dropped since decode, and
+/// the charset its text is written in.
 #[derive(Debug, Clone, Copy)]
 pub struct EncodeContext<'a> {
     /// The blobs, each with its current content: redacted as a document of its

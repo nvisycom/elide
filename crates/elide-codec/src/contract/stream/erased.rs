@@ -1,6 +1,8 @@
-//! Modality erasure for a document's streams: [`StreamMut`] (a borrowed stream
-//! of any modality, what a document lends the engine) and [`TypedStream`] (the
-//! concrete, `Sized` handle a pipeline drives once it knows the modality).
+//! Modality erasure for document streams: [`StreamMut`] and [`TypedStream`].
+//!
+//! [`StreamMut`] is a borrowed stream of any modality, what a document lends
+//! the engine; [`TypedStream`] is the concrete, `Sized` handle a pipeline
+//! drives once it knows the modality.
 //!
 //! A format's document owns its streams as typed fields and lends each one as a
 //! [`StreamMut`]. The engine recovers a stream only by modality
@@ -10,17 +12,22 @@
 use std::any::Any;
 use std::fmt;
 
+use elide_core::content::ContentClass;
 use elide_core::entity::Entity;
 use elide_core::modality::{Chunk, ChunkReader, DataReader, DataWriter, Modality};
 use elide_core::primitive::ComponentId;
 use elide_core::redaction::Redactions;
 use elide_core::{Component, Result};
 use futures::future::BoxFuture;
+use hipstr::HipStr;
 
-use super::{FlaggedItem, Stream};
+use super::Stream;
 
 /// The function that recovers a [`StreamMut`]'s stream as a `dyn DynStream<M>`.
 type Cast<M> = fn(&mut (dyn Any + Send + Sync)) -> &mut dyn DynStream<M>;
+
+/// The function that reads a [`StreamMut`]'s segment ids.
+type SegmentIds = fn(&(dyn Any + Send + Sync)) -> Result<Vec<HipStr<'static>>>;
 
 /// A [`Stream`] as a trait object: its reads and writes return boxed futures,
 /// which a `Stream`'s own `async` methods cannot behind `dyn`. Implemented for
@@ -28,7 +35,7 @@ type Cast<M> = fn(&mut (dyn Any + Send + Sync)) -> &mut dyn DynStream<M>;
 trait DynStream<M: Modality>: Send + Sync {
     fn id(&self) -> ComponentId;
     fn chunks(&self) -> Result<Vec<Chunk<M>>>;
-    fn flagged(&self) -> Result<Vec<FlaggedItem<M>>>;
+    fn class(&self) -> ContentClass;
     fn lift(&self, chunk: &Chunk<M>, local: M::Location) -> Option<M::Location>;
     fn resolve(&self, location: M::Location) -> Result<M::Location>;
     fn read_at<'a>(&'a self, location: &'a M::Location) -> BoxFuture<'a, Result<M::Data>>;
@@ -44,8 +51,8 @@ impl<M: Modality, S: Stream<M>> DynStream<M> for S {
         Stream::chunks(self)
     }
 
-    fn flagged(&self) -> Result<Vec<FlaggedItem<M>>> {
-        Stream::flagged(self)
+    fn class(&self) -> ContentClass {
+        Stream::class(self)
     }
 
     fn lift(&self, chunk: &Chunk<M>, local: M::Location) -> Option<M::Location> {
@@ -77,20 +84,33 @@ pub struct StreamMut<'a> {
     stream: &'a mut (dyn Any + Send + Sync),
     /// A [`Cast<M>`] for the stream's modality `M`.
     cast: Box<dyn Any + Send + Sync>,
+    /// Reads the stream's segment ids, whatever its modality.
+    segment_ids: SegmentIds,
     /// The stream's modality's [name].
     ///
     /// [name]: Modality::NAME
     modality: &'static str,
+    /// What the stream's content is.
+    class: ContentClass,
 }
 
 impl<'a> StreamMut<'a> {
     /// Lend `stream`, a [`Stream`] of modality `M`.
     pub fn new<M: Modality, S: Stream<M>>(stream: &'a mut S) -> Self {
+        let class = Stream::class(stream);
         Self {
             stream,
             cast: Box::new(cast::<M, S> as Cast<M>),
+            segment_ids: segment_ids::<M, S>,
             modality: M::NAME,
+            class,
         }
+    }
+
+    /// What the stream's content is; see [`Stream::class`].
+    #[must_use]
+    pub fn class(&self) -> ContentClass {
+        self.class
     }
 
     /// The [name] of the stream's modality (`text`, `image`).
@@ -99,6 +119,18 @@ impl<'a> StreamMut<'a> {
     #[must_use]
     pub fn modality(&self) -> &'static str {
         self.modality
+    }
+
+    /// The ids the stream names its segments by, in order.
+    ///
+    /// None for a modality whose chunks are not segments
+    /// ([`Modality::SEGMENTED`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns the stream's decode error.
+    pub fn segment_ids(&self) -> Result<Vec<HipStr<'static>>> {
+        (self.segment_ids)(&*self.stream)
     }
 
     /// Whether this stream carries modality `M`.
@@ -138,6 +170,22 @@ fn cast<M: Modality, S: Stream<M>>(stream: &mut (dyn Any + Send + Sync)) -> &mut
         .expect("a StreamMut casts with the type it was built from")
 }
 
+/// Read the segment ids of a stream [`StreamMut::new`] erased from an `S`.
+fn segment_ids<M: Modality, S: Stream<M>>(
+    stream: &(dyn Any + Send + Sync),
+) -> Result<Vec<HipStr<'static>>> {
+    if !M::SEGMENTED {
+        return Ok(Vec::new());
+    }
+    let stream = stream
+        .downcast_ref::<S>()
+        .expect("a StreamMut reads the type it was built from");
+    Ok(Stream::chunks(stream)?
+        .into_iter()
+        .filter_map(|chunk| chunk.id)
+        .collect())
+}
+
 /// A borrowed stream of modality `M`: the concrete, `Sized` handle a pipeline
 /// drives.
 ///
@@ -154,14 +202,15 @@ impl<M: Modality> TypedStream<'_, M> {
         self.stream.id()
     }
 
-    /// The items of hidden content the stream's format labels; see
-    /// [`Stream::flagged`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the source's decode error.
-    pub fn flagged(&self) -> Result<Vec<FlaggedItem<M>>> {
-        self.stream.flagged()
+    /// What the stream's content is; see [`Stream::class`].
+    pub fn class(&self) -> ContentClass {
+        self.stream.class()
+    }
+
+    /// `local`, a location in `chunk`'s own coordinates, where it is in the
+    /// stream, or `None` when it has no pre-image there; see [`Stream::lift`].
+    pub fn locate(&self, chunk: &Chunk<M>, local: M::Location) -> Option<M::Location> {
+        self.stream.lift(chunk, local)
     }
 
     /// `location` in the form the stream reads and writes; see
@@ -195,7 +244,7 @@ impl<M: Modality> ChunkReader<M> for TypedStream<'_, M> {
     }
 
     fn lift(&self, chunk: &Chunk<M>, mut entity: Entity<M>) -> Option<Entity<M>> {
-        let location = self.stream.lift(chunk, entity.location().clone())?;
+        let location = self.locate(chunk, entity.location().clone())?;
         entity.lift(location);
         Some(entity)
     }

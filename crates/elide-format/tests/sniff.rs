@@ -5,7 +5,7 @@
 #![cfg(all(feature = "sniff", feature = "png", feature = "jpeg"))]
 
 use elide_codec::content::ContentData;
-use elide_core::redaction::HiddenContentPolicy;
+use elide_core::content::HiddenContentPolicy;
 use elide_core::{ErrorKind, Result};
 use elide_format::FormatRegistry;
 use elide_image::fixtures::{jpeg_with_tags, png};
@@ -13,7 +13,7 @@ use elide_image::fixtures::{jpeg_with_tags, png};
 /// The format id `bytes` resolve to with no filename or content type.
 async fn sniffed(bytes: impl Into<ContentData>) -> Result<&'static str> {
     let document = FormatRegistry::with_builtin()
-        .decode_content(bytes.into(), HiddenContentPolicy::default())
+        .decode_content(bytes.into(), &HiddenContentPolicy::default())
         .await?;
     Ok(document.format_id().as_str())
 }
@@ -47,7 +47,7 @@ async fn plain_text_does_not_sniff() {
 async fn an_asserted_extension_beats_the_sniff() {
     let content = ContentData::new(png(2, 2)).with_filename("note.txt");
     let error = FormatRegistry::with_builtin()
-        .decode_content(content, HiddenContentPolicy::default())
+        .decode_content(content, &HiddenContentPolicy::default())
         .await
         .expect_err("png bytes are not valid text");
     assert_eq!(error.kind(), ErrorKind::MalformedInput);
@@ -59,7 +59,7 @@ async fn an_asserted_extension_beats_the_sniff() {
 async fn an_unregistered_extension_suppresses_the_sniff() {
     let content = ContentData::new(png(2, 2)).with_filename("data.unknown");
     let error = FormatRegistry::with_builtin()
-        .decode_content(content, HiddenContentPolicy::default())
+        .decode_content(content, &HiddenContentPolicy::default())
         .await
         .expect_err("no fall-through to the sniff");
     assert_eq!(error.kind(), ErrorKind::CapabilityUnavailable);

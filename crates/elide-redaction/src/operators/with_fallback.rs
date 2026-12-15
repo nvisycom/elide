@@ -1,5 +1,7 @@
-//! [`TryOperator`] and [`WithFallback`]: an operator that may decline a value,
-//! plus a wrapper that runs another operator when it does.
+//! [`TryOperator`] and [`WithFallback`]: declining operators and fallbacks.
+//!
+//! A [`TryOperator`] may decline a value, and a [`WithFallback`] wraps one to
+//! run another operator when it does.
 //!
 //! Some operators only apply to values of a certain *shape*, [`Clamp`] reshapes
 //! numbers, [`GeneralizeDate`] reshapes dates. When the value isn't that shape

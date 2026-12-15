@@ -1,9 +1,9 @@
-//! ICAO Doc 9303 check-digit helpers shared by German document validators
-//! ([`passport`], [`id_card`]).
+//! ICAO Doc 9303 check-digit helpers for the German document validators.
 //!
-//! Both nPA (Personalausweis since 2010) and German Reisepass document numbers
-//! carry a 7-3-1 weighted check digit at position 9, computed over the first 8
-//! alphanumeric characters with letters mapped `A`=10, `B`=11, …, `Z`=35.
+//! They are shared by [`passport`] and [`id_card`]. Both nPA (Personalausweis
+//! since 2010) and German Reisepass document numbers carry a 7-3-1 weighted
+//! check digit at position 9, computed over the first 8 alphanumeric characters
+//! with letters mapped `A`=10, `B`=11, …, `Z`=35.
 //!
 //! ICAO also restricts the serial-charset to letters excluding `A`, `B`, `D`,
 //! `E`, `I`, `O`, `Q`, `S`, `U` (visually ambiguous). Callers verify that

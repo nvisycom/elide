@@ -90,7 +90,19 @@ impl<M: Modality> AuditLog<M> {
     /// [`Flagged`]: super::recognition::Flagged
     /// [line]: Self::line
     pub fn is_flagged(&self) -> bool {
-        self.line().any(|e| matches!(e.kind, AuditKind::Flagged(_)))
+        self.flagged().is_some()
+    }
+
+    /// The [`Flagged`] event on this entity's [line], if its format flagged
+    /// it: the segment it covers, its class, and the stream that flagged it.
+    ///
+    /// [`Flagged`]: super::recognition::Flagged
+    /// [line]: Self::line
+    pub fn flagged(&self) -> Option<&super::recognition::Flagged<M>> {
+        self.line().find_map(|e| match &e.kind {
+            AuditKind::Flagged(flagged) => Some(flagged),
+            _ => None,
+        })
     }
 
     /// Whether redaction leaves this entity alone: its [standing] is a

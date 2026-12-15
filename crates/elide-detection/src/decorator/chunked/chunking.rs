@@ -1,10 +1,10 @@
-//! [`Chunking`]: the windowing strategy [`Chunked`] drives, and its word-count
-//! ([`WordWindows`]) and character-count ([`CharWindows`]) implementations.
+//! [`Chunking`]: the windowing strategy [`Chunked`] drives.
 //!
-//! Split out as a trait so the strategy is a seam: another budget (a
-//! tokenizer-backed one) needs no change to the rebase-and-merge machinery in
-//! the recognizer. Each strategy is pure geometry over a `&str`, so it is
-//! testable on plain strings with no recognizer.
+//! It has a word-count ([`WordWindows`]) and a character-count
+//! ([`CharWindows`]) implementation. Split out as a trait so the strategy is a
+//! seam: another budget (a tokenizer-backed one) needs no change to the
+//! rebase-and-merge machinery in the recognizer. Each strategy is pure geometry
+//! over a `&str`, so it is testable on plain strings with no recognizer.
 //!
 //! [`Chunked`]: super::Chunked
 

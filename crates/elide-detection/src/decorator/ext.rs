@@ -1,5 +1,6 @@
-//! [`RecognizerExt`]: wrap a recognizer in a decorator by method, in the order
-//! the decorators apply.
+//! [`RecognizerExt`]: wrap a recognizer in a decorator by method.
+//!
+//! The methods chain in the order the decorators apply.
 
 use elide_core::Component;
 

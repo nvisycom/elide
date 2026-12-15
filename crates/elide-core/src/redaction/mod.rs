@@ -18,7 +18,6 @@
 
 mod attribution;
 mod generator;
-mod hidden_content;
 mod leak_profile;
 mod redactions;
 mod treatment;
@@ -29,9 +28,6 @@ use futures::future::BoxFuture;
 
 pub use self::attribution::{Attribution, CitedAttribution, FreeformAttribution};
 pub use self::generator::Generator;
-pub use self::hidden_content::{
-    Disposition, HiddenContent, HiddenContentKind, HiddenContentPolicy,
-};
 pub use self::leak_profile::LeakProfile;
 pub use self::redactions::Redactions;
 pub use self::treatment::Treatment;

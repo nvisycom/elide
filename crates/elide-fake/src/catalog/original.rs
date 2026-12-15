@@ -1,5 +1,6 @@
-//! [`Original`]: the source value a fake replaces, with helpers for the
-//! generators that need to read it.
+//! [`Original`]: the source value a fake replaces.
+//!
+//! It carries helpers for the generators that need to read it.
 
 use std::str::FromStr;
 

@@ -1,5 +1,7 @@
-//! A single [`AuditEvent`] in an entity's life: its spine (confidence,
-//! timestamp), its [`AuditKind`], and its tamper-evident links.
+//! A single [`AuditEvent`] in an entity's life.
+//!
+//! An event has its spine (confidence, timestamp), its [`AuditKind`], and its
+//! tamper-evident links.
 //!
 //! The per-kind detail lives in the payload modules, by the stage that records
 //! it: [`recognition`], [`detection`], [`review`], and [`redaction`]. Each

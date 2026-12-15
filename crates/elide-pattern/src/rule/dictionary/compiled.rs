@@ -1,5 +1,7 @@
-//! [`CompiledDictionary`] and [`DictionaryTerms`]: dictionaries compiled into
-//! the recognizer's shared Aho-Corasick automaton.
+//! [`CompiledDictionary`] and [`DictionaryTerms`]: compiled dictionaries.
+//!
+//! The dictionaries compile into the recognizer's shared Aho-Corasick
+//! automaton.
 
 use std::ops::Range;
 

@@ -1,5 +1,7 @@
-//! Batch calls whose answers line up with their requests: [`BackendBatchExt`],
-//! and [`BatchSplit`] / [`BatchMerge`] for a batch served in parts.
+//! Batch calls whose answers line up with their requests.
+//!
+//! [`BackendBatchExt`] checks each answer, and [`BatchSplit`] / [`BatchMerge`]
+//! serve a batch in parts.
 
 use std::vec;
 

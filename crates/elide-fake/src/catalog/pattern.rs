@@ -1,7 +1,9 @@
-//! Pattern-preserving reshape: emit a string whose length and character-class
-//! layout matches `original` exactly. Digits in `original` map to fresh random
-//! digits in the output; letters map to fresh random letters of matching case;
-//! everything else is copied verbatim.
+//! Pattern-preserving reshape: a fresh string in the original's exact shape.
+//!
+//! The output's length and character-class layout match `original` exactly.
+//! Digits in `original` map to fresh random digits in the output; letters map
+//! to fresh random letters of matching case; everything else is copied
+//! verbatim.
 //!
 //! Used by structured kinds (IBAN, payment cards, postal codes, phone numbers,
 //! dates) where the shape carries meaning. Free-form kinds (names, addresses)

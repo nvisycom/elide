@@ -4,7 +4,6 @@
 use elide_audio::modality::{Audio, AudioReplacement};
 use elide_core::entity::Entity;
 use elide_core::modality::Modality;
-use elide_core::modality::metadata::Metadata;
 #[cfg(feature = "tabular")]
 use elide_core::modality::tabular::{Tabular, TabularReplacement};
 use elide_core::modality::text::{Text, TextReplacement};
@@ -19,10 +18,9 @@ use serde::{Deserialize, Serialize};
 /// Hides an entity in place, keeping its extent and marking it.
 ///
 /// The visual redaction: the value is gone, but where it was and how much of it
-/// there was stay observable. Text, a table cell and a metadata field are
-/// covered, one `█` per character where the format writes characters and a box
-/// where it draws one; audio is silenced for the interval, and an image region
-/// covered. A box is drawn in the cover's [`Color`], black by default. A
+/// there was stay observable. Text and a table cell are covered, one `█` per
+/// character where the format writes characters and a box where it draws one;
+/// audio is silenced for the interval, and an image region covered. A box is drawn in the cover's [`Color`], black by default. A
 /// downstream modality implements [`Operator`] for [`Cover`] itself. Contrast
 /// [`Remove`], which leaves nothing that marks where the value was.
 ///
@@ -38,7 +36,7 @@ use serde::{Deserialize, Serialize};
         description = "Hides an entity in place, keeping its extent and marking it.\n\
         \n\
         The value is gone, but where it was and how much of it there was stay \
-        visible. Text, a table cell, and a metadata field are covered with one `█` \
+        visible. Text and a table cell are covered with one `█` \
         per character, or a box where the format draws one; audio is silenced for \
         the interval, and an image region covered. A box is drawn in `color`, black \
         by default. Unlike `remove`, the value's place stays marked."
@@ -85,7 +83,6 @@ macro_rules! covers {
 }
 
 covers!(Text, color => TextReplacement::covered(color));
-covers!(Metadata, color => TextReplacement::covered(color));
 #[cfg(feature = "tabular")]
 covers!(Tabular, color => TabularReplacement::CellRedacted(TextReplacement::covered(color)));
 #[cfg(feature = "audio")]

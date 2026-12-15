@@ -21,9 +21,10 @@
 //! [`hint`]: Blob::hint
 
 use bytes::Bytes;
+use elide_core::content::EffectiveContentPolicy;
 use elide_core::modality::text::{Text, TextData, TextLocation};
 use elide_core::modality::{Chunk, DataReader, DataWriter};
-use elide_core::redaction::{HiddenContentPolicy, Redactions};
+use elide_core::redaction::Redactions;
 use elide_core::{Component, Error, Result};
 
 use crate::content::ContentData;
@@ -112,11 +113,10 @@ pub struct MockStream {
 
 impl Stream<Text> for MockStream {
     fn chunks(&self) -> Result<Vec<Chunk<Text>>> {
-        Ok(vec![Chunk {
-            location: TextLocation::inline(0..self.body.len()),
-            data: TextData::new(self.body.clone()),
-            hints: Vec::new(),
-        }])
+        Ok(vec![Chunk::new(
+            TextLocation::inline(0..self.body.len()),
+            TextData::new(self.body.clone()),
+        )])
     }
 }
 
@@ -193,7 +193,11 @@ impl Native for MockDocument {
 pub struct MockLoader;
 
 impl DocumentLoader for MockLoader {
-    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Decoded> {
+    async fn decode(
+        &self,
+        content: ContentData,
+        _policy: EffectiveContentPolicy,
+    ) -> Result<Decoded> {
         let (body, parts) = decode_mock(content.as_bytes());
         let blobs = parts
             .into_iter()
