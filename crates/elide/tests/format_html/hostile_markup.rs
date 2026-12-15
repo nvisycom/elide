@@ -52,7 +52,7 @@ async fn html_reads_tags_as_a_browser_does() -> Result<()> {
         "<a>Profile</a>",
         r#"<a title="Account">Card</a>"#,
         "<a>Pay</a>",
-        r#" disabled="">"#,
+        r#"<input value="[email_address]" disabled="">"#,
     );
     Ok(())
 }
