@@ -29,6 +29,7 @@ use crate::audit::detection::{Annotated, Fused};
 use crate::audit::recognition::{Pattern, PatternRule};
 use crate::audit::review::{Manual, ManualIntent};
 use crate::audit::{AuditDigest, AuditEvent, AuditHash, AuditLog, Standing};
+use crate::content::ContentClass;
 use crate::modality::Modality;
 #[cfg(any(test, feature = "fixtures"))]
 use crate::modality::text::{Text, TextLocation};
@@ -231,6 +232,15 @@ impl<M: Modality> Entity<M> {
     #[must_use]
     pub fn confidence(&self) -> Confidence {
         self.state.confidence()
+    }
+
+    /// The class of hidden content the entity is, when its format flagged it:
+    /// the class of the [`Flagged`] event on its line.
+    ///
+    /// [`Flagged`]: crate::audit::recognition::Flagged
+    #[must_use]
+    pub fn class(&self) -> Option<ContentClass> {
+        self.audit.flagged().map(|flagged| flagged.class)
     }
 
     /// The coreference cluster the entity is one mention of, if resolved.

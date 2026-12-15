@@ -6,15 +6,16 @@ use uuid::Uuid;
 
 use super::{Entity, EntityCoRef, LabelRef};
 use crate::audit::{AuditEventView, AuditLog};
+use crate::content::ContentClass;
 use crate::modality::Modality;
 use crate::primitive::Confidence;
 
 /// An [`Entity`] read without naming its modality, its location left out.
 ///
-/// It reads the entity's id, label, confidence, coreference, whether detection
-/// dropped it and whether redaction leaves it alone, and its audit trail's
-/// events, line, and detections. Its location depends on the modality; read it
-/// from the typed entity.
+/// It reads the entity's id, label, class, confidence, coreference, whether
+/// detection dropped it and whether redaction leaves it alone, and its audit
+/// trail's events, line, and detections. Its location depends on the modality;
+/// read it from the typed entity.
 ///
 /// It borrows the entity, so reading one allocates nothing: its events are read
 /// as they are walked.
@@ -22,6 +23,7 @@ use crate::primitive::Confidence;
 pub struct EntityView<'a> {
     id: Uuid,
     label: &'a LabelRef,
+    class: Option<ContentClass>,
     confidence: Confidence,
     coref: Option<&'a EntityCoRef>,
     dropped: bool,
@@ -60,6 +62,7 @@ impl<M: Modality> Entity<M> {
         EntityView {
             id: self.id(),
             label: self.label(),
+            class: self.class(),
             confidence: self.confidence(),
             coref: self.coref(),
             dropped: self.is_dropped(),
@@ -80,6 +83,13 @@ impl<'a> EntityView<'a> {
     #[must_use]
     pub fn label(&self) -> &'a LabelRef {
         self.label
+    }
+
+    /// The class of hidden content the entity is, when its format flagged it,
+    /// as [`Entity::class`] reads it.
+    #[must_use]
+    pub fn class(&self) -> Option<ContentClass> {
+        self.class
     }
 
     /// The entity's confidence.
@@ -141,6 +151,7 @@ impl fmt::Debug for EntityView<'_> {
         f.debug_struct("EntityView")
             .field("id", &self.id)
             .field("label", &self.label)
+            .field("class", &self.class)
             .field("confidence", &self.confidence)
             .field("coref", &self.coref)
             .field("dropped", &self.dropped)
@@ -153,8 +164,10 @@ impl fmt::Debug for EntityView<'_> {
 #[cfg(test)]
 mod tests {
     use crate::audit::detection::{Dropped, Fused};
+    use crate::audit::recognition::Flagged;
     use crate::audit::redaction::{RuleMatch, Selected};
     use crate::audit::{AuditEvent, AuditKindTag};
+    use crate::content::ContentClass;
     use crate::entity::Entity;
     use crate::modality::text::Text;
     use crate::primitive::{ComponentId, Confidence};
@@ -181,6 +194,24 @@ mod tests {
             Confidence::MAX,
         );
         base
+    }
+
+    #[test]
+    fn a_flagged_entity_reads_its_class() {
+        let detected = Entity::fixture("NAME", 0..5);
+        assert_eq!(detected.class(), None);
+        assert_eq!(detected.view().class(), None);
+        let flagged = Entity::<Text>::new(
+            Confidence::MAX,
+            Flagged::new(
+                ComponentId::new("docx", "1"),
+                "hidden:comment",
+                detected.location().clone(),
+                ContentClass::Comment,
+            ),
+        );
+        assert_eq!(flagged.class(), Some(ContentClass::Comment));
+        assert_eq!(flagged.view().class(), Some(ContentClass::Comment));
     }
 
     /// An absorbed trail's pick stays among the events but is not on the line,

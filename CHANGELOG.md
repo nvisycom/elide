@@ -174,8 +174,9 @@ and this project adheres to
   naming their modality, each a `PartEntity` (its part, its modality, and the
   entity, serialized as `{ id, modality, entity }` with the entity as the report
   writes it and described by `Schema::part_entity_schema`; the entity read as an
-  `EntityView`: id, label, confidence, coreference, whether detection dropped it
-  and whether it is suppressed, and each audit event's `AuditKindTag`, actor,
+  `EntityView`: id, label, the class of hidden content it is when flagged (as
+  `Entity::class` reads it), confidence, coreference, whether detection dropped
+  it and whether it is suppressed, and each audit event's `AuditKindTag`, actor,
   the label it names, the pattern or model that matched, a reviewer's decision,
   confidence, timestamp, and attribution, read as walked, over the whole trail,
   along the entity's line, or as its detections: each recognition, flagged item,
@@ -365,8 +366,9 @@ and this project adheres to
   declares is an entity too; under `Flag` every segment is an entity whatever
   the catalog declares, labelled by its label or its class's reserved
   `hidden:<class>` label, recorded as a `Flagged` audit event naming its
-  class and segment. A segment redacted whole removes the unit it stands
-  for: the property, tag, header, comment, or tracked deletion
+  class and segment, which `Entity::class` reads. A segment redacted whole
+  removes the unit it stands for: the property, tag, header, comment, or
+  tracked deletion
 - A document's properties are text: an image's EXIF fields, an office
   document's core, app, and custom properties, a PDF's document information
   and XMP, an audio file's ID3 and RIFF INFO tags, and an HTML page's
