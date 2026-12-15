@@ -163,8 +163,9 @@ impl Label {
     /// Label with a stable `id` and its English display `name`. Add a
     /// description with [`with_localization`], or other languages with it too.
     ///
-    /// A redaction certificate shows each finding's label id, so an id named
-    /// after a person or a case discloses that name.
+    /// A finding carries its label id into whatever is handed out with the
+    /// redacted document, a certificate say, so an id named after a person or
+    /// a case discloses that name.
     ///
     /// [`with_localization`]: Self::with_localization
     pub fn new(id: impl Into<HipStr<'static>>, name: impl Into<HipStr<'static>>) -> Self {

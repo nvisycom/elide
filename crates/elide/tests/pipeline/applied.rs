@@ -1,10 +1,10 @@
-//! A redaction certificate read from an applied report: each finding withheld,
-//! each left visible and why, and the review behind them, with no value.
+//! What an applied report records: each finding withheld or left visible and
+//! why, and how far the analysis reached.
 
-use elide::certificate::{Action, Certificate, Disclosure};
+use elide::audit::{Disclosure, Visibility};
 use elide::codec::FormatRegistry;
 use elide::content::HiddenContentPolicy;
-use elide::entity::{LabelCatalog, builtins};
+use elide::entity::{LabelCatalog, LabelRef, builtins};
 use elide::modality::image::Image;
 use elide::modality::text::{Text, TextLocation};
 use elide::redaction::operators::{Clamp, Keep, Remove, WithFallback};
@@ -83,40 +83,61 @@ async fn applied() -> Result<(Report, AppliedReport)> {
     Ok((report, applied))
 }
 
+/// Each finding's label and what the output does with it, in report order.
+fn visibilities(applied: &AppliedReport) -> Vec<(LabelRef, Option<Visibility<'_>>)> {
+    applied
+        .parts()
+        .entities()
+        .map(|found| (found.entity().label().clone(), found.entity().visibility()))
+        .collect()
+}
+
 #[tokio::test]
-async fn a_certificate_shows_what_was_withheld_and_what_was_left_visible() -> Result<()> {
+async fn an_applied_report_shows_what_was_withheld_and_what_was_left_visible() -> Result<()> {
     let (_, applied) = applied().await?;
-    let certificate = applied.certificate();
+    let visibilities = visibilities(&applied);
 
-    assert_eq!(certificate.report, applied.id());
-    assert_eq!(certificate.digest, applied.digest());
-
-    let [withheld] = certificate.withheld.as_slice() else {
-        panic!("only the first email is withheld");
-    };
-    assert_eq!(withheld.finding.label, builtins::EMAIL_ADDRESS.to_ref());
-    assert_eq!(withheld.finding.page, None);
-    assert!(certificate.pages().is_empty(), "text has no pages");
-    assert_eq!(withheld.selection.operator.name, "remove");
-    assert_eq!(withheld.leak_profile, LeakProfile::Irrecoverable);
-
-    let why: Vec<_> = certificate
-        .disclosed
+    let withheld: Vec<_> = visibilities
         .iter()
-        .map(|disclosed| (disclosed.finding.label.clone(), &disclosed.why))
+        .filter_map(|(label, visibility)| match visibility {
+            Some(Visibility::Withheld {
+                selection,
+                leak_profile,
+            }) => Some((label, selection, leak_profile)),
+            _ => None,
+        })
         .collect();
-    let [
-        (suppressed, Disclosure::Suppressed),
-        (kept, Disclosure::Kept { selection }),
-        (unmatched, Disclosure::Unmatched),
-    ] = why.as_slice()
-    else {
-        panic!("a suppressed, a kept, and an unmatched finding, in order: {why:?}");
+    let [(label, selection, leak_profile)] = withheld.as_slice() else {
+        panic!("only the first email is withheld: {visibilities:?}");
     };
-    assert_eq!(*suppressed, builtins::EMAIL_ADDRESS.to_ref());
-    assert_eq!(*kept, builtins::FAX_NUMBER.to_ref());
-    assert_eq!(selection.operator.name, "keep");
-    assert_eq!(*unmatched, builtins::BANK_ACCOUNT.to_ref());
+    assert_eq!(**label, builtins::EMAIL_ADDRESS.to_ref());
+    assert_eq!(selection.operator.name, "remove");
+    assert_eq!(**leak_profile, LeakProfile::Irrecoverable);
+
+    let disclosed: Vec<_> = visibilities
+        .iter()
+        .filter_map(|(label, visibility)| match visibility {
+            Some(Visibility::Disclosed(why)) => Some((label.clone(), *why)),
+            _ => None,
+        })
+        .collect();
+    let suppressed = builtins::EMAIL_ADDRESS.to_ref();
+    let kept = builtins::FAX_NUMBER.to_ref();
+    let unmatched = builtins::BANK_ACCOUNT.to_ref();
+    assert!(
+        disclosed.contains(&(suppressed, Disclosure::Suppressed)),
+        "{disclosed:?}"
+    );
+    assert!(
+        disclosed.iter().any(|(label, why)| *label == kept
+            && matches!(why, Disclosure::Kept(selection) if selection.operator.name == "keep")),
+        "{disclosed:?}"
+    );
+    assert!(
+        disclosed.contains(&(unmatched, Disclosure::Unmatched)),
+        "{disclosed:?}"
+    );
+    assert_eq!(disclosed.len(), 3, "{disclosed:?}");
     Ok(())
 }
 
@@ -124,7 +145,7 @@ async fn a_certificate_shows_what_was_withheld_and_what_was_left_visible() -> Re
 /// is withheld though the fallback would have kept it, and an email the clamp
 /// declined is kept.
 #[tokio::test]
-async fn a_certificate_judges_a_fallback_by_the_side_that_ran() -> Result<()> {
+async fn a_fallback_is_judged_by_the_side_that_ran() -> Result<()> {
     let clamp_or_keep = || WithFallback::new(Clamp::new().with_ceiling(90.0, "over 90"), Keep);
     let anonymizer = Anonymizer::<Text>::new()
         .with(Rule::label(
@@ -150,120 +171,37 @@ async fn a_certificate_judges_a_fallback_by_the_side_that_ran() -> Result<()> {
     );
     orchestrator.review(&mut report, &review, "reviewer")?;
     let applied = orchestrator.anonymize_with(&mut document, report).await?;
-    let certificate = applied.certificate();
+    let visibilities = visibilities(&applied);
 
-    let [withheld] = certificate.withheld.as_slice() else {
-        panic!("only the clamped number is withheld");
-    };
-    assert_eq!(withheld.finding.label, builtins::BANK_ACCOUNT.to_ref());
-    assert_eq!(withheld.selection.leak_profile, LeakProfile::Exposed);
-    assert_eq!(withheld.leak_profile, LeakProfile::Partial);
-    assert_eq!(certificate.disclosed.len(), 3);
-    assert!(
-        certificate
-            .disclosed
-            .iter()
-            .all(|disclosed| matches!(disclosed.why, Disclosure::Kept { .. })),
-        "each email the clamp declined is kept"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_certificate_records_each_review_decision_and_its_reviewer() -> Result<()> {
-    let (_, applied) = applied().await?;
-    let certificate = applied.certificate();
-
-    let decisions: Vec<_> = certificate
-        .decisions
+    let withheld: Vec<_> = visibilities
         .iter()
-        .map(|d| (&d.action, d.reason.clone()))
+        .filter(|(_, visibility)| visibility.is_some_and(|v| v.is_withheld()))
         .collect();
-    let reason = |text| Some(Attribution::freeform(text).into());
-    assert_eq!(
-        decisions,
-        [
-            (&Action::Suppress, reason("a public address")),
-            (
-                &Action::Relabel {
-                    from: builtins::EMAIL_ADDRESS.to_ref(),
-                    to: builtins::FAX_NUMBER.to_ref(),
-                },
-                reason("a fax line")
-            ),
-            (&Action::Include, reason("an account number")),
-        ]
-    );
-    assert!(certificate.decisions.iter().all(|d| d.by == "reviewer"));
-    // Each decision names the finding it was about, which is listed as left
-    // visible (the suppression, the relabel to a kept fax number, and the
-    // unmatched inclusion).
-    for decision in &certificate.decisions {
-        assert!(
-            certificate
-                .disclosed
-                .iter()
-                .any(|disclosed| disclosed.finding.id == decision.id),
-            "{decision:?} names no disclosed finding"
-        );
-    }
-
-    let reviewers = certificate.reviewers();
-    let [reviewer] = reviewers.as_slice() else {
-        panic!("one reviewer");
+    let [
+        (
+            label,
+            Some(Visibility::Withheld {
+                selection,
+                leak_profile,
+            }),
+        ),
+    ] = withheld.as_slice()
+    else {
+        panic!("only the clamped number is withheld: {visibilities:?}");
     };
-    assert!(
-        certificate.redacted_at >= Some(reviewer.last),
-        "the output is written after the review"
+    assert_eq!(*label, builtins::BANK_ACCOUNT.to_ref());
+    assert_eq!(selection.leak_profile, LeakProfile::Exposed);
+    assert_eq!(*leak_profile, LeakProfile::Partial);
+    let kept = visibilities
+        .iter()
+        .filter(|(_, visibility)| {
+            matches!(visibility, Some(Visibility::Disclosed(Disclosure::Kept(_))))
+        })
+        .count();
+    assert_eq!(
+        kept, 3,
+        "each email the clamp declined is kept: {visibilities:?}"
     );
-    assert_eq!(reviewer.by, "reviewer");
-    assert_eq!(reviewer.decisions, 3);
-    assert!(reviewer.first <= reviewer.last);
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_certificate_carries_no_withheld_value() -> Result<()> {
-    let (_, applied) = applied().await?;
-    // Ids, digests and timestamps are generated, and a withheld value such as
-    // `4417` can occur in them by chance, so they are taken out before the
-    // search.
-    let mut certificate =
-        serde_json::to_value(applied.certificate()).expect("a certificate serializes");
-    strip_generated(&mut certificate);
-    let json = certificate.to_string();
-    for value in [
-        "ana@example.com",
-        "bo@example.com",
-        "cy@example.com",
-        "4417",
-    ] {
-        assert!(!json.contains(value), "{value} leaked into {json}");
-    }
-    Ok(())
-}
-
-/// A certificate names no digest of the original: its recipient, holding the
-/// redacted output, could confirm a guessed withheld value against one.
-#[tokio::test]
-async fn a_certificate_carries_no_digest_of_the_original() -> Result<()> {
-    let (_, applied) = applied().await?;
-    let json = serde_json::to_string(&applied.certificate()).expect("a certificate serializes");
-    let source = applied.source().to_string();
-    assert!(
-        !json.contains(&source),
-        "the original's digest leaked into {json}"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_certificate_reads_back_as_it_was_written() -> Result<()> {
-    let (_, applied) = applied().await?;
-    let certificate = applied.certificate();
-    let json = serde_json::to_string(&certificate).expect("a certificate serializes");
-    let read: Certificate = serde_json::from_str(&json).expect("a certificate deserializes");
-    assert_eq!(read, certificate);
     Ok(())
 }
 
@@ -279,7 +217,7 @@ async fn an_applied_report_is_restored_only_as_one() -> Result<()> {
         &applied.digest(),
         &mut serde_json::Deserializer::from_str(&json),
     )?;
-    assert_eq!(restored.certificate(), applied.certificate());
+    assert_eq!(visibilities(&restored), visibilities(&applied));
 
     let Err(error) = schema.read::<Report, _>(
         &applied.digest(),
@@ -291,28 +229,8 @@ async fn an_applied_report_is_restored_only_as_one() -> Result<()> {
     Ok(())
 }
 
-/// Remove every value the run generates from `value`, at any depth: the
-/// string-valued `id`, `report` and `digest` fields (UUIDs and digests) and
-/// `at` and `redacted_at` fields (timestamps). A part path, an array, is kept.
-fn strip_generated(value: &mut serde_json::Value) {
-    match value {
-        serde_json::Value::Object(map) => {
-            map.retain(|key, field| {
-                !(matches!(
-                    key.as_str(),
-                    "id" | "report" | "digest" | "at" | "redacted_at"
-                ) && field.is_string())
-            });
-            map.values_mut().for_each(strip_generated);
-        }
-        serde_json::Value::Array(items) => items.iter_mut().for_each(strip_generated),
-        _ => {}
-    }
-}
-
-/// The applied report says how far the analysis reached; the certificate,
-/// handed out, does not. A DOCX's image under an orchestrator with no image
-/// pipeline is left unanalyzed.
+/// The applied report says how far the analysis reached. A DOCX's image under
+/// an orchestrator with no image pipeline is left unanalyzed.
 #[tokio::test]
 async fn the_applied_report_says_how_far_the_analysis_reached() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
@@ -343,20 +261,6 @@ async fn the_applied_report_says_how_far_the_analysis_reached() -> Result<()> {
     };
     assert!(part.last_segment().ends_with(".png"), "{part:?}");
 
-    let certificate = serde_json::to_value(applied.certificate()).expect("serializes");
-    for field in [
-        "in_scope",
-        "analyzed",
-        "unanalyzed",
-        "policy",
-        "format",
-        "engine",
-    ] {
-        assert!(
-            certificate.get(field).is_none(),
-            "{field} on the certificate"
-        );
-    }
     Ok(())
 }
 

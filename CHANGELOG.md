@@ -18,8 +18,8 @@ and this project adheres to
   reports and review, the format registry, serde, and the text modality. Features add recognizers, modalities, formats, operators, and
   backend decorators
 - The `Orchestrator` sits at the crate root; what it produces lives in
-  `report`, `review`, and `certificate`, and the `Schema` that reads any of it
-  back from its serialized form in `schema`. A report covers one document:
+  `report` and `review`, and the `Schema` that reads any of it back from its
+  serialized form in `schema`. A report covers one document:
   `analyze`, `re_analyze`, `anonymize_with`, `anonymize`, and `read` each take
   one `&mut Document`. A `DocumentLoader` decodes what a document holds
   (`Decoded`), and only `Format::decode` makes it a `Document`, recording its
@@ -227,24 +227,16 @@ and this project adheres to
   redacted: read-only, so it is never reviewed or applied again, and
   `#[must_use]`, so dropping it is a warning. It serializes as a report does
   and reads back only as an applied report, against its own digest
-- `AppliedReport::certificate` reads a redaction `Certificate` from the
-  record, of its one document and with none of the values withheld: each
-  finding withheld, with its part, page, label, how much what replaced it
-  leaks, and the operator, rule, and policy reason that hid it; each left
-  visible, with why (a reviewer suppressed it, the policy kept it, or no rule
-  matched it); every reviewer decision with the finding's id, its reviewer,
-  reason, disclosed as written, and time (a relabel with both labels); and the
-  hidden content stripped, counted by item (`certificate::Stripped`) with no
-  part, as a part stripped whole is gone from the output and its name could
-  tell the recipient what it held. `Certificate::reviewers` reads each
-  reviewer's count and time span from the decisions, and `Certificate::pages`
-  the pages with a finding withheld. It says nothing of how far the redaction
-  reached, which stays on the applied report for the issuer. It names when its
-  last finding was redacted, the report's id, and the applied report's digest,
-  and no digest of the original, which its recipient could confirm a guessed
-  withheld value against. A finding detection dropped is left out. What only a
-  deployment knows (the policy's name, the output's hash, who uploaded or
-  released a document) is the deployment's to add around it
+- `AuditLog::visibility`, and `EntityView::visibility` for an entity read
+  without its modality, say whether redaction's output hides an entity
+  (`Visibility::Withheld`, with the selection that hid it and how much what
+  replaced it leaks) or leaves it as it was (`Visibility::Disclosed`: a
+  reviewer suppressed it, the policy kept it, or no rule matched it), and
+  `None` for one detection dropped. A finding is judged by what was written in
+  its place, and only a redaction of its current selection counts: a later
+  decision to keep it writes no redaction, so an earlier one hides nothing.
+  What a deployment hands out with a redacted document, such as a certificate,
+  it builds from the applied report
 - Audit events record what each decision set: a recognition its label and
   location, a fusion the merged location, a redaction the location it wrote.
   The crate-level `audit` module holds the trail (`AuditLog`, `AuditEvent`,

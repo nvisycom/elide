@@ -40,7 +40,7 @@ pub(crate) use self::group::{ArtifactGroup, EntityGroup, ErasedEntity, ErasedGro
 pub use self::part::Part;
 pub use self::parts::{PartEntity, Parts};
 pub use self::walk::{CharsetItem, StrippedItem};
-pub(crate) use self::walk::{CharsetRecord, Classed, Seen, StrippedRecord, WalkRecord};
+pub(crate) use self::walk::{CharsetRecord, Seen, StrippedRecord, WalkRecord};
 
 /// The result of an analysis: its findings and the enrichment behind them.
 ///

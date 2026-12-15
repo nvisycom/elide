@@ -151,9 +151,8 @@ levels are concepts, not configuration knobs:
   reversible by enumeration.
 - **Exposed.** The value itself survives, as it was. A passthrough exposes it
   because it changes nothing, and a template that writes the value back
-  exposes it too. It is the one level at which nothing is withheld, so a
-  redaction certificate lists such a finding as left visible rather than
-  withheld.
+  exposes it too. It is the one level at which nothing is withheld, so such a
+  finding's visibility is disclosed rather than withheld.
 
 The taxonomy maps onto the familiar privacy vocabulary without adopting its
 ambiguity. Suppression and strong anonymization correspond to the irrecoverable

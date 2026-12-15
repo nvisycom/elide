@@ -2,7 +2,6 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![doc = include_str!("../README.md")]
 
-pub mod certificate;
 mod part_id;
 mod pipeline;
 pub mod report;
@@ -473,8 +472,8 @@ impl Orchestrator {
     ///
     /// `by` is the reviewer as the deployment authenticated them: a review
     /// carries what was decided and why, never who decided it, so it cannot
-    /// speak for anyone else. A certificate shows `by` as given, so a
-    /// deployment that hands certificates out passes an identifier it is
+    /// speak for anyone else. The report records `by` as given, so a
+    /// deployment that hands out what it records passes an identifier it is
     /// willing to show (a role, a pseudonymous id), not an email. Each edit is
     /// recorded on the entities it touches, naming `by` and the edit's reason,
     /// and sets what it changes: an include adds an entity, started by an

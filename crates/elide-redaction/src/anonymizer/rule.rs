@@ -195,8 +195,9 @@ impl<M: Modality> Rule<M> {
     /// `Attribution`, so a builder chain flows in directly:
     /// `.because(Attribution::freeform("gdpr-art-17").with_description("…"))`.
     ///
-    /// A certificate shows it verbatim on every finding the rule hides, so it
-    /// should name the rule or the law, never a person or a case.
+    /// It is recorded verbatim on every finding the rule hides, and what is
+    /// handed out with the redacted document, a certificate say, may show it,
+    /// so it should name the rule or the law, never a person or a case.
     ///
     /// [`Attribution`]: elide_core::redaction::Attribution
     pub fn because(mut self, attribution: impl Into<Attribution>) -> Self {

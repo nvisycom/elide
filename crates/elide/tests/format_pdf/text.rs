@@ -9,13 +9,12 @@ use std::assert_matches;
 use std::num::NonZeroU32;
 
 use elide::Result;
-use elide::audit::AuditKind;
-use elide::certificate::Disclosure;
+use elide::audit::{AuditKind, Disclosure, Visibility};
 use elide::codec::FormatRegistry;
 use elide::content::HiddenContentPolicy;
 use elide::entity::{LabelCatalog, builtins};
-use elide::modality::ChunkReader;
 use elide::modality::text::Text;
+use elide::modality::{ChunkReader, ModalityLocation};
 use elide::recognition::Scope;
 use elide::redaction::operators::{Keep, Remove};
 use elide::redaction::{Anonymizer, Rule};
@@ -126,7 +125,7 @@ async fn born_digital_pdf_detects_and_redacts() -> Result<()> {
 /// A `Keep` rule leaves its entity's text in the PDF while the rest is removed:
 /// keeping writes nothing, so no glyph is deleted for it.
 #[tokio::test]
-async fn kept_text_stays_in_the_pdf_and_its_certificate_shows_it() -> Result<()> {
+async fn kept_text_stays_in_the_pdf_and_reads_as_disclosed() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let orchestrator = TestOrchestrator::bare()
         .with_registry(registry.clone())
@@ -150,21 +149,27 @@ async fn kept_text_stays_in_the_pdf_and_its_certificate_shows_it() -> Result<()>
     );
     assert!(!redacted.contains("555-0142"), "the phone number survived");
 
-    // The certificate shows the kept email as left visible, and every finding
-    // on the page it sits on.
-    let certificate = applied.certificate();
-    let page = NonZeroU32::new(1);
-    assert!(certificate.disclosed.iter().any(|disclosed| {
-        disclosed.finding.label == builtins::EMAIL_ADDRESS.to_ref()
-            && matches!(disclosed.why, Disclosure::Kept { .. })
+    // The kept email reads as left visible, something else as withheld, and
+    // every finding sits on the one page.
+    let found: Vec<_> = applied.parts().entities().collect();
+    assert!(found.iter().any(|found| {
+        found.entity().label() == &builtins::EMAIL_ADDRESS.to_ref()
+            && matches!(
+                found.entity().visibility(),
+                Some(Visibility::Disclosed(Disclosure::Kept(_)))
+            )
     }));
-    assert!(!certificate.withheld.is_empty());
-    assert_eq!(certificate.pages(), Vec::from_iter(page));
     assert!(
-        certificate
-            .disclosed
+        found
             .iter()
-            .all(|disclosed| disclosed.finding.page == page)
+            .any(|found| found.entity().visibility().is_some_and(|v| v.is_withheld()))
     );
+    for found in &found {
+        let entity = applied
+            .parts()
+            .entity::<Text>(found.entity().id())
+            .expect("a text finding");
+        assert_eq!(entity.location().page(), NonZeroU32::new(1));
+    }
     Ok(())
 }

@@ -26,9 +26,6 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
-use crate::PartId;
-use crate::certificate::Certificate;
-
 /// One item of a group: something that belongs to a single modality, such as an
 /// entity or a review edit.
 pub(crate) trait GroupItem: Send + Sync + 'static {
@@ -100,8 +97,6 @@ pub(crate) trait EntityGroup: ErasedGroup {
     /// Each entity in the group's order, read without naming its modality,
     /// and to serialize as it is.
     fn entries(&self) -> Box<dyn Iterator<Item = (EntityView<'_>, &ErasedEntity<'_>)> + '_>;
-    /// Record the group, the entities of `part`, on `certificate`.
-    fn certify(&self, part: &PartId, certificate: &mut Certificate);
 }
 
 impl<M: Modality> EntityGroup for Vec<Entity<M>>
@@ -123,10 +118,6 @@ where
             self.iter()
                 .map(|entity| (entity.view(), entity as &ErasedEntity<'_>)),
         )
-    }
-
-    fn certify(&self, part: &PartId, certificate: &mut Certificate) {
-        certificate.record(part, self);
     }
 }
 
