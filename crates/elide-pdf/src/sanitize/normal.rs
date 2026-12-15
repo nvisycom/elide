@@ -1,5 +1,6 @@
-//! The normal form: what every document the rebuild writes holds, and what
-//! everything that reads it afterwards may count on.
+//! The normal form: what every document the rebuild writes holds.
+//!
+//! Everything that reads such a document afterwards may count on it.
 //!
 //! - **References name objects.** A reference names a dictionary or a stream; a
 //!   number, name, string or array is held in place, so a value read where one

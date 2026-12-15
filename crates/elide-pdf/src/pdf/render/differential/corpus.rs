@@ -1,7 +1,8 @@
-//! Real documents: those `testdata/corpus/fetched.tsv` lists, which
+//! Real documents, each page compared as [`super`] compares a case's.
+//!
+//! The documents are those `testdata/corpus/fetched.tsv` lists, which
 //! `scripts/pdf/fetch-corpus.py` fetches into the directory `ELIDE_PDF_CORPUS`
-//! names, and those generated into `testdata/corpus`, each page compared as
-//! [`super`] compares a case's.
+//! names, and those generated into `testdata/corpus`.
 //!
 //! A document or page the codec doesn't read from its text layer (one it can't
 //! open or rebuild, or whose text it refuses or can't place, which it redacts

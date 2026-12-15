@@ -1,5 +1,7 @@
-//! Attached files: the attachment tree and the `/AF` associations, each file
-//! copied once for each extension its names give it, under a neutral name.
+//! Attached files: the attachment tree and the `/AF` associations, copied.
+//!
+//! Each file is copied once for each extension its names give it, under a
+//! neutral name.
 //!
 //! A file's name (`/F`, `/UF`, and its key in the attachment tree) is shown in
 //! a viewer's attachment panel but never reaches detection, so it is replaced
@@ -10,7 +12,7 @@
 use std::collections::{HashMap, HashSet};
 
 use elide_core::Result;
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 use lopdf::{Dictionary, Object, ObjectId, dictionary};
 
 use super::Builder;
@@ -60,7 +62,7 @@ impl Builder<'_> {
         // A value embedding no file is a path to one elsewhere, not a file
         // the document carries.
         self.stripped
-            .record(HiddenContent::FilePath, None, tree.unembedded);
+            .record(ContentClass::FilePath, None, tree.unembedded);
         let mut pairs = Vec::new();
         for entry in &tree.entries {
             if let Some(spec) =
@@ -94,7 +96,7 @@ impl Builder<'_> {
             // A file specification given as a string is a path to a file
             // elsewhere, not a file the document embeds.
             if source.resolve_dict(spec).is_none() {
-                self.record(HiddenContent::FilePath);
+                self.record(ContentClass::FilePath);
                 continue;
             }
             match self.copy(Kind::FileSpec, spec, At::top(&Scope::default()))? {
@@ -190,7 +192,7 @@ impl Builder<'_> {
         let neutral = if is_neutral(name) && !self.files.names.contains(name) {
             name.to_owned()
         } else {
-            self.record(HiddenContent::Properties);
+            self.record(ContentClass::Properties);
             let suffix =
                 extension(name).map_or_else(String::new, |extension| format!(".{extension}"));
             let Files { names, fresh, .. } = &mut self.files;

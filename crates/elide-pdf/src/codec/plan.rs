@@ -1,18 +1,22 @@
-//! [`Plan`]: everything an encode writes into a decoded document, applied in
-//! one pass over one copy of it and saved once.
+//! [`Plan`]: everything an encode writes into a decoded document.
+//!
+//! It is applied in one pass over one copy of the document, and saved once.
 
 use elide_core::Result;
 
 use crate::content::attachment::{AttachmentId, AttachmentRedaction, AttachmentReplacement};
 use crate::content::image::{ImageId, ImageRedaction, ImageReplacement};
+use crate::content::outline::{Outline, OutlinePath, OutlineRedaction};
 #[cfg(feature = "render")]
 use crate::content::page::{PageRedaction, Repaint, ScannedPage};
+use crate::content::properties::xmp::Packet;
+use crate::content::properties::{PropertyKey, PropertyRedaction};
 use crate::content::text::{Detection, TextBlock, TextRedaction};
 use crate::pdf::{Edit, Pdf};
 
 /// Everything an encode writes into a document.
 #[derive(Debug, Default)]
-pub(super) struct Plan {
+pub(super) struct Plan<'a> {
     /// The detected text spans whose glyphs are deleted, removed or covered.
     pub(super) text: Vec<Detection>,
     /// Embedded images replaced with their redacted bytes.
@@ -30,9 +34,17 @@ pub(super) struct Plan {
     pub(super) attachments: Vec<AttachmentReplacement>,
     /// Attachments dropped from the document.
     pub(super) removed_attachments: Vec<AttachmentId>,
+    /// Document properties rewritten, or removed.
+    pub(super) properties: Vec<(PropertyKey, String)>,
+    /// The XMP packet the document holds.
+    pub(super) packet: Option<&'a Packet>,
+    /// Outline titles rewritten, or their items removed.
+    pub(super) titles: Vec<(OutlinePath, String)>,
+    /// The outline the document holds.
+    pub(super) outline: &'a [Outline],
 }
 
-impl Plan {
+impl Plan<'_> {
     /// Whether the redaction changes nothing.
     pub(super) fn is_empty(&self) -> bool {
         #[cfg(feature = "render")]
@@ -45,12 +57,15 @@ impl Plan {
             && scanned
             && self.attachments.is_empty()
             && self.removed_attachments.is_empty()
+            && self.properties.is_empty()
+            && self.titles.is_empty()
     }
 
     /// `pdf` with the redaction applied: the glyphs of the detected text
     /// deleted (located through `blocks`, its [`Text`]), the redacted images
-    /// and rendered pages written back, the unreadable images removed, and the
-    /// attachments replaced or dropped.
+    /// and rendered pages written back, the unreadable images removed, the
+    /// attachments replaced or dropped, and the properties and outline titles
+    /// rewritten or removed.
     ///
     /// # Errors
     ///
@@ -86,6 +101,14 @@ impl Plan {
             edit.redact(PageRedaction { pages: &pages })?;
         }
         self.redact_attachments(&mut edit)?;
+        edit.redact(PropertyRedaction {
+            edits: &self.properties,
+            packet: self.packet,
+        })?;
+        edit.redact(OutlineRedaction {
+            items: self.outline,
+            edits: &self.titles,
+        })?;
         edit.finish()
     }
 

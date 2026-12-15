@@ -3,7 +3,7 @@
 
 use bytes::Bytes;
 use elide::codec::{Document, LocalId};
-use elide::redaction::{HiddenContent, HiddenContentPolicy};
+use elide::content::{ContentClass, HiddenContentPolicy};
 use elide_image::fixtures::png;
 use elide_pdf::fixtures;
 
@@ -48,7 +48,7 @@ async fn unsurfaceable_and_unreadable_images_are_removed() {
     let unreadable: usize = doc
         .stripped()
         .iter()
-        .filter(|entry| entry.content == HiddenContent::Unreadable)
+        .filter(|entry| entry.class == ContentClass::Unreadable)
         .map(|entry| entry.count)
         .sum();
     assert_eq!(unreadable, 2);

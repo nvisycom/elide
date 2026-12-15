@@ -63,7 +63,7 @@ struct Placed<T> {
 /// given). A Type3 font's widths are left whole, as PDFium scales them.
 fn rebuilt(source: &Pdf) -> Result<Pdf, String> {
     let rebuilt = source
-        .read(Rebuild)
+        .read(Rebuild::default())
         .map_err(|e| format!("the rebuild refuses it: {e}"))?
         .pdf;
     let mut edit = rebuilt.edit();

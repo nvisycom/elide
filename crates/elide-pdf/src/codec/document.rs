@@ -1,36 +1,54 @@
-//! [`PdfDocument`]: a decoded PDF, re-serialised by applying the redactions its
-//! body and scanned-page streams recorded, with the redacted and removed image
-//! and attachment blobs folded in, and checked to carry no hidden content.
+//! [`PdfDocument`]: a decoded PDF, re-serialised with its recorded redactions
+//! applied.
+//!
+//! Encoding applies the redactions its body, properties, outline and
+//! scanned-page streams recorded, folds in the redacted and removed image and
+//! attachment blobs, and checks the result carries no hidden content its policy
+//! strips.
 
 use std::collections::BTreeMap;
 
 use bytes::Bytes;
 use elide_codec::content::ContentData;
-use elide_codec::{EncodeContext, LocalId, Native, StreamMut};
+use elide_codec::extract::{Field, FieldStream};
+use elide_codec::{Blob, Decoded, EncodeContext, LocalId, Native, StreamMut};
 use elide_core::Result;
+use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::entity::LabelRef;
 use elide_core::modality::text::Text;
 #[cfg(feature = "render")]
 use elide_image::modality::Image;
 
-use super::BODY_PART_ID;
 use super::blob_id::BlobId;
 #[cfg(feature = "render")]
 use super::page::PageStream;
 use super::plan::Plan;
+use super::state::PdfState;
 use super::stream::PdfStream;
+use super::{BODY_PART_ID, FORMAT_ID, OUTLINE_PART_ID, PROPERTIES_PART_ID};
 use crate::content::attachment::AttachmentReplacement;
 use crate::content::image::ImageReplacement;
+use crate::content::outline::{self, Outline, OutlinePath};
+use crate::content::properties::xmp::Packet;
+use crate::content::properties::{Property, PropertyKey};
 use crate::pdf::Pdf;
-use crate::sanitize::Check;
+use crate::sanitize::{Check, Kept};
 
-/// A decoded PDF: its page-text body stream over the rebuilt document, and
-/// (feature `render`) an image stream per scanned page, with the embedded-image
-/// and attachment [`Blob`]s alongside.
+/// A decoded PDF: the streams the [codec](super) surfaces over the rebuilt
+/// document, with the embedded-image and attachment [`Blob`]s alongside.
 ///
 /// [`Blob`]: elide_codec::Blob
 pub(super) struct PdfDocument {
     /// The page-text body.
     pub(super) body: PdfStream,
+    /// The document properties, when the policy keeps them.
+    pub(super) properties: Option<FieldStream<PropertyKey>>,
+    /// The outline titles, when the policy keeps navigation.
+    pub(super) outline: Option<FieldStream<OutlinePath>>,
+    /// The XMP packet the rebuild wrote, which property redactions edit.
+    pub(super) packet: Option<Packet>,
+    /// The outline the rebuild wrote, which title redactions edit.
+    pub(super) items: Vec<Outline>,
     /// Each scanned page's render, in page order.
     #[cfg(feature = "render")]
     pub(super) pages: Vec<PageStream>,
@@ -40,15 +58,107 @@ pub(super) struct PdfDocument {
     /// Each blob's bytes as surfaced, by id: a blob that comes back with the
     /// same bytes is left as the document holds it.
     pub(super) surfaced: BTreeMap<String, Bytes>,
+    /// The policy it was decoded under, which the output is checked against.
+    pub(super) policy: EffectiveContentPolicy,
+}
+
+impl PdfDocument {
+    /// The document of the rebuilt `pdf` and its decoded page text `state`,
+    /// decoded under `policy`, with no hidden content or rendered pages yet.
+    pub(super) fn new(pdf: Pdf, state: PdfState, policy: EffectiveContentPolicy) -> Self {
+        Self {
+            body: PdfStream { state },
+            properties: None,
+            outline: None,
+            packet: None,
+            items: Vec::new(),
+            #[cfg(feature = "render")]
+            pages: Vec::new(),
+            pdf,
+            surfaced: BTreeMap::new(),
+            policy,
+        }
+    }
+
+    /// This document with its scanned `pages`.
+    #[cfg(feature = "render")]
+    pub(super) fn with_pages(mut self, pages: Vec<PageStream>) -> Self {
+        self.pages = pages;
+        self
+    }
+
+    /// This document with the hidden content the rebuild `kept`, each
+    /// property and outline title a field.
+    pub(super) fn with_kept(mut self, kept: Kept) -> Self {
+        let Kept {
+            properties,
+            packet,
+            outline,
+        } = kept;
+        self.properties = properties.map(|properties| {
+            let fields = properties
+                .into_iter()
+                .map(|Property { key, value, label }| (key, value, label));
+            field_stream(ContentClass::Properties, fields, PropertyKey::id)
+        });
+        self.outline = outline.as_deref().map(|items| {
+            let fields = outline::titles(items)
+                .into_iter()
+                .map(|(path, title)| (path, title, None));
+            field_stream(ContentClass::Navigation, fields, OutlinePath::id)
+        });
+        self.packet = packet;
+        self.items = outline.unwrap_or_default();
+        self
+    }
+
+    /// This document decoded, with the `blobs` embedded in it.
+    pub(super) fn decoded(mut self, blobs: Vec<Blob>) -> Decoded {
+        self.surfaced = blobs
+            .iter()
+            .map(|blob| (blob.id.as_str().to_owned(), blob.content.to_bytes()))
+            .collect();
+        Decoded::new(self, blobs)
+    }
+}
+
+/// The stream of `fields` (each a key, its text, and its label), content of
+/// `class`, each field named by its key's `id`.
+fn field_stream<K: Clone + Send + Sync + 'static>(
+    class: ContentClass,
+    fields: impl IntoIterator<Item = (K, String, Option<LabelRef>)>,
+    id: impl Fn(&K) -> String,
+) -> FieldStream<K> {
+    let fields = fields.into_iter().map(|(key, value, label)| Field {
+        id: id(&key).into(),
+        key,
+        value,
+        label,
+    });
+    FieldStream::new(FORMAT_ID, class, fields)
 }
 
 impl Native for PdfDocument {
     fn streams(&mut self) -> Vec<(LocalId, StreamMut<'_>)> {
-        #[cfg_attr(not(feature = "render"), expect(unused_mut))]
+        let fields = [
+            (
+                PROPERTIES_PART_ID,
+                self.properties.as_mut().map(StreamMut::new::<Text, _>),
+            ),
+            (
+                OUTLINE_PART_ID,
+                self.outline.as_mut().map(StreamMut::new::<Text, _>),
+            ),
+        ];
         let mut streams = vec![(
             LocalId::new(BODY_PART_ID),
             StreamMut::new::<Text, _>(&mut self.body),
         )];
+        streams.extend(
+            fields
+                .into_iter()
+                .filter_map(|(id, stream)| Some((LocalId::new(id), stream?))),
+        );
         #[cfg(feature = "render")]
         streams.extend(
             self.pages
@@ -59,7 +169,17 @@ impl Native for PdfDocument {
     }
 
     fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
-        let mut plan = Plan::default();
+        let mut plan = Plan {
+            properties: self
+                .properties
+                .iter()
+                .flat_map(FieldStream::edits)
+                .collect(),
+            packet: self.packet.as_ref(),
+            titles: self.outline.iter().flat_map(FieldStream::edits).collect(),
+            outline: &self.items,
+            ..Plan::default()
+        };
         #[cfg(feature = "render")]
         {
             plan.scan_scale = self.body.state.scan_scale();
@@ -96,6 +216,8 @@ impl Native for PdfDocument {
     }
 
     fn validate(&self, output: &ContentData) -> Result<()> {
-        Pdf::open(output.as_bytes())?.read(Check)
+        Pdf::open(output.as_bytes())?.read(Check {
+            policy: self.policy,
+        })
     }
 }

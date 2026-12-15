@@ -1,5 +1,6 @@
-//! Covered text against PDFium: a covered span's glyphs are deleted, and every
-//! other character stays exactly where PDFium drew it before.
+//! Covered text against PDFium: a covered span's glyphs are deleted.
+//!
+//! Every other character stays exactly where PDFium drew it before.
 
 use elide_core::primitive::Color;
 
@@ -27,7 +28,11 @@ fn covered_text_stays_where_pdfium_drew_it() {
             )
             .size(300, 100),
     );
-    let source = Pdf::open(&pdf.bytes()).unwrap().read(Rebuild).unwrap().pdf;
+    let source = Pdf::open(&pdf.bytes())
+        .unwrap()
+        .read(Rebuild::default())
+        .unwrap()
+        .pdf;
     let blocks = source.read(Text).unwrap();
     let text = &blocks[0].text;
     let span = |value: &str| {

@@ -1,5 +1,7 @@
-//! One content stream walked in operator order: the graphics-state stack, text
-//! positioning, and the operators that show text or draw a form or pattern.
+//! One content stream walked in operator order.
+//!
+//! The walk covers the graphics-state stack, text positioning, and the
+//! operators that show text or draw a form or pattern.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;

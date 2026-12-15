@@ -444,7 +444,7 @@ fn type3() -> Vec<Case> {
         dictionary! {
             "Type" => "Font", "Subtype" => "Type3",
             "FontBBox" => vec![0.into(), 0.into(), 1000.into(), 1000.into()],
-            "FontMatrix" => matrix.iter().map(|&n| Object::Real(n as f32)).collect::<Vec<_>>(),
+            "FontMatrix" => matrix.iter().map(|&n| Object::Real(n)).collect::<Vec<_>>(),
             "CharProcs" => procs,
             "Encoding" => dictionary! {
                 "Differences" => vec![97.into(), "a".into(), "b".into(), "c".into()],

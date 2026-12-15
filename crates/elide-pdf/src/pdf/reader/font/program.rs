@@ -1,5 +1,6 @@
-//! Embedded font programs (9.9): the advance widths of a simple font that
-//! embeds its program and gives no `/Widths`.
+//! Embedded font programs (9.9), read for the advance widths of a simple font.
+//!
+//! Such a font embeds its program and gives no `/Widths`.
 //!
 //! A Type 1 program (`/FontFile`), a TrueType one (`/FontFile2`), and an
 //! OpenType or bare CFF one (`/FontFile3`) are read, with `read-fonts`.

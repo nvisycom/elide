@@ -1,5 +1,7 @@
-//! [`PageStream`]: a page's render, an image stream of the document: a scanned
-//! page's, or one redacted from its render rather than its text.
+//! [`PageStream`]: a page's render, as an image stream of the document.
+//!
+//! The page is a scanned one, or one redacted from its render rather than its
+//! text.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -114,11 +116,10 @@ impl PageStream {
 impl Stream<Image> for PageStream {
     fn chunks(&self) -> Result<Vec<Chunk<Image>>> {
         let render = self.open()?;
-        let chunk = Chunk {
-            location: render.frame().with_page(page_number(self.number)?),
-            data: render.data()?,
-            hints: Vec::new(),
-        };
+        let chunk = Chunk::new(
+            render.frame().with_page(page_number(self.number)?),
+            render.data()?,
+        );
         self.read.store(true, Ordering::Relaxed);
         Ok(vec![chunk])
     }

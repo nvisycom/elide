@@ -21,6 +21,7 @@ use std::path::Path;
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use elide::Orchestrator;
 use elide::codec::{Document, FormatRegistry};
+use elide::content::HiddenContentPolicy;
 use elide::detection::Analyzer;
 use elide::entity::LabelCatalog;
 use elide::modality::ChunkReader;
@@ -28,7 +29,7 @@ use elide::modality::text::Text;
 use elide::recognition::Scope;
 use elide::recognition::pattern::PatternRecognizer;
 use elide::redaction::operators::Remove;
-use elide::redaction::{Anonymizer, HiddenContentPolicy, Rule};
+use elide::redaction::{Anonymizer, Rule};
 use elide::report::Report;
 use tokio::runtime::{Builder, Runtime};
 
@@ -90,7 +91,7 @@ fn documents() -> Vec<(String, Vec<u8>)> {
 
 async fn decode(registry: &FormatRegistry, pdf: &[u8]) -> Document {
     registry
-        .decode(pdf, "pdf", HiddenContentPolicy::default())
+        .decode(pdf, "pdf", &HiddenContentPolicy::default())
         .await
         .expect("decode pdf")
 }

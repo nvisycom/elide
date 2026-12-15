@@ -1,5 +1,7 @@
-//! [`RasterMode`]: whether a document's pages are rendered to images ("raster")
-//! rather than handled through its text layer.
+//! [`RasterMode`]: whether a document's pages are rendered to images
+//! ("raster").
+//!
+//! The alternative handles them through the document's text layer.
 //!
 //! A born-digital PDF has a selectable text layer and is redacted by deleting
 //! glyphs; a scanned one is image-only and must be rendered to images first

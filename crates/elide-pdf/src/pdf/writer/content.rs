@@ -1,6 +1,8 @@
-//! Rewrite a PDF's content streams: every page's (each set of shared streams
-//! once), and every form XObject's, tiling pattern's and Type3 glyph
-//! procedure's, planned against the unchanged document and then written back.
+//! Rewrite a PDF's content streams: plan against the unchanged document, then
+//! write.
+//!
+//! That covers every page's (each set of shared streams once), and every form
+//! XObject's, tiling pattern's and Type3 glyph procedure's.
 //!
 //! Image removal cuts the drawing of an image this way. The document is a
 //! rebuild, in the normal form: every font, form, pattern and glyph procedure

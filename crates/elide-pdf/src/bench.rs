@@ -48,7 +48,7 @@ impl Opened {
     ///
     /// As decoding fails on a document the rebuild refuses.
     pub fn rebuild(&self) -> Result<Opened> {
-        Ok(Opened(self.0.read(Rebuild)?.pdf))
+        Ok(Opened(self.0.read(Rebuild::default())?.pdf))
     }
 
     /// Surface the images, returning their ids.
@@ -104,7 +104,7 @@ impl Opened {
     ///
     /// If the document carries what the rebuild removes.
     pub fn check(&self) -> Result<()> {
-        Pdf::open(&self.0.bytes())?.read(Check)
+        Pdf::open(&self.0.bytes())?.read(Check::default())
     }
 
     /// The document's bytes.

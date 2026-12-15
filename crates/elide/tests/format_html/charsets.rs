@@ -2,8 +2,8 @@
 //! back in it, so the declaration stays true.
 
 use elide::codec::{CharsetSource, FormatRegistry};
+use elide::content::HiddenContentPolicy;
 use elide::modality::text::Text;
-use elide::redaction::HiddenContentPolicy;
 use elide::{PartId, Result};
 
 use crate::support::bytes::{contains, find};
@@ -77,7 +77,7 @@ async fn a_finding_after_a_stripped_element_addresses_the_source_bytes() -> Resu
 <script>track()</script><p>Zo\xEB writes to taro.yamada@example.com</p></body></html>";
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(source, "html", HiddenContentPolicy::default())
+        .decode(source, "html", &HiddenContentPolicy::default())
         .await?;
     let report = TestOrchestrator::bare()
         .with_registry(registry)

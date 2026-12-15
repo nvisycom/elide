@@ -1,9 +1,11 @@
-//! The page tree and each page: its boxes, rotation, and content copied, and
-//! what the source's page-tree nodes held recorded.
+//! The page tree and each page, copied.
+//!
+//! Each page's boxes, rotation, and content are copied, and what the source's
+//! page-tree nodes held is recorded.
 
 use std::collections::HashSet;
 
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 use elide_core::{Error, Result};
 use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Object, ObjectId, dictionary};
@@ -145,12 +147,12 @@ impl<'a> Builder<'a> {
             page.set("Rotate", i64::from(boxes.rotate));
         }
         if boxes.unit != 1.0 {
-            page.set("UserUnit", Object::Real(boxes.unit as f32));
+            page.set("UserUnit", Object::Real(boxes.unit));
         }
         for (key, print) in PRINT_BOXES.into_iter().zip(boxes.print) {
             match print {
                 Some(print) => page.set(key, rect(print)),
-                None if dict.get(key).is_ok() => self.record(HiddenContent::Properties),
+                None if dict.get(key).is_ok() => self.record(ContentClass::Properties),
                 None => {}
             }
         }
@@ -183,7 +185,7 @@ fn drawn(appearances: Vec<Flattened>, resources: &mut Dictionary) -> Result<Vec<
             );
             drawn.push(Operation::new("gs", vec![Object::Name(state_name)]));
         }
-        let matrix = flattened.matrix.values().map(|v| Object::Real(v as f32));
+        let matrix = flattened.matrix.values().map(Object::Real);
         drawn.push(Operation::new("cm", matrix.to_vec()));
         drawn.push(Operation::new("Do", vec![Object::Name(name)]));
         drawn.push(Operation::new("Q", Vec::new()));
@@ -193,5 +195,5 @@ fn drawn(appearances: Vec<Flattened>, resources: &mut Dictionary) -> Result<Vec<
 
 /// `[x0, y0, x1, y1]` as a PDF rectangle.
 fn rect(corners: [f64; 4]) -> Object {
-    Object::Array(corners.map(|v| Object::Real(v as f32)).to_vec())
+    Object::Array(corners.map(Object::Real).to_vec())
 }

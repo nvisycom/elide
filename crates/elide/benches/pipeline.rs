@@ -12,13 +12,14 @@ use std::hint::black_box;
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use elide::Orchestrator;
 use elide::codec::{Document, FormatRegistry};
+use elide::content::HiddenContentPolicy;
 use elide::detection::Analyzer;
 use elide::entity::{LabelCatalog, builtins};
 use elide::modality::text::Text;
 use elide::recognition::Scope;
 use elide::recognition::pattern::PatternRecognizer;
 use elide::redaction::operators::{Mask, Replace};
-use elide::redaction::{Anonymizer, HiddenContentPolicy, Rule};
+use elide::redaction::{Anonymizer, Rule};
 use tokio::runtime::{Builder, Runtime};
 
 const PARAGRAPH: &str = "Contact alice.johnson@example.com or call +1 (628) 555-0175. \
@@ -66,7 +67,7 @@ const DECODED_TEXT_LEN: u64 = 102_000;
 /// rt).
 async fn fresh_text(registry: &FormatRegistry, text: &str) -> Document {
     registry
-        .decode(text, "txt", HiddenContentPolicy::default())
+        .decode(text, "txt", &HiddenContentPolicy::default())
         .await
         .expect("decode text document")
 }
@@ -74,7 +75,7 @@ async fn fresh_text(registry: &FormatRegistry, text: &str) -> Document {
 /// Decode a fresh document from the big `.docx` bytes.
 async fn fresh_docx(registry: &FormatRegistry) -> Document {
     registry
-        .decode(LARGE_DOCX, "docx", HiddenContentPolicy::default())
+        .decode(LARGE_DOCX, "docx", &HiddenContentPolicy::default())
         .await
         .expect("decode docx document")
 }

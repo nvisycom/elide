@@ -1,7 +1,8 @@
-//! A PDF's text: every page decoded into logical text plus the [`OffsetMap`]
-//! that ties each character back to the glyph bytes that drew it ([`Text`]),
-//! and the glyphs of a detected span deleted through that map
-//! ([`TextRedaction`]).
+//! A PDF's text: each page decoded, and the glyphs of a detected span deleted.
+//!
+//! [`Text`] decodes every page into logical text plus the [`OffsetMap`] that
+//! ties each character back to the glyph bytes that drew it, and
+//! [`TextRedaction`] deletes the glyphs of a detected span through that map.
 //!
 //! The walker decodes a page's content and the forms and tiling patterns it
 //! draws, through the fonts [`pdf::reader::font`] reads, into a [`TextBlock`].
@@ -508,7 +509,11 @@ mod tests {
     /// draws.
     fn tiled_block(content: &[u8]) -> TextBlock {
         let bytes = tiling_document(Object::Integer(1), content.to_vec());
-        let pdf = Pdf::open(&bytes).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&bytes)
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         pdf.read(Text).unwrap().remove(0)
     }
 
@@ -566,7 +571,11 @@ mod tests {
             b"/Pattern cs /P0 scn 0 0 1000000 1000000 re f",
         ] {
             let bytes = tiling_document(Object::Integer(1), content.to_vec());
-            let pdf = Pdf::open(&bytes).unwrap().read(Rebuild).unwrap().pdf;
+            let pdf = Pdf::open(&bytes)
+                .unwrap()
+                .read(Rebuild::default())
+                .unwrap()
+                .pdf;
             let error = pdf.read(Text).unwrap_err();
             assert_eq!(error.kind(), ErrorKind::ResourceLimit);
         }
@@ -695,7 +704,11 @@ mod tests {
             Object::Integer(1),
             b"BT /F1 12 Tf 10 50 Td (alice@) Tj /Pattern cs /P0 scn (example.com) Tj ET".to_vec(),
         );
-        let pdf = Pdf::open(&bytes).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&bytes)
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let text = &pdf.read(Text).unwrap()[0].text;
         assert_eq!(text, "alice@example.com Jane Roe ");
     }
@@ -722,7 +735,11 @@ mod tests {
                 .size(100, 100),
         );
         let bytes = pdf.bytes();
-        let pdf = Pdf::open(&bytes).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&bytes)
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         assert_eq!(pdf.read(Text).unwrap()[0].text, "alice");
     }
 
@@ -799,7 +816,11 @@ mod tests {
                 .content(content.to_vec())
                 .size(300, 100),
         );
-        let pdf = Pdf::open(&pdf.bytes()).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&pdf.bytes())
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let before = pdf.read(Text).unwrap();
         let mut edit = pdf.edit();
         edit.redact(TextRedaction {
@@ -809,7 +830,7 @@ mod tests {
         })
         .unwrap();
         let out = edit.finish().unwrap();
-        out.read(Check).unwrap();
+        out.read(Check::default()).unwrap();
         let after = out.read(Text).unwrap();
         (before, out, after)
     }
@@ -1017,7 +1038,11 @@ mod tests {
                 .content(content.to_vec())
                 .size(600, 200),
         );
-        let source = Pdf::open(&pdf.bytes()).unwrap().read(Rebuild).unwrap().pdf;
+        let source = Pdf::open(&pdf.bytes())
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let before = source.read(Text).unwrap();
         let (jane, acme) = (text(&before, "Jane "), text(&before, "Acme"));
         let (_, out, after) = covered(
@@ -1061,7 +1086,11 @@ mod tests {
         );
         let mut scaled = Vec::new();
         doc.save_to(&mut scaled).unwrap();
-        let pdf = Pdf::open(&scaled).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&scaled)
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let before = pdf.read(Text).unwrap();
         assert_eq!(before[0].text.trim_end(), "Jane Roe");
         let mut edit = pdf.edit();
@@ -1075,7 +1104,7 @@ mod tests {
         })
         .unwrap();
         let out = edit.finish().unwrap();
-        out.read(Check).unwrap();
+        out.read(Check::default()).unwrap();
         // Each tile's "Roe" closes up to where its "Jane " began, on its own
         // tile's line.
         let corner = |g: &GlyphRect| {
@@ -1112,7 +1141,11 @@ mod tests {
             Object::Integer(1),
             b"/Pattern cs /P0 scn 0 0 100 20 re f".to_vec(),
         );
-        let pdf = Pdf::open(&bytes).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&bytes)
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let before = pdf.read(Text).unwrap();
         let mut edit = pdf.edit();
         edit.redact(TextRedaction {
@@ -1138,7 +1171,11 @@ mod tests {
             Object::Integer(1),
             b"/Pattern cs /P0 scn 0 0 4 20 re f 20 0 30 20 re f".to_vec(),
         );
-        let pdf = Pdf::open(&bytes).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&bytes)
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let before = pdf.read(Text).unwrap();
         assert_eq!(&before[0].text[..8], "Jane Roe");
         let mut edit = pdf.edit();
@@ -1222,7 +1259,11 @@ mod tests {
                     .size(200, 100),
             );
         }
-        let pdf = Pdf::open(&pdf.bytes()).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&pdf.bytes())
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let blocks = pdf.read(Text).unwrap();
         let mut edit = pdf.edit();
         edit.redact(TextRedaction {
@@ -1232,7 +1273,7 @@ mod tests {
         })
         .unwrap();
         let out = edit.finish().unwrap();
-        out.read(Check).unwrap();
+        out.read(Check::default()).unwrap();
         assert_eq!(boxes(&out, 1).len(), 1);
         assert_eq!(boxes(&out, 2).len(), 1);
     }
@@ -1259,7 +1300,11 @@ mod tests {
                     .size(200, 100),
             );
         }
-        let pdf = Pdf::open(&pdf.bytes()).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&pdf.bytes())
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let blocks = pdf.read(Text).unwrap();
         let error = pdf
             .edit()
@@ -1335,7 +1380,11 @@ mod tests {
                     .size(200, 100),
             );
         }
-        let pdf = Pdf::open(&pdf.bytes()).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&pdf.bytes())
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let blocks = pdf.read(Text).unwrap();
         assert_eq!(blocks[0].text.trim(), "AB");
         assert_eq!(blocks[1].text.trim(), "J");
@@ -1394,7 +1443,11 @@ mod tests {
                 .content(b"BT /F1 0 Tf 10 50 Td (Jane) Tj ET".to_vec())
                 .size(100, 100),
         );
-        let pdf = Pdf::open(&pdf.bytes()).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&pdf.bytes())
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let blocks = pdf.read(Text).unwrap();
         let mut edit = pdf.edit();
         edit.redact(TextRedaction {
@@ -1422,7 +1475,11 @@ mod tests {
                 .content(b"BT /F1 0 Tf 10 50 Td (Jane) Tj ET".to_vec())
                 .size(100, 100),
         );
-        let pdf = Pdf::open(&pdf.bytes()).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&pdf.bytes())
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let blocks = pdf.read(Text).unwrap();
         let error = pdf
             .edit()
@@ -1442,7 +1499,11 @@ mod tests {
             kind,
             b"/Pattern cs /P0 scn 0 0 100 100 re f\n".repeat(selections),
         );
-        let pdf = Pdf::open(&bytes).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&bytes)
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let blocks = pdf.read(Text).unwrap();
         assert_eq!(blocks[0].text.trim_end(), "Jane Roe");
         let mut edit = pdf.edit();
@@ -1454,7 +1515,7 @@ mod tests {
         .unwrap();
         let out = edit.finish().unwrap();
         assert!(!streams_of(&out.bytes()).contains("Jane Roe"));
-        out.read(Check).unwrap();
+        out.read(Check::default()).unwrap();
     }
 
     /// Text a soft mask's group draws shows wherever the mask lets later
@@ -1481,7 +1542,11 @@ mod tests {
                 .content(b"/GS1 gs 0 0 200 200 re f".to_vec())
                 .size(200, 200),
         );
-        let pdf = Pdf::open(&pdf.bytes()).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&pdf.bytes())
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let blocks = pdf.read(Text).unwrap();
         assert_eq!(blocks[0].text.trim(), "Jane Roe");
         let mut edit = pdf.edit();
@@ -1493,7 +1558,7 @@ mod tests {
         .unwrap();
         let out = edit.finish().unwrap();
         assert!(!streams_of(&out.bytes()).contains("Jane Roe"));
-        out.read(Check).unwrap();
+        out.read(Check::default()).unwrap();
     }
 
     /// A soft mask's text is read apart from the page's: a value the page draws
@@ -1521,7 +1586,11 @@ mod tests {
                 .content(b"BT /F1 12 Tf 10 100 Td (alice@) Tj /GS1 gs (example.com) Tj ET".to_vec())
                 .size(200, 200),
         );
-        let pdf = Pdf::open(&pdf.bytes()).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&pdf.bytes())
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let text = &pdf.read(Text).unwrap()[0].text;
         assert!(text.contains("alice@example.com"), "{text:?}");
         assert!(text.contains("Jane Roe"), "{text:?}");
@@ -1561,7 +1630,11 @@ mod tests {
                     .content([b"/Pattern cs /P0 scn ".as_slice(), area].concat())
                     .size(200, 200),
             );
-            let pdf = Pdf::open(&pdf.bytes()).unwrap().read(Rebuild).unwrap().pdf;
+            let pdf = Pdf::open(&pdf.bytes())
+                .unwrap()
+                .read(Rebuild::default())
+                .unwrap()
+                .pdf;
             pdf.read(Text).unwrap().remove(0).rects
         };
         let one = rects(b"0 0 50 20 re f");
@@ -1677,7 +1750,11 @@ mod tests {
                 .size(100, 100),
         );
         let bytes = pdf.bytes();
-        let pdf = Pdf::open(&bytes).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&bytes)
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let blocks = pdf.read(Text).unwrap();
         let mut edit = pdf.edit();
         edit.redact(TextRedaction {
@@ -1723,7 +1800,11 @@ mod tests {
                 .size(100, 100),
         );
         let bytes = pdf.bytes();
-        let pdf = Pdf::open(&bytes).unwrap().read(Rebuild).unwrap().pdf;
+        let pdf = Pdf::open(&bytes)
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
         let blocks = pdf.read(Text).unwrap();
         assert_eq!(blocks[0].text, "J");
         let mut edit = pdf.edit();
@@ -1734,7 +1815,7 @@ mod tests {
         })
         .unwrap();
         let out = edit.finish().unwrap();
-        out.read(Check).unwrap();
+        out.read(Check::default()).unwrap();
         assert!(out.read(Text).unwrap()[0].text.is_empty());
         let doc = out.doc();
         let cmap = doc

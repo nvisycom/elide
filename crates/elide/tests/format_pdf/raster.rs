@@ -19,9 +19,10 @@
 use bytes::Bytes;
 use elide::codec::pdf::{Dpi, RasterMode, pdf_format_with};
 use elide::codec::{ContentData, Document, FormatRegistry, LocalId};
+use elide::content::HiddenContentPolicy;
 use elide::modality::text::Text;
 use elide::modality::{ChunkReader, DataWriter};
-use elide::redaction::{HiddenContentPolicy, Redactions};
+use elide::redaction::Redactions;
 use elide::{ErrorKind, Orchestrator, Result};
 use elide_image::modality::{Image, ImageReplacement};
 use elide_image::primitive::Color;
@@ -43,7 +44,7 @@ const FIXTURE: Fixture = Fixture {
 async fn extracted_text(pdf: &[u8]) -> Result<String> {
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(pdf, "pdf", HiddenContentPolicy::default())
+        .decode(pdf, "pdf", &HiddenContentPolicy::default())
         .await?;
     let stream = document.stream_mut::<Text>("body").expect("pdf is text");
     let mut text = String::new();
@@ -56,7 +57,7 @@ async fn extracted_text(pdf: &[u8]) -> Result<String> {
 /// Decode `pdf` under `RasterMode::Always` at `dpi`.
 async fn flattened(pdf: Bytes, dpi: u16) -> Result<Document> {
     pdf_format_with(RasterMode::always_at(Dpi::new(dpi)))
-        .decode(ContentData::new(pdf), HiddenContentPolicy::default())
+        .decode(ContentData::new(pdf), &HiddenContentPolicy::default())
         .await
 }
 
@@ -77,7 +78,7 @@ async fn redacted_always(orchestrator: &Orchestrator) -> Result<Bytes> {
     let registry =
         FormatRegistry::with_builtin().with_replaced_format(pdf_format_with(RasterMode::always()));
     let mut document = registry
-        .decode(FIXTURE.source, "pdf", HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "pdf", &HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut document).await?.report;
     let _applied = orchestrator.anonymize_with(&mut document, report).await?;
@@ -209,7 +210,7 @@ async fn a_scanned_page_region_stays_covered_over_a_removed_image() -> Result<()
     let mut doc = pdf_format_with(RasterMode::Auto)
         .decode(
             ContentData::new(fixtures::scanned_image()),
-            HiddenContentPolicy::default(),
+            &HiddenContentPolicy::default(),
         )
         .await?;
     let image: LocalId = doc

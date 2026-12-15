@@ -1,18 +1,19 @@
 //! End-to-end through the public facade: a DOCX's collaboration content (a
 //! comment, its author, a tracked deletion) under each disposition.
 //!
-//! With no recognizer registered, nothing in the text is detected, so what is
-//! redacted is exactly what the hidden-content policy flags: under
-//! `FlagEverything` every comment, author, and deleted passage, erased with no
-//! anonymizer rule needed, and under `ScanAsContent` nothing.
+//! With no recognizer registered and no catalog, nothing in the text is
+//! detected, so what is redacted is exactly what the hidden-content policy
+//! flags: under `Flag` every comment, author, and deleted passage, erased with
+//! no anonymizer rule needed, and under `Scan` nothing.
 
 use elide::Orchestrator;
 use elide::codec::FormatRegistry;
+use elide::content::{ContentCategory, ContentClass, ContentDisposition, HiddenContentPolicy};
 use elide::detection::Analyzer;
 use elide::entity::builtins;
 use elide::modality::text::Text;
 use elide::redaction::operators::Keep;
-use elide::redaction::{Anonymizer, Disposition, HiddenContent, HiddenContentPolicy, Rule};
+use elide::redaction::{Anonymizer, Rule};
 use elide_office::fixtures::{pack_parts, read_part};
 
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -43,14 +44,15 @@ fn docx() -> bytes::Bytes {
 
 /// Decode the fixture with its collaboration content under `collaboration`,
 /// redact it with `anonymizer`, and return the encoded package.
-async fn encoded(collaboration: Disposition, anonymizer: Anonymizer<Text>) -> Vec<u8> {
+async fn encoded(collaboration: ContentDisposition, anonymizer: Anonymizer<Text>) -> Vec<u8> {
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_collaboration(collaboration);
+    let policy =
+        HiddenContentPolicy::default().with_category(ContentCategory::Collaboration, collaboration);
     let orchestrator = Orchestrator::new()
         .with_registry(registry.clone())
         .with_modality::<Text>(Analyzer::new(), anonymizer);
     let mut document = registry
-        .decode(docx(), "docx", policy)
+        .decode(docx(), "docx", &policy)
         .await
         .expect("decode docx");
     let _applied = orchestrator
@@ -67,7 +69,10 @@ fn part(out: &[u8], name: &str) -> String {
 
 /// The body and comments parts of the fixture redacted under `collaboration`
 /// with `anonymizer`.
-async fn redact(collaboration: Disposition, anonymizer: Anonymizer<Text>) -> (String, String) {
+async fn redact(
+    collaboration: ContentDisposition,
+    anonymizer: Anonymizer<Text>,
+) -> (String, String) {
     let out = encoded(collaboration, anonymizer).await;
     (
         part(&out, "word/document.xml"),
@@ -76,8 +81,8 @@ async fn redact(collaboration: Disposition, anonymizer: Anonymizer<Text>) -> (St
 }
 
 #[tokio::test]
-async fn flag_everything_redacts_every_comment_author_and_deletion() {
-    let (body, comments) = redact(Disposition::FlagEverything, Anonymizer::new()).await;
+async fn flagging_redacts_every_comment_author_and_deletion() {
+    let (body, comments) = redact(ContentDisposition::Flag, Anonymizer::new()).await;
     for flagged in ["Check with legal", "John Doe", "\"JD\""] {
         assert!(!comments.contains(flagged), "{flagged} in {comments}");
     }
@@ -90,8 +95,8 @@ async fn flag_everything_redacts_every_comment_author_and_deletion() {
 }
 
 #[tokio::test]
-async fn scan_as_content_flags_nothing() {
-    let (body, comments) = redact(Disposition::ScanAsContent, Anonymizer::new()).await;
+async fn a_scan_with_no_catalog_flags_nothing() {
+    let (body, comments) = redact(ContentDisposition::Scan, Anonymizer::new()).await;
     for kept in ["Check with legal", "John Doe"] {
         assert!(comments.contains(kept), "{kept} missing from {comments}");
     }
@@ -104,7 +109,7 @@ async fn scan_as_content_flags_nothing() {
 async fn a_rule_keeping_a_flagged_label_wins() {
     let keep_comments =
         Anonymizer::new().with(Rule::label(builtins::COMMUNICATIONS_CONTENT.to_ref(), Keep));
-    let (body, comments) = redact(Disposition::FlagEverything, keep_comments).await;
+    let (body, comments) = redact(ContentDisposition::Flag, keep_comments).await;
     assert!(comments.contains("Check with legal"), "{comments}");
     assert!(!comments.contains("John Doe"), "{comments}");
     assert!(!body.contains("Jane Roe"), "{body}");
@@ -113,9 +118,9 @@ async fn a_rule_keeping_a_flagged_label_wins() {
 #[tokio::test]
 async fn xml_comments_go_under_every_disposition() {
     for disposition in [
-        Disposition::KeepOnlyEssential,
-        Disposition::ScanAsContent,
-        Disposition::FlagEverything,
+        ContentDisposition::Strip,
+        ContentDisposition::Scan,
+        ContentDisposition::Flag,
     ] {
         let out = encoded(disposition, Anonymizer::new()).await;
         for name in ["word/document.xml", "word/styles.xml"] {
@@ -130,10 +135,11 @@ async fn xml_comments_go_under_every_disposition() {
 #[tokio::test]
 async fn a_plain_orchestrator_still_erases_what_is_flagged() {
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_collaboration(Disposition::FlagEverything);
+    let policy = HiddenContentPolicy::default()
+        .with_category(ContentCategory::Collaboration, ContentDisposition::Flag);
     let orchestrator = Orchestrator::new().with_registry(registry.clone());
     let mut document = registry
-        .decode(docx(), "docx", policy)
+        .decode(docx(), "docx", &policy)
         .await
         .expect("decode docx");
     let _applied = orchestrator
@@ -161,7 +167,7 @@ async fn a_certificate_counts_what_was_stripped_by_item_alone() {
         .with_registry(registry.clone())
         .with_modality::<Text>(Analyzer::new(), Anonymizer::new());
     let mut document = registry
-        .decode(docx(), "docx", HiddenContentPolicy::default())
+        .decode(docx(), "docx", &HiddenContentPolicy::default())
         .await
         .expect("decode docx");
     let applied = orchestrator
@@ -181,7 +187,7 @@ async fn a_certificate_counts_what_was_stripped_by_item_alone() {
     let reported: usize = applied
         .parts()
         .stripped()
-        .filter(|item| item.content == HiddenContent::Comment)
+        .filter(|item| item.class == ContentClass::Comment)
         .map(|item| item.count)
         .sum();
 
@@ -189,7 +195,7 @@ async fn a_certificate_counts_what_was_stripped_by_item_alone() {
     let comments: Vec<_> = certificate
         .stripped
         .iter()
-        .filter(|counted| counted.content == HiddenContent::Comment)
+        .filter(|counted| counted.class == ContentClass::Comment)
         .collect();
     let [comments] = comments.as_slice() else {
         panic!("one count of comments: {:?}", certificate.stripped);

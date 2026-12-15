@@ -12,12 +12,13 @@ use elide::Result;
 use elide::audit::AuditKind;
 use elide::certificate::Disclosure;
 use elide::codec::FormatRegistry;
+use elide::content::HiddenContentPolicy;
 use elide::entity::{LabelCatalog, builtins};
 use elide::modality::ChunkReader;
 use elide::modality::text::Text;
 use elide::recognition::Scope;
 use elide::redaction::operators::{Keep, Remove};
-use elide::redaction::{Anonymizer, HiddenContentPolicy, Rule};
+use elide::redaction::{Anonymizer, Rule};
 use elide_core::assert_label_present;
 
 use crate::support::asserts::assert_pii_removed;
@@ -30,7 +31,7 @@ use crate::support::orchestrator::{TestOrchestrator, default_text_analyzer};
 pub(super) async fn extracted_text(pdf: &[u8]) -> Result<String> {
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(pdf, "pdf", HiddenContentPolicy::default())
+        .decode(pdf, "pdf", &HiddenContentPolicy::default())
         .await?;
     let stream = document.stream_mut::<Text>("body").expect("pdf is text");
     let mut text = String::new();
@@ -138,7 +139,7 @@ async fn kept_text_stays_in_the_pdf_and_its_certificate_shows_it() -> Result<()>
         )
         .build();
     let mut document = registry
-        .decode(FIXTURE.source, "pdf", HiddenContentPolicy::default())
+        .decode(FIXTURE.source, "pdf", &HiddenContentPolicy::default())
         .await?;
     let applied = orchestrator.anonymize(&mut document).await?;
 

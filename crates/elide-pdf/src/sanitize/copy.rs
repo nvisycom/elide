@@ -1,9 +1,10 @@
-//! Copying an object as its [`Kind`]: only the keys the kind keeps, every value
-//! resolved, every child copied as the kind its key holds.
+//! Copying an object as its [`Kind`]: only the keys the kind keeps.
+//!
+//! Every value is resolved, and every child copied as the kind its key holds.
 
 use std::mem;
 
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 use elide_core::{Error, ErrorKind, Result};
 use lopdf::{Dictionary, Object, ObjectId, Stream};
 
@@ -122,7 +123,7 @@ impl<'a> Builder<'a> {
             // A file specification given as a string is a path to a file
             // elsewhere, not a file the document embeds.
             Object::String(..) if kind == Kind::FileSpec => {
-                self.record(HiddenContent::FilePath);
+                self.record(ContentClass::FilePath);
                 Ok(None)
             }
             _ => {
@@ -338,7 +339,7 @@ impl<'a> Builder<'a> {
 
     /// Record an image no codec reads as removed.
     pub(super) fn unreadable(&mut self, id: Option<ObjectId>) {
-        self.record(HiddenContent::Unreadable);
+        self.record(ContentClass::Unreadable);
         if let Some(id) = id {
             self.cut.insert(id);
         }
@@ -365,7 +366,7 @@ impl<'a> Builder<'a> {
                     Ok(data) => data,
                     Err(e) if e.kind() == ErrorKind::ResourceLimit => return Err(e),
                     Err(_) => {
-                        self.record(HiddenContent::Unreadable);
+                        self.record(ContentClass::Unreadable);
                         return Ok(None);
                     }
                 };
@@ -493,7 +494,7 @@ impl<'a> Builder<'a> {
         'a: 's,
     {
         let Some(map) = UnicodeMap::read(self.source, stream)? else {
-            self.record(HiddenContent::Unreadable);
+            self.record(ContentClass::Unreadable);
             return Ok(None);
         };
         let content = map.readable(symbol)?.write();

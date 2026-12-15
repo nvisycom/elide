@@ -1,11 +1,13 @@
-//! Fonts as the rebuild copies them: a Type3 font's glyph procedures rebuilt as
-//! content, and a simple font's glyphs and widths pinned, so every viewer
-//! selects and places them as the reader does.
+//! Fonts as the rebuild copies them.
+//!
+//! A Type3 font's glyph procedures are rebuilt as content, and a simple font's
+//! glyphs and widths pinned, so every viewer selects and places them as the
+//! reader does.
 
 use std::iter;
 
 use elide_core::Result;
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 use lopdf::{Dictionary, Object, dictionary};
 
 use super::copy::At;
@@ -101,7 +103,7 @@ impl<'a> Builder<'a> {
                 continue;
             };
             if self.external(&glyph.dict) {
-                self.record(HiddenContent::Unreadable);
+                self.record(ContentClass::Unreadable);
                 continue;
             }
             let content = self.content(
@@ -259,6 +261,6 @@ fn number(value: f64) -> Object {
     if value.fract() == 0.0 && value.abs() < f64::from(i32::MAX) {
         Object::Integer(value as i64)
     } else {
-        Object::Real(value as f32)
+        Object::Real(value)
     }
 }

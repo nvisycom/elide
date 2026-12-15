@@ -1,5 +1,7 @@
-//! Extensions to lopdf's object model: the generic reads and writes the crate's
-//! modules share, as methods on the types they read.
+//! Extensions to lopdf's object model: the generic reads and writes the crate
+//! shares.
+//!
+//! They are methods on the types they read, shared by the crate's modules.
 
 use elide_core::{Error, Result};
 use lopdf::content::Content;
@@ -29,6 +31,22 @@ pub(crate) fn parse_content(bytes: &[u8]) -> Result<Content> {
 
 /// Reads and writes over a whole [`Document`].
 pub(crate) trait DocumentExt {
+    /// The document catalog.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::MalformedInput`] for a document with none.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    fn required_catalog(&self) -> Result<&Dictionary>;
+
+    /// The document catalog, to change.
+    ///
+    /// # Errors
+    ///
+    /// As [`required_catalog`](Self::required_catalog).
+    fn required_catalog_mut(&mut self) -> Result<&mut Dictionary>;
+
     /// `object`, following a reference.
     fn resolve<'a>(&'a self, object: &'a Object) -> Option<&'a Object>;
 
@@ -80,6 +98,14 @@ pub(crate) trait DocumentExt {
 }
 
 impl DocumentExt for Document {
+    fn required_catalog(&self) -> Result<&Dictionary> {
+        self.catalog().map_err(no_catalog)
+    }
+
+    fn required_catalog_mut(&mut self) -> Result<&mut Dictionary> {
+        self.catalog_mut().map_err(no_catalog)
+    }
+
     fn resolve<'a>(&'a self, object: &'a Object) -> Option<&'a Object> {
         match object {
             Object::Reference(id) => self.get_object(*id).ok(),
@@ -252,10 +278,15 @@ impl ObjectExt for Object {
     fn as_number(&self) -> Option<f64> {
         match self {
             Self::Integer(i) => Some(*i as f64),
-            Self::Real(r) => Some(f64::from(*r)),
+            Self::Real(r) => Some(*r),
             _ => None,
         }
     }
+}
+
+/// The error of a document with no catalog.
+fn no_catalog(error: PdfError) -> Error {
+    Error::malformed(format!("PDF has no catalog: {error}"))
 }
 
 /// The keys a file specification names its file under, in the order they are
@@ -284,6 +315,10 @@ pub(crate) trait DictionaryExt {
     /// The `N` numbers the dictionary holds under `key` (a rectangle, a
     /// matrix), following references into `doc`.
     fn resolved_numbers<const N: usize>(&self, doc: &Document, key: &[u8]) -> Option<[f64; N]>;
+
+    /// The text string the dictionary holds under `key`, following a
+    /// reference into `doc`.
+    fn text(&self, doc: &Document, key: &[u8]) -> Option<String>;
 
     /// The name the dictionary holds under `key`, following a reference into
     /// `doc`.
@@ -327,6 +362,10 @@ impl DictionaryExt for Dictionary {
         doc.resolve_numbers(self.get(key).ok()?)
     }
 
+    fn text(&self, doc: &Document, key: &[u8]) -> Option<String> {
+        decode_text_string(self.resolved(doc, key)?).ok()
+    }
+
     fn name<'a>(&'a self, doc: &'a Document, key: &[u8]) -> Option<&'a [u8]> {
         let value = self.resolved(doc, key)?;
         value.as_name().ok()
@@ -341,10 +380,7 @@ impl DictionaryExt for Dictionary {
     }
 
     fn file_name(&self, doc: &Document) -> Option<String> {
-        FILE_KEYS.iter().find_map(|key| {
-            let name = self.resolved(doc, key)?;
-            decode_text_string(name).ok()
-        })
+        FILE_KEYS.iter().find_map(|key| self.text(doc, key))
     }
 
     fn embedded_file(&self, doc: &Document) -> Option<(ObjectId, Option<String>)> {
@@ -364,10 +400,7 @@ impl DictionaryExt for Dictionary {
             b"UF" | b"F" => &[b"UF", b"F"],
             key => &[key],
         };
-        let named = names.iter().find_map(|key| {
-            let name = self.resolved(doc, key)?;
-            decode_text_string(name).ok()
-        });
+        let named = names.iter().find_map(|key| self.text(doc, key));
         Some((stream, named.or_else(|| self.file_name(doc))))
     }
 }

@@ -1,6 +1,8 @@
 //! Reading a PDF: lopdf's object model extended with the reads the crate
-//! shares, the resource scope a content stream's names resolve in, the name
-//! trees under the catalog's `/Names`, page geometry, and fonts.
+//! shares.
+//!
+//! It also covers the resource scope a content stream's names resolve in, the
+//! name trees under the catalog's `/Names`, page geometry, and fonts.
 
 pub(crate) mod font;
 mod matrix;

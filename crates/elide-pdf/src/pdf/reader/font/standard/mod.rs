@@ -1,5 +1,8 @@
-//! The standard 14 fonts (9.6.2.2): the glyphs, widths and vertical metrics a
-//! reader supplies for a simple font that names one and embeds no font program.
+//! The standard 14 fonts (9.6.2.2): the glyphs, widths and vertical metrics of
+//! each.
+//!
+//! A reader supplies them for a simple font that names one and embeds no font
+//! program.
 //!
 //! The metrics are those of Adobe's Core14 AFM files, generated into
 //! [`metrics`] by `scripts/pdf/gen-metrics.mjs`. A font's codes reach its

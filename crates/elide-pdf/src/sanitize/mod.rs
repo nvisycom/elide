@@ -1,12 +1,14 @@
-//! The rebuild: a decoded PDF is written afresh, copying only what the codec
-//! understands, so nothing it does not model can survive into what ships.
+//! The rebuild: a decoded PDF written afresh, copying only what the codec
+//! understands.
 //!
-//! A PDF carries content outside what its pages draw (metadata, annotations,
-//! scripts, form values, outlines, layers hidden by default, prior revisions,
-//! private application data), and an object it does draw can carry entries
-//! nothing reads. Rather than remove each kind of hidden content from the
-//! source, the rebuild walks the source's pages and copies into a new document
-//! only:
+//! Nothing the codec does not model can survive into what ships.
+//!
+//! A PDF carries content outside what its pages draw (document properties,
+//! annotations, scripts, form values, outlines, layers hidden by default, prior
+//! revisions, private application data), and an object it does draw can carry
+//! entries nothing reads. Rather than remove each kind of hidden content from
+//! the source, the rebuild walks the source's pages and copies into a new
+//! document only:
 //!
 //! - **The pages**, each with its visible box and rotation and its content
 //!   re-encoded through the PDF operator set ([`content`]): a hidden layer's
@@ -19,14 +21,21 @@
 //!   its samples or the file it is stored as ([`image`]). A resource a page
 //!   lists but never draws is not copied.
 //! - **Links to a place in the document**, with their destination resolved to
-//!   the copied page.
+//!   the copied page, and the **outline** when navigation is kept
+//!   ([`outline`]), its items reduced to their titles and where they go.
 //! - **The attached files**, under neutral names ([`files`]).
+//! - **Structure**, whatever the policy: the document's language (the
+//!   catalog's `/Lang`) when it is a language tag, and the XMP packet's
+//!   declarations of the standards the document conforms to ([`properties`]).
+//! - **The document properties**, when the [`EffectiveContentPolicy`] keeps
+//!   them ([`properties`]): the document information dictionary's text, the
+//!   XMP packet's properties, and a `/Lang` that is no language tag.
 //!
-//! Everything else stays behind. What it held is recorded, by the
-//! [`HiddenContent`] vocabulary ([`record`]), so the audit names it; an entry
-//! that holds no content of its own is dropped unrecorded. Every value copied
-//! is resolved to a direct value, so later reads never meet a reference where a
-//! name or number belongs.
+//! Everything else stays behind. What it held is recorded as its
+//! [`ContentClass`] ([`record`]), so the audit names it; an entry that holds no
+//! content of its own is dropped unrecorded. Every value copied is resolved to
+//! a direct value, so later reads never meet a reference where a name or number
+//! belongs.
 //!
 //! What the rebuild writes is in a normal form ([`normal`]) that everything
 //! reading it afterwards may count on.
@@ -34,8 +43,8 @@
 //! The codec rebuilds at decode, so detection reads exactly what will ship. At
 //! encode, the document written (the rebuild, or the rebuild with its
 //! redactions applied) is checked, not rebuilt again: it is in the normal form,
-//! and a trial rebuild of it drops nothing ([`check`]). A document that fails
-//! the check is refused.
+//! and a trial rebuild of it under the same policy drops nothing ([`check`]).
+//! A document that fails the check is refused.
 
 mod check;
 mod content;
@@ -47,15 +56,17 @@ mod keys;
 mod layers;
 mod links;
 mod normal;
+mod outline;
 mod pages;
+mod properties;
 mod record;
 mod widgets;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use elide_codec::StrippedContent;
-use elide_core::redaction::HiddenContent;
-use elide_core::{Error, Result};
+use elide_core::Result;
+use elide_core::content::{ContentClass, EffectiveContentPolicy};
 use lopdf::{Dictionary, Document, Object, ObjectId, dictionary};
 
 pub(crate) use self::check::Check;
@@ -64,10 +75,14 @@ use self::files::Files;
 use self::keys::Kind;
 use self::layers::Layers;
 use self::links::destinations;
+use crate::content::outline::Outline;
+use crate::content::properties::Property;
+use crate::content::properties::xmp::Packet;
 use crate::pdf::reader::{DictionaryExt, DocumentExt, MAX_CONTENT_BYTES, ObjectExt, Scope};
 use crate::pdf::{Edit, Pdf, Read};
 
-/// How deep forms, patterns, and glyph procedures may nest in one another.
+/// How deep forms, patterns, glyph procedures, and outline items may nest in
+/// one another.
 const MAX_NESTING: usize = 32;
 
 /// The most a rebuild copies, in bytes: each value costs what it holds (a
@@ -81,9 +96,9 @@ const MAX_COPIED_BYTES: usize = 1 << 28;
 /// What a copied value costs beyond the bytes it holds.
 const VALUE_COST: usize = 8;
 
-/// The document rebuilt with only what draws its pages, its internal links, and
-/// its attached files, with the record of what the source held that it did not
-/// copy.
+/// The document rebuilt with only what draws its pages, its internal links, its
+/// attached files, and the hidden content `policy` keeps, with the record of
+/// what the source held that it did not copy.
 ///
 /// # Errors
 ///
@@ -93,16 +108,34 @@ const VALUE_COST: usize = 8;
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 /// [`ErrorKind::ResourceLimit`]: elide_core::ErrorKind::ResourceLimit
-pub(crate) struct Rebuild;
+pub(crate) struct Rebuild {
+    /// What hidden content is kept.
+    pub(crate) policy: EffectiveContentPolicy,
+}
+
+impl Default for Rebuild {
+    /// The rebuild that keeps no hidden content.
+    fn default() -> Self {
+        Self {
+            policy: EffectiveContentPolicy::strip_all(),
+        }
+    }
+}
 
 impl Read for Rebuild {
     type Output = Rebuilt;
 
     fn read(self, pdf: &Pdf) -> Result<Self::Output> {
-        let (document, stripped) = rebuild(pdf.doc())?;
-        Ok(Rebuilt {
-            pdf: Edit::of(document).finish()?,
+        let Builder {
+            out,
             stripped,
+            kept,
+            ..
+        } = rebuild(pdf.doc(), self.policy)?;
+        Ok(Rebuilt {
+            pdf: Edit::of(out).finish()?,
+            stripped,
+            kept,
         })
     }
 }
@@ -113,17 +146,47 @@ pub(crate) struct Rebuilt {
     pub(crate) pdf: Pdf,
     /// What the source held that the rebuild did not copy.
     pub(crate) stripped: StrippedContent,
+    /// The fields of hidden content it copied, as it wrote them.
+    pub(crate) kept: Kept,
 }
 
-/// Rebuild `source`: a new document holding only what draws its pages, and what
-/// it did not copy.
-fn rebuild(source: &Document) -> Result<(Document, StrippedContent)> {
-    let mut builder = Builder::new(source);
-    builder.run()?;
-    let Builder { out, stripped, .. } = builder;
-    normal::verify(&out)?;
-    Ok((out, stripped))
+/// The fields of hidden content a rebuild copied, as it wrote them: what the
+/// codec surfaces, and what its redactions edit.
+pub(crate) struct Kept {
+    /// The document properties, when the policy keeps them.
+    pub(crate) properties: Option<Vec<Property>>,
+    /// The XMP packet written, when one is.
+    pub(crate) packet: Option<Packet>,
+    /// The outline, when the policy keeps navigation.
+    pub(crate) outline: Option<Vec<Outline>>,
 }
+
+/// Rebuild `source` under `policy`: a new document holding only what draws its
+/// pages and the hidden content `policy` keeps, and what it did not copy.
+fn rebuild(source: &Document, policy: EffectiveContentPolicy) -> Result<Builder<'_>> {
+    let mut builder = Builder::new(source, policy);
+    builder.run()?;
+    normal::verify(&builder.out)?;
+    Ok(builder)
+}
+
+/// Where a part the rebuild copies itself is held in the source.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Holder {
+    Trailer,
+    Catalog,
+}
+
+/// The parts the rebuild copies itself, each by where it is held, its key, and
+/// the class the policy must keep for it to be copied: none for one that may
+/// hold structure, which its copy reads and records what it leaves behind of.
+/// Any other entry of the trailer or the catalog is recorded by [`record`].
+const COPIED: [(Holder, &[u8], Option<ContentClass>); 4] = [
+    (Holder::Trailer, b"Info", Some(ContentClass::Properties)),
+    (Holder::Catalog, b"Lang", None),
+    (Holder::Catalog, b"Metadata", None),
+    (Holder::Catalog, b"Outlines", Some(ContentClass::Navigation)),
+];
 
 /// One copy of a source object: the index in [`Builder::scopes`] of the scope
 /// it was copied for, when it depends on that scope, and its id.
@@ -136,6 +199,8 @@ type CopyKey = (ObjectId, Kind, bool);
 /// The state of one rebuild.
 struct Builder<'a> {
     source: &'a Document,
+    /// What hidden content is kept.
+    policy: EffectiveContentPolicy,
     out: Document,
     /// The copies of each source object, by the kind it was copied as (and, for
     /// a form, whether its caller's font is lost): one per scope for an object
@@ -160,6 +225,8 @@ struct Builder<'a> {
     /// destination.
     destinations: HashMap<&'a [u8], &'a Object>,
     stripped: StrippedContent,
+    /// The fields of hidden content copied.
+    kept: Kept,
     /// How many entries, values, and operators nothing models were dropped
     /// unrecorded.
     residue: usize,
@@ -174,9 +241,10 @@ struct Builder<'a> {
 }
 
 impl<'a> Builder<'a> {
-    fn new(source: &'a Document) -> Self {
+    fn new(source: &'a Document, policy: EffectiveContentPolicy) -> Self {
         Self {
             source,
+            policy,
             out: Document::with_version(version(source)),
             copies: HashMap::new(),
             scopes: Vec::new(),
@@ -187,6 +255,11 @@ impl<'a> Builder<'a> {
             layers: Layers::read(source),
             destinations: destinations(source),
             stripped: StrippedContent::new(),
+            kept: Kept {
+                properties: policy.keeps(ContentClass::Properties).then(Vec::new),
+                packet: None,
+                outline: None,
+            },
             residue: 0,
             cmap_budget: MAX_CONTENT_BYTES,
             copy_budget: MAX_COPIED_BYTES,
@@ -195,8 +268,8 @@ impl<'a> Builder<'a> {
     }
 
     /// Record one `content` the rebuild did not copy.
-    fn record(&mut self, content: HiddenContent) {
-        self.stripped.record(content, None, 1);
+    fn record(&mut self, class: ContentClass) {
+        self.stripped.record(class, None, 1);
     }
 
     /// Record a dropped entry `key` of a copied object by what it held.
@@ -205,8 +278,9 @@ impl<'a> Builder<'a> {
     }
 
     /// The rebuild: what the source holds outside its pages recorded, its pages
-    /// copied under a fresh page tree and catalog, and the resources its pages
-    /// list but never draw recorded.
+    /// copied under a fresh page tree and catalog, the parts of [`COPIED`] the
+    /// policy keeps copied, and the resources its pages list but never draw
+    /// recorded.
     ///
     /// # Errors
     ///
@@ -218,23 +292,34 @@ impl<'a> Builder<'a> {
     /// [`copy`]: Self::copy
     fn run(&mut self) -> Result<()> {
         let source = self.source;
-        let catalog = source
-            .catalog()
-            .map_err(|e| Error::malformed(format!("PDF has no catalog: {e}")))?;
+        let catalog = source.required_catalog()?;
         let reachable = reachable(source);
         self.record_unread(catalog, &reachable);
         // The attachment tree is copied first, so a file it and an `/AF`
         // both name takes the tree's name.
         let tree = self.attachment_tree()?;
         let pages = self.page_tree()?;
+        // The information dictionary is copied before the catalog, so its
+        // properties come first.
+        if self.copies(Holder::Trailer, b"Info") {
+            self.info()?;
+        }
         self.catalog(catalog, pages, tree)?;
         self.record_undisplayed(&reachable);
         Ok(())
     }
 
+    /// Whether the rebuild copies the part `key` held by `holder` itself
+    /// ([`COPIED`]), so it is not recorded as left behind.
+    fn copies(&self, holder: Holder, key: &[u8]) -> bool {
+        COPIED.iter().any(|&(at, copied, class)| {
+            at == holder && copied == key && class.is_none_or(|class| self.policy.keeps(class))
+        })
+    }
+
     /// Record what the rebuild leaves behind outside the pages: the objects no
     /// `reachable` reference reaches (prior revisions), and the trailer's,
-    /// `catalog`'s and its name trees' entries it doesn't carry.
+    /// `catalog`'s and its name trees' entries it doesn't copy.
     fn record_unread(&mut self, catalog: &Dictionary, reachable: &HashSet<ObjectId>) {
         let source = self.source;
         let unreachable = source
@@ -243,9 +328,11 @@ impl<'a> Builder<'a> {
             .filter(|(id, object)| !reachable.contains(id) && !object.is_xref_stream())
             .count();
         self.stripped
-            .record(HiddenContent::PriorRevision, None, unreachable);
+            .record(ContentClass::PriorVersion, None, unreachable);
         for (key, _) in &source.trailer {
-            if let Some(held) = record::trailer(key) {
+            if let Some(held) = record::trailer(key)
+                && !self.copies(Holder::Trailer, key)
+            {
                 self.record(held);
             }
         }
@@ -260,7 +347,9 @@ impl<'a> Builder<'a> {
                         self.record(held);
                     }
                 }
-            } else if let Some(held) = record::catalog(key) {
+            } else if let Some(held) = record::catalog(key)
+                && !self.copies(Holder::Catalog, key)
+            {
                 self.record(held);
             }
         }
@@ -297,8 +386,8 @@ impl<'a> Builder<'a> {
     }
 
     /// Write the rebuilt catalog over the page tree `pages`: the source
-    /// `catalog`'s associated files and output intents, and the attachment
-    /// `tree`.
+    /// `catalog`'s associated files and output intents, the attachment `tree`,
+    /// and the parts of [`COPIED`] the policy keeps.
     ///
     /// # Errors
     ///
@@ -328,6 +417,17 @@ impl<'a> Builder<'a> {
         if let Some(tree) = tree {
             new_catalog.set("Names", dictionary! { "EmbeddedFiles" => tree });
         }
+        if let Some(lang) = self.language(catalog)? {
+            new_catalog.set("Lang", lang);
+        }
+        if let Some(metadata) = self.metadata(catalog)? {
+            new_catalog.set("Metadata", metadata);
+        }
+        if self.copies(Holder::Catalog, b"Outlines")
+            && let Some(outline) = self.outline(catalog)?
+        {
+            new_catalog.set("Outlines", outline);
+        }
         let catalog_id = self.out.add_object(new_catalog);
         self.out.trailer.set("Root", catalog_id);
         Ok(())
@@ -353,7 +453,7 @@ impl<'a> Builder<'a> {
             .filter(|id| reachable.contains(id) && !copied.contains(id) && !self.cut.contains(id))
             .count();
         self.stripped
-            .record(HiddenContent::Undisplayed, None, undisplayed);
+            .record(ContentClass::Undisplayed, None, undisplayed);
     }
 }
 

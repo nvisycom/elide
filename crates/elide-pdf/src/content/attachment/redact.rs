@@ -1,5 +1,8 @@
-//! Redacting a PDF's embedded files: a redacted file written back into its
-//! stream, and every reference to a file no codec could read dropped.
+//! Redacting a PDF's embedded files: each written back, or dropped if
+//! unreadable.
+//!
+//! A redacted file is written back into its stream, and every reference to a
+//! file no codec could read is dropped.
 
 use std::collections::HashSet;
 

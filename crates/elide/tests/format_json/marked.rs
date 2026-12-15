@@ -5,9 +5,9 @@
 use std::ops::Range;
 
 use elide::codec::{Document, FormatRegistry};
+use elide::content::HiddenContentPolicy;
 use elide::entity::builtins;
 use elide::modality::text::{SourceRef, Text, TextLocation};
-use elide::redaction::HiddenContentPolicy;
 use elide::report::Report;
 use elide::review::Review;
 use elide::{ErrorKind, Orchestrator, PartId, Result};
@@ -36,7 +36,7 @@ fn marked(document: &Document, range: Range<usize>) -> Report {
 async fn a_mark_is_redacted() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(SOURCE.as_bytes(), "json", HiddenContentPolicy::default())
+        .decode(SOURCE.as_bytes(), "json", &HiddenContentPolicy::default())
         .await?;
     let at = SOURCE.find("555-0100").expect("in the source");
     let report = marked(&document, at..at + "555-0100".len());
@@ -63,7 +63,7 @@ async fn a_mark_is_redacted() -> Result<()> {
 async fn a_mark_the_document_cannot_place_fails() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(SOURCE.as_bytes(), "json", HiddenContentPolicy::default())
+        .decode(SOURCE.as_bytes(), "json", &HiddenContentPolicy::default())
         .await?;
     // `{` is structure, not a value.
     let report = marked(&document, 0..1);
@@ -83,7 +83,7 @@ async fn a_mark_the_document_cannot_place_fails() -> Result<()> {
 async fn a_suppressed_mark_is_not_resolved() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let mut document = registry
-        .decode(SOURCE.as_bytes(), "json", HiddenContentPolicy::default())
+        .decode(SOURCE.as_bytes(), "json", &HiddenContentPolicy::default())
         .await?;
     let mark = TextLocation::marked_source(SourceRef::new(0..1));
     let part = PartId::root();

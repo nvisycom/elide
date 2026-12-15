@@ -1,13 +1,16 @@
-//! The PDF [`DocumentLoader`]: rebuild the document, read its page text,
-//! surface its embedded images and attachments as blobs, and its scanned pages
-//! as image streams.
+//! The PDF [`DocumentLoader`]: rebuild the document, then read what it carries.
+//!
+//! The document is rebuilt under the resolved policy. The loader reads its page
+//! text, surfaces the hidden content the rebuild kept as the rebuild read it,
+//! its embedded images and attachments as blobs, and its scanned pages as image
+//! streams.
 
 #[cfg(feature = "render")]
 use std::collections::BTreeSet;
 
 use elide_codec::content::ContentData;
 use elide_codec::{Blob, Decoded, DocumentLoader, LocalId};
-use elide_core::redaction::HiddenContentPolicy;
+use elide_core::content::EffectiveContentPolicy;
 use elide_core::{Error, Result};
 
 #[cfg(feature = "render")]
@@ -17,7 +20,6 @@ use super::document::PdfDocument;
 #[cfg(feature = "render")]
 use super::page::PageStream;
 use super::state::PdfState;
-use super::stream::PdfStream;
 use crate::content::attachment::Attachments;
 use crate::content::image::Images;
 use crate::content::text::{Text, TextBlock};
@@ -28,9 +30,8 @@ use crate::pdf::render::Renders;
 use crate::primitive::RasterMode;
 use crate::sanitize::{Rebuild, Rebuilt};
 
-/// A [`DocumentLoader`] that decodes a PDF into a document: the page-text body
-/// stream, (feature `render`) an image stream per scanned page, and a [`Blob`]
-/// per embedded image and attachment.
+/// A [`DocumentLoader`] that decodes a PDF into the document the
+/// [codec](super) describes.
 #[derive(Debug, Default)]
 pub(crate) struct PdfDocumentLoader {
     /// Whether and how pages are rendered.
@@ -44,37 +45,23 @@ impl PdfDocumentLoader {
     pub(crate) fn new(raster: RasterMode) -> Self {
         Self { raster }
     }
-
-    /// The document of the rebuilt `pdf`, its decoded `state`, its scanned
-    /// `pages`, and its `blobs`.
-    fn document(
-        pdf: Pdf,
-        state: PdfState,
-        #[cfg(feature = "render")] pages: Vec<PageStream>,
-        blobs: Vec<Blob>,
-    ) -> Decoded {
-        let surfaced = blobs
-            .iter()
-            .map(|blob| (blob.id.as_str().to_owned(), blob.content.to_bytes()))
-            .collect();
-        let native = PdfDocument {
-            body: PdfStream { state },
-            #[cfg(feature = "render")]
-            pages,
-            pdf,
-            surfaced,
-        };
-        Decoded::new(native, blobs)
-    }
 }
 
 impl DocumentLoader for PdfDocumentLoader {
-    /// Metadata and collaboration content are stripped whatever `_policy` asks:
-    /// the rebuild models neither as content.
-    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Decoded> {
+    /// The document is rebuilt under `policy`: what it strips is gone before
+    /// anything is read, and the properties and outline it keeps are surfaced.
+    async fn decode(
+        &self,
+        content: ContentData,
+        policy: EffectiveContentPolicy,
+    ) -> Result<Decoded> {
         // Hidden content goes first, so everything below (the text, the
         // rendering, the surfaced images) reads only what will ship.
-        let Rebuilt { pdf, stripped } = Pdf::open(content.as_bytes())?.read(Rebuild)?;
+        let Rebuilt {
+            pdf,
+            stripped,
+            kept,
+        } = Pdf::open(content.as_bytes())?.read(Rebuild { policy })?;
 
         // Every embedded image and attached file is content of its own format,
         // decoded and redacted through the registry; one no codec reads is
@@ -101,14 +88,17 @@ impl DocumentLoader for PdfDocumentLoader {
         #[cfg(feature = "render")]
         let document = {
             let (state, rendered) = self.pages(&pdf)?;
-            Self::document(pdf, state, rendered, blobs)
+            PdfDocument::new(pdf, state, policy).with_pages(rendered)
         };
         #[cfg(not(feature = "render"))]
         let document = {
             let state = PdfState::new(placed(pdf.read(Text)?)?);
-            Self::document(pdf, state, blobs)
+            PdfDocument::new(pdf, state, policy)
         };
-        Ok(document.with_stripped(stripped))
+        Ok(document
+            .with_kept(kept)
+            .decoded(blobs)
+            .with_stripped(stripped))
     }
 }
 
@@ -220,16 +210,16 @@ mod tests {
     use bytes::Bytes;
     use elide_codec::content::ContentData;
     use elide_codec::{Blob, Decoded, Document, DocumentLoader, Format, LocalId};
+    use elide_core::content::{EffectiveContentPolicy, HiddenContentPolicy};
     use elide_core::modality::text::Text;
     use elide_core::modality::{ChunkReader, DataReader, DataWriter};
-    use elide_core::redaction::{HiddenContentPolicy, Redactions};
+    use elide_core::redaction::Redactions;
     use elide_core::{ErrorKind, Result};
     use elide_image::modality::{Image, ImageLocation, ImageReplacement};
     use elide_image::primitive::{BoundingBox, Color, Dimensions, Point};
     use image::{DynamicImage, ImageFormat, Rgb, RgbImage, load_from_memory};
     use lopdf::{Document as PdfDocument, Stream, dictionary};
 
-    use super::PdfDocumentLoader;
     use crate::codec::blob_id::BlobId;
     use crate::codec::page::PageStream;
     use crate::codec::state::PdfState;
@@ -271,7 +261,7 @@ mod tests {
         async fn decode(
             &self,
             _content: ContentData,
-            _policy: HiddenContentPolicy,
+            _policy: EffectiveContentPolicy,
         ) -> Result<Decoded> {
             Ok(self.0.lock().unwrap().take().expect("decoded once"))
         }
@@ -288,12 +278,18 @@ mod tests {
     /// `blobs`.
     async fn rendered_document(document: &[u8], page: PageStream, blobs: Vec<Blob>) -> Document {
         let state = PdfState::new(Vec::new());
-        let pdf = Pdf::open(document).unwrap().read(Rebuild).unwrap().pdf;
-        let decoded = PdfDocumentLoader::document(pdf, state, vec![page], blobs);
+        let pdf = Pdf::open(document)
+            .unwrap()
+            .read(Rebuild::default())
+            .unwrap()
+            .pdf;
+        let decoded = super::PdfDocument::new(pdf, state, EffectiveContentPolicy::strip_all())
+            .with_pages(vec![page])
+            .decoded(blobs);
         Format::with_document_loader(FORMAT_ID, Prebuilt(Mutex::new(Some(decoded))))
             .decode(
                 ContentData::new(Bytes::copy_from_slice(document)),
-                HiddenContentPolicy::default(),
+                &HiddenContentPolicy::default(),
             )
             .await
             .unwrap()
@@ -316,7 +312,7 @@ mod tests {
     /// `bytes` decoded under `raster`.
     async fn decoded(bytes: Bytes, raster: RasterMode) -> Result<Document> {
         pdf_format_with(raster)
-            .decode(ContentData::new(bytes), HiddenContentPolicy::default())
+            .decode(ContentData::new(bytes), &HiddenContentPolicy::default())
             .await
     }
 
@@ -628,7 +624,7 @@ mod tests {
         // Surfaced from the rebuild the loader reads, whose ids it uses.
         let surfaced = Pdf::open(&bytes)
             .unwrap()
-            .read(Rebuild)
+            .read(Rebuild::default())
             .unwrap()
             .pdf
             .read(Images)

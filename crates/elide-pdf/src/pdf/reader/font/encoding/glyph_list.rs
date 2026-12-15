@@ -1,7 +1,9 @@
-//! The text a glyph name stands for, by the Adobe Glyph List specification: for
-//! ZapfDingbats its entry in that face's list (`assets/agl/zapfdingbats.txt`),
-//! else its entry in the Adobe Glyph List (`assets/agl/glyphlist.txt`), else
-//! the code points a `uniXXXX` or `uXXXX` name spells.
+//! The text a glyph name stands for, by the Adobe Glyph List specification.
+//!
+//! For ZapfDingbats that is its entry in that face's list
+//! (`assets/agl/zapfdingbats.txt`), else its entry in the Adobe Glyph List
+//! (`assets/agl/glyphlist.txt`), else the code points a `uniXXXX` or `uXXXX`
+//! name spells.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;

@@ -1,6 +1,7 @@
-//! Rendering a PDF's pages as the images that replace them: each page redacted
-//! from its render, rendered fresh with the regions redacted on it painted
-//! over.
+//! Rendering a PDF's pages as the images that replace them.
+//!
+//! Each page redacted from its render is rendered fresh, with the regions
+//! redacted on it painted over.
 
 use std::collections::BTreeSet;
 

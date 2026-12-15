@@ -12,11 +12,11 @@
 ))]
 
 use elide::codec::FormatRegistry;
+use elide::content::HiddenContentPolicy;
 use elide::enrichment::ocr::MockBackend;
 use elide::modality::image::{Image, ImageLocation, LayoutRegion};
 use elide::modality::text::Text;
 use elide::primitive::{BoundingBox, Dimensions, Point};
-use elide::redaction::HiddenContentPolicy;
 use elide::{ErrorKind, PartId, Result};
 
 use crate::support::orchestrator::{
@@ -52,7 +52,7 @@ async fn a_documents_own_content_is_the_root_part() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let orchestrator = orchestrator(registry.clone())?;
     let mut document = registry
-        .decode(SAMPLE_PNG, "png", HiddenContentPolicy::default())
+        .decode(SAMPLE_PNG, "png", &HiddenContentPolicy::default())
         .await?;
 
     let analyzed = orchestrator.analyze(&mut document).await?;
@@ -84,7 +84,7 @@ async fn a_documents_own_body_is_redacted() -> Result<()> {
         .with_text(default_text_analyzer()?, build_anonymizer::<Text>())
         .build();
     let mut document = registry
-        .decode(SAMPLE_DOCX, "docx", HiddenContentPolicy::default())
+        .decode(SAMPLE_DOCX, "docx", &HiddenContentPolicy::default())
         .await?;
 
     let analyzed = orchestrator.analyze(&mut document).await?;
@@ -130,7 +130,7 @@ async fn a_nested_container_keeps_its_own_redaction_when_a_descendant_folds() ->
         .with_text(default_text_analyzer()?, build_anonymizer::<Text>())
         .build();
     let mut document = registry
-        .decode(NESTED_DOCX, "docx", HiddenContentPolicy::default())
+        .decode(NESTED_DOCX, "docx", &HiddenContentPolicy::default())
         .await?;
 
     let analyzed = orchestrator.analyze(&mut document).await?;
@@ -189,12 +189,12 @@ async fn a_report_on_another_document_is_refused() -> Result<()> {
     let registry = FormatRegistry::with_builtin();
     let orchestrator = orchestrator(registry.clone())?;
     let mut analyzed = registry
-        .decode("Call Jane.", "txt", HiddenContentPolicy::default())
+        .decode("Call Jane.", "txt", &HiddenContentPolicy::default())
         .await?;
     let report = orchestrator.analyze(&mut analyzed).await?.report;
 
     let mut other = registry
-        .decode("Call John.", "txt", HiddenContentPolicy::default())
+        .decode("Call John.", "txt", &HiddenContentPolicy::default())
         .await?;
     let Err(error) = orchestrator.anonymize_with(&mut other, report).await else {
         panic!("a report on another document must be refused");

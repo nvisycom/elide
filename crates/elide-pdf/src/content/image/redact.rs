@@ -1,5 +1,7 @@
-//! Redacting a PDF's embedded images: a redacted image written back over its
-//! XObject, and an image no codec could read cut from every drawing.
+//! Redacting a PDF's embedded images: each written back, or cut if unreadable.
+//!
+//! A redacted image is written back over its XObject, and an image no codec
+//! could read is cut from every drawing.
 //!
 //! A replacement's XObject is rebuilt from the encoded image the pipeline hands
 //! back, so its stream and dictionary (dimensions, colour space, filter) stay

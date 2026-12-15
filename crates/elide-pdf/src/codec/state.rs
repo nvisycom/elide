@@ -1,5 +1,6 @@
-//! [`PdfState`]: a decoded PDF's pages and the redactions recorded on them,
-//! which the body stream owns and the document applies on encode.
+//! [`PdfState`]: a decoded PDF's pages and the redactions recorded on them.
+//!
+//! The body stream owns it, and the document applies it on encode.
 
 use std::ops::Range;
 
@@ -145,7 +146,7 @@ impl PdfState {
     /// # Errors
     ///
     /// As [`Plan::apply`].
-    pub(super) fn redact(&self, pdf: &Pdf, mut plan: Plan) -> Result<Bytes> {
+    pub(super) fn redact(&self, pdf: &Pdf, mut plan: Plan<'_>) -> Result<Bytes> {
         plan.text.clone_from(&self.detections);
         if plan.is_empty() {
             return Ok(pdf.bytes());

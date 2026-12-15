@@ -1,5 +1,7 @@
-//! Forms and tiling patterns drawn from a content stream, walked in place under
-//! the state they inherit, within the walk's depth and total limits.
+//! Forms and tiling patterns drawn from a content stream, walked in place.
+//!
+//! Each is walked under the state it inherits, within the walk's depth and
+//! total limits.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
