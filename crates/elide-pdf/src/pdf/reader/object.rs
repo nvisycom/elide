@@ -278,7 +278,7 @@ impl ObjectExt for Object {
     fn as_number(&self) -> Option<f64> {
         match self {
             Self::Integer(i) => Some(*i as f64),
-            Self::Real(r) => Some(f64::from(*r)),
+            Self::Real(r) => Some(*r),
             _ => None,
         }
     }

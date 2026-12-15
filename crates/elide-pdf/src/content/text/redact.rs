@@ -705,10 +705,7 @@ fn filled(space: &[u8], boxes: &[(Color, DeviceRect)]) -> Vec<Operation> {
                 rect.max_x - rect.min_x,
                 rect.max_y - rect.min_y,
             ];
-            operations.push(Operation::new(
-                "re",
-                corners.map(|v| Object::Real(v)).to_vec(),
-            ));
+            operations.push(Operation::new("re", corners.map(Object::Real).to_vec()));
         }
         operations.push(Operation::new("f", Vec::new()));
     }

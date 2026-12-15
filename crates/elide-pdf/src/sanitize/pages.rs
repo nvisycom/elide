@@ -185,7 +185,7 @@ fn drawn(appearances: Vec<Flattened>, resources: &mut Dictionary) -> Result<Vec<
             );
             drawn.push(Operation::new("gs", vec![Object::Name(state_name)]));
         }
-        let matrix = flattened.matrix.values().map(|v| Object::Real(v));
+        let matrix = flattened.matrix.values().map(Object::Real);
         drawn.push(Operation::new("cm", matrix.to_vec()));
         drawn.push(Operation::new("Do", vec![Object::Name(name)]));
         drawn.push(Operation::new("Q", Vec::new()));
@@ -195,5 +195,5 @@ fn drawn(appearances: Vec<Flattened>, resources: &mut Dictionary) -> Result<Vec<
 
 /// `[x0, y0, x1, y1]` as a PDF rectangle.
 fn rect(corners: [f64; 4]) -> Object {
-    Object::Array(corners.map(|v| Object::Real(v)).to_vec())
+    Object::Array(corners.map(Object::Real).to_vec())
 }
