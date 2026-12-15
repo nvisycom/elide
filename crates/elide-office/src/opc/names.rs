@@ -1,6 +1,9 @@
-//! [`Names`]: the names a format holds to rules of their own (a sheet name, a
-//! bookmark, a defined name), and the attributes that refer to them, so a
-//! redacted name still leaves a document that opens.
+//! [`Names`]: the names a format holds to rules of their own, and what refers
+//! to them.
+//!
+//! A name is a sheet name, a bookmark, or a defined name; the attributes that
+//! refer to one are kept in step, so a redacted name still leaves a document
+//! that opens.
 //!
 //! A name is a [text attribute]: detection sees it and may redact part of it. A
 //! redaction landing in a name is folded into one replacement of the whole
@@ -298,11 +301,7 @@ impl<'r> Fitting<'r> {
                 };
                 self.take_inside(&part, &range);
                 retargeted.insert(range.start);
-                out.push(Replacement {
-                    part: part.path.clone(),
-                    span: range.clone(),
-                    text: text.into(),
-                });
+                out.push(Replacement::new(part.path.clone(), range.clone(), text));
             }
         }
         Ok(out)
@@ -333,11 +332,11 @@ fn fit_found(found: &[Found]) -> (Vec<Replacement>, Renamed) {
             lowercase: name.original.to_lowercase(),
         };
         renamed.insert(old, fitted.clone());
-        out.push(Replacement {
-            part: name.part.clone(),
-            span: name.range.clone(),
-            text: fitted.into(),
-        });
+        out.push(Replacement::new(
+            name.part.clone(),
+            name.range.clone(),
+            fitted,
+        ));
     }
     (out, renamed)
 }
@@ -414,11 +413,7 @@ mod tests {
 
     fn at(part: &PartPath, raw: &str, value: &str) -> Replacement {
         let start = raw.find(value).unwrap();
-        Replacement {
-            part: part.clone(),
-            span: start..start + value.len(),
-            text: "[PERSON]".into(),
-        }
+        Replacement::new(part.clone(), start..start + value.len(), "[PERSON]")
     }
 
     #[test]

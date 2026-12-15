@@ -1,12 +1,10 @@
-//! [`UnsurfacedProperties`]: the edit that strips from a property part
-//! everything [`fields`] does not read, when metadata is treated as content.
-//!
-//! [`fields`]: super::fields
+//! [`UnsurfacedProperties`]: the edit that strips a property part to what is
+//! read.
 
 use std::ops::Range;
 
 use elide_core::Result;
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 use quick_xml::NsReader;
 use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::name::QName;
@@ -22,7 +20,7 @@ use crate::opc::xml::ns::{DCTERMS, XSI, transitional};
 use crate::opc::{attribute_value, malformed_xml, unescape};
 
 /// The edit that strips from a property part everything no [`fields`] reads,
-/// applied when metadata is treated as content, so what stays is exactly what
+/// applied when the properties are kept, so what stays is exactly what
 /// detection sees.
 ///
 /// It walks the part as [`fields`] does, by local name in its vocabulary, and
@@ -43,8 +41,8 @@ use crate::opc::{attribute_value, malformed_xml, unescape};
 pub(crate) struct UnsurfacedProperties;
 
 impl Edit for UnsurfacedProperties {
-    fn content(&self) -> Option<HiddenContent> {
-        Some(HiddenContent::Properties)
+    fn content(&self) -> Option<ContentClass> {
+        Some(ContentClass::Properties)
     }
 
     fn apply(&self, raw: &str) -> Result<Option<Edited>> {

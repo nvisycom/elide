@@ -1,4 +1,4 @@
-use elide_core::redaction::HiddenContentPolicy;
+use elide_core::content::EffectiveContentPolicy;
 
 use super::*;
 use crate::fixtures::{edit_part, pack_parts, pack_typed, read_text_part};
@@ -76,18 +76,14 @@ fn markup_and_cell_redactions_land_together_and_names_stay_valid() {
         .extract()
         .blocks
         .iter()
-        .map(|block| Replacement {
-            part: block.part.clone(),
-            span: block.span.clone(),
-            text: "[PERSON]".into(),
-        })
+        .map(|block| Replacement::new(block.part.clone(), block.span.clone(), "[PERSON]"))
         .collect();
     let edits = [
         CellEdit::new("Jane Roe", CellCoord::new(0, 0), "[PERSON]"),
         CellEdit::new("Jane Roe", CellCoord::new(0, 1), "[EMAIL]"),
     ];
     let out = xlsx.rewrite(&edits, &text, &[]).unwrap();
-    crate::opc::check::check(&out, HiddenContentPolicy::default(), &SheetFormat)
+    crate::opc::check::check(&out, EffectiveContentPolicy::strip_all(), &SheetFormat)
         .expect("the redacted workbook passes the output check");
 
     let workbook = read_text_part(&out, "xl/workbook.xml");
@@ -319,11 +315,11 @@ fn a_text_replacement_splices_byte_faithfully() {
     let out = xlsx
         .rewrite(
             &[],
-            &[Replacement {
-                part: block.part.clone(),
-                span: block.span.clone(),
-                text: "[EMAIL]".into(),
-            }],
+            &[Replacement::new(
+                block.part.clone(),
+                block.span.clone(),
+                "[EMAIL]",
+            )],
             &[],
         )
         .unwrap();
@@ -387,7 +383,7 @@ fn chart_and_dialog_sheets_open_beside_worksheets() {
     }
     let edits = [CellEdit::new("Data", CellCoord::new(0, 0), "[PERSON]")];
     let out = xlsx.rewrite(&edits, &[], &[]).unwrap();
-    crate::opc::check::check(&out, HiddenContentPolicy::default(), &SheetFormat)
+    crate::opc::check::check(&out, EffectiveContentPolicy::strip_all(), &SheetFormat)
         .expect("the redacted workbook passes the output check");
 }
 
@@ -434,7 +430,9 @@ fn cells_in_a_chart_sheet_fail_the_check() {
     let xlsx = Xlsx::open(&package).unwrap();
     assert!(xlsx.cells().unwrap().iter().all(|c| c.sheet == "Data"));
     let out = xlsx.rewrite(&[], &[], &[]).unwrap();
-    assert!(crate::opc::check::check(&out, HiddenContentPolicy::default(), &SheetFormat).is_err());
+    assert!(
+        crate::opc::check::check(&out, EffectiveContentPolicy::strip_all(), &SheetFormat).is_err()
+    );
 }
 
 /// A chart sheet's relationship names its part as OPC does, ASCII case aside.

@@ -1,5 +1,6 @@
-//! The allowlist of the package's own XML parts: the content-types manifest and
-//! the relationships parts.
+//! The allowlist of the package's own XML parts.
+//!
+//! Those parts are the content-types manifest and the relationships parts.
 //!
 //! Every other XML part is rebuilt from its schema; these two are written by
 //! their own readers, so they are cut down to their OPC vocabulary here
@@ -11,7 +12,7 @@
 
 use std::ops::Range;
 
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 use elide_core::{Error, Result};
 use quick_xml::events::{BytesStart, Event};
 
@@ -250,8 +251,8 @@ enum Kept {
 pub(crate) struct PackageMarkup(pub(crate) &'static Vocabulary);
 
 impl Edit for PackageMarkup {
-    fn content(&self) -> Option<HiddenContent> {
-        Some(HiddenContent::ApplicationData)
+    fn content(&self) -> Option<ContentClass> {
+        Some(ContentClass::ApplicationData)
     }
 
     fn apply(&self, raw: &str) -> Result<Option<Edited>> {
@@ -358,8 +359,8 @@ fn attribute_cuts<'r>(
 pub(crate) struct PackageText;
 
 impl Edit for PackageText {
-    fn content(&self) -> Option<HiddenContent> {
-        Some(HiddenContent::Undisplayed)
+    fn content(&self) -> Option<ContentClass> {
+        Some(ContentClass::Undisplayed)
     }
 
     fn apply(&self, raw: &str) -> Result<Option<Edited>> {

@@ -1,11 +1,10 @@
-//! JSON loader: decode the source bytes, strip the terminal control sequences
-//! its strings carry, and lex the rest into a [`JsonHandler`], which keeps the
-//! formatting (indentation, key order, whitespace) verbatim.
+//! JSON loader: decode, clean, and lex the source into a [`JsonHandler`].
+//!
+//! The terminal control sequences its strings carry are stripped; the handler
+//! keeps the formatting (indentation, key order, whitespace) verbatim.
 
 use elide_codec::content::ContentData;
-use elide_codec::{Decoded, DocumentLoader};
 use elide_core::Result;
-use elide_core::redaction::HiddenContentPolicy;
 
 use super::JsonHandler;
 use crate::loaded::{Loaded, ReadText};
@@ -27,21 +26,16 @@ impl JsonLoader {
     }
 }
 
-impl DocumentLoader for JsonLoader {
-    /// Terminal control sequences are always stripped: they are undisplayed
-    /// content, which no policy chooses for.
-    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Decoded> {
-        Ok(self.load(content)?.into_decoded())
-    }
-}
+crate::loaded::decode_loaded!(JsonLoader);
 
 #[cfg(test)]
 mod tests {
     use bytes::Bytes;
     use elide_codec::{Encode, EncodeContext, Stream};
+    use elide_core::content::ContentClass;
     use elide_core::modality::text::{SourceRef, TextLocation, TextReplacement};
     use elide_core::modality::{DataReader, DataWriter};
-    use elide_core::redaction::{HiddenContent, Redactions};
+    use elide_core::redaction::Redactions;
     use elide_core::{Component, ErrorKind};
 
     use super::*;
@@ -107,9 +101,9 @@ mod tests {
         );
         let stripped: Vec<_> = stripped
             .iter()
-            .map(|entry| (entry.content, entry.count))
+            .map(|entry| (entry.class, entry.count))
             .collect();
-        assert_eq!(stripped, [(HiddenContent::Undisplayed, 3)]);
+        assert_eq!(stripped, [(ContentClass::Undisplayed, 3)]);
         Ok(())
     }
 

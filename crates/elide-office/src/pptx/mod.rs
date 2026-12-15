@@ -17,11 +17,11 @@ use crate::text_package::OoxmlFormat;
 /// [`PartRole`] the engine acts on.
 ///
 /// The slides, layouts, masters, notes, and handouts, the comments (kept only
-/// when collaboration content is redacted), and the charts and SmartArt carry
-/// element text; a relationships part carries external hyperlink targets; an
-/// embedding is binary; the document properties are a property part; the
-/// presentation part and everything else is structure. Section and custom-show
-/// names and comment authors are text attributes.
+/// when comments are kept), and the charts and SmartArt carry element text; a
+/// relationships part carries external hyperlink targets; an embedding is
+/// binary; the document properties are a property part; the presentation part
+/// and everything else is structure. Section and custom-show names and comment
+/// authors are text attributes.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct SlideFormat;
 
@@ -97,11 +97,7 @@ mod tests {
             .iter()
             .find(|b| b.text.contains("alice@example.com"))
             .expect("slide email block");
-        let replacement = Replacement {
-            part: block.part.clone(),
-            span: block.span.clone(),
-            text: "[EMAIL]".into(),
-        };
+        let replacement = Replacement::new(block.part.clone(), block.span.clone(), "[EMAIL]");
         let out = pptx.rewrite_with_parts(&[replacement], &[]).unwrap();
 
         let slide = read_text_part(&out, "ppt/slides/slide1.xml");

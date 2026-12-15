@@ -1,5 +1,7 @@
-//! [`Xlsx`]: an opened XLSX workbook, its cells extracted and redacted in place
-//! over the shared [`opc`] engine.
+//! [`Xlsx`]: an opened XLSX workbook, its cells extracted and redacted in
+//! place.
+//!
+//! The workbook is read over the shared [`opc`] engine.
 //!
 //! A workbook's user text lives in its worksheet cells, either as shared
 //! strings (`xl/sharedStrings.xml`, referenced by index) or inline strings (in
@@ -26,6 +28,7 @@ use hipstr::HipStr;
 use quick_xml::escape::escape;
 
 pub(crate) use self::coord::CellCoord;
+pub(crate) use self::sanitize::CommentNotes;
 use self::sheet::{CellValue, parse_cells};
 use self::strings::{parse_shared_strings, shared_string_items};
 use self::workbook::{Sheet, resolve_sheets};
@@ -51,11 +54,11 @@ const SHARED_STRINGS_PART: &str = "xl/sharedStrings.xml";
 ///
 /// The worksheets and the shared-string table are cell parts, redacted through
 /// the cell model, their text outside the cells through the shared text path;
-/// the workbook (its defined names), comments (kept only when collaboration
-/// content is redacted), drawings, and charts hold element text and
-/// relationships parts external hyperlink targets, redacted through the shared
-/// text path; an embedding is binary; the document properties are a property
-/// part; everything else is structure. Sheet and table column names, data
+/// the workbook (its defined names), comments (kept only when comments are
+/// kept), drawings, and charts hold element text and relationships parts
+/// external hyperlink targets, redacted through the shared text path; an
+/// embedding is binary; the document properties are a property part;
+/// everything else is structure. Sheet and table column names, data
 /// validation messages, and the other [text attributes] are redacted too.
 ///
 /// [text attributes]: sanitize::TEXT_ATTRIBUTES

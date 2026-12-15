@@ -1,6 +1,8 @@
-//! [`OoxmlAddresser`]: the decoded↔raw source-span map for OOXML text blocks
-//! addressed by `(part, span, OffsetMap)`, shared by every OOXML codec. The
-//! forward and reverse maps live side by side here so they cannot drift.
+//! [`OoxmlAddresser`]: the decoded↔raw source-span map for OOXML text blocks.
+//!
+//! Blocks are addressed by `(part, span, OffsetMap)`, and the map is shared by
+//! every OOXML codec. The forward and reverse maps live side by side here so
+//! they cannot drift.
 
 use std::ops::Range;
 
@@ -95,6 +97,7 @@ mod tests {
                 part: part.into(),
                 span: 0..10,
                 offsets: OffsetMap::identity(0, 10),
+                holds: None,
             })
             .collect()
     }

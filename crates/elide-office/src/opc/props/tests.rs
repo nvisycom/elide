@@ -18,10 +18,10 @@ const CORE: &[u8] = br#"<?xml version="1.0" encoding="utf-8"?>
 #[test]
 fn reads_populated_sensitive_fields_only() {
     let got = pairs(CORE);
-    assert!(got.contains(&("creator".to_owned(), "Ada Lovelace".to_owned())));
-    assert!(got.contains(&("lastModifiedBy".to_owned(), "Alan Turing".to_owned())));
+    assert!(got.contains(&("dc:creator".to_owned(), "Ada Lovelace".to_owned())));
+    assert!(got.contains(&("cp:lastModifiedBy".to_owned(), "Alan Turing".to_owned())));
     // Empty title and non-sensitive revision are not surfaced.
-    assert!(!got.iter().any(|(k, _)| k == "title" || k == "revision"));
+    assert!(!got.iter().any(|(k, _)| k == "dc:title" || k == "revision"));
 }
 
 #[test]
@@ -235,9 +235,9 @@ fn a_field_is_matched_by_its_namespace() {
     assert_eq!(
         pairs(core.as_bytes()),
         [
-            ("title".to_owned(), "Plan".to_owned()),
-            ("subject".to_owned(), "ab".to_owned()),
-            ("description".to_owned(), "cd".to_owned()),
+            ("dc:title".to_owned(), "Plan".to_owned()),
+            ("dc:subject".to_owned(), "ab".to_owned()),
+            ("dc:description".to_owned(), "cd".to_owned()),
         ]
     );
     let text = surfaced_only(core);
@@ -275,7 +275,7 @@ fn a_cut_joining_text_keeps_it_well_formed() {
     assert!(!text.contains("]]>"), "{text}");
     assert_eq!(
         pairs(text.as_bytes()),
-        [("title".to_owned(), "a]]>b".to_owned())]
+        [("dc:title".to_owned(), "a]]>b".to_owned())]
     );
 }
 
@@ -322,7 +322,7 @@ fn an_entity_no_field_resolves_is_removed() {
 fn an_html_entity_is_read_as_nothing_and_removed() {
     let core = r#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Jos&eacute; Roe</dc:creator></cp:coreProperties>"#;
     let read = pairs(core.as_bytes());
-    assert_eq!(read, [("creator".to_owned(), "Jos Roe".to_owned())]);
+    assert_eq!(read, [("dc:creator".to_owned(), "Jos Roe".to_owned())]);
     let text = surfaced_only(core);
     assert!(!text.contains("eacute"), "{text}");
 }
@@ -504,7 +504,7 @@ fn a_repeated_name_is_its_own_field() {
 
     let core = br#"<coreProperties xmlns="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Ada</dc:creator><dc:creator>Alan</dc:creator></coreProperties>"#;
     let got = fields(core);
-    assert_eq!(got[1].key, "creator#2");
+    assert_eq!(got[1].key, "dc:creator#2");
     assert_eq!(got[1].label, LabelRef::from(&*builtins::PERSON_NAME));
 }
 
@@ -615,10 +615,13 @@ fn an_overwritten_property_without_a_value_leaves_no_gap() {
 #[test]
 fn rewrite_overwrites_a_text_field_and_clears_a_timestamp() {
     let xml = br#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/"><dc:creator>Ada &amp; co</dc:creator><dcterms:created>2024-01-02T03:04:05Z</dcterms:created></cp:coreProperties>"#;
-    let out = rewrite(xml, &[("creator", "[A & B]"), ("created", "never")]);
+    let out = rewrite(
+        xml,
+        &[("dc:creator", "[A & B]"), ("dcterms:created", "never")],
+    );
     let after = pairs(&out);
-    assert!(after.contains(&("creator".to_owned(), "[A & B]".to_owned())));
-    assert!(!after.iter().any(|(k, _)| k == "created"));
+    assert!(after.contains(&("dc:creator".to_owned(), "[A & B]".to_owned())));
+    assert!(!after.iter().any(|(k, _)| k == "dcterms:created"));
     let out = std::str::from_utf8(&out).unwrap();
     // The redacted timestamp goes whole: an empty one is not a date.
     assert!(!out.contains("created"), "{out}");
@@ -627,14 +630,14 @@ fn rewrite_overwrites_a_text_field_and_clears_a_timestamp() {
 
 #[test]
 fn strip_clears_named_fields_and_keeps_the_rest() {
-    let out = rewrite(CORE, &[("creator", "")]);
+    let out = rewrite(CORE, &[("dc:creator", "")]);
     let after = pairs(&out);
     // creator is gone, lastModifiedBy remains.
-    assert!(!after.iter().any(|(k, _)| k == "creator"));
+    assert!(!after.iter().any(|(k, _)| k == "dc:creator"));
     assert!(
         after
             .iter()
-            .any(|(k, v)| k == "lastModifiedBy" && v == "Alan Turing")
+            .any(|(k, v)| k == "cp:lastModifiedBy" && v == "Alan Turing")
     );
     // The revision element survives in the bytes.
     assert!(
@@ -649,7 +652,7 @@ fn strip_preserves_a_leading_bom() {
     const BOM: &[u8] = "\u{feff}".as_bytes();
     let mut with_bom = BOM.to_vec();
     with_bom.extend_from_slice(CORE);
-    let out = rewrite(&with_bom, &[("creator", "")]);
+    let out = rewrite(&with_bom, &[("dc:creator", "")]);
     assert!(out.starts_with(BOM), "BOM dropped");
 }
 
@@ -657,7 +660,7 @@ fn strip_preserves_a_leading_bom() {
 fn strip_of_non_utf8_returns_the_original_bytes() {
     // A lone continuation byte is not valid UTF-8: fail closed, don't blank.
     let garbage: &[u8] = &[0x3c, 0xFF, 0x3e];
-    let out = rewrite(garbage, &[("creator", "")]);
+    let out = rewrite(garbage, &[("dc:creator", "")]);
     assert_eq!(&out[..], garbage, "non-UTF-8 input was not preserved");
 }
 
@@ -666,7 +669,7 @@ fn a_self_closing_sensitive_element_carries_no_value() {
     // `<dc:creator/>` has no text, so it is neither surfaced nor changed.
     let xml = br#"<coreProperties xmlns="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator/></coreProperties>"#;
     assert!(pairs(xml).is_empty(), "empty self-closing field surfaced");
-    let out = rewrite(xml, &[("creator", "")]);
+    let out = rewrite(xml, &[("dc:creator", "")]);
     assert!(
         std::str::from_utf8(&out).unwrap().contains("creator"),
         "self-closing element should survive structurally"
@@ -679,19 +682,19 @@ fn a_cdata_field_value_is_read_and_stripped() {
     // surfaced for detection and removed on strip, not passed through.
     let xml = br#"<coreProperties xmlns="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator><![CDATA[Ada Lovelace]]></dc:creator></coreProperties>"#;
     assert!(
-        pairs(xml).contains(&("creator".to_owned(), "Ada Lovelace".to_owned())),
+        pairs(xml).contains(&("dc:creator".to_owned(), "Ada Lovelace".to_owned())),
         "CDATA field value not surfaced"
     );
 
-    let out = rewrite(xml, &[("creator", "")]);
+    let out = rewrite(xml, &[("dc:creator", "")]);
     let text = std::str::from_utf8(&out).unwrap();
     assert!(
         !text.contains("Ada Lovelace"),
         "CDATA value leaked past strip: {text}"
     );
     assert!(
-        text.contains("creator"),
-        "the element itself should survive"
+        !text.contains("creator"),
+        "a field redacted to nothing goes whole: {text}"
     );
 }
 
@@ -702,12 +705,12 @@ fn a_numeric_entity_reference_is_read_and_stripped() {
     // detection, and strip must clear the whole thing including the entity.
     let xml = br#"<coreProperties xmlns="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Jos&#233; Bob</dc:creator></coreProperties>"#;
     assert!(
-        pairs(xml).contains(&("creator".to_owned(), "José Bob".to_owned())),
+        pairs(xml).contains(&("dc:creator".to_owned(), "José Bob".to_owned())),
         "numeric-entity value not fully surfaced: {:?}",
         pairs(xml)
     );
 
-    let out = rewrite(xml, &[("creator", "")]);
+    let out = rewrite(xml, &[("dc:creator", "")]);
     let text = std::str::from_utf8(&out).unwrap();
     assert!(
         !text.contains("Bob"),
@@ -718,8 +721,8 @@ fn a_numeric_entity_reference_is_read_and_stripped() {
         "entity ref leaked past strip: {text}"
     );
     assert!(
-        text.contains("creator"),
-        "the element itself should survive"
+        !text.contains("creator"),
+        "a field redacted to nothing goes whole: {text}"
     );
 }
 
@@ -729,7 +732,7 @@ fn a_wholly_entity_encoded_value_is_surfaced() {
     // from detection just because it carries no plain text node.
     let xml = br#"<coreProperties xmlns="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>&#72;&#105;</dc:creator></coreProperties>"#;
     assert!(
-        pairs(xml).contains(&("creator".to_owned(), "Hi".to_owned())),
+        pairs(xml).contains(&("dc:creator".to_owned(), "Hi".to_owned())),
         "all-entity value not surfaced: {:?}",
         pairs(xml)
     );
@@ -741,12 +744,12 @@ fn a_named_entity_reference_is_read_and_stripped() {
     // cleared on strip.
     let xml = br#"<coreProperties xmlns="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>A &amp; B</dc:creator></coreProperties>"#;
     assert!(
-        pairs(xml).contains(&("creator".to_owned(), "A & B".to_owned())),
+        pairs(xml).contains(&("dc:creator".to_owned(), "A & B".to_owned())),
         "named-entity value not surfaced: {:?}",
         pairs(xml)
     );
 
-    let out = rewrite(xml, &[("creator", "")]);
+    let out = rewrite(xml, &[("dc:creator", "")]);
     let text = std::str::from_utf8(&out).unwrap();
     assert!(
         !text.contains("&amp;"),

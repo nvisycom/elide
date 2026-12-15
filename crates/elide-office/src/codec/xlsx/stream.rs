@@ -51,11 +51,7 @@ impl Stream<Tabular> for XlsxStream {
                         TextData::new(header.clone()),
                     ));
                 }
-                Chunk {
-                    location,
-                    data: TextData::new(cell.text.clone()),
-                    hints,
-                }
+                Chunk::new(location, TextData::new(cell.text.clone())).with_hints(hints)
             })
             .collect())
     }

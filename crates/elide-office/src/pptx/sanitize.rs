@@ -5,27 +5,27 @@
 //! parts of their own, removed whole with the references to them. What stays
 //! hidden in the kept parts is an editor fingerprint, the creation id each
 //! slide carries (which a modern comment's anchor repeats, with its shape's),
-//! and, when comments are redacted, when a comment was written and its start
+//! and, when comments are kept, when a comment was written and its start
 //! and due dates. A legacy comment's date and a modern one's start and due
 //! dates are optional, so they go; a modern comment's creation date is
 //! required, so it is set to one neutral date.
 
-use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
+use elide_core::content::ContentClass;
 
 use super::SlideFormat;
-use crate::opc::sanitize::{Edits, Sanitizer};
+use crate::opc::sanitize::{Gate, Gated, Sanitizer};
 use crate::opc::xml::edit::{Declared, Local};
 use crate::opc::xml::ns::{AC, P14, PC};
-use crate::opc::{Collaboration, HiddenAttributes, NEUTRAL_DATE, Ns, PartKind, TextAttribute};
+use crate::opc::{HiddenAttributes, Holds, NEUTRAL_DATE, Ns, PartKind, TextAttribute};
 
 /// The creation id each slide carries.
 const EDITING_SESSION_IDS: Declared =
-    Declared::removing(HiddenContent::EditingSessionId, &[(P14, "creationId")]);
+    Declared::removing(ContentClass::Identifier, &[(P14, "creationId")]);
 
 /// The creation ids a modern comment's anchor repeats: its slide's, on the
 /// slide monikers, and its shape's, on the shape monikers.
 const ANCHOR_CREATION_IDS: HiddenAttributes = HiddenAttributes::strip(
-    HiddenContent::EditingSessionId,
+    ContentClass::Identifier,
     &[
         TextAttribute::new((Ns::In(PC), Local::Any), (Ns::Unqualified, "cId")),
         TextAttribute::new((Ns::In(AC), Local::Any), (Ns::Unqualified, "creationId")),
@@ -35,7 +35,7 @@ const ANCHOR_CREATION_IDS: HiddenAttributes = HiddenAttributes::strip(
 /// When a legacy comment was written, and a modern comment's start and due
 /// dates.
 const COMMENT_DATES: HiddenAttributes = HiddenAttributes::strip(
-    HiddenContent::Comment,
+    ContentClass::Comment,
     &[
         TextAttribute::unqualified("cm", "dt"),
         TextAttribute::unqualified("cm", "startDate"),
@@ -45,7 +45,7 @@ const COMMENT_DATES: HiddenAttributes = HiddenAttributes::strip(
 
 /// When a modern comment or reply was written, a date the format requires.
 const CREATION_DATES: HiddenAttributes = HiddenAttributes::neutralize(
-    HiddenContent::Comment,
+    ContentClass::Comment,
     &[
         TextAttribute::unqualified("cm", "created"),
         TextAttribute::unqualified("reply", "created"),
@@ -57,34 +57,37 @@ const CREATION_DATES: HiddenAttributes = HiddenAttributes::neutralize(
 /// custom-show names, a comment's title, and the names, initials, and accounts
 /// of its comment authors.
 pub(super) const TEXT_ATTRIBUTES: &[TextAttribute] = &[
-    TextAttribute::unqualified("cm", "title").of(Collaboration::Text),
+    TextAttribute::unqualified("cm", "title").of(Holds::CommentText),
     TextAttribute::unqualified("section", "name"),
     TextAttribute::unqualified("custShow", "name"),
-    TextAttribute::unqualified("cmAuthor", "name").of(Collaboration::Author),
-    TextAttribute::unqualified("cmAuthor", "initials").of(Collaboration::Author),
-    TextAttribute::unqualified("author", "name").of(Collaboration::Author),
-    TextAttribute::unqualified("author", "initials").of(Collaboration::Author),
-    TextAttribute::unqualified("author", "userId").of(Collaboration::Author),
+    TextAttribute::unqualified("cmAuthor", "name").of(Holds::CommentAuthor),
+    TextAttribute::unqualified("cmAuthor", "initials").of(Holds::CommentAuthor),
+    TextAttribute::unqualified("author", "name").of(Holds::CommentAuthor),
+    TextAttribute::unqualified("author", "initials").of(Holds::CommentAuthor),
+    TextAttribute::unqualified("author", "userId").of(Holds::CommentAuthor),
 ];
 
 impl Sanitizer for SlideFormat {
-    fn edits(&self, kind: PartKind, _policy: HiddenContentPolicy) -> Edits<'static> {
+    fn edits(&self, kind: PartKind) -> Gated {
         match kind {
-            PartKind::Main | PartKind::Story => {
-                vec![&EDITING_SESSION_IDS]
-            }
-            PartKind::Comments => vec![&COMMENT_DATES, &CREATION_DATES, &ANCHOR_CREATION_IDS],
-            _ => Vec::new(),
+            PartKind::Main | PartKind::Story => &[(Gate::Always, &EDITING_SESSION_IDS)],
+            PartKind::Comments => &[
+                (Gate::Always, &COMMENT_DATES),
+                (Gate::Always, &CREATION_DATES),
+                (Gate::Always, &ANCHOR_CREATION_IDS),
+            ],
+            _ => &[],
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use elide_core::redaction::{Disposition, HiddenContent, HiddenContentPolicy};
+    use elide_core::content::{ContentClass, EffectiveContentPolicy};
 
     use super::*;
     use crate::fixtures::{pack_typed, part_names, read_text_part};
+    use crate::opc::keeping;
     use crate::opc::sanitize::{Sanitized, sanitize};
     use crate::opc::xml::ns::{A, P, P188, R};
     use crate::text_package::OoxmlPackage;
@@ -135,7 +138,7 @@ mod tests {
                 authors.as_bytes(),
             ),
         ]);
-        let policy = HiddenContentPolicy::default().with_collaboration(Disposition::ScanAsContent);
+        let policy = keeping(&[ContentClass::Comment]);
         let Sanitized { bytes: out, .. } = sanitize(&package, policy, &SlideFormat).unwrap();
         let out = out.unwrap();
         let comments = read_text_part(&out, "ppt/comments/modernComment1.xml");
@@ -167,7 +170,7 @@ mod tests {
             assert!(texts.iter().any(|t| t == text), "{text}: {texts:?}");
         }
 
-        let policy = HiddenContentPolicy::default();
+        let policy = EffectiveContentPolicy::strip_all();
         let Sanitized {
             bytes: out,
             stripped,
@@ -189,7 +192,7 @@ mod tests {
         assert!(
             stripped
                 .iter()
-                .all(|entry| entry.content != HiddenContent::ApplicationData)
+                .all(|entry| entry.class != ContentClass::ApplicationData)
         );
         crate::opc::check::check(&out, policy, &SlideFormat).unwrap();
     }
@@ -220,7 +223,7 @@ mod tests {
                 comments.as_bytes(),
             ),
         ]);
-        let policy = HiddenContentPolicy::default().with_collaboration(Disposition::ScanAsContent);
+        let policy = keeping(&[ContentClass::Comment]);
         let Sanitized { bytes: out, .. } = sanitize(&package, policy, &SlideFormat).unwrap();
         let out = out.unwrap();
         let comments = read_text_part(&out, "ppt/comments/comment1.xml");

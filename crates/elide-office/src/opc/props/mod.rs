@@ -1,5 +1,7 @@
-//! Reading, labelling, and clearing an OOXML document-property part
-//! (`docProps/core.xml`, `docProps/app.xml`, `docProps/custom.xml`).
+//! Reading, labelling, and clearing an OOXML document-property part.
+//!
+//! The parts are `docProps/core.xml`, `docProps/app.xml`, and
+//! `docProps/custom.xml`.
 //!
 //! These parts hold named fields that carry personal data: the author and last
 //! editor, the timestamps, the company and manager, free text (the title,
@@ -9,9 +11,8 @@
 //! in its own vocabulary (`dc:`, `dcterms:`, `cp:`, the extended or custom
 //! properties, `vt:`) under whatever prefix binds it, and tolerating a leading
 //! byte-order mark. An element in an unreviewed namespace holds nothing read.
-//! When metadata is treated as content, [`UnsurfacedProperties`] strips
-//! everything else by the same walk, so the part keeps exactly what [`fields`]
-//! reads.
+//! When the properties are kept, [`UnsurfacedProperties`] strips everything
+//! else by the same walk, so the part keeps exactly what [`fields`] reads.
 //!
 //! The field model lives here: [`Field`], [`fields`], and [`rewrite`]. The
 //! [`walk`] that says what field an element holds is shared with the [`strip`]
@@ -91,8 +92,9 @@ const FIRST_PID: usize = 2;
 /// A property field: its key, its value, and what it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Field {
-    /// The field's key: an element's local name, `<list>/<n>`, or a custom
-    /// property's `property/<n>` (its name `property/<n>/name`).
+    /// The field's key, unique in its part: an element's qualified name
+    /// (`dc:creator`), `<list>/<n>`, or a custom property's `property/<n>` (its
+    /// name `property/<n>/name`).
     pub(crate) key: String,
     /// The field's value, trimmed.
     pub(crate) value: String,
@@ -213,9 +215,11 @@ pub(crate) fn fields(xml: &[u8]) -> Vec<Field> {
 /// Write each field's new value (by key), a blank value removing the field,
 /// returning the edited XML.
 ///
-/// An element field or a list entry keeps its element: its new value becomes
-/// its only text, and a blank one leaves it empty; a field holding a typed
-/// timestamp given any value is removed whole. A custom property takes its new
+/// An element field keeps its element, its new value its only text, but for
+/// a blank value, which removes it whole, as does any value given a field
+/// holding a typed timestamp. A list entry keeps its element, so the list
+/// keeps its shape: its new value becomes its only text, a blank one leaving
+/// it empty. A custom property takes its new
 /// value in its typed value when that holds text, and is otherwise dropped
 /// whole, since an empty or mistyped value is not valid, and those after it are
 /// numbered past every pid before it, so none repeats and the numbering has no
@@ -463,9 +467,9 @@ impl<'v> Rewriting<'v> {
                 }
             }
             // A timestamp cannot hold a redacted value, and an empty one is
-            // not a W3CDTF date: it goes whole. Every core property is
-            // optional.
-            Place::Element | Place::Entry if field.timestamp => {
+            // not a W3CDTF date, so it goes whole, as does any field redacted
+            // to nothing. Every core and extended property is optional.
+            Place::Element if field.timestamp || value == Some("") => {
                 self.mode = Mode::Dropping(1);
             }
             Place::Element | Place::Entry => {

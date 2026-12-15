@@ -1,5 +1,7 @@
-//! [`decode_references`]: decoding a markup text's character references by
-//! XML's or HTML's rules, with the [`OffsetMap`] back to its raw bytes.
+//! [`decode_references`]: decoding a markup text's character references.
+//!
+//! References are decoded by XML's or HTML's rules, with the [`OffsetMap`] back
+//! to the text's raw bytes.
 //!
 //! A text a reader sees has its references resolved (`&amp;` reads as `&`,
 //! `&#64;` as `@`), so detection reads the decoded text and a redaction maps
@@ -11,17 +13,20 @@ use std::ops::Range;
 
 use elide_codec::extract::{OffsetMap, OffsetRun};
 #[cfg(feature = "html")]
-use quick_xml::escape::resolve_html5_entity;
-use quick_xml::escape::resolve_predefined_entity;
+use html5ever::data::NAMED_ENTITIES;
 
 /// The rules a [`decode_references`] reads character references by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CharacterReferences {
-    /// XML: its five predefined names (`amp`, `lt`, `gt`, `quot`, `apos`) and
-    /// numeric references, each ending in `;`.
+    /// XML: its five predefined names and numeric references, each ending in
+    /// `;`.
+    ///
+    /// The names are `amp`, `lt`, `gt`, `quot`, and `apos`.
     Xml,
-    /// HTML: the HTML5 table of names (XML's five without the `html` feature);
-    /// a numeric reference may omit its `;`, and reads a C1 control code as its
+    /// HTML: the WHATWG table of names the HTML parser reads by.
+    ///
+    /// Without the `html` feature, the names are XML's five. A numeric
+    /// reference may omit its `;`, and reads a C1 control code as its
     /// Windows-1252 character and a null, a surrogate, or a code past Unicode
     /// as U+FFFD, as a browser reads them. A legacy name written without its
     /// `;` (`&amp`, `&copy`), which a browser also decodes, stays as written:
@@ -33,13 +38,15 @@ pub enum CharacterReferences {
 impl CharacterReferences {
     /// The text the reference at the start of `rest` (just past its `&`) stands
     /// for, and how many bytes of `rest` it spans.
-    fn decode(self, rest: &str) -> Option<(String, usize)> {
+    fn decode(self, rest: &str) -> Option<(Decoded, usize)> {
         if let Some(number) = rest.strip_prefix('#') {
             let (digits, radix, prefix) = match number.strip_prefix(['x', 'X']) {
                 Some(hex) => (hex, 16, 2),
                 None => (number, 10, 1),
             };
-            let len = digits.chars().take_while(|c| c.is_digit(radix)).count();
+            let len = digits
+                .find(|c: char| !c.is_digit(radix))
+                .unwrap_or(digits.len());
             if len == 0 {
                 return None;
             }
@@ -51,7 +58,7 @@ impl CharacterReferences {
                 Self::Xml => char::from_u32(code).filter(|c| *c != '\0')?,
                 Self::Html => html_numeric(code),
             };
-            return Some((character.to_string(), prefix + len + usize::from(semicolon)));
+            return Some((character.into(), prefix + len + usize::from(semicolon)));
         }
         // A name is never longer than the longest HTML5 one, so the search for
         // its `;` stops there rather than scanning the rest of the text.
@@ -59,19 +66,59 @@ impl CharacterReferences {
             .bytes()
             .take(LONGEST_NAME + 1)
             .position(|byte| byte == b';')?;
-        let text = self.named(&rest[..semicolon])?;
-        Some((text.to_owned(), semicolon + 1))
+        let decoded = self.named(&rest[..=semicolon])?;
+        Some((decoded, semicolon + 1))
     }
 
-    /// The text the named reference `name` stands for.
-    fn named(self, name: &str) -> Option<&'static str> {
+    /// The text the named reference `name`, with its `;`, stands for.
+    fn named(self, name: &str) -> Option<Decoded> {
         match self {
-            Self::Xml => resolve_predefined_entity(name),
+            Self::Xml => predefined(name).map(Decoded::from),
             #[cfg(feature = "html")]
-            Self::Html => resolve_html5_entity(name),
+            Self::Html => {
+                // The table holds each prefix of a name too, standing for no
+                // character, and the legacy names without their `;`, which
+                // `name` never is.
+                let &(first, second) = NAMED_ENTITIES.get(name).filter(|(first, _)| *first != 0)?;
+                let second = match second {
+                    0 => None,
+                    code => Some(char::from_u32(code)?),
+                };
+                Some(Decoded(char::from_u32(first)?, second))
+            }
             #[cfg(not(feature = "html"))]
-            Self::Html => resolve_predefined_entity(name),
+            Self::Html => predefined(name).map(Decoded::from),
         }
+    }
+}
+
+/// The character XML's predefined reference `name`, with its `;`, stands for.
+fn predefined(name: &str) -> Option<char> {
+    Some(match name {
+        "amp;" => '&',
+        "lt;" => '<',
+        "gt;" => '>',
+        "quot;" => '"',
+        "apos;" => '\'',
+        _ => return None,
+    })
+}
+
+/// The text a character reference or a percent-encoded character reads as:
+/// one character, or two.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Decoded(char, Option<char>);
+
+impl Decoded {
+    /// Its characters, in order.
+    pub(crate) fn chars(self) -> impl Iterator<Item = char> {
+        std::iter::once(self.0).chain(self.1)
+    }
+}
+
+impl From<char> for Decoded {
+    fn from(c: char) -> Self {
+        Self(c, None)
     }
 }
 
@@ -93,7 +140,7 @@ pub(crate) struct Token {
     /// The range of the escaped text it spans.
     pub(crate) range: Range<usize>,
     /// The text it reads as.
-    pub(crate) text: String,
+    pub(crate) text: Decoded,
 }
 
 /// Decode the escaped text `raw`, with the map back to its source bytes.
@@ -131,7 +178,7 @@ pub(crate) fn decode_tokens(
             ));
         }
         let start = decoded.len();
-        decoded.push_str(&text);
+        decoded.extend(text.chars());
         runs.push(OffsetRun::entity(
             start..decoded.len(),
             base + token.start..base + token.end,
@@ -152,23 +199,40 @@ pub(crate) fn decode_tokens(
     }
 }
 
-/// The escaped text `raw` decoded by `rules`, as [`decode_references`] decodes
-/// it, without the map back to its source.
-#[cfg(feature = "xml")]
-pub(crate) fn decoded(raw: &str, rules: CharacterReferences) -> String {
-    let mut decoded = String::with_capacity(raw.len());
-    let mut copied = 0;
-    for Token {
-        range: reference,
-        text,
-    } in references(raw, rules)
-    {
-        decoded.push_str(&raw[copied..reference.start]);
-        decoded.push_str(&text);
-        copied = reference.end;
-    }
-    decoded.push_str(&raw[copied..]);
-    decoded
+/// Each character `raw` reads as by `rules`, with the source bytes it was read
+/// from: all of a character reference's spelling, any other character's own.
+///
+/// `raw`'s first byte sits at `base` in its source.
+#[cfg(feature = "html")]
+pub(crate) fn decoded_chars(
+    raw: &str,
+    base: usize,
+    rules: CharacterReferences,
+) -> impl Iterator<Item = (char, Range<usize>)> + '_ {
+    let mut tokens = references(raw, rules).peekable();
+    // The reference being read, and how many of its characters have been.
+    let mut reading: Option<(Token, usize)> = None;
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        loop {
+            if let Some((Token { range, text }, read)) = &mut reading {
+                if let Some(c) = text.chars().nth(*read) {
+                    *read += 1;
+                    return Some((c, base + range.start..base + range.end));
+                }
+                at = range.end;
+                reading = None;
+            }
+            let next = tokens.peek().map_or(raw.len(), |token| token.range.start);
+            if at < next {
+                let c = raw[at..].chars().next()?;
+                let start = at;
+                at += c.len_utf8();
+                return Some((c, base + start..base + at));
+            }
+            reading = Some((tokens.next()?, 0));
+        }
+    })
 }
 
 /// Each character reference of `raw` that decodes by `rules`, in order, its
@@ -198,7 +262,10 @@ const LONGEST_NAME: usize = 31;
 /// code reads as its Windows-1252 character, and a null, a surrogate, or a code
 /// past Unicode as U+FFFD.
 fn html_numeric(code: u32) -> char {
-    if let Some(&(_, character)) = WINDOWS_1252.iter().find(|(c1, _)| *c1 == code) {
+    let c1 = code
+        .checked_sub(0x80)
+        .and_then(|at| C1_REPLACEMENTS.get(at as usize));
+    if let Some(&Some(character)) = c1 {
         return character;
     }
     char::from_u32(code)
@@ -206,36 +273,48 @@ fn html_numeric(code: u32) -> char {
         .unwrap_or('\u{FFFD}')
 }
 
-/// The C1 control codes an HTML numeric reference reads as Windows-1252
-/// characters (WHATWG HTML §13.2.5.80).
-const WINDOWS_1252: &[(u32, char)] = &[
-    (0x80, '\u{20AC}'),
-    (0x82, '\u{201A}'),
-    (0x83, '\u{0192}'),
-    (0x84, '\u{201E}'),
-    (0x85, '\u{2026}'),
-    (0x86, '\u{2020}'),
-    (0x87, '\u{2021}'),
-    (0x88, '\u{02C6}'),
-    (0x89, '\u{2030}'),
-    (0x8A, '\u{0160}'),
-    (0x8B, '\u{2039}'),
-    (0x8C, '\u{0152}'),
-    (0x8E, '\u{017D}'),
-    (0x91, '\u{2018}'),
-    (0x92, '\u{2019}'),
-    (0x93, '\u{201C}'),
-    (0x94, '\u{201D}'),
-    (0x95, '\u{2022}'),
-    (0x96, '\u{2013}'),
-    (0x97, '\u{2014}'),
-    (0x98, '\u{02DC}'),
-    (0x99, '\u{2122}'),
-    (0x9A, '\u{0161}'),
-    (0x9B, '\u{203A}'),
-    (0x9C, '\u{0153}'),
-    (0x9E, '\u{017E}'),
-    (0x9F, '\u{0178}'),
+// With the `html` feature, C1 codes are read by the table the HTML parser reads
+// them by.
+#[cfg(feature = "html")]
+use html5ever::data::C1_REPLACEMENTS;
+
+/// The characters an HTML numeric reference to a C1 control code (`0x80` to
+/// `0x9F`) reads as, by its Windows-1252 character (WHATWG HTML §13.2.5.80);
+/// `None` where it reads as itself.
+#[cfg(not(feature = "html"))]
+const C1_REPLACEMENTS: [Option<char>; 32] = [
+    Some('\u{20AC}'),
+    None,
+    Some('\u{201A}'),
+    Some('\u{0192}'),
+    Some('\u{201E}'),
+    Some('\u{2026}'),
+    Some('\u{2020}'),
+    Some('\u{2021}'),
+    Some('\u{02C6}'),
+    Some('\u{2030}'),
+    Some('\u{0160}'),
+    Some('\u{2039}'),
+    Some('\u{0152}'),
+    None,
+    Some('\u{017D}'),
+    None,
+    None,
+    Some('\u{2018}'),
+    Some('\u{2019}'),
+    Some('\u{201C}'),
+    Some('\u{201D}'),
+    Some('\u{2022}'),
+    Some('\u{2013}'),
+    Some('\u{2014}'),
+    Some('\u{02DC}'),
+    Some('\u{2122}'),
+    Some('\u{0161}'),
+    Some('\u{203A}'),
+    Some('\u{0153}'),
+    None,
+    Some('\u{017E}'),
+    Some('\u{0178}'),
 ];
 
 #[cfg(test)]
@@ -283,6 +362,7 @@ mod tests {
             "&#xZZ; x",
             "&#0; x",
             "&#58x",
+            "&copy; x",
         ] {
             assert_eq!(
                 decode_references(raw, 0, CharacterReferences::Xml),
@@ -303,23 +383,6 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "xml")]
-    #[test]
-    fn decoded_reads_as_decode_references_does() {
-        for raw in [
-            "Alice &amp; Bob",
-            "A&#46;B&#x40;C",
-            "a & b",
-            "&#58x",
-            "&amp;&lt;",
-            "",
-        ] {
-            for rules in [CharacterReferences::Xml, CharacterReferences::Html] {
-                assert_eq!(decoded(raw, rules), decode_references(raw, 0, rules).text);
-            }
-        }
-    }
-
     #[cfg(feature = "html")]
     #[test]
     fn html_reads_references_as_a_browser_does() {
@@ -330,6 +393,10 @@ mod tests {
         // A numeric reference may omit its `;`.
         assert_eq!(decode("javascript&#58x"), "javascript:x");
         assert_eq!(decode("javascript&#x3Ax"), "javascript:x");
+        // A name may stand for two characters.
+        assert_eq!(decode("&Amacr;&NotEqualTilde;"), "\u{100}\u{2242}\u{338}");
+        // A prefix of a name is none.
+        assert_eq!(decode("&am; &ama;"), "&am; &ama;");
         // C1 codes read as Windows-1252; null, surrogate, and out-of-range
         // codes as U+FFFD.
         assert_eq!(decode("&#128;&#x9F;"), "\u{20AC}\u{0178}");

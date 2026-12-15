@@ -1,6 +1,6 @@
-//! [`JsonSpan`]: where a JSON key, string value, or scalar was read from and
-//! how a new value is written back, and the [`JsonAddresser`] that maps a
-//! decoded range to and from the raw bytes through it.
+//! [`JsonSpan`] and [`JsonAddresser`]: map JSON values to their source bytes.
+//!
+//! A [`JsonSpan`] also says how a new value is written back.
 
 use std::ops::Range;
 

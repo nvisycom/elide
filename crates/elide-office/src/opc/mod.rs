@@ -1,5 +1,4 @@
-//! The Office Open XML packaging (OPC) engine: a zip of parts, opened once,
-//! extracted, and rewritten in place, format-neutral.
+//! The Office Open XML packaging (OPC) engine: a zip of parts, format-neutral.
 //!
 //! [`Package`] is the shared core every OOXML format (DOCX, and, ahead, XLSX,
 //! PPTX) builds on. A format supplies a [`PartClassifier`] that assigns each
@@ -22,10 +21,14 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use bytes::Bytes;
+#[cfg(test)]
+use elide_core::content::{ContentClass, EffectiveContentPolicy, HiddenContentPolicy};
 use elide_core::{Error, Result};
 use quick_xml::escape::{EscapeError, resolve_xml_entity, unescape_with};
 
-pub(crate) use self::block::{Block, Embedding, Extraction, Issue, PartReplacement, Replacement};
+pub(crate) use self::block::{
+    Block, Embedding, Extraction, Issue, PartReplacement, Replacement, Unit,
+};
 pub(crate) use self::names::Names;
 use self::package::archive::{self, RawPart};
 use self::package::content_types::{ContentType, ContentTypes};
@@ -34,8 +37,15 @@ pub(crate) use self::package::kind::PartKind;
 pub(crate) use self::package::part::{PartClassifier, PartPath, PartRole};
 use self::package::store::{Markup, StoredPart};
 pub(crate) use self::xml::attributes::{
-    Collaboration, HiddenAttributes, NEUTRAL_DATE, Ns, TextAttribute,
+    HiddenAttributes, Holds, NEUTRAL_DATE, Ns, TextAttribute, UnitKind,
 };
+
+/// The resolved policy that keeps `classes`, scanned, and strips every other
+/// hidden class.
+#[cfg(test)]
+pub(crate) fn keeping(classes: &[ContentClass]) -> EffectiveContentPolicy {
+    HiddenContentPolicy::scanning(classes.iter().copied()).resolve(|_| true)
+}
 
 /// A part's XML failing to read, as `e` says.
 pub(crate) fn malformed_xml(e: impl std::fmt::Display) -> Error {
@@ -96,6 +106,8 @@ pub(crate) fn attribute_value(raw: &str) -> Result<Cow<'_, str>> {
 pub(crate) struct Package {
     /// Every package part, in archive order.
     parts: Vec<StoredPart>,
+    /// Where each part sits in [`parts`](Self::parts).
+    positions: HashMap<PartPath, usize>,
     /// The content-types manifest, which types every part.
     content_types: ContentTypes,
     /// The format's names, fitted to their rules when redacted.
@@ -132,7 +144,7 @@ impl Package {
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
     pub(crate) fn open(document: &[u8], classifier: &dyn PartClassifier) -> Result<Self> {
         let index = Index::read(document)?;
-        let parts = index
+        let parts: Vec<StoredPart> = index
             .parts
             .iter()
             .map(|RawPart { path, bytes }| {
@@ -151,8 +163,14 @@ impl Package {
                 )
             })
             .collect();
+        let positions = parts
+            .iter()
+            .enumerate()
+            .map(|(at, part)| (part.path().clone(), at))
+            .collect();
         Ok(Self {
             parts,
+            positions,
             content_types: index.content_types,
             names: classifier.names(),
             source: Bytes::copy_from_slice(document),
@@ -169,7 +187,8 @@ impl Package {
     /// The part at `path`; part names compare ASCII case-insensitively, as OPC
     /// requires.
     fn part(&self, path: &str) -> Option<&StoredPart> {
-        self.parts.iter().find(|part| part.path().is(path))
+        let at = self.positions.get(&PartPath::from(path))?;
+        Some(&self.parts[*at])
     }
 
     /// The content type the manifest names for the part at `path`, if the
@@ -204,7 +223,7 @@ impl Package {
     /// Extract the redactable text and embedded media of the package.
     ///
     /// Each [`Block`] is addressed by its part and an exact byte span into that
-    /// part's XML; each [`Embedding`] by its part. Structure and metadata parts
+    /// part's XML; each [`Embedding`] by its part. Structure and property parts
     /// are carried through untouched. Extraction is partial-success: a text
     /// part that cannot be parsed is recorded in [`issues`] rather than failing
     /// the whole document.
@@ -214,13 +233,19 @@ impl Package {
     pub(crate) fn extract(&self) -> Extraction {
         let mut blocks = Vec::new();
         let mut issues = Vec::new();
+        let mut units = HashMap::new();
         for part in &self.parts {
             if part.is_text() {
                 // Partial-success: a part that fails to parse yields no blocks
                 // and is recorded as an issue rather than failing the whole
                 // extraction.
                 match part.text_blocks() {
-                    Ok(part_blocks) => blocks.extend(part_blocks),
+                    Ok((part_blocks, part_units)) => {
+                        blocks.extend(part_blocks);
+                        if !part_units.is_empty() {
+                            units.insert(part.path().clone(), part_units);
+                        }
+                    }
                     Err(kind) => issues.push(Issue {
                         part: part.path().clone(),
                         kind,
@@ -232,6 +257,7 @@ impl Package {
             blocks,
             embeddings: self.embeddings(),
             issues,
+            units,
         }
     }
 
@@ -325,15 +351,11 @@ impl Package {
         replacements: &[Replacement],
         parts: &[PartReplacement],
     ) -> Result<Vec<u8>> {
-        // Index every stored part once for O(1) lookup during validation.
-        let by_path: HashMap<&PartPath, &StoredPart> =
-            self.parts.iter().map(|p| (p.path(), p)).collect();
-
         // Group text replacements by part, validating each names an existing
         // text-bearing part.
         let mut by_part: HashMap<&PartPath, Vec<&Replacement>> = HashMap::new();
         for r in replacements {
-            let Some(part) = by_path.get(&r.part) else {
+            let Some(part) = self.part(r.part.as_str()) else {
                 return Err(Error::processing(format!(
                     "replacement names unknown part `{}`",
                     r.part
@@ -353,7 +375,7 @@ impl Package {
         // by a text splice.
         let mut part_bytes: HashMap<&PartPath, &[u8]> = HashMap::new();
         for pr in parts {
-            let Some(part) = by_path.get(&pr.part) else {
+            let Some(part) = self.part(pr.part.as_str()) else {
                 return Err(Error::processing(format!(
                     "part replacement names unknown part `{}`",
                     pr.part

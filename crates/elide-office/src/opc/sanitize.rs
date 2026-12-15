@@ -1,22 +1,22 @@
-//! Remove an OOXML package's hidden content before its text is extracted, and
-//! report what was removed. The check of an encoded package lives in [`check`].
+//! Remove an OOXML package's hidden content before its text is extracted.
+//!
+//! The check of an encoded package lives in [`check`].
 //!
 //! Every part is classified by its content type ([`PartKind`]) and handled by
-//! kind:
+//! kind, each kind of hidden content stripped unless the resolved policy keeps
+//! its [`ContentClass`]:
 //!
-//! - **Metadata**: the document properties are stripped unless the policy
-//!   redacts them, and then keep only what their fields read
-//!   ([`UnsurfacedProperties`]); custom XML is not surfaced for detection, so
-//!   it is stripped under [`ScanAsContent`] too.
-//! - **Collaboration** (comments and their authors) is stripped unless the
-//!   policy redacts it, and a format's tracked revisions and comment anchors
-//!   are resolved in its stories by the format's element edits. A workbook's
-//!   revision log is never extracted, so it is stripped under [`ScanAsContent`]
-//!   too.
+//! - **Properties**: the document properties are stripped unless kept, and
+//!   then keep only what their fields read ([`UnsurfacedProperties`]); custom
+//!   XML is not surfaced for detection, so it is stripped whatever the policy.
+//! - **Comments** and their authors are stripped unless kept, and a format's
+//!   tracked revisions and comment anchors are resolved in its stories by the
+//!   format's element edits, under the policy for each. A workbook's revision
+//!   log is never extracted, so it is stripped whatever the policy.
 //! - **Always removed**: the thumbnail, active content (macros, ActiveX, web
 //!   extensions), links to external data, printer settings, signatures, and
 //!   application-private data; every external relationship but a hyperlink;
-//!   and, in every kept part, alternative text, tooltips, and XML comments.
+//!   and, in every kept part, XML comments.
 //! - **The manifest and the relationships parts** keep only their OPC
 //!   vocabulary ([`package_xml`]): their entries with the entries' own
 //!   attributes, and namespace declarations.
@@ -37,13 +37,12 @@
 //! the schema does not name ships.
 //!
 //! [`check`]: super::check
-//! [`ScanAsContent`]: elide_core::redaction::Disposition::ScanAsContent
-//! [`ApplicationData`]: HiddenContent::ApplicationData
+//! [`ApplicationData`]: ContentClass::ApplicationData
 
 use std::collections::{HashMap, HashSet};
 
 use elide_codec::{LocalId, StrippedContent};
-use elide_core::redaction::{HiddenContent, HiddenContentPolicy};
+use elide_core::content::{ContentClass, EffectiveContentPolicy};
 use elide_core::{Error, Result};
 
 use crate::opc::PartClassifier;
@@ -56,7 +55,6 @@ use crate::opc::package::part::PartPath;
 use crate::opc::package::relationships::{self, HYPERLINK};
 use crate::opc::props::strip::UnsurfacedProperties;
 use crate::opc::schema::{self, Root};
-use crate::opc::xml::attributes::{ALTERNATIVE_TEXT, TOOLTIPS};
 use crate::opc::xml::edit::{self, Edit, XmlComments};
 use crate::opc::xml::references::References;
 
@@ -64,12 +62,34 @@ use crate::opc::xml::references::References;
 /// [`Edit::content`].
 pub(crate) type Edits<'a> = Vec<&'a dyn Edit>;
 
+/// The element edits of each part, by its path.
+pub(crate) type PartEdits<'a> = HashMap<PartPath, Vec<Box<dyn Edit + 'a>>>;
+
+/// A list of element edits, each under its [`Gate`].
+pub(crate) type Gated = &'static [(Gate, &'static dyn Edit)];
+
+/// When a removal of hidden content happens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Gate {
+    /// Whatever the policy.
+    Always,
+    /// Unless the policy keeps what it removes.
+    UnlessKept,
+}
+
+impl Gate {
+    /// Whether a removal of `content` under this gate happens under `policy`.
+    fn applies(self, content: Option<ContentClass>, policy: EffectiveContentPolicy) -> bool {
+        self == Self::Always || content.is_none_or(|content| !policy.keeps(content))
+    }
+}
+
 /// A format's part of the sanitizing: the element edits it applies to the parts
 /// that stay. A sanitizer is a [`PartClassifier`] too, so checking an encoded
 /// package knows which parts the format extracts text from.
 pub(crate) trait Sanitizer: PartClassifier {
-    /// The element edits for a kept XML part of `kind` under `policy`.
-    fn edits(&self, kind: PartKind, policy: HiddenContentPolicy) -> Edits<'static>;
+    /// The element edits for a kept XML part of `kind`.
+    fn edits(&self, kind: PartKind) -> Gated;
 }
 
 /// A package with its hidden content removed.
@@ -93,7 +113,7 @@ pub(crate) struct Sanitized {
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 pub(crate) fn sanitize(
     document: &[u8],
-    policy: HiddenContentPolicy,
+    policy: EffectiveContentPolicy,
     sanitizer: &dyn Sanitizer,
 ) -> Result<Sanitized> {
     let index = Index::read(document)?;
@@ -112,9 +132,8 @@ pub(crate) fn sanitize(
     let mut gone: HashSet<PartPath> = HashSet::new();
     let mut roots: HashMap<PartPath, Root> = HashMap::new();
     for &(path, kind) in &classified {
-        match fate(kind, policy) {
-            Fate::Keep => {}
-            Fate::Remove(content) => {
+        match fate(kind) {
+            Fate::Remove(content, gate) if gate.applies(Some(content), policy) => {
                 stripped.record(content, Some(local_id(path)), 1);
                 gone.insert(path.clone());
                 continue;
@@ -122,6 +141,7 @@ pub(crate) fn sanitize(
             Fate::Refuse(reason) => {
                 return Err(Error::malformed(format!("part `{path}` {reason}")));
             }
+            Fate::Keep | Fate::Remove(..) => {}
         }
         if !index.is_xml(path) || !rebuilt(kind) {
             continue;
@@ -132,52 +152,61 @@ pub(crate) fn sanitize(
                 roots.insert(path.clone(), root);
             }
             None => {
-                stripped.record(HiddenContent::ApplicationData, Some(local_id(path)), 1);
+                stripped.record(ContentClass::ApplicationData, Some(local_id(path)), 1);
                 gone.insert(path.clone());
             }
         }
     }
 
-    let edits = |path: &PartPath| {
+    let edits = |path: &PartPath| -> Edits<'_> {
         let kind = kinds[path];
-        let mut edits = sanitizer.edits(kind, policy);
-        edits.push(&ALTERNATIVE_TEXT);
-        edits.push(&TOOLTIPS);
-        // A redacted property part keeps only the fields detection sees.
-        if kind == PartKind::Properties && policy.metadata.treats_as_content() {
-            edits.push(&UnsurfacedProperties);
-        }
-        edits
+        let edits = sanitizer.edits(kind).iter();
+        let edits = edits.filter(|(gate, edit)| gate.applies(edit.content(), policy));
+        // A kept property part keeps only the fields detection sees.
+        let properties =
+            (kind == PartKind::Properties).then_some(&UnsurfacedProperties as &dyn Edit);
+        edits.map(|&(_, edit)| edit).chain(properties).collect()
     };
     let plan = Plan {
         gone,
         roots,
-        edits: Some(&edits),
+        edits: &edits,
     };
     let bytes = Repack::new(document, &index, plan).run(&mut stripped)?;
     Ok(Sanitized { bytes, stripped })
 }
 
-/// The package `document` with `parts` removed, along with every relationship
-/// that targets one and every element that names such a relationship, or `None`
-/// when `parts` is empty.
+/// The package `document`, read as `index`, with `parts` removed, along with
+/// every relationship that targets one and every element that names such a
+/// relationship, and with `edits` applied to the parts that stay, or `None`
+/// when nothing changes. What goes is a redaction's, not hidden content, so
+/// none of it is recorded.
 ///
 /// # Errors
 ///
 /// [`ErrorKind::MalformedInput`] if the package cannot be read or repacked.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-pub(crate) fn remove_parts(document: &[u8], parts: HashSet<PartPath>) -> Result<Option<Vec<u8>>> {
-    if parts.is_empty() {
-        return Ok(None);
-    }
-    let index = Index::read(document)?;
+pub(crate) fn remove_parts(
+    document: &[u8],
+    index: &Index,
+    parts: HashSet<PartPath>,
+    edits: &PartEdits<'_>,
+) -> Result<Option<Vec<u8>>> {
+    let edits = |path: &PartPath| -> Edits<'_> {
+        edits.get(path).map_or_else(Vec::new, |edits| {
+            edits
+                .iter()
+                .map(|edit| edit.as_ref() as &dyn Edit)
+                .collect()
+        })
+    };
     let plan = Plan {
         gone: parts,
         roots: HashMap::new(),
-        edits: None,
+        edits: &edits,
     };
-    Repack::new(document, &index, plan).run(&mut StrippedContent::new())
+    Repack::new(document, index, plan).run(&mut StrippedContent::new())
 }
 
 /// What a [`Repack`] does to the package.
@@ -186,8 +215,8 @@ struct Plan<'a> {
     gone: HashSet<PartPath>,
     /// The root of each kept XML part rebuilt from its schema.
     roots: HashMap<PartPath, Root>,
-    /// The element edits for each kept XML part, by its path, if any.
-    edits: Option<&'a dyn Fn(&PartPath) -> Edits<'static>>,
+    /// The element edits for each kept XML part, by its path.
+    edits: &'a dyn Fn(&PartPath) -> Edits<'a>,
 }
 
 /// The ids of the relationships dropped from each relationships part, by its
@@ -279,7 +308,7 @@ impl<'a> Repack<'a> {
                     None => {
                         let hidden = rel.rel_type != HYPERLINK;
                         if hidden {
-                            stripped.record(HiddenContent::Link, source.map(local_id), 1);
+                            stripped.record(ContentClass::Link, source.map(local_id), 1);
                         }
                         hidden
                     }
@@ -337,9 +366,10 @@ impl<'a> Repack<'a> {
             .dropped
             .get(&relationships::rels_of(path))
             .map(References::dropping);
-        let mut part_edits: Edits<'_> = match self.plan.edits {
-            Some(edits) if xml => edits(path),
-            _ => Vec::new(),
+        let mut part_edits = if xml {
+            (self.plan.edits)(path)
+        } else {
+            Vec::new()
         };
         if let Some(references) = &references {
             part_edits.push(references);
@@ -359,27 +389,26 @@ impl<'a> Repack<'a> {
 enum Fate {
     /// The part stays.
     Keep,
-    /// The part is removed, as the hidden content it is.
-    Remove(HiddenContent),
+    /// The part is removed under its gate, as the hidden content it is.
+    Remove(ContentClass, Gate),
     /// The document is refused, for this reason.
     Refuse(&'static str),
 }
 
-/// What happens to a part of `kind` under `policy`.
-fn fate(kind: PartKind, policy: HiddenContentPolicy) -> Fate {
-    let strips_collaboration = !policy.collaboration.treats_as_content();
+/// What happens to a part of `kind`.
+fn fate(kind: PartKind) -> Fate {
     match kind {
-        PartKind::Properties if !policy.metadata.treats_as_content() => {
-            Fate::Remove(HiddenContent::Properties)
-        }
-        PartKind::CustomXml => Fate::Remove(HiddenContent::CustomData),
-        PartKind::Comments | PartKind::CommentAuthors if strips_collaboration => {
-            Fate::Remove(HiddenContent::Comment)
+        PartKind::Properties => Fate::Remove(ContentClass::Properties, Gate::UnlessKept),
+        // Custom XML is any schema at all, whose attribute values the text
+        // reader does not read, so it is stripped whatever the policy.
+        PartKind::CustomXml => Fate::Remove(ContentClass::CustomData, Gate::Always),
+        PartKind::Comments | PartKind::CommentAuthors => {
+            Fate::Remove(ContentClass::Comment, Gate::UnlessKept)
         }
         // A workbook's revision log is never extracted, so it is stripped
         // whatever the policy.
-        PartKind::Revisions => Fate::Remove(HiddenContent::TrackedChange),
-        PartKind::Hidden(content) => Fate::Remove(content),
+        PartKind::Revisions => Fate::Remove(ContentClass::Revision, Gate::Always),
+        PartKind::Hidden(content) => Fate::Remove(content, Gate::Always),
         PartKind::Unsupported => Fate::Refuse("is not supported for redaction"),
         PartKind::Unknown => Fate::Refuse("has a content type this crate does not recognize"),
         _ => Fate::Keep,
@@ -444,6 +473,37 @@ pub(crate) fn rebuilt(kind: PartKind) -> bool {
     )
 }
 
+/// Every class `sanitizer` removes only unless the policy keeps it: of a part
+/// of a kind it keeps, and of its element edits.
+#[cfg(test)]
+pub(crate) fn kept_classes(sanitizer: &dyn Sanitizer) -> HashSet<ContentClass> {
+    let kinds = [
+        PartKind::Main,
+        PartKind::Story,
+        PartKind::Chart,
+        PartKind::Diagram,
+        PartKind::Drawing,
+        PartKind::Comments,
+        PartKind::CommentAuthors,
+        PartKind::Revisions,
+        PartKind::Relationships,
+        PartKind::Properties,
+        PartKind::CustomXml,
+        PartKind::Font,
+        PartKind::Structure,
+    ];
+    let mut classes = HashSet::new();
+    for kind in kinds {
+        if let Fate::Remove(content, Gate::UnlessKept) = fate(kind) {
+            classes.insert(content);
+        }
+        let edits = sanitizer.edits(kind).iter();
+        let gated = edits.filter(|(gate, _)| *gate == Gate::UnlessKept);
+        classes.extend(gated.filter_map(|(_, edit)| edit.content()));
+    }
+    classes
+}
+
 /// The container-local id of the package part `path`, the place a record entry
 /// names.
 fn local_id(path: &PartPath) -> LocalId {
@@ -452,7 +512,7 @@ fn local_id(path: &PartPath) -> LocalId {
 
 #[cfg(test)]
 mod tests {
-    use elide_core::redaction::{Disposition, HiddenContentPolicy};
+    use elide_core::content::{ContentCategory, ContentDisposition, HiddenContentPolicy};
 
     use super::*;
     use crate::docx::WordFormat;
@@ -477,7 +537,7 @@ mod tests {
             ),
         ]);
         for _ in 0..32 {
-            let error = sanitize(&package, HiddenContentPolicy::default(), &WordFormat)
+            let error = sanitize(&package, EffectiveContentPolicy::strip_all(), &WordFormat)
                 .expect_err("an unrecognized part is refused");
             assert!(error.to_string().contains("first.xml"), "{error}");
         }
@@ -508,6 +568,8 @@ mod tests {
                 }
             }
         }
+        // The content types it names by constant.
+        found.push(content_types::THREADED_COMMENTS.to_owned());
         found
     }
 
@@ -516,14 +578,20 @@ mod tests {
     #[test]
     fn every_kept_xml_kind_has_a_schema_root() {
         let policy = HiddenContentPolicy::default()
-            .with_metadata(Disposition::ScanAsContent)
-            .with_collaboration(Disposition::ScanAsContent);
+            .with_category(ContentCategory::Metadata, ContentDisposition::Scan)
+            .with_category(ContentCategory::Collaboration, ContentDisposition::Scan)
+            .resolve(|_| true);
         let part = PartPath::from("word/part.xml");
         let mut rootless = Vec::new();
         for content_type in classified_content_types() {
             let content_type = ContentType::new(&content_type);
             let kind = PartKind::of(&part, Some(&content_type), Reached::default());
-            let kept = matches!(fate(kind, policy), Fate::Keep) && rebuilt(kind);
+            let kept = match fate(kind) {
+                Fate::Keep => true,
+                Fate::Remove(content, gate) => !gate.applies(Some(content), policy),
+                Fate::Refuse(_) => false,
+            };
+            let kept = kept && rebuilt(kind);
             if kept && content_type.is_xml() && schema::root(&content_type).is_none() {
                 rootless.push(content_type.as_str().to_owned());
             }

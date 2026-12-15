@@ -1,11 +1,11 @@
-//! CSV handler: holds parsed rows and streams them cell by cell, with
-//! intra-cell random-access reads and redactions.
+//! CSV handler: holds parsed rows and streams them cell by cell.
 //!
-//! Cells hold text, so the handler applies a [`TabularReplacement`]'s cell
-//! treatment through the shared text-redaction helper, and its structural
-//! treatments, dropping a whole row or column, by removing them from the parsed
-//! rows. Only the *location* is tabular: a `(row, column)` address plus an
-//! optional intra-cell byte range.
+//! Reads and redactions are random-access, down to a range within a cell. Cells
+//! hold text, so the handler applies a [`TabularReplacement`]'s cell treatment
+//! through the shared text-redaction helper, and its structural treatments,
+//! dropping a whole row or column, by removing them from the parsed rows. Only
+//! the *location* is tabular: a `(row, column)` address plus an optional
+//! intra-cell byte range.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
@@ -348,11 +348,7 @@ impl Stream<Tabular> for CsvHandler {
                         hints.push(ResolvedHint::new(header, TextData::new(name.to_owned())));
                     }
                 }
-                chunks.push(Chunk {
-                    location,
-                    data: TextData::new(cell.clone()),
-                    hints,
-                });
+                chunks.push(Chunk::new(location, TextData::new(cell.clone())).with_hints(hints));
             }
         }
         Ok(chunks)
@@ -429,8 +425,8 @@ fn no_cell(location: &TabularLocation) -> Error {
 #[cfg(test)]
 mod tests {
     use elide_core::ErrorKind;
+    use elide_core::content::ContentClass;
     use elide_core::primitive::Color;
-    use elide_core::redaction::HiddenContent;
 
     use super::super::loader::CsvLoader;
     use super::*;
@@ -659,9 +655,9 @@ mod tests {
         );
         let stripped: Vec<_> = stripped
             .iter()
-            .map(|entry| (entry.content, entry.count))
+            .map(|entry| (entry.class, entry.count))
             .collect();
-        assert_eq!(stripped, [(HiddenContent::Undisplayed, 1)]);
+        assert_eq!(stripped, [(ContentClass::Undisplayed, 1)]);
         Ok(())
     }
 

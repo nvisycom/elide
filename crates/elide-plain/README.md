@@ -52,12 +52,13 @@ it doesn't have) fails the write rather than being skipped.
 use elide_codec::content::ContentData;
 use elide_core::modality::DataWriter;
 use elide_core::modality::text::{Text, TextLocation, TextReplacement};
-use elide_core::redaction::{HiddenContentPolicy, Redactions};
+use elide_core::content::HiddenContentPolicy;
+use elide_core::redaction::Redactions;
 
 let mut document = elide_plain::txt_format()
     .decode(
         ContentData::from_text("Contact alice@example.com"),
-        HiddenContentPolicy::default(),
+        &HiddenContentPolicy::default(),
     )
     .await?;
 

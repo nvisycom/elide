@@ -1,6 +1,7 @@
-//! The XML vocabularies a document-property part may use: every element and
-//! attribute of a property part the codec ships must be in one of these
-//! namespaces.
+//! The XML vocabularies a document-property part may use.
+//!
+//! Every element and attribute of a property part the codec ships must be in
+//! one of these namespaces.
 //!
 //! Every other XML part the codec ships is rebuilt from its schema, which keeps
 //! only the namespaces the schema names, so the check of an encoded package
@@ -9,7 +10,7 @@
 //! crate has not reviewed may hold text that extraction never reads, so a part
 //! using one is refused rather than shipped.
 
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 
 use crate::opc::xml::edit::{Action, Attribute, FirstSeen, Name, Rules};
 use crate::opc::xml::ns::{
@@ -62,7 +63,7 @@ impl UnreviewedNamespaces {
 }
 
 impl Rules for UnreviewedNamespaces {
-    fn content(&self) -> Option<HiddenContent> {
+    fn content(&self) -> Option<ContentClass> {
         None
     }
 

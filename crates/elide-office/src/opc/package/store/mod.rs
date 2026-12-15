@@ -1,17 +1,21 @@
-//! [`StoredPart`]: one package part, read once and tagged with its [`PartKind`]
-//! and [`PartRole`], with the XML text extraction and splicing it supports.
+//! [`StoredPart`]: one package part, read once and tagged with what it is.
+//!
+//! Its [`PartKind`] and [`PartRole`] say what it is; an XML part's text is
+//! extracted and spliced here.
+
+use std::cmp::Reverse;
 
 use bytes::Bytes;
 use elide_codec::extract::Passage;
 use elide_core::{Error, Result};
 use hipstr::HipStr;
 
-use crate::opc::block::{Block, IssueKind, Replacement};
+use crate::opc::block::{Block, IssueKind, Replacement, Unit};
 use crate::opc::malformed_part;
 use crate::opc::package::index;
 use crate::opc::package::kind::PartKind;
 use crate::opc::package::part::{PartPath, PartRole};
-use crate::opc::xml::attributes::{Collaboration, TextAttribute};
+use crate::opc::xml::attributes::{ALT_TEXT, Holds, TextAttribute};
 use crate::opc::xml::edit::check_cuts;
 use crate::opc::xml::span::{
     BlockKind, CollapsingRuns, PRESERVE_SPACE, Readable, Span, attribute_spans, cell_markup_spans,
@@ -68,15 +72,6 @@ impl StoredPart {
         }
     }
 
-    /// The text attributes redacted in the part: none for a part that is not
-    /// XML.
-    fn text_attributes(&self) -> &'static [TextAttribute] {
-        match self.markup {
-            Markup::Xml(attributes) => attributes,
-            Markup::Opaque => &[],
-        }
-    }
-
     /// What the part is.
     pub(crate) fn kind(&self) -> PartKind {
         self.kind
@@ -114,8 +109,8 @@ impl StoredPart {
         std::str::from_utf8(&self.bytes).map_err(|_| IssueKind::NotUtf8)
     }
 
-    /// The redactable text [`Block`]s of this (redactable) part, or the
-    /// [`IssueKind`] that prevented extraction.
+    /// The redactable text [`Block`]s of this (redactable) part and its
+    /// [`Unit`]s, or the [`IssueKind`] that prevented extraction.
     ///
     /// For an [`ElementText`] part, each text/comment/CDATA event's inner bytes
     /// (delimiters stripped) become a block addressed by this part and its byte
@@ -127,15 +122,17 @@ impl StoredPart {
     ///
     /// [`ElementText`]: PartRole::ElementText
     /// [`RelationshipTargets`]: PartRole::RelationshipTargets
-    pub(crate) fn text_blocks(&self) -> std::result::Result<Vec<Block>, IssueKind> {
+    pub(crate) fn text_blocks(&self) -> std::result::Result<(Vec<Block>, Vec<Unit>), IssueKind> {
         let raw = self.utf8_or_issue()?;
         let mut blocks = Vec::new();
-        for span in self.spans(raw).map_err(|_| IssueKind::MalformedXml)? {
+        let (spans, units) = self.spans(raw).map_err(|_| IssueKind::MalformedXml)?;
+        for span in spans {
             let (text, offsets) = span.decode(raw).map_err(|_| IssueKind::MalformedXml)?;
-            // All a comments part's text is what its comments say.
-            let collaboration = span.collaboration.or_else(|| {
+            // All a comments part's text is what its comments say, a note
+            // shape's included.
+            let holds = span.holds.or_else(|| {
                 (self.kind == PartKind::Comments && span.kind == BlockKind::Text)
-                    .then_some(Collaboration::Text)
+                    .then_some(Holds::CommentText)
             });
             blocks.push(Block {
                 part: self.path.clone(),
@@ -143,29 +140,31 @@ impl StoredPart {
                 span: span.range.clone(),
                 offsets,
                 passage: span.passage,
-                flag: collaboration.map(Collaboration::flag),
+                holds,
             });
         }
-        Ok(blocks)
+        Ok((blocks, units))
     }
 
     /// The redactable spans of `raw`, in source order: by this part's role, the
     /// text/comment/CDATA spans of an [`ElementText`] part, the text outside
     /// the cells of a [`Cells`] part, or the external hyperlink `Target` values
     /// of a [`RelationshipTargets`] part; and the values of its text
-    /// attributes. An attribute inside a passage follows the whole passage,
-    /// which stays unbroken. Errs on malformed XML.
+    /// attributes, the format's own and the [alternative text] every format
+    /// shares. An attribute inside a passage follows the whole passage, which
+    /// stays unbroken. With them, the part's units. Errs on malformed XML.
     ///
+    /// [alternative text]: ALT_TEXT
     /// [`ElementText`]: PartRole::ElementText
     /// [`Cells`]: PartRole::Cells
     /// [`RelationshipTargets`]: PartRole::RelationshipTargets
-    fn spans(&self, raw: &str) -> Readable<Vec<Span>> {
-        let text = match self.role {
-            PartRole::RelationshipTargets => return relationship_spans(raw),
+    fn spans(&self, raw: &str) -> Readable<(Vec<Span>, Vec<Unit>)> {
+        let (text, units) = match self.role {
+            PartRole::RelationshipTargets => return Ok((relationship_spans(raw)?, Vec::new())),
             PartRole::ElementText => text_spans(raw)?,
             PartRole::Cells => cell_markup_spans(raw)?,
-            PartRole::Structure => Vec::new(),
-            PartRole::Property | PartRole::Binary(_) => return Ok(Vec::new()),
+            PartRole::Structure => (Vec::new(), Vec::new()),
+            PartRole::Property | PartRole::Binary(_) => return Ok((Vec::new(), Vec::new())),
         };
         // Each span sorts by where its passage starts, then by its own start.
         let mut anchored = Vec::new();
@@ -176,11 +175,14 @@ impl StoredPart {
             }
             anchored.push((anchor, span));
         }
-        for span in attribute_spans(raw, self.text_attributes())? {
-            anchored.push((span.range.start, span));
+        if let Markup::Xml(attributes) = self.markup {
+            for span in attribute_spans(raw, &[attributes, ALT_TEXT])? {
+                anchored.push((span.range.start, span));
+            }
         }
         anchored.sort_by_key(|(anchor, span)| (*anchor, span.range.start));
-        Ok(anchored.into_iter().map(|(_, span)| span).collect())
+        let spans = anchored.into_iter().map(|(_, span)| span).collect();
+        Ok((spans, units))
     }
 
     /// The collapsing run text elements of this part's XML `raw`, read into
@@ -198,23 +200,41 @@ impl StoredPart {
     }
 
     /// Splice `replacements` into this part's XML, leaving every byte outside a
-    /// replaced span identical. Fail-closed: validates the whole set first.
+    /// replaced span identical; a replacement inside one cut [whole] goes with
+    /// it. Fail-closed: validates the whole set first.
+    ///
+    /// [whole]: Replacement::whole
     pub(crate) fn splice(&self, replacements: &[&Replacement]) -> Result<String> {
         let raw = self.utf8_or_malformed()?;
         let mut ordered = replacements.to_vec();
-        ordered.sort_by_key(|r| (r.span.start, r.span.end));
+        // Widest first among those starting together, so a replacement inside
+        // a cut follows it.
+        ordered.sort_by_key(|r| (r.span.start, Reverse(r.span.end)));
+        let mut cut_to = 0;
+        ordered.retain(|r| {
+            let inside = r.span.end <= cut_to && r.span.start < cut_to;
+            if r.whole && !inside {
+                cut_to = r.span.end;
+            }
+            !inside
+        });
         check_cuts(raw, &self.path, ordered.iter().map(|r| r.span.clone()))?;
 
         // Recover each span's event kind so the replacement text is escaped for
         // its context (text content, attribute value) or validated against
         // comment/CDATA framing, before it enters the byte stream.
-        let spans = self.spans(raw).map_err(|_| malformed_part(&self.path))?;
+        let (spans, _) = self.spans(raw).map_err(|_| malformed_part(&self.path))?;
 
         let mut out = String::with_capacity(raw.len());
         let mut cursor = 0usize;
         // Read once a replacement needs it.
         let mut collapsing: Option<CollapsingRuns> = None;
         for r in ordered {
+            if r.whole {
+                out.push_str(&raw[cursor..r.span.start]);
+                cursor = r.span.end;
+                continue;
+            }
             let span = Span::covering(&spans, &r.span).ok_or_else(|| {
                 Error::processing(format!(
                     "span {}..{} is not a text span in `{}`",

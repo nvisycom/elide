@@ -1,5 +1,5 @@
-//! The XML span engine: locating the redactable byte ranges of a part's XML and
-//! rewriting text back into them.
+//! The XML span engine: locating and rewriting the redactable byte ranges of a
+//! part.
 //!
 //! A [`StoredPart`] delegates here to turn raw XML into [`Span`]s, a byte
 //! [`Range`] into the part's original bytes plus the [`BlockKind`] that says
@@ -25,20 +25,20 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use elide_codec::extract::{OffsetMap, OffsetRun, Passage};
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 use elide_core::{Error, Result};
 use elide_markup::{CharacterReferences, decode_references};
 use quick_xml::escape::{escape, partial_escape};
-use quick_xml::events::Event;
+use quick_xml::events::{BytesStart, Event};
 
 use crate::opc::package::part::PartPath;
 use crate::opc::package::relationships::{self, HYPERLINK};
-use crate::opc::xml::attributes::{Collaboration, TextAttribute};
+use crate::opc::xml::attributes::{HoldingElement, Holds, TextAttribute};
 use crate::opc::xml::edit::{
-    Action, Attribute, Name, Rules, SpannedReader, edit, local_name, namespace_of,
+    Action, Attribute, Name, Resolved, Rules, SpannedReader, edit, local_name, namespace_of,
 };
 use crate::opc::xml::ns::{W, X, XML, transitional};
-use crate::opc::{attribute_value, unescape};
+use crate::opc::{Unit, attribute_value, unescape};
 
 /// A read of a part's spans, which fails (with nothing more to say) on
 /// malformed XML; the caller reports the part as an issue.
@@ -82,8 +82,8 @@ pub(crate) struct Span {
     pub(crate) kind: BlockKind,
     /// How the span joins the passage of the span before it.
     pub(crate) passage: Passage,
-    /// The collaboration item the span holds, if any.
-    pub(crate) collaboration: Option<Collaboration>,
+    /// What the span holds, when it is not the body.
+    pub(crate) holds: Option<Holds>,
 }
 
 impl Span {
@@ -93,7 +93,7 @@ impl Span {
             range,
             kind,
             passage: Passage::Start,
-            collaboration: None,
+            holds: None,
         }
     }
 
@@ -223,22 +223,24 @@ fn decode_attribute(raw: &str, base: usize) -> (String, OffsetMap) {
 /// (delimiters stripped), the [`BlockKind`] it belongs to, and its [`Passage`];
 /// whitespace-only text runs are dropped unless they are the text of a run
 /// inside a passage, and a run's tab or a line break inside a passage is a
-/// separator span. Errs on malformed XML.
+/// separator span. With them, every element of `raw` standing for a [`Unit`].
+/// Errs on malformed XML.
 ///
 /// quick-xml emits a separate [`Event::GeneralRef`] for each `&entity;`, so a
 /// logical text run splits into `Text`/`GeneralRef` events; a contiguous run of
 /// them is coalesced into one `Text` span (covering the entity bytes) so
 /// unescaping the whole span yields the decoded logical text.
-pub(crate) fn text_spans(raw: &str) -> Readable<Vec<Span>> {
+pub(crate) fn text_spans(raw: &str) -> Readable<(Vec<Span>, Vec<Unit>)> {
     text_spans_where(raw, |_| true)
 }
 
 /// The text spans of a SpreadsheetML cell part `raw` that its cell model does
-/// not read: everything but a cell's value (`<c>…<v>`), an inline string's runs
-/// (`<c>…<t>`), and a shared string's runs (`<si>…<t>`, its phonetic reading
-/// `<rPh>` excepted). A header or footer, a validation list, a formula, and a
-/// phonetic reading are all surfaced. Errs on malformed XML.
-pub(crate) fn cell_markup_spans(raw: &str) -> Readable<Vec<Span>> {
+/// not read, and its units: everything but a cell's value (`<c>…<v>`), an
+/// inline string's runs (`<c>…<t>`), and a shared string's runs (`<si>…<t>`,
+/// its phonetic reading `<rPh>` excepted). A header or footer, a validation
+/// list, a formula, and a phonetic reading are all surfaced. Errs on malformed
+/// XML.
+pub(crate) fn cell_markup_spans(raw: &str) -> Readable<(Vec<Span>, Vec<Unit>)> {
     text_spans_where(raw, |open| !is_cell_text(open))
 }
 
@@ -254,13 +256,20 @@ fn is_cell_text(open: &[String]) -> bool {
 }
 
 /// The text/comment/CDATA spans of `raw` inside elements `keep` accepts, given
-/// the open elements' local names, outermost first.
-fn text_spans_where(raw: &str, keep: impl Fn(&[String]) -> bool) -> Readable<Vec<Span>> {
-    let mut reader = SpannedReader::new(raw);
+/// the open elements' local names, outermost first, and the units of `raw`.
+fn text_spans_where(
+    raw: &str,
+    keep: impl Fn(&[String]) -> bool,
+) -> Readable<(Vec<Span>, Vec<Unit>)> {
+    let mut reader = SpannedReader::new_ns(raw);
     let mut text = TextSpans::new(raw);
 
     loop {
-        let (event, span) = reader.read_event().map_err(|_| Unreadable)?;
+        let Resolved {
+            namespace,
+            event,
+            span,
+        } = reader.read_resolved_event().map_err(|_| Unreadable)?;
         // Extend (or open) the current text run across text and entities.
         if let Event::Text(_) | Event::GeneralRef(_) = event {
             text.extend_run(span);
@@ -273,18 +282,36 @@ fn text_spans_where(raw: &str, keep: impl Fn(&[String]) -> bool) -> Readable<Vec
         } else {
             text.run = None;
         }
+        let holding = |e: &BytesStart<'_>| {
+            let namespace = namespace.as_deref().map(transitional);
+            HoldingElement::of(namespace, e.local_name().into_inner())
+        };
         match event {
-            Event::Start(ref e) => text.start(local_name(e), span, kept),
-            Event::End(_) => text.end(),
+            Event::Start(ref e) => text.start(e, holding(e), span, kept)?,
+            Event::End(_) => text.end(span),
             Event::Eof => break,
+            Event::Empty(ref e) => {
+                let holding = holding(e);
+                text.unit(e, holding, span.clone())?;
+                if kept {
+                    text.empty(&local_name(e), holding, span);
+                }
+            }
             _ if !kept => {}
-            Event::Empty(ref e) => text.empty(&local_name(e), span),
             Event::Comment(_) => text.framed(span, "<!--", "-->", BlockKind::Comment),
             Event::CData(_) => text.framed(span, "<![CDATA[", "]]>", BlockKind::Cdata),
             _ => {}
         }
     }
-    Ok(text.spans)
+    Ok((text.spans, text.units))
+}
+
+/// An element open while [`text_spans_where`] reads a part.
+struct Opened {
+    /// What its text holds, if it is more than the body.
+    holding: Option<&'static HoldingElement>,
+    /// The unit it stands for, by its place among the units read.
+    unit: Option<usize>,
 }
 
 /// The text spans of a part being read by [`text_spans_where`].
@@ -293,11 +320,15 @@ struct TextSpans<'r> {
     raw: &'r str,
     /// The spans found so far.
     spans: Vec<Span>,
+    /// The units found so far.
+    units: Vec<Unit>,
     /// The text run being read: text and entity references, read on until any
     /// other event.
     run: Option<Range<usize>>,
     /// The local names of the open elements, outermost first.
     open: Vec<String>,
+    /// What each open element is, outermost first.
+    opened: Vec<Opened>,
     /// The passage the next span falls in.
     passages: Passages,
 }
@@ -308,8 +339,10 @@ impl<'r> TextSpans<'r> {
         Self {
             raw,
             spans: Vec::new(),
+            units: Vec::new(),
             run: None,
             open: Vec::new(),
+            opened: Vec::new(),
             passages: Passages::default(),
         }
     }
@@ -338,35 +371,97 @@ impl<'r> TextSpans<'r> {
         if self.raw[range.clone()].trim().is_empty() && !continues {
             return;
         }
+        // The innermost element holding more than the body says what.
+        let holds = self
+            .opened
+            .iter()
+            .rev()
+            .find_map(|opened| opened.holding)
+            .map(|holding| holding.holds);
         self.spans.push(Span {
             range,
             kind: BlockKind::Text,
             passage: self.passages.text(),
-            collaboration: collaboration(&self.open),
+            holds,
         });
     }
 
-    /// Open the element `local`, its start tag spanning `span`, inside elements
-    /// whose text is `kept` or not.
-    fn start(&mut self, local: String, span: Range<usize>, kept: bool) {
-        self.passages.open(&local, &self.open);
+    /// Record the unit the element `e`, holding `holding` and spanning `span`,
+    /// stands for, if any, by its place among the units read.
+    fn unit(
+        &mut self,
+        e: &BytesStart<'_>,
+        holding: Option<&'static HoldingElement>,
+        span: Range<usize>,
+    ) -> Readable<Option<usize>> {
+        let Some(kind) = holding.and_then(|holding| holding.unit) else {
+            return Ok(None);
+        };
+        let mut unit = Unit {
+            kind,
+            range: span,
+            id: None,
+            cell: None,
+            reply: false,
+        };
+        for attr in e.attributes() {
+            let attr = attr.map_err(|_| Unreadable)?;
+            // An id or cell that cannot be decoded is refused, not read as
+            // absent: what references the unit would outlive its removal.
+            let value = || {
+                attribute_value(&attr.value)
+                    .map(|value| Some(value.into_owned()))
+                    .map_err(|_| Unreadable)
+            };
+            match attr.key.local_name().into_inner() {
+                "id" => unit.id = value()?,
+                "ref" => unit.cell = value()?,
+                "parentId" => unit.reply = true,
+                _ => {}
+            }
+        }
+        self.units.push(unit);
+        Ok(Some(self.units.len() - 1))
+    }
+
+    /// Open the element `e`, holding `holding`, its start tag spanning `span`,
+    /// inside elements whose text is `kept` or not.
+    fn start(
+        &mut self,
+        e: &BytesStart<'_>,
+        holding: Option<&'static HoldingElement>,
+        span: Range<usize>,
+        kept: bool,
+    ) -> Readable<()> {
+        let local = local_name(e);
+        self.passages
+            .open(&local, &self.open, breaks(&local, holding));
         if kept {
-            self.separator(&local, span);
+            self.separator(&local, span.clone());
         }
+        let unit = self.unit(e, holding, span)?;
         self.open.push(local);
+        self.opened.push(Opened { holding, unit });
+        Ok(())
     }
 
-    /// Close the innermost open element.
-    fn end(&mut self) {
-        if let Some(local) = self.open.pop() {
-            self.passages.close(&local, &self.open);
+    /// Close the innermost open element, its end tag spanning `span`.
+    fn end(&mut self, span: Range<usize>) {
+        let (Some(local), Some(opened)) = (self.open.pop(), self.opened.pop()) else {
+            return;
+        };
+        let breaks = breaks(&local, opened.holding);
+        self.passages.close(&local, &self.open, breaks);
+        if let Some(unit) = opened.unit {
+            self.units[unit].range.end = span.end;
         }
     }
 
-    /// Read the empty element `local`, spanning `span`.
-    fn empty(&mut self, local: &str, span: Range<usize>) {
-        self.passages.open(local, &self.open);
-        self.passages.close(local, &self.open);
+    /// Read the empty element `local`, holding `holding` and spanning `span`.
+    fn empty(&mut self, local: &str, holding: Option<&'static HoldingElement>, span: Range<usize>) {
+        let breaks = breaks(local, holding);
+        self.passages.open(local, &self.open, breaks);
+        self.passages.close(local, &self.open, breaks);
         self.separator(local, span);
     }
 
@@ -381,7 +476,7 @@ impl<'r> TextSpans<'r> {
                 range: span,
                 kind: BlockKind::Separator(separator),
                 passage: Passage::Separator,
-                collaboration: None,
+                holds: None,
             });
         }
     }
@@ -396,16 +491,17 @@ impl<'r> TextSpans<'r> {
     }
 }
 
-/// The value spans of the attributes of `raw` that `attributes` names, each
-/// tagged [`BlockKind::Attribute`]; an empty value is skipped. Errs on
-/// malformed XML.
-pub(crate) fn attribute_spans(raw: &str, attributes: &[TextAttribute]) -> Readable<Vec<Span>> {
+/// The value spans of the attributes of `raw` that the `lists` name, each
+/// tagged [`BlockKind::Attribute`], read in one pass; an empty value is
+/// skipped. Errs on malformed XML.
+pub(crate) fn attribute_spans(raw: &str, lists: &[&[TextAttribute]]) -> Readable<Vec<Span>> {
+    let named: Vec<&TextAttribute> = lists.iter().copied().flatten().collect();
     let mut spans: Vec<Span> = Vec::new();
-    for (named, range) in named_values(raw, attributes)? {
+    for (at, range) in named_values(raw, &named)? {
         // The first entry naming an attribute says what it is.
         if spans.last().is_none_or(|span| span.range != range) {
             spans.push(Span {
-                collaboration: attributes[named].collaboration,
+                holds: named[at].holds,
                 ..Span::new(range, BlockKind::Attribute)
             });
         }
@@ -421,9 +517,10 @@ pub(crate) fn attribute_ranges(
     raw: &str,
     attributes: &[TextAttribute],
 ) -> Readable<Vec<Vec<Range<usize>>>> {
+    let named: Vec<&TextAttribute> = attributes.iter().collect();
     let mut ranges = vec![Vec::new(); attributes.len()];
-    for (named, range) in named_values(raw, attributes)? {
-        ranges[named].push(range);
+    for (at, range) in named_values(raw, &named)? {
+        ranges[at].push(range);
     }
     Ok(ranges)
 }
@@ -433,7 +530,7 @@ pub(crate) fn attribute_ranges(
 /// and, for one attribute, in the order of `attributes`. The part is read as
 /// every edit reads it ([`edit`]), names resolved and a strict namespace
 /// mapped. Errs on malformed XML.
-fn named_values(raw: &str, attributes: &[TextAttribute]) -> Readable<Vec<(usize, Range<usize>)>> {
+fn named_values(raw: &str, attributes: &[&TextAttribute]) -> Readable<Vec<(usize, Range<usize>)>> {
     if attributes.is_empty() {
         return Ok(Vec::new());
     }
@@ -447,12 +544,12 @@ fn named_values(raw: &str, attributes: &[TextAttribute]) -> Readable<Vec<(usize,
 
 /// Rules that change nothing and collect the values [`named_values`] reads.
 struct Named<'t> {
-    attributes: &'t [TextAttribute],
+    attributes: &'t [&'t TextAttribute],
     found: RefCell<Vec<(usize, Range<usize>)>>,
 }
 
 impl Rules for Named<'_> {
-    fn content(&self) -> Option<HiddenContent> {
+    fn content(&self) -> Option<ContentClass> {
         None
     }
 
@@ -493,18 +590,6 @@ pub(crate) fn relationship_spans(raw: &str) -> Readable<Vec<Span>> {
         .filter_map(|(_, target)| target)
         .map(|range| Span::new(range, BlockKind::Attribute))
         .collect())
-}
-
-/// The collaboration item text inside the elements `open` is: a tracked
-/// deletion's text, or a legacy comment's author.
-fn collaboration(open: &[String]) -> Option<Collaboration> {
-    if open.iter().any(|local| DELETIONS.contains(&local.as_str())) {
-        Some(Collaboration::Text)
-    } else if open.last().is_some_and(|local| local == "author") {
-        Some(Collaboration::Author)
-    } else {
-        None
-    }
 }
 
 /// The local names of the elements holding a run's text: WordprocessingML and
@@ -574,19 +659,13 @@ impl CollapsingRuns {
     }
 }
 
-/// The local names of the elements holding text no longer in the document: a
-/// tracked deletion and the source of a move.
-const DELETIONS: &[&str] = &["del", "moveFrom"];
-
-/// Whether the start and end of the element `local` end the passage before
-/// them: a [deletion], so text no longer in the document never reads as one
-/// with the text around it, and a field character, so a field's instruction is
-/// a passage of its own. Inserted and moved-in text is live text and reads on
-/// with its neighbours.
-///
-/// [deletion]: DELETIONS
-fn is_passage_break(local: &str) -> bool {
-    DELETIONS.contains(&local) || local == "fldChar"
+/// Whether the start and end of the element `local`, holding `holding`, end
+/// the passage before them: an element holding deleted text, so text no longer
+/// in the document never reads as one with the text around it, and a field
+/// character, so a field's instruction is a passage of its own. Inserted and
+/// moved-in text is live text and reads on with its neighbours.
+fn breaks(local: &str, holding: Option<&HoldingElement>) -> bool {
+    holding.is_some_and(|holding| holding.holds == Holds::DeletedText) || local == "fldChar"
 }
 
 /// Which passage the text spans of a part fall in: the text of one paragraph
@@ -594,7 +673,7 @@ fn is_passage_break(local: &str) -> bool {
 /// nested paragraph, a [passage break], or a comment or CDATA section
 /// interrupts it.
 ///
-/// [passage break]: is_passage_break
+/// [passage break]: breaks
 #[derive(Debug, Default)]
 struct Passages {
     /// The number of each open paragraph, innermost last.
@@ -607,23 +686,25 @@ struct Passages {
 }
 
 impl Passages {
-    /// Track the element `local` opening inside the elements `open`.
-    fn open(&mut self, local: &str, open: &[String]) {
+    /// Track the element `local` opening inside the elements `open`, which
+    /// [`breaks`] the passage or not.
+    fn open(&mut self, local: &str, open: &[String], breaks: bool) {
         if is_paragraph(local, open) {
             self.opened += 1;
             self.paragraphs.push(self.opened);
         }
-        if is_passage_break(local) {
+        if breaks {
             self.interrupt();
         }
     }
 
-    /// Track the element `local` closing inside the elements `open`.
-    fn close(&mut self, local: &str, open: &[String]) {
+    /// Track the element `local` closing inside the elements `open`, which
+    /// [`breaks`] the passage or not.
+    fn close(&mut self, local: &str, open: &[String], breaks: bool) {
         if is_paragraph(local, open) {
             self.paragraphs.pop();
         }
-        if is_passage_break(local) {
+        if breaks {
             self.interrupt();
         }
     }

@@ -1,8 +1,9 @@
-use elide_core::redaction::{Disposition, HiddenContent};
+use elide_core::content::{ContentClass, EffectiveContentPolicy};
 
 use super::*;
 use crate::docx::WordFormat;
 use crate::fixtures::{add_part, edit_part, part_names, read_part};
+use crate::opc::keeping;
 use crate::pptx::SlideFormat;
 use crate::xlsx::SheetFormat;
 
@@ -15,10 +16,12 @@ const SAMPLE2_XLSX: &[u8] = include_bytes!("../../../testdata/xlsx/non_cell_text
 /// every reference resolved, every vocabulary reviewed.
 fn sanitizes_to_a_clean_package(document: &[u8], sanitizer: &dyn Sanitizer) {
     for policy in [
-        HiddenContentPolicy::default(),
-        HiddenContentPolicy::default()
-            .with_metadata(Disposition::ScanAsContent)
-            .with_collaboration(Disposition::ScanAsContent),
+        EffectiveContentPolicy::strip_all(),
+        keeping(&[
+            ContentClass::Properties,
+            ContentClass::Comment,
+            ContentClass::Revision,
+        ]),
     ] {
         let sanitized = sanitize(document, policy, sanitizer).unwrap().bytes;
         let sanitized = sanitized.unwrap_or_else(|| document.to_vec());
@@ -36,11 +39,11 @@ fn fixtures_sanitize_to_clean_packages() {
     sanitizes_to_a_clean_package(SAMPLE2_XLSX, &SheetFormat);
 }
 
-/// A property no field surfaces fails the check under `ScanAsContent`, since
+/// A property no field surfaces fails the check when properties are kept, since
 /// nothing could have detected what it holds.
 #[test]
 fn an_unsurfaced_property_fails_the_check() {
-    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let policy = keeping(&[ContentClass::Properties]);
     let sanitized = sanitize(SAMPLE_DOCX, policy, &WordFormat).unwrap().bytes;
     let sanitized = edit_part(&sanitized.unwrap(), "docProps/core.xml", |core| {
         core.replace(
@@ -81,7 +84,7 @@ fn with_vendor_package_markup() -> Vec<u8> {
 #[test]
 fn package_parts_are_cut_to_their_vocabulary() {
     let document = with_vendor_package_markup();
-    let policy = HiddenContentPolicy::default();
+    let policy = EffectiveContentPolicy::strip_all();
     let Sanitized {
         bytes: sanitized,
         stripped,
@@ -95,16 +98,16 @@ fn package_parts_are_cut_to_their_vocabulary() {
     }
     let recorded = |content, part: &str| {
         stripped.iter().any(|entry| {
-            entry.content == content && entry.at.as_ref().is_some_and(|at| at.as_str() == part)
+            entry.class == content && entry.at.as_ref().is_some_and(|at| at.as_str() == part)
         })
     };
     assert!(recorded(
-        HiddenContent::ApplicationData,
+        ContentClass::ApplicationData,
         "[Content_Types].xml"
     ));
-    assert!(recorded(HiddenContent::Undisplayed, "[Content_Types].xml"));
+    assert!(recorded(ContentClass::Undisplayed, "[Content_Types].xml"));
     assert!(recorded(
-        HiddenContent::ApplicationData,
+        ContentClass::ApplicationData,
         "word/_rels/document.xml.rels"
     ));
     check(&sanitized, policy, &WordFormat).unwrap();
@@ -112,10 +115,14 @@ fn package_parts_are_cut_to_their_vocabulary() {
 
 #[test]
 fn clean_package_parts_ship_byte_for_byte() {
-    let sanitized = sanitize(SAMPLE_DOCX, HiddenContentPolicy::default(), &WordFormat)
-        .unwrap()
-        .bytes
-        .unwrap();
+    let sanitized = sanitize(
+        SAMPLE_DOCX,
+        EffectiveContentPolicy::strip_all(),
+        &WordFormat,
+    )
+    .unwrap()
+    .bytes
+    .unwrap();
     assert_eq!(
         read_part(&sanitized, "word/_rels/header3.xml.rels"),
         read_part(SAMPLE_DOCX, "word/_rels/header3.xml.rels")
@@ -124,7 +131,7 @@ fn clean_package_parts_ship_byte_for_byte() {
 
 #[test]
 fn a_vendor_attribute_in_a_package_part_fails_the_check() {
-    let policy = HiddenContentPolicy::default();
+    let policy = EffectiveContentPolicy::strip_all();
     let sanitized = sanitize(SAMPLE_DOCX, policy, &WordFormat).unwrap().bytes;
     let sanitized = edit_part(&sanitized.unwrap(), "_rels/.rels", |rels| {
         rels.replace("<Relationship ", "<Relationship Author=\"Jane Roe\" ")
@@ -137,7 +144,7 @@ fn a_vendor_attribute_in_a_package_part_fails_the_check() {
 /// one's.
 #[test]
 fn a_dangling_strict_reference_fails_the_check() {
-    let policy = HiddenContentPolicy::default();
+    let policy = EffectiveContentPolicy::strip_all();
     let sanitized = sanitize(SAMPLE_DOCX, policy, &WordFormat).unwrap().bytes;
     let sanitized = edit_part(&sanitized.unwrap(), "word/document.xml", |document| {
         document.replace(
@@ -153,14 +160,15 @@ fn a_dangling_strict_reference_fails_the_check() {
     assert!(error.to_string().contains("R207b36bfad034c28"), "{error}");
 }
 
-/// Under `ScanAsContent` a property part keeps only what its fields read: an
-/// entry out of place, a heading of no text type, a field name inside a list, a
-/// variant in the core properties, and stray text all go, the result passes the
-/// check, and sanitizing it again changes nothing. Of two relationships parts
-/// that both dangle, the error names the first in the package, every time.
+/// When properties are kept, a property part keeps only what its fields read:
+/// an entry out of place, a heading of no text type, a field name inside a
+/// list, a variant in the core properties, and stray text all go, the result
+/// passes the check, and sanitizing it again changes nothing. Of two
+/// relationships parts that both dangle, the error names the first in the
+/// package, every time.
 #[test]
 fn a_dangling_reference_names_the_first_relationships_part() {
-    let policy = HiddenContentPolicy::default();
+    let policy = EffectiveContentPolicy::strip_all();
     let mut sanitized = sanitize(SAMPLE_DOCX, policy, &WordFormat)
         .unwrap()
         .bytes
@@ -187,7 +195,7 @@ fn a_dangling_reference_names_the_first_relationships_part() {
 
 #[test]
 fn a_property_part_keeps_only_what_its_fields_read() {
-    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let policy = keeping(&[ContentClass::Properties]);
     let document = edit_part(SAMPLE_DOCX, "docProps/app.xml", |_| {
         r#"<?xml version="1.0"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">Stray Roe<Company>Acme</Company><TitlesOfParts><vt:lpstr>Jane Roe salary</vt:lpstr><Company>Secret</Company></TitlesOfParts><HeadingPairs><vt:vector size="2" baseType="variant"><vt:variant><vt:lpstr>Pages</vt:lpstr></vt:variant><vt:variant><vt:i4>Jane Roe</vt:i4></vt:variant></vt:vector></HeadingPairs></Properties>"#.to_owned()
     });
@@ -214,12 +222,12 @@ fn a_property_part_keeps_only_what_its_fields_read() {
     assert!(again.is_none_or(|again| again == sanitized));
 }
 
-/// Under `ScanAsContent` a property part keeps only the attributes its
+/// When properties are kept, a property part keeps only the attributes its
 /// structure needs, the result passes the check, and sanitizing it again
 /// changes nothing.
 #[test]
 fn a_property_part_keeps_only_the_attributes_it_needs() {
-    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let policy = keeping(&[ContentClass::Properties]);
     let document = edit_part(SAMPLE_DOCX, "docProps/core.xml", |core| {
         core.replace("<lastModifiedBy>", r#"<lastModifiedBy note="Jane Roe">"#)
             .replace(
@@ -243,7 +251,7 @@ fn a_property_part_keeps_only_the_attributes_it_needs() {
 /// metadata is scanned, and then passes the check.
 #[test]
 fn a_strict_property_part_is_redacted_and_checked() {
-    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let policy = keeping(&[ContentClass::Properties]);
     let document = edit_part(SAMPLE_DOCX, "docProps/app.xml", |_| {
         r#"<?xml version="1.0"?><Properties xmlns="http://purl.oclc.org/ooxml/officeDocument/extendedProperties" xmlns:vt="http://purl.oclc.org/ooxml/officeDocument/docPropsVTypes"><Company>Acme</Company><Application>Vendor Writer</Application></Properties>"#.to_owned()
     });
@@ -294,14 +302,14 @@ fn a_target_differing_only_in_case_reaches_its_part() {
     });
     let package = add_part(&package, "docProps/thumbnail.jpeg", b"\xff\xd8\xff");
 
-    let scanned = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
-    for policy in [HiddenContentPolicy::default(), scanned] {
+    let scanned = keeping(&[ContentClass::Properties]);
+    for policy in [EffectiveContentPolicy::strip_all(), scanned] {
         let Sanitized { bytes, stripped } = sanitize(&package, policy, &WordFormat).unwrap();
         let sanitized = bytes.unwrap();
         assert!(
             stripped
                 .iter()
-                .any(|entry| entry.content == HiddenContent::Thumbnail),
+                .any(|entry| entry.class == ContentClass::Thumbnail),
             "the thumbnail is classified by the relationship that reaches it"
         );
         let names = part_names(&sanitized);
@@ -327,5 +335,5 @@ fn a_target_differing_only_in_case_reaches_its_part() {
 fn two_entries_differing_only_in_case_are_refused() {
     let core = read_part(SAMPLE_DOCX, "docProps/core.xml").unwrap();
     let package = add_part(SAMPLE_DOCX, "docProps/Core.xml", &core);
-    assert!(sanitize(&package, HiddenContentPolicy::default(), &WordFormat).is_err());
+    assert!(sanitize(&package, EffectiveContentPolicy::strip_all(), &WordFormat).is_err());
 }

@@ -1,6 +1,8 @@
-//! [`PartPath`]: a typed package-part path, and the [`PartRole`] /
-//! [`PartClassifier`] seam a format supplies to tell the engine how each kind
-//! of part is treated.
+//! [`PartPath`]: a typed package-part path, and the seam that says how a part
+//! is treated.
+//!
+//! A format supplies the [`PartRole`] / [`PartClassifier`] seam to tell the
+//! engine how each kind of part is treated.
 
 use std::cmp::Ordering;
 use std::fmt;

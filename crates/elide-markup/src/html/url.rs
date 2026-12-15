@@ -1,8 +1,6 @@
 //! How a browser reads a URL attribute, and whether it runs script or loads
 //! from a server.
 
-use crate::references::{CharacterReferences, decoded};
-
 /// URL schemes that run script when the URL is followed.
 const SCRIPT_SCHEMES: &[&str] = &["javascript:", "vbscript:", "data:text/html"];
 
@@ -15,11 +13,6 @@ const REMOTE_SCHEMES: &[&str] = &["http:", "https:", "ftp:", "//"];
 pub(super) fn runs_script(decoded: &str) -> bool {
     let url = scheme_of(decoded);
     SCRIPT_SCHEMES.iter().any(|scheme| url.starts_with(scheme))
-}
-
-/// Whether the URL attribute `value`, as written, reaches a server.
-pub(super) fn is_remote(value: &str) -> bool {
-    reaches_server(&decoded(value, CharacterReferences::Html))
 }
 
 /// Whether the URL `decoded`, its character references already decoded, reaches
@@ -153,7 +146,7 @@ fn css_unescaped(css: &str) -> String {
 
 /// The CSS `css` with its comments taken out, an unclosed one running to the
 /// end.
-fn css_uncommented(css: &str) -> String {
+pub(super) fn css_uncommented(css: &str) -> String {
     let mut out = String::with_capacity(css.len());
     let mut rest = css;
     while let Some(at) = rest.find("/*") {

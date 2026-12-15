@@ -1,11 +1,12 @@
-//! [`References`]: element rules over the attributes (`r:id`, `r:embed`,
-//! `r:link`, …, and VML's `o:relid`) by which an XML part names one of its
-//! relationships, in the transitional relationships namespace or its strict
-//! twin.
+//! [`References`]: rules over the attributes by which a part names a
+//! relationship.
+//!
+//! The attributes are `r:id`, `r:embed`, `r:link`, …, and VML's `o:relid`, in
+//! the transitional relationships namespace or its strict twin.
 
 use std::collections::HashSet;
 
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 
 use crate::opc::xml::edit::{Action, Attribute, FirstSeen, Name, Rules};
 use crate::opc::xml::ns::{R, VML_OFFICE};
@@ -60,7 +61,7 @@ impl<'a> References<'a> {
 impl Rules for References<'_> {
     /// An element naming a dropped relationship goes with it, counted once with
     /// the relationship rather than again per element.
-    fn content(&self) -> Option<HiddenContent> {
+    fn content(&self) -> Option<ContentClass> {
         None
     }
 

@@ -1,16 +1,17 @@
-//! The walk every reading of a property part shares: [`Walk`] follows the open
-//! elements, matching each by its local name in its own vocabulary, and says
-//! what field an element holds ([`Entered`], in its [`Place`]). [`fields`],
-//! [`rewrite`], and [`UnsurfacedProperties`] all read a part by it, so what is
-//! stripped and what is read never disagree.
+//! The walk every reading of a property part shares.
+//!
+//! [`Walk`] follows the open elements, matching each by its local name in its
+//! own vocabulary, and says what field an element holds ([`Entered`], in its
+//! [`Place`]). [`fields`], [`rewrite`], and [`UnsurfacedProperties`] all read a
+//! part by it, so what is stripped and what is read never disagree.
 //!
 //! [`fields`]: super::fields
 //! [`rewrite`]: super::rewrite
 //! [`UnsurfacedProperties`]: super::strip::UnsurfacedProperties
 
 use std::borrow::Cow;
-use std::collections::HashMap;
 
+use elide_codec::extract::FieldIds;
 use elide_core::entity::{LabelRef, builtins};
 use quick_xml::events::BytesStart;
 
@@ -117,8 +118,8 @@ pub(super) struct Walk {
     entries: usize,
     /// How many named custom properties have been entered.
     properties: usize,
-    /// How many times each element field has been entered.
-    seen: HashMap<String, usize>,
+    /// The ids given to element fields, a repeat numbered.
+    ids: FieldIds,
     /// Where the outermost open element in an unreviewed namespace sits:
     /// nothing in it is a field or read.
     outside: Option<usize>,
@@ -142,6 +143,20 @@ fn vocabulary(local: &str) -> Option<&'static str> {
     }
 }
 
+/// The name the field element `local` is known by: its local name, qualified
+/// by the prefix its vocabulary takes in a core property part (`dc:creator`,
+/// `cp:keywords`, `dcterms:created`). An extended property's vocabulary is its
+/// part's own, so its name is its local name (`Company`).
+fn qualified(local: &str) -> String {
+    let prefix = match vocabulary(local) {
+        Some(DC) => "dc",
+        Some(CORE_PROPERTIES) => "cp",
+        Some(DCTERMS) => "dcterms",
+        _ => return local.to_owned(),
+    };
+    format!("{prefix}:{local}")
+}
+
 impl Walk {
     /// Enter `elem`, in `namespace`, returning the field it holds, if any.
     ///
@@ -149,8 +164,9 @@ impl Walk {
     /// vocabulary; in another namespace it is no field, and one in an
     /// unreviewed namespace, or in none, holds nothing read.
     ///
-    /// Every key is unique in its part. An element field is keyed by its name,
-    /// a repeated one with `#<n>` after it (no element name holds a `#`). A
+    /// Every key is unique in its part. An element field is keyed by its
+    /// [`qualified`] name, a repeated one with `#<n>` after it (no element name
+    /// holds a `#`). A
     /// list entry is keyed `<list>/<n>`, and a custom property by its position,
     /// `property/<n>`, since its name is free text that could look like any
     /// key; the name is a field of its own, `property/<n>/name`.
@@ -195,12 +211,7 @@ impl Walk {
     /// starts its entries.
     fn property(&mut self, local: &str, elem: &BytesStart<'_>) -> Option<Entered> {
         if ELEMENT_FIELDS.contains(&local) {
-            let count = self.seen.entry(local.to_owned()).or_default();
-            *count += 1;
-            let key = match *count {
-                1 => local.to_owned(),
-                n => format!("{local}#{n}"),
-            };
+            let key = self.ids.next(&qualified(local)).to_string();
             return Some(Entered::new(key, Place::Element, local));
         }
         if local == CUSTOM_PROPERTY {

@@ -48,7 +48,7 @@ fn text_spans_coalesce_a_run_across_an_entity() {
     // `a &amp; b` is one logical text run split into Text/GeneralRef events;
     // it must coalesce into a single `Text` span over the whole run.
     let raw = "<t>a &amp; b</t>";
-    let spans = text_spans(raw).unwrap();
+    let spans = text_spans(raw).unwrap().0;
     let start = raw.find("a &amp; b").unwrap();
     assert_eq!(
         pairs(&spans),
@@ -59,7 +59,7 @@ fn text_spans_coalesce_a_run_across_an_entity() {
 #[test]
 fn text_spans_strip_comment_and_cdata_delimiters() {
     let raw = "<r><!-- hi --><![CDATA[ x ]]></r>";
-    let spans = text_spans(raw).unwrap();
+    let spans = text_spans(raw).unwrap().0;
     let comment = raw.find(" hi ").unwrap();
     let cdata = raw.find(" x ").unwrap();
     assert_eq!(
@@ -74,7 +74,7 @@ fn text_spans_strip_comment_and_cdata_delimiters() {
 #[test]
 fn a_leading_bom_shifts_text_spans_onto_the_original_bytes() {
     let raw = "\u{feff}<t>alice@example.com</t>";
-    let spans = text_spans(raw).unwrap();
+    let spans = text_spans(raw).unwrap().0;
     assert_eq!(spans.len(), 1);
     assert_eq!(&raw[spans[0].range.clone()], "alice@example.com");
 }
@@ -83,6 +83,7 @@ fn a_leading_bom_shifts_text_spans_onto_the_original_bytes() {
 fn passages(raw: &str) -> Vec<(String, Passage)> {
     text_spans(raw)
         .unwrap()
+        .0
         .into_iter()
         .map(|span| {
             let text = match span.kind {
@@ -142,7 +143,8 @@ fn a_run_tab_and_a_break_are_separators_but_a_tab_stop_is_not() {
 #[test]
 fn a_field_instruction_and_a_deletion_are_passages_of_their_own() {
     let raw = concat!(
-        "<w:p><w:r><w:t>See </w:t></w:r><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r>",
+        "<w:p xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">",
+        "<w:r><w:t>See </w:t></w:r><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r>",
         "<w:r><w:instrText> HYPERLINK \"mailto:a@</w:instrText></w:r>",
         "<w:r><w:instrText>example.com\"</w:instrText></w:r>",
         "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>here</w:t></w:r>",
@@ -165,7 +167,8 @@ fn a_field_instruction_and_a_deletion_are_passages_of_their_own() {
 #[test]
 fn inserted_and_moved_in_text_reads_on_with_its_neighbours() {
     let raw = concat!(
-        "<w:p><w:r><w:t>Jane R</w:t></w:r><w:ins><w:r><w:t>oe</w:t></w:r></w:ins>",
+        "<w:p xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">",
+        "<w:r><w:t>Jane R</w:t></w:r><w:ins><w:r><w:t>oe</w:t></w:r></w:ins>",
         "<w:moveTo><w:r><w:t> moved</w:t></w:r></w:moveTo>",
         "<w:moveFrom><w:r><w:t> gone</w:t></w:r></w:moveFrom><w:r><w:t> after</w:t></w:r></w:p>",
     );
@@ -362,4 +365,20 @@ fn covering_finds_the_span_wrapping_a_range() {
     );
     // A range not wholly inside any span has no covering span.
     assert!(Span::covering(&spans, &(4..11)).is_none());
+}
+
+/// A comment whose id does not decode is refused: the anchors naming it would
+/// outlive its removal.
+#[test]
+fn a_unit_whose_id_does_not_decode_is_unreadable() {
+    let comment = |id: &str| {
+        format!(
+            "<w:comments xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\
+             <w:comment w:id=\"{id}\"><w:p><w:r><w:t>Jane</w:t></w:r></w:p></w:comment>\
+             </w:comments>"
+        )
+    };
+    let (_, units) = text_spans(&comment("&#55;")).unwrap();
+    assert_eq!(units[0].id.as_deref(), Some("7"));
+    assert!(text_spans(&comment("&bogus;")).is_err());
 }

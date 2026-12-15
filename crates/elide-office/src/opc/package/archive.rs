@@ -1,6 +1,7 @@
-//! The package's zip container: read every part under size bounds, and write a
-//! package back, copying each untouched part's compressed bytes straight
-//! through.
+//! The package's zip container: read every part, and write a package back.
+//!
+//! Every part is read under size bounds, and a write copies each untouched
+//! part's compressed bytes straight through.
 
 use std::collections::HashSet;
 use std::fmt::Display;

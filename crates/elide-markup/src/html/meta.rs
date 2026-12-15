@@ -1,9 +1,18 @@
-//! What an HTML `<meta>` tag is: one that renders the page, or a metadata field
+//! What an HTML `<meta>` tag is: one that renders the page, or a property
 //! labelled by its name.
 
 use elide_core::entity::{LabelRef, builtins};
 
-use super::tag::{HtmlAttribute, keyword};
+use super::dom::Element;
+
+/// A field of the document's properties: its name, and what its value is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct PropertyField {
+    /// The field's name, as a browser reads it (`author`, `og:title`).
+    pub(super) name: String,
+    /// What the field's value is.
+    pub(super) label: LabelRef,
+}
 
 /// The `http-equiv` directives that only affect how the page renders.
 const RENDER_DIRECTIVES: [&str; 5] = [
@@ -21,48 +30,46 @@ const FIELD_NAMES: [&str; 3] = ["name", "property", "itemprop"];
 /// is.
 const CLASSIFYING: [&str; 3] = ["http-equiv", "charset", "content"];
 
-/// A `<meta>` attribute's raw `value` as a browser compares it: character
-/// references decoded, trimmed, lowercased.
-fn normalized(value: &str) -> String {
-    keyword(value).trim().to_owned()
-}
-
 /// An HTML `<meta>` tag as a browser reads it: every attribute in source order,
 /// blank and valueless ones included, with the first of a repeated key winning.
-pub(crate) struct MetaTag {
-    attributes: Vec<(String, String)>,
+///
+/// Keys and values are compared as a browser compares them: in any case, each
+/// value trimmed.
+pub(super) struct MetaTag<'a> {
+    attributes: Vec<(&'a str, &'a str)>,
 }
 
-impl MetaTag {
-    /// The tag with `attributes`, each a key and its raw value as written, a
-    /// valueless attribute having an empty one.
-    pub(crate) fn new<'a>(attributes: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+impl<'a> MetaTag<'a> {
+    /// The tag with `attributes`, each a key and its value with its character
+    /// references decoded, a valueless attribute having an empty one.
+    pub(super) fn new(attributes: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
         let attributes = attributes
             .into_iter()
-            .map(|(key, value)| (key.to_ascii_lowercase(), normalized(value)))
+            .map(|(key, value)| (key, value.trim()))
             .collect();
         Self { attributes }
     }
 
-    /// The tag with the HTML `attributes` as written.
-    pub(crate) fn from_html(attributes: &[HtmlAttribute<'_>]) -> Self {
+    /// The `<meta>` tag `element`.
+    pub(super) fn of(element: &'a Element) -> Self {
         Self::new(
-            attributes
+            element
+                .attributes
                 .iter()
-                .map(|attr| (attr.name, attr.value.unwrap_or_default())),
+                .map(|attr| (attr.key.as_str(), attr.value.as_str())),
         )
     }
 
     /// The value a browser reads for `key`.
-    fn attribute(&self, key: &str) -> Option<&str> {
+    fn attribute(&self, key: &str) -> Option<&'a str> {
         self.attributes
             .iter()
-            .find(|(name, _)| name == key)
-            .map(|(_, value)| value.as_str())
+            .find(|(name, _)| name.eq_ignore_ascii_case(key))
+            .map(|(_, value)| *value)
     }
 
     /// The tag's `http-equiv` directive.
-    pub(crate) fn directive(&self) -> Option<&str> {
+    pub(super) fn directive(&self) -> Option<&'a str> {
         self.attribute("http-equiv")
     }
 
@@ -70,18 +77,20 @@ impl MetaTag {
     /// later copy, but its value is still in the document.
     fn repeats_classifying(&self) -> bool {
         FIELD_NAMES.iter().chain(&CLASSIFYING).any(|key| {
-            let copies = self.attributes.iter().filter(|(name, _)| name == key);
+            let copies = self
+                .attributes
+                .iter()
+                .filter(|(name, _)| name.eq_ignore_ascii_case(key));
             copies.count() > 1
         })
     }
 
     /// The names of the fields the tag declares.
-    fn field_names(&self) -> Vec<&str> {
+    fn field_names(&self) -> impl Iterator<Item = &'a str> + '_ {
         FIELD_NAMES
             .into_iter()
             .filter_map(|key| self.attribute(key))
             .filter(|name| !name.is_empty())
-            .collect()
     }
 
     /// Whether the tag renders the page: the viewport, or a tag naming no field
@@ -90,42 +99,45 @@ impl MetaTag {
     /// and a character set beside a `content` is no reason to keep that
     /// content. A tag repeating a classifying attribute never renders,
     /// whichever copy is read.
-    pub(crate) fn renders(&self) -> bool {
+    pub(super) fn renders(&self) -> bool {
         if self.repeats_classifying() {
             return false;
         }
-        let names = self.field_names();
-        if !names.is_empty() {
-            return self.attribute("name") == Some("viewport")
-                && names.iter().all(|name| *name == "viewport");
+        let viewport = |name: &str| name.eq_ignore_ascii_case("viewport");
+        let mut names = self.field_names().peekable();
+        if names.peek().is_some() {
+            return self.attribute("name").is_some_and(viewport) && names.all(viewport);
         }
-        self.directive()
-            .is_some_and(|directive| RENDER_DIRECTIVES.contains(&directive))
-            || (self.attribute("charset").is_some()
-                && self.attribute("content").is_none_or(str::is_empty))
+        self.directive().is_some_and(|directive| {
+            RENDER_DIRECTIVES
+                .iter()
+                .any(|r| directive.eq_ignore_ascii_case(r))
+        }) || (self.attribute("charset").is_some()
+            && self.attribute("content").is_none_or(str::is_empty))
     }
 
-    /// What the tag's `content` is, or `None` when the tag renders the page
-    /// rather than describing it.
+    /// The field of the document's properties the tag's `content` is, or
+    /// `None` when the tag renders the page rather than describing it.
     ///
     /// The field is named by its `name`, `property`, `itemprop`, or
-    /// `http-equiv`. A name this table does not know is still a field, labelled
+    /// `http-equiv`, read as a browser reads it, or `content` when the tag
+    /// names none. A name this table does not know is still a field, labelled
     /// [`UNRESOLVED`].
     ///
     /// [`UNRESOLVED`]: builtins::UNRESOLVED
-    pub(crate) fn label(&self) -> Option<LabelRef> {
+    pub(super) fn field(&self) -> Option<PropertyField> {
         if self.renders() {
             return None;
         }
-        let names = self.field_names();
-        let key = names
-            .iter()
-            .find(|name| **name != "viewport")
-            .or(names.first())
-            .copied()
+        let name = self
+            .field_names()
+            .find(|name| !name.eq_ignore_ascii_case("viewport"))
+            .or_else(|| self.field_names().next())
             .or_else(|| self.directive())
-            .unwrap_or_default();
-        let label = match key {
+            .filter(|name| !name.is_empty())
+            .unwrap_or("content")
+            .to_ascii_lowercase();
+        let label = match name.as_str() {
             "author" | "creator" | "dc.creator" | "article:author" | "book:author" => {
                 &builtins::PERSON_NAME
             }
@@ -153,7 +165,10 @@ impl MetaTag {
             "og:url" | "og:image" | "twitter:image" => &builtins::URL,
             _ => &builtins::UNRESOLVED,
         };
-        Some(LabelRef::from(&**label))
+        Some(PropertyField {
+            name,
+            label: LabelRef::from(&**label),
+        })
     }
 }
 
@@ -163,7 +178,30 @@ mod tests {
 
     /// The label of a `<meta>` tag with `attributes`.
     fn label_of(attributes: &[(&str, &str)]) -> Option<LabelRef> {
-        MetaTag::new(attributes.iter().copied()).label()
+        MetaTag::new(attributes.iter().copied())
+            .field()
+            .map(|field| field.label)
+    }
+
+    /// The name of the field of a `<meta>` tag with `attributes`.
+    fn name_of(attributes: &[(&str, &str)]) -> Option<String> {
+        MetaTag::new(attributes.iter().copied())
+            .field()
+            .map(|field| field.name)
+    }
+
+    #[test]
+    fn a_field_is_named_as_a_browser_reads_it() {
+        assert_eq!(name_of(&[("NAME", " Author ")]).as_deref(), Some("author"));
+        assert_eq!(
+            name_of(&[("property", "og:title")]).as_deref(),
+            Some("og:title")
+        );
+        assert_eq!(
+            name_of(&[("charset", "utf-8"), ("content", "x")]).as_deref(),
+            Some("content")
+        );
+        assert_eq!(name_of(&[("name", "viewport")]), None);
     }
 
     #[test]
@@ -234,6 +272,8 @@ mod tests {
 
     #[test]
     fn a_value_is_compared_as_a_browser_reads_it() {
-        assert_eq!(normalized(" re&#102;RESH "), "refresh");
+        let tag = MetaTag::new([("HTTP-EQUIV", " Content-TYPE ")]);
+        assert_eq!(tag.directive(), Some("Content-TYPE"));
+        assert!(tag.renders());
     }
 }

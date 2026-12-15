@@ -43,8 +43,8 @@
 //! A strict part is read against the transitional schema, its namespaces mapped
 //! onto the transitional ones.
 //!
-//! [`ApplicationData`]: HiddenContent::ApplicationData
-//! [`Undisplayed`]: HiddenContent::Undisplayed
+//! [`ApplicationData`]: ContentClass::ApplicationData
+//! [`Undisplayed`]: ContentClass::Undisplayed
 
 /// A schema [`Type`] as the generated [`table`] writes it: its flags, `text`
 /// and `wildcard`, named when set, then its attributes as `(namespace, local)`
@@ -78,14 +78,14 @@ use std::ops::Range;
 use std::sync::OnceLock;
 
 use elide_core::Result;
-use elide_core::redaction::HiddenContent;
+use elide_core::content::ContentClass;
 use quick_xml::NsReader;
 use quick_xml::escape::partial_escape;
 use quick_xml::events::{BytesStart, Event};
 
 use self::table::{NAMESPACES, ROOTS, TYPES};
 use crate::opc::package::archive::MAX_PART_BYTES;
-use crate::opc::package::content_types::{ContentType, DML, PML, SML, WML};
+use crate::opc::package::content_types::{ContentType, DML, PML, SML, THREADED_COMMENTS, WML};
 use crate::opc::xml::edit::{
     Cut, Growth, Name, Skipped, SpannedReader, StartTag, attribute_extent, declarations,
     namespace_of, push_joined, redeclared, refuse_doctype, splice_with,
@@ -242,7 +242,7 @@ macro_rules! roots {
     (
         $content_type:expr;
         $( $prefix:ident { $( $($name:literal)|+ => ($ns:expr, $local:literal), )* } )*
-        _ { $( $($whole:literal)|+ => ($whole_ns:expr, $whole_local:literal), )* }
+        _ { $( $($whole:pat_param)|+ => ($whole_ns:expr, $whole_local:literal), )* }
     ) => {{
         let content_type: &str = $content_type;
         let element = |namespace, local| Some(Root::Element { namespace, local });
@@ -329,7 +329,7 @@ pub(crate) fn root(content_type: &ContentType) -> Option<Root> {
             "application/vnd.ms-word.commentsids+xml" => (W16CID, "commentsIds"),
             "application/vnd.ms-word.commentsextensible+xml" => (W16CEX, "commentsExtensible"),
             "application/vnd.ms-word.people+xml" => (W15, "people"),
-            "application/vnd.ms-excel.threadedcomments+xml" => (THREADED, "ThreadedComments"),
+            THREADED_COMMENTS => (THREADED, "ThreadedComments"),
             "application/vnd.ms-excel.person+xml" => (THREADED, "personList"),
             "application/vnd.ms-powerpoint.comments+xml" => (P188, "cmLst"),
             "application/vnd.ms-powerpoint.authors+xml" => (P188, "authorLst"),
@@ -352,7 +352,7 @@ pub(crate) fn root(content_type: &ContentType) -> Option<Root> {
 #[derive(Debug)]
 pub(crate) struct Rebuilt {
     pub(crate) text: String,
-    pub(crate) removed: BTreeMap<HiddenContent, usize>,
+    pub(crate) removed: BTreeMap<ContentClass, usize>,
 }
 
 /// Where the reader is: inside an element of a schema type, at the top of a VML
@@ -454,7 +454,7 @@ fn rebuild_within(raw: &str, root: Root, limit: u64) -> Result<Option<Rebuilt>> 
             Event::DocType(_) => {}
             // Comments are cut by their own edit.
             Event::Comment(_) => {}
-            Event::PI(_) => rebuild.cut(resolved.span, HiddenContent::ApplicationData),
+            Event::PI(_) => rebuild.cut(resolved.span, ContentClass::ApplicationData),
             // CDATA is text written another way: where text shows, it is
             // written as the text it stands for, which extraction reads.
             Event::CData(ref text) if holds_text(scope) => {
@@ -463,17 +463,17 @@ fn rebuild_within(raw: &str, root: Root, limit: u64) -> Result<Option<Rebuilt>> 
                     .cuts
                     .push(Cut::new(resolved.span, partial_escape(text).into_owned()));
             }
-            Event::CData(_) => rebuild.cut(resolved.span, HiddenContent::Undisplayed),
+            Event::CData(_) => rebuild.cut(resolved.span, ContentClass::Undisplayed),
             Event::Text(ref text) => {
                 let text: &str = text.as_ref();
                 let blank = text.bytes().all(|byte| byte.is_ascii_whitespace());
                 if !blank && !holds_text(scope) {
-                    rebuild.cut(resolved.span, HiddenContent::Undisplayed);
+                    rebuild.cut(resolved.span, ContentClass::Undisplayed);
                 }
             }
             Event::GeneralRef(_) => {
                 if !holds_text(scope) {
-                    rebuild.cut(resolved.span, HiddenContent::Undisplayed);
+                    rebuild.cut(resolved.span, ContentClass::Undisplayed);
                 }
             }
             Event::End(_) => rebuild.close(resolved.span),
@@ -548,7 +548,7 @@ struct Rebuild<'a> {
     /// nothing for what it leaves out.
     cuts: Vec<Cut>,
     /// What was left out, by kind.
-    removed: BTreeMap<HiddenContent, usize>,
+    removed: BTreeMap<ContentClass, usize>,
     /// The open frames, innermost last.
     open: Vec<Open>,
     /// The namespace declarations the unwrapped tags of the open frames
@@ -579,18 +579,18 @@ impl<'a> Rebuild<'a> {
     }
 
     /// Record one removal of `content`.
-    fn record(&mut self, content: HiddenContent) {
+    fn record(&mut self, content: ContentClass) {
         *self.removed.entry(content).or_insert(0) += 1;
     }
 
     /// Cut `span`, a removal of `content`.
-    fn cut(&mut self, span: Range<usize>, content: HiddenContent) {
+    fn cut(&mut self, span: Range<usize>, content: ContentClass) {
         self.cuts.push(Cut::remove(span));
         self.record(content);
     }
 
     /// Leave out the element whose tag spans `span`, as `content`.
-    fn drop(&mut self, span: Range<usize>, is_start: bool, content: HiddenContent) {
+    fn drop(&mut self, span: Range<usize>, is_start: bool, content: ContentClass) {
         self.record(content);
         self.removing = Skipped::begin(span, is_start, &mut self.cuts);
     }
@@ -643,7 +643,7 @@ impl<'a> Rebuild<'a> {
                 for attr in tag.e.attributes() {
                     let attr = attr.map_err(malformed_xml)?;
                     if attr.key.as_namespace_binding().is_none() {
-                        self.record(HiddenContent::ApplicationData);
+                        self.record(ContentClass::ApplicationData);
                     }
                 }
                 if tag.opens {
@@ -711,7 +711,7 @@ impl<'a> Rebuild<'a> {
             });
             if !declared {
                 let extent = attribute_extent(self.raw, &attr)?;
-                self.cut(extent.whole, HiddenContent::ApplicationData);
+                self.cut(extent.whole, ContentClass::ApplicationData);
             }
         }
         Ok(())
@@ -858,7 +858,7 @@ enum Decision {
     /// Copy it, reading its content in this frame.
     Keep(Frame),
     /// Leave it out with everything inside it, as this hidden content.
-    Drop(HiddenContent),
+    Drop(ContentClass),
 }
 
 /// The type of the global element `local` in the namespace indexed `namespace`,
@@ -907,15 +907,15 @@ fn decide(
             ("AlternateContent", _) => Decision::Keep(Frame::Alternate(scope)),
             ("Fallback", Some(Frame::Alternate(_))) => Decision::Keep(Frame::Fallback(scope)),
             // Every Choice needs an extension this rebuild does not keep.
-            _ => Decision::Drop(HiddenContent::ApplicationData),
+            _ => Decision::Drop(ContentClass::ApplicationData),
         };
     }
     // An AlternateContent holds its choices and fallback alone.
     if matches!(parent, Some(Frame::Alternate(_))) {
-        return Decision::Drop(HiddenContent::ApplicationData);
+        return Decision::Drop(ContentClass::ApplicationData);
     }
     let Some(index) = namespace_index(namespace) else {
-        return Decision::Drop(HiddenContent::ApplicationData);
+        return Decision::Drop(ContentClass::ApplicationData);
     };
     let ty = match scope {
         Scope::Typed(parent) => ty(parent).child(index, local),
@@ -942,7 +942,7 @@ fn decide(
         (Some(index), Some(payload)) if local == "ext" => {
             Decision::Keep(Frame::Extension(index, payload))
         }
-        _ => Decision::Drop(HiddenContent::ApplicationData),
+        _ => Decision::Drop(ContentClass::ApplicationData),
     }
 }
 

@@ -1,5 +1,5 @@
-//! [`decode_percent`]: reading an attribute value's percent-encoded characters
-//! as the text they stand for.
+//! [`decode_percent`]: reading an attribute value's percent-escapes as their
+//! text.
 //!
 //! A URL in an attribute may spell a character as its UTF-8 bytes in `%XX`
 //! escapes (`mailto:jane%40example.com`, `tel:%2B14155550142`). Whatever opens
@@ -16,7 +16,7 @@ use crate::references::{DecodedText, Token, decode_tokens};
 
 /// `read` with its percent-encoded characters decoded too, its map running
 /// through both; each character maps atomically onto its whole raw spelling.
-pub(crate) fn decode_percent(read: DecodedText) -> DecodedText {
+pub(super) fn decode_percent(read: DecodedText) -> DecodedText {
     if !read.text.contains('%') {
         return read;
     }
@@ -43,7 +43,7 @@ fn escapes(text: &str) -> Vec<Token> {
                 let end = offset + 3 * character.len_utf8();
                 found.push(Token {
                     range: offset..end,
-                    text: character.to_string(),
+                    text: character.into(),
                 });
                 offset = end;
             }

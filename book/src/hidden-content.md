@@ -87,7 +87,7 @@ cannot keep is stripped whatever the policy asks, and the report says so.
 | Format | Keeps when asked | Always stripped |
 |---|---|---|
 | TXT, CSV, JSON | nothing hidden | terminal control sequences (`undisplayed`) |
-| HTML | `properties` (`<meta>` fields), `comment`, `undisplayed` (`hidden`, `<template>`, a closed `<dialog>`, hidden inputs) | scripts, handlers, frames, redirects, conditional comments, what a page loads from a server, MathML `annotation-xml` |
+| HTML | `properties` (`<meta>` fields), `comment` (CDATA sections and processing instructions among them), `undisplayed` (`hidden`, `<template>`, a closed `<dialog>`, hidden inputs, SVG `display: none`, MathML phantoms) | scripts, handlers, frames, redirects, conditional comments, what a page loads from a server, `<noscript>`, MathML `annotation-xml`, an attribute written twice |
 | XML | `comment` | external references |
 | DOCX | `properties`, `comment`, `revision` (tracked deletions and their authors) | custom XML and document variables (`custom_data`), editing-session ids, templates, data connections, macros, controls, printer settings |
 | PPTX, XLSX | `properties`, `comment` | as DOCX; a workbook's revision log; a legacy note's own text box |
@@ -101,6 +101,12 @@ text and form-field values of HTML and the Office formats, and a PDF's outline.
 A PDF's form fields, alternative text, and annotations are visible too, but the
 PDF codec cannot yet write them back, so it removes them and the report records
 why. A form field's value drawn on the page stays and is redacted as page text.
+
+HTML is read as the tree a browser builds from it, so what is hidden is decided
+where a browser hides it, and written back canonical: references normalized,
+every element closed, attributes quoted and written once. Whether an element
+shows (`hidden`, an input's `type`, SVG `display`) is never a segment, so a
+redaction cannot change it.
 
 ## What is always stripped
 

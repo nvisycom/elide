@@ -10,6 +10,7 @@
 //! [`OoxmlPackage::extract`]: crate::text_package::OoxmlPackage::extract
 
 use elide_codec::{Format, FormatId};
+use elide_core::content::ContentClass;
 
 use super::CodecIdentity;
 use super::ooxml::{self, OoxmlCodec};
@@ -24,6 +25,11 @@ impl CodecIdentity for PptxCodec {
         "application/vnd.openxmlformats-officedocument.presentationml.presentation";
     const EXTENSION: &'static str = "pptx";
     const FORMAT_ID: FormatId = FormatId::new("elide.document.pptx");
+    const SURFACES: &'static [ContentClass] = &[
+        ContentClass::Properties,
+        ContentClass::Comment,
+        ContentClass::AltText,
+    ];
 }
 
 impl OoxmlCodec for PptxCodec {

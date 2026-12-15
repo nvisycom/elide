@@ -1,65 +1,62 @@
-//! [`DocPropsStream`]: an OOXML document-property part (`docProps/core.xml`,
-//! `docProps/app.xml`, `docProps/custom.xml`) as the [`Metadata`] modality,
-//! shared by docx, pptx, and xlsx.
+//! [`DocProps`]: an OOXML package's document-property parts.
 //!
-//! When metadata is treated as content, every OOXML package surfaces its
-//! property parts as metadata streams beside its body. Each stream yields one
-//! chunk per property field, labelled with what it is (an author, a timestamp,
-//! a company), applies each redaction to the field's value via [`write_at`]
-//! (the whole value, or the part a span narrows to), and rewrites the property
-//! XML with the edited fields, a field left blank removed, which the owning
-//! package's document writes back.
+//! The parts (`docProps/core.xml`, `docProps/app.xml`, `docProps/custom.xml`)
+//! are each a text stream of class [`Properties`], shared by docx, pptx, and
+//! xlsx.
 //!
-//! [`Metadata`]: elide_core::modality::metadata::Metadata
-//! [`write_at`]: elide_core::modality::DataWriter::write_at
-
-use std::collections::BTreeMap;
+//! When the properties are kept, every OOXML package surfaces each property
+//! part as a stream beside its body: one segment per field, named by its key
+//! (`dc:creator`, `TitlesOfParts/0`, `property/2`) and labelled with what it is
+//! (an author, a timestamp, a company). Redaction edits the field values in
+//! place; encode rewrites the property XML with the fields it changed, a field
+//! redacted to nothing removed, which the owning package's document writes
+//! back.
+//!
+//! [`Properties`]: ContentClass::Properties
 
 use bytes::Bytes;
-use elide_codec::metadata::MetadataFields;
-use elide_codec::{FlaggedItem, LocalId, Stream, StreamMut};
-use elide_core::modality::metadata::{Metadata, MetadataData, MetadataLocation};
-use elide_core::modality::{Chunk, DataReader, DataWriter};
-use elide_core::redaction::{HiddenContentPolicy, Redactions};
-use elide_core::{Component, Result};
+use elide_codec::extract::{Field, FieldStream};
+use elide_codec::{FormatId, LocalId, StreamMut};
+use elide_core::content::ContentClass;
+use elide_core::modality::text::Text;
+use hipstr::HipStr;
 
 use crate::codec::local_id;
 use crate::opc::{PartPath, PartReplacement, props};
 
-/// A package's document-property parts, each a metadata stream keyed by the
-/// part it was read from. Shared by every OOXML document (docx, pptx, xlsx).
-#[derive(Debug, Default)]
+/// A package's document-property parts, each a stream of its fields keyed by
+/// the part it was read from. Shared by every OOXML document (docx, pptx,
+/// xlsx).
+#[derive(Default)]
 pub(crate) struct DocProps {
-    /// Each property part the package carries, with its stream, in
-    /// [`props::SURFACED_PARTS`] order.
-    parts: Vec<(PartPath, DocPropsStream)>,
+    /// Each property part the package carries, in [`props::SURFACED_PARTS`]
+    /// order.
+    parts: Vec<PropertyPart>,
+}
+
+/// One property part: its XML as read, and a stream of its fields.
+struct PropertyPart {
+    path: PartPath,
+    /// The part's XML as read, which a rewrite starts from: a custom property
+    /// is keyed by its position here.
+    xml: Bytes,
+    /// One segment per field, named and written back by its key.
+    fields: FieldStream<String>,
 }
 
 impl DocProps {
-    /// The property parts a package carries when `policy` treats metadata as
-    /// content (scanned or flagged), read through its `part_bytes` accessor;
-    /// none when it keeps only the essential metadata.
-    pub(crate) fn under(
-        policy: HiddenContentPolicy,
-        part_bytes: impl FnMut(&str) -> Option<Bytes>,
+    /// The property parts a sanitized package of the format `format_id`
+    /// carries, read through its `part_bytes` accessor: none when the policy
+    /// strips them, as the sanitizing removed them.
+    pub(crate) fn read(
+        format_id: FormatId,
+        mut part_bytes: impl FnMut(&str) -> Option<Bytes>,
     ) -> Self {
-        if policy.metadata.treats_as_content() {
-            Self::read(part_bytes)
-        } else {
-            Self::default()
-        }
-    }
-
-    /// The property parts a package carries, read through its `part_bytes`
-    /// accessor. A part the package lacks is skipped.
-    fn read(mut part_bytes: impl FnMut(&str) -> Option<Bytes>) -> Self {
         let parts = props::SURFACED_PARTS
             .iter()
             .filter_map(|path| {
-                Some((
-                    PartPath::from(*path),
-                    DocPropsStream::new(part_bytes(path)?),
-                ))
+                let xml = part_bytes(path)?;
+                Some(PropertyPart::new(PartPath::from(*path), xml, format_id))
             })
             .collect();
         Self { parts }
@@ -67,9 +64,12 @@ impl DocProps {
 
     /// Lend each property stream, with its id: the path of its part.
     pub(crate) fn streams(&mut self) -> impl Iterator<Item = (LocalId, StreamMut<'_>)> {
-        self.parts
-            .iter_mut()
-            .map(|(path, stream)| (local_id(path), StreamMut::new::<Metadata, _>(stream)))
+        self.parts.iter_mut().map(|part| {
+            (
+                local_id(&part.path),
+                StreamMut::new::<Text, _>(&mut part.fields),
+            )
+        })
     }
 
     /// Each property part's (possibly redacted) XML, as a replacement for the
@@ -77,128 +77,130 @@ impl DocProps {
     pub(crate) fn replacements(&self) -> Vec<PartReplacement> {
         self.parts
             .iter()
-            .map(|(path, stream)| PartReplacement::new(path.clone(), stream.xml.clone()))
+            .map(|part| PartReplacement::new(part.path.clone(), part.xml()))
             .collect()
     }
 }
 
-/// Stream for an OOXML property part: yields its labelled fields and rewrites
-/// the property XML as each batch of redactions edits them.
-#[derive(Debug, Component)]
-#[component(name = "elide.office.docprops")]
-pub(crate) struct DocPropsStream {
-    /// The property part's XML bytes as read, which every rewrite starts from:
-    /// a custom property is keyed by its position here, and one dropped by a
-    /// rewrite would shift those after it.
-    original: Bytes,
-    /// Each field's value as edited so far, by key, the latest batch's winning.
-    edits: BTreeMap<String, String>,
-    /// The property part's XML bytes, as edited so far.
-    xml: Bytes,
-    /// Every field, parsed once at decode and kept in document order.
-    fields: MetadataFields,
-}
+impl PropertyPart {
+    /// The part at `path` holding `xml`, its fields read once into a stream
+    /// named after the format `format_id`.
+    fn new(path: PartPath, xml: Bytes, format_id: FormatId) -> Self {
+        let fields = props::fields(&xml).into_iter().map(|field| Field {
+            id: HipStr::from(field.key.clone()),
+            key: field.key,
+            value: field.value,
+            label: Some(field.label),
+        });
+        let fields = FieldStream::new(format_id, ContentClass::Properties, fields);
+        Self { path, xml, fields }
+    }
 
-impl DocPropsStream {
-    /// Wrap a property part's XML, reading its fields once.
-    pub(crate) fn new(xml: Bytes) -> Self {
-        let fields = props::fields(&xml)
-            .into_iter()
-            .map(|field| MetadataData::new(field.key, field.value, field.label))
-            .collect();
-        Self {
-            original: xml.clone(),
-            edits: BTreeMap::new(),
-            xml,
-            fields: MetadataFields::new(fields),
+    /// The part's XML with every field redaction changed written back; the XML
+    /// as read when none changed.
+    fn xml(&self) -> Bytes {
+        let edits = self.fields.edits();
+        if edits.is_empty() {
+            return self.xml.clone();
         }
-    }
-}
-
-impl Stream<Metadata> for DocPropsStream {
-    fn chunks(&self) -> Result<Vec<Chunk<Metadata>>> {
-        Ok(self.fields.chunks())
-    }
-
-    fn flagged(&self) -> Result<Vec<FlaggedItem<Metadata>>> {
-        Ok(self.fields.flagged())
-    }
-}
-
-impl DataReader<Metadata> for DocPropsStream {
-    async fn read_at(&self, location: &MetadataLocation) -> Result<MetadataData> {
-        self.fields.read_at(location)
-    }
-}
-
-impl DataWriter<Metadata> for DocPropsStream {
-    async fn write_at(&mut self, redactions: Redactions<Metadata>) -> Result<()> {
-        self.edits.extend(self.fields.redact(redactions)?);
-        let edits: Vec<(&str, &str)> = self
-            .edits
+        let edits: Vec<(&str, &str)> = edits
             .iter()
             .map(|(key, value)| (key.as_str(), value.as_str()))
             .collect();
-        self.xml = props::rewrite(&self.original, &edits);
-        Ok(())
+        props::rewrite(&self.xml, &edits)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use elide_codec::Stream;
     use elide_core::entity::{LabelRef, builtins};
-    use elide_core::modality::text::TextReplacement;
+    use elide_core::modality::DataWriter;
+    use elide_core::modality::text::{TextLocation, TextReplacement};
+    use elide_core::redaction::Redactions;
 
     use super::*;
 
+    const FORMAT: FormatId = FormatId::new("elide.office.test");
+
     const CORE: &[u8] = br#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Jane Roe</dc:creator><dc:title>Quarterly plan</dc:title><cp:keywords>acquisition</cp:keywords></cp:coreProperties>"#;
 
+    fn part(xml: &'static [u8]) -> PropertyPart {
+        PropertyPart::new(
+            PartPath::from("docProps/core.xml"),
+            Bytes::from_static(xml),
+            FORMAT,
+        )
+    }
+
+    /// Where the field `id` reads in `part`'s stream, whole.
+    fn field(part: &PropertyPart, id: &str) -> TextLocation {
+        part.fields
+            .chunks()
+            .unwrap()
+            .into_iter()
+            .find(|chunk| chunk.id.as_deref() == Some(id))
+            .map(|chunk| chunk.location)
+            .expect(id)
+    }
+
     #[test]
-    fn each_field_carries_what_its_schema_says_it_is() {
-        let stream = DocPropsStream::new(Bytes::from_static(CORE));
-        let label = |key: &str| {
-            stream
-                .chunks()
-                .unwrap()
-                .into_iter()
-                .find(|chunk| chunk.data.key == key)
-                .map(|chunk| chunk.data.label)
+    fn each_field_is_a_segment_named_and_labelled_by_what_it_is() {
+        let part = part(CORE);
+        assert_eq!(part.fields.class(), ContentClass::Properties);
+        let segments: Vec<(Option<String>, String, Option<LabelRef>)> = part
+            .fields
+            .chunks()
+            .unwrap()
+            .into_iter()
+            .map(|chunk| {
+                let id = chunk.id.as_deref().map(str::to_owned);
+                (id, chunk.data.as_str().to_owned(), chunk.label)
+            })
+            .collect();
+        let field = |id: &str, value: &str, label: LabelRef| {
+            (Some(id.to_owned()), value.to_owned(), Some(label))
         };
+        let content = builtins::COMMUNICATIONS_CONTENT.to_ref();
         assert_eq!(
-            label("creator"),
-            Some(LabelRef::from(&*builtins::PERSON_NAME))
-        );
-        assert_eq!(
-            label("title"),
-            Some(LabelRef::from(&*builtins::COMMUNICATIONS_CONTENT))
-        );
-        assert_eq!(
-            label("keywords"),
-            Some(LabelRef::from(&*builtins::COMMUNICATIONS_CONTENT))
+            segments,
+            [
+                field("dc:creator", "Jane Roe", builtins::PERSON_NAME.to_ref()),
+                field("dc:title", "Quarterly plan", content.clone()),
+                field("cp:keywords", "acquisition", content),
+            ]
         );
     }
 
+    #[test]
+    fn an_unredacted_part_is_written_back_as_read() {
+        assert_eq!(part(CORE).xml(), Bytes::from_static(CORE));
+    }
+
     #[tokio::test]
-    async fn write_at_removes_and_overwrites_fields() {
-        let mut stream = DocPropsStream::new(Bytes::from_static(CORE));
-        stream
+    async fn a_field_redacted_to_nothing_is_removed_and_another_overwritten() {
+        let mut part = part(CORE);
+        let creator = field(&part, "dc:creator");
+        let title = field(&part, "dc:title");
+        part.fields
             .write_at(Redactions::from([
-                (
-                    MetadataLocation::new("creator"),
-                    TextReplacement::replaced("[REDACTED]"),
-                ),
-                (MetadataLocation::new("title"), TextReplacement::Removed),
+                (creator, TextReplacement::replaced("[REDACTED]")),
+                (title, TextReplacement::Removed),
             ]))
             .await
             .unwrap();
-        let xml = stream.xml.clone();
-        let fields = props::fields(&xml);
+        let xml = part.xml();
+        let text = std::str::from_utf8(&xml).unwrap();
         assert!(
-            fields
-                .iter()
-                .any(|field| field.key == "creator" && field.value == "[REDACTED]")
+            text.contains("<dc:creator>[REDACTED]</dc:creator>"),
+            "{text}"
         );
-        assert!(!fields.iter().any(|field| field.key == "title"));
+        assert!(!text.contains("title"), "{text}");
+        let ids: Vec<String> = props::fields(&xml)
+            .into_iter()
+            .map(|field| field.key)
+            .collect();
+        assert_eq!(ids, ["dc:creator", "cp:keywords"]);
     }
 
     /// A custom property is keyed by its position when the part is read; one
@@ -206,22 +208,21 @@ mod tests {
     #[tokio::test]
     async fn a_later_batch_edits_the_property_it_was_read_as() {
         const CUSTOM: &[u8] = br#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="Client"><vt:lpwstr>Acme</vt:lpwstr></property><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="3" name="Owner"><vt:lpwstr>Jane Roe</vt:lpwstr></property><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="4" name="City"><vt:lpwstr>Kyiv</vt:lpwstr></property></Properties>"#;
-        let mut stream = DocPropsStream::new(Bytes::from_static(CUSTOM));
-        stream
-            .write_at(Redactions::from([(
-                MetadataLocation::new("property/0"),
-                TextReplacement::Removed,
-            )]))
+        let mut part = part(CUSTOM);
+        let first = field(&part, "property/0");
+        part.fields
+            .write_at(Redactions::from([(first, TextReplacement::Removed)]))
             .await
             .unwrap();
-        stream
+        let second = field(&part, "property/1");
+        part.fields
             .write_at(Redactions::from([(
-                MetadataLocation::new("property/1"),
+                second,
                 TextReplacement::replaced("[NAME]"),
             )]))
             .await
             .unwrap();
-        let xml = stream.xml.clone();
+        let xml = part.xml();
         let text = std::str::from_utf8(&xml).unwrap();
         assert!(
             !text.contains("Acme") && !text.contains("Jane Roe"),

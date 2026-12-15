@@ -1,5 +1,6 @@
-//! [`CellCoord`]: a cell's zero-based row and column, parsed from an A1-style
-//! cell reference (`B2`, `AA10`).
+//! [`CellCoord`]: a cell's zero-based row and column.
+//!
+//! It is parsed from an A1-style cell reference (`B2`, `AA10`).
 
 use std::str::FromStr;
 

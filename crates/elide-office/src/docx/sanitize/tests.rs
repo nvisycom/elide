@@ -1,10 +1,10 @@
-use elide_core::redaction::{Disposition, HiddenContent, HiddenContentPolicy};
+use elide_core::content::{ContentClass, EffectiveContentPolicy};
 
 use super::*;
 use crate::fixtures::{pack_typed, read_text_part};
-use crate::opc::Replacement;
 use crate::opc::check::check;
 use crate::opc::sanitize::{Sanitized, sanitize};
+use crate::opc::{Replacement, keeping};
 use crate::text_package::OoxmlPackage;
 
 /// The content type of a Word document's body.
@@ -49,7 +49,7 @@ fn pictures_and_svg_images_are_kept() {
     let Sanitized {
         bytes: out,
         stripped,
-    } = sanitize(&package, HiddenContentPolicy::default(), &WordFormat).unwrap();
+    } = sanitize(&package, EffectiveContentPolicy::strip_all(), &WordFormat).unwrap();
     let out = out.unwrap_or(package);
     let document = read_text_part(&out, "word/document.xml");
     assert!(
@@ -64,10 +64,10 @@ fn pictures_and_svg_images_are_kept() {
     assert!(
         stripped
             .iter()
-            .all(|entry| entry.content != HiddenContent::ApplicationData),
+            .all(|entry| entry.class != ContentClass::ApplicationData),
         "{stripped:?}"
     );
-    check(&out, HiddenContentPolicy::default(), &WordFormat).unwrap();
+    check(&out, EffectiveContentPolicy::strip_all(), &WordFormat).unwrap();
 }
 
 #[test]
@@ -86,11 +86,7 @@ fn a_redacted_bookmark_is_fitted_and_its_hyperlinks_follow() {
         .expect("the bookmark name is surfaced");
     let out = package
         .rewrite_with_parts(
-            &[Replacement {
-                part: block.part.clone(),
-                span: block.span,
-                text: "[PERSON]".into(),
-            }],
+            &[Replacement::new(block.part.clone(), block.span, "[PERSON]")],
             &[],
         )
         .unwrap();
@@ -99,38 +95,49 @@ fn a_redacted_bookmark_is_fitted_and_its_hyperlinks_follow() {
     assert!(body.contains(r#"w:anchor="PERSON_""#), "{body}");
 }
 
+/// Alternative text and form-field labels are visible content: kept under a
+/// policy that strips every hidden class, and read as what they are.
 #[test]
-fn hidden_labels_and_alternative_text_are_stripped() {
+fn alternative_text_and_form_labels_are_kept_and_read_as_what_they_are() {
     let Sanitized {
         bytes: out,
         stripped,
-    } = sanitize(&document(), HiddenContentPolicy::default(), &WordFormat).unwrap();
+    } = sanitize(
+        &document(),
+        EffectiveContentPolicy::strip_all(),
+        &WordFormat,
+    )
+    .unwrap();
     let out = out.unwrap();
-    let body = read_text_part(&out, "word/document.xml");
-    for hidden in [
-        "photo.jpg",
-        "Jane's page",
-        "Patient",
-        "patient-name",
-        "Salaries",
+    assert!(
+        stripped.iter().all(|entry| !entry.class.is_visible()),
+        "{stripped:?}"
+    );
+    check(&out, EffectiveContentPolicy::strip_all(), &WordFormat).unwrap();
+    let blocks: Vec<(String, Option<Holds>)> = OoxmlPackage::<WordFormat>::open(&out)
+        .unwrap()
+        .extract()
+        .blocks
+        .into_iter()
+        .map(|block| (block.text.to_string(), block.holds))
+        .collect();
+    for (text, holds) in [
+        (r"C:\Users\jane\photo.jpg", Holds::AltText),
+        ("Jane's page", Holds::AltText),
+        ("Salaries of Jane Roe", Holds::AltText),
+        ("Patient", Holds::FormField),
+        ("patient-name", Holds::FormField),
     ] {
-        assert!(!body.contains(hidden), "{hidden} in {body}");
+        assert!(
+            blocks.contains(&(text.to_owned(), Some(holds))),
+            "{text}: {blocks:?}"
+        );
     }
-    let count = |content| {
-        stripped
-            .iter()
-            .filter(|entry| entry.content == content)
-            .map(|entry| entry.count)
-            .sum::<usize>()
-    };
-    assert_eq!(count(HiddenContent::AlternativeText), 3);
-    assert_eq!(count(HiddenContent::FormField), 2);
-    check(&out, HiddenContentPolicy::default(), &WordFormat).unwrap();
 }
 
 #[test]
-fn redacted_collaboration_surfaces_its_authors_and_drops_its_dates() {
-    let policy = HiddenContentPolicy::default().with_collaboration(Disposition::ScanAsContent);
+fn kept_collaboration_surfaces_its_authors_and_drops_its_dates() {
+    let policy = keeping(&[ContentClass::Comment, ContentClass::Revision]);
     let Sanitized { bytes: out, .. } = sanitize(&document(), policy, &WordFormat).unwrap();
     let out = out.unwrap();
     for name in ["word/document.xml", "word/comments.xml"] {
@@ -161,7 +168,7 @@ fn strict_revisions_are_resolved() {
         r#"<?xml version="1.0"?><w:document xmlns:w="{STRICT_W}"><w:body><w:p><w:r><w:t>kept</w:t></w:r><w:del w:id="1" w:author="Jane Roe" w:date="2024-01-02T03:04:05Z"><w:r><w:delText>deleted</w:delText></w:r></w:del><w:ins w:id="2" w:author="Jane Roe"><w:r><w:t>added</w:t></w:r></w:ins><w:commentRangeStart w:id="0"/></w:p></w:body></w:document>"#
     );
     let package = pack_typed(&[("word/document.xml", DOCUMENT, body.as_bytes())]);
-    let policy = HiddenContentPolicy::default();
+    let policy = EffectiveContentPolicy::strip_all();
     let Sanitized { bytes: out, .. } = sanitize(&package, policy, &WordFormat).unwrap();
     let out = out.unwrap();
     let body = read_text_part(&out, "word/document.xml");
@@ -183,7 +190,7 @@ fn a_deleted_table_row_or_cell_goes_whole() {
             r#"<?xml version="1.0"?><w:document xmlns:w="{namespace}"><w:body><w:tbl><w:tr><w:trPr><w:del {del}/></w:trPr><w:tc><w:p><w:r><w:t>deleted row</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:trPr><w:ins {del}/></w:trPr><w:tc><w:tcPr><w:cellDel {del}/></w:tcPr><w:p><w:r><w:t>deleted cell</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>kept cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/></w:body></w:document>"#
         );
         let package = pack_typed(&[("word/document.xml", DOCUMENT, body.as_bytes())]);
-        let policy = HiddenContentPolicy::default();
+        let policy = EffectiveContentPolicy::strip_all();
         let Sanitized { bytes: out, .. } = sanitize(&package, policy, &WordFormat).unwrap();
         let out = out.unwrap();
         let body = read_text_part(&out, "word/document.xml");
@@ -216,7 +223,7 @@ fn a_property_part_off_its_usual_path_goes() {
         ("docProps/core.xml", core_type, core),
         ("metadata/core.xml", core_type, core),
     ]);
-    let policy = HiddenContentPolicy::default().with_metadata(Disposition::ScanAsContent);
+    let policy = keeping(&[ContentClass::Properties]);
     let Sanitized {
         bytes: out,
         stripped,
@@ -226,9 +233,7 @@ fn a_property_part_off_its_usual_path_goes() {
     assert!(!names.iter().any(|n| n == "metadata/core.xml"), "{names:?}");
     assert!(names.iter().any(|n| n == "docProps/core.xml"), "{names:?}");
     assert!(
-        stripped
-            .iter()
-            .any(|e| e.content == HiddenContent::Properties),
+        stripped.iter().any(|e| e.class == ContentClass::Properties),
         "{stripped:?}"
     );
     check(&out, policy, &WordFormat).unwrap();
@@ -242,7 +247,7 @@ fn an_accepted_insertion_hands_its_namespaces_to_its_children() {
         r#"<?xml version="1.0"?><w:document xmlns:w="{STRICT_W}"><w:body><w:p><w:ins w:id="2" xmlns:s="{STRICT_W}"><s:r><s:t>added</s:t></s:r><s:r xmlns:s="{STRICT_W}"><s:t>again</s:t></s:r></w:ins><w:r><w:t>kept</w:t></w:r></w:p></w:body></w:document>"#
     );
     let package = pack_typed(&[("word/document.xml", DOCUMENT, body.as_bytes())]);
-    let policy = HiddenContentPolicy::default();
+    let policy = EffectiveContentPolicy::strip_all();
     let Sanitized { bytes: out, .. } = sanitize(&package, policy, &WordFormat).unwrap();
     let out = out.unwrap();
     let body = read_text_part(&out, "word/document.xml");
@@ -268,7 +273,7 @@ fn a_strict_external_hyperlink_is_kept() {
         ("word/document.xml", DOCUMENT, body.as_bytes()),
         ("word/_rels/document.xml.rels", "", rels.as_bytes()),
     ]);
-    let policy = HiddenContentPolicy::default();
+    let policy = EffectiveContentPolicy::strip_all();
     let Sanitized {
         bytes: out,
         stripped,
@@ -283,14 +288,14 @@ fn a_strict_external_hyperlink_is_kept() {
     assert!(
         stripped
             .iter()
-            .all(|entry| entry.content != HiddenContent::Link),
+            .all(|entry| entry.class != ContentClass::Link),
         "{stripped:?}"
     );
     check(&out, policy, &WordFormat).unwrap();
 }
 
 #[test]
-fn collaboration_blocks_are_flagged_by_what_they_are() {
+fn collaboration_blocks_are_classed_and_labelled_by_what_they_are() {
     let body = format!(
         r#"<?xml version="1.0"?><w:document xmlns:w="{W}"><w:body><w:p><w:r><w:t>kept</w:t></w:r><w:del w:id="2" w:author="Jane Roe"><w:r><w:delText>gone</w:delText></w:r></w:del></w:p></w:body></w:document>"#
     );
@@ -302,30 +307,41 @@ fn collaboration_blocks_are_flagged_by_what_they_are() {
         ("word/comments.xml", COMMENTS, comments.as_bytes()),
     ]);
     let package = OoxmlPackage::<WordFormat>::open(&package).unwrap();
-    let flags: Vec<(String, Option<String>)> = package
+    let blocks: Vec<(String, Option<Holds>)> = package
         .extract()
         .blocks
         .into_iter()
-        .map(|block| {
-            let label = block.flag.map(|flag| flag.label.as_str().to_owned());
-            (block.text.to_string(), label)
-        })
+        .map(|block| (block.text.to_string(), block.holds))
         .collect();
-    let flag = |text: &str| {
-        flags
+    let holds = |text: &str| {
+        blocks
             .iter()
             .find(|(block, _)| block == text)
-            .unwrap_or_else(|| panic!("{text} not in {flags:?}"))
+            .unwrap_or_else(|| panic!("{text} not in {blocks:?}"))
             .1
-            .clone()
     };
-    assert_eq!(flag("kept"), None);
-    assert_eq!(flag("gone").as_deref(), Some("communications_content"));
-    assert_eq!(
-        flag("check this").as_deref(),
-        Some("communications_content")
+    assert_eq!(holds("kept"), None);
+    assert_eq!(holds("gone"), Some(Holds::DeletedText));
+    assert_eq!(holds("Jane Roe"), Some(Holds::ChangeAuthor));
+    assert_eq!(holds("check this"), Some(Holds::CommentText));
+    assert_eq!(holds("John Doe"), Some(Holds::CommentAuthor));
+    assert_eq!(holds("JD"), Some(Holds::CommentAuthor));
+}
+
+/// Stripped comments take their anchors as a redaction removing a comment
+/// does: the run of a reference alone goes whole, and a run sharing its
+/// reference with text keeps the text.
+#[test]
+fn stripped_comments_take_their_reference_runs() {
+    let body = format!(
+        r#"<?xml version="1.0"?><w:document xmlns:w="{W}"><w:body><w:p><w:commentRangeStart w:id="0"/><w:r><w:t>Approved</w:t><w:commentReference w:id="0"/></w:r><w:commentRangeEnd w:id="0"/><w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference w:id="1"/></w:r></w:p></w:body></w:document>"#
     );
-    for author in ["Jane Roe", "John Doe", "JD"] {
-        assert_eq!(flag(author).as_deref(), Some("person_name"), "{author}");
-    }
+    let package = pack_typed(&[("word/document.xml", DOCUMENT, body.as_bytes())]);
+    let Sanitized { bytes: out, .. } =
+        sanitize(&package, EffectiveContentPolicy::strip_all(), &WordFormat).unwrap();
+    let body = read_text_part(&out.unwrap(), "word/document.xml");
+    assert!(
+        body.contains("<w:p><w:r><w:t>Approved</w:t></w:r></w:p>"),
+        "{body}"
+    );
 }

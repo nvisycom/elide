@@ -1,10 +1,8 @@
-//! Plain-text loader: validates raw text, strips the terminal control sequences
-//! in it, and parses the rest into a [`TxtHandler`].
+//! Plain-text loader: raw text, its terminal control sequences stripped, into
+//! a [`TxtHandler`].
 
 use elide_codec::content::ContentData;
-use elide_codec::{Decoded, DocumentLoader};
 use elide_core::Result;
-use elide_core::redaction::HiddenContentPolicy;
 
 use super::TxtHandler;
 use crate::control;
@@ -28,21 +26,15 @@ impl TxtLoader {
     }
 }
 
-impl DocumentLoader for TxtLoader {
-    /// Terminal control sequences are always stripped: they are undisplayed
-    /// content, which no policy chooses for.
-    async fn decode(&self, content: ContentData, _policy: HiddenContentPolicy) -> Result<Decoded> {
-        Ok(self.load(content)?.into_decoded())
-    }
-}
+crate::loaded::decode_loaded!(TxtLoader);
 
 #[cfg(test)]
 mod tests {
     use bytes::Bytes;
     use elide_codec::Stream;
+    use elide_core::content::ContentClass;
     use elide_core::modality::DataReader;
     use elide_core::modality::text::{SourceRef, TextLocation};
-    use elide_core::redaction::HiddenContent;
     use elide_core::{Component, ErrorKind};
 
     use super::*;
@@ -91,9 +83,9 @@ mod tests {
         assert_eq!(doc.text(), "call Jane Roe\n");
         let stripped: Vec<_> = stripped
             .iter()
-            .map(|entry| (entry.content, entry.count))
+            .map(|entry| (entry.class, entry.count))
             .collect();
-        assert_eq!(stripped, [(HiddenContent::Undisplayed, 2)]);
+        assert_eq!(stripped, [(ContentClass::Undisplayed, 2)]);
         Ok(())
     }
 

@@ -8,8 +8,8 @@ use elide_codec::extract::OffsetMap;
 use elide_codec::{Decoded, Encode, Stream, StrippedContent};
 #[cfg(any(feature = "txt", feature = "json"))]
 use elide_core::Result;
+use elide_core::content::ContentClass;
 use elide_core::modality::Modality;
-use elide_core::redaction::HiddenContent;
 
 /// `handler`'s content as its leaf document encodes it, in UTF-8.
 #[cfg(test)]
@@ -55,7 +55,7 @@ impl ReadText {
 /// [`Undisplayed`] content.
 ///
 /// [`control`]: crate::control
-/// [`Undisplayed`]: HiddenContent::Undisplayed
+/// [`Undisplayed`]: ContentClass::Undisplayed
 #[derive(Debug)]
 pub(crate) struct Loaded<H> {
     /// The handler over what stayed.
@@ -71,7 +71,7 @@ impl<H> Loaded<H> {
     /// of control sequences.
     pub(crate) fn new(handler: H, removed: usize, charset: Charset) -> Self {
         let mut stripped = StrippedContent::new();
-        stripped.record(HiddenContent::Undisplayed, None, removed);
+        stripped.record(ContentClass::Undisplayed, None, removed);
         Self {
             handler,
             stripped,
@@ -90,3 +90,27 @@ impl<H> Loaded<H> {
             .with_charset(self.charset)
     }
 }
+
+/// Implement [`DocumentLoader`] for `$loader`, whose `load` reads a [`Loaded`].
+///
+/// Terminal control sequences are always stripped, recorded as
+/// [`Undisplayed`]: the format surfaces nothing but the body, so the stripping
+/// is unconditional, as its effective policy always says.
+///
+/// [`DocumentLoader`]: elide_codec::DocumentLoader
+/// [`Undisplayed`]: ContentClass::Undisplayed
+macro_rules! decode_loaded {
+    ($loader:ty) => {
+        impl elide_codec::DocumentLoader for $loader {
+            async fn decode(
+                &self,
+                content: elide_codec::content::ContentData,
+                _policy: elide_core::content::EffectiveContentPolicy,
+            ) -> elide_core::Result<elide_codec::Decoded> {
+                Ok(self.load(content)?.into_decoded())
+            }
+        }
+    };
+}
+
+pub(crate) use decode_loaded;

@@ -6,7 +6,7 @@
 //! structural punctuation are not items; they stay in the source. Object keys
 //! are surfaced as context hints on the values they label.
 
-use elide_codec::extract::{OffsetMap, OffsetRun, Passage};
+use elide_codec::extract::{OffsetMap, OffsetRun};
 use elide_codec::string::ContextWords;
 use elide_core::modality::ResolvedHint;
 use elide_core::modality::text::{SourceRef, Text, TextData, TextLocation};
@@ -211,7 +211,7 @@ impl<'a> ItemParser<'a> {
                         quoted: true,
                         read: value.clone(),
                     };
-                    return Ok(item(span, value));
+                    return Ok(JsonItem::new(span, value));
                 }
                 Some(b'\\') => {
                     literal.end(&mut runs, at, value.len());
@@ -271,7 +271,7 @@ impl<'a> ItemParser<'a> {
             quoted: false,
             read: literal.to_owned(),
         };
-        Ok(item(span, literal.to_owned()))
+        Ok(JsonItem::new(span, literal.to_owned()))
     }
 }
 
@@ -292,17 +292,6 @@ impl Literal {
         if self.source < source {
             runs.push(OffsetRun::identity(self.value..value, self.source..source));
         }
-    }
-}
-
-/// A JSON item over `span` reading `value`: its own passage, unhinted.
-fn item(span: JsonSpan, value: String) -> JsonItem {
-    JsonItem {
-        address: span,
-        value,
-        hints: Vec::new(),
-        passage: Passage::Start,
-        flag: None,
     }
 }
 

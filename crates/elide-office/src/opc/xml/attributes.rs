@@ -1,22 +1,27 @@
-//! [`TextAttribute`]: an attribute whose value is text a person wrote, which
-//! element extraction (reading text nodes) never sees.
+//! [`TextAttribute`]: an attribute whose value is text a person wrote.
 //!
-//! A format names its text attributes in two closed lists. A visible one (a
-//! sheet name, a dropdown entry) or one the policy keeps (a comment's author
-//! under [`ScanAsContent`]) is surfaced for detection like element text,
-//! through the format's [`PartClassifier::text_attributes`]. A hidden one
-//! (alternative text, a tooltip) is stripped by [`HiddenAttributes`] and
-//! recorded.
+//! Element extraction (reading text nodes) never sees such a value.
 //!
-//! [`ScanAsContent`]: elide_core::redaction::Disposition::ScanAsContent
+//! A format names its text attributes in two closed lists. One whose content
+//! is kept (a sheet name, a dropdown entry, alternative text, a comment's
+//! author while comments are kept) is surfaced for detection like element
+//! text, through the format's [`PartClassifier::text_attributes`] and the
+//! shared [`ALT_TEXT`], each saying what it [`Holds`] when that is not the
+//! body. One that cannot be redacted in place (a date) is stripped by
+//! [`HiddenAttributes`] and recorded.
+//!
+//! What element text holds, when it is more than the body, is named in one
+//! table too: each [`HoldingElement`], by namespace and local name, with the
+//! unit of hidden content it stands for, if any, which goes whole when what it
+//! says is redacted away.
+//!
 //! [`PartClassifier::text_attributes`]: crate::opc::PartClassifier::text_attributes
 
-use elide_codec::extract::ItemFlag;
-use elide_core::entity::builtins;
-use elide_core::redaction::{HiddenContent, HiddenContentKind};
+use elide_core::content::ContentClass;
+use elide_core::entity::{LabelRef, builtins};
 
 use crate::opc::xml::edit::{Attribute, Local, Name, Rules};
-use crate::opc::xml::ns::{VML, VML_OFFICE};
+use crate::opc::xml::ns::{P, P188, THREADED, VML, VML_OFFICE, W, X};
 
 /// The namespace a [`TextAttribute`] part matches.
 #[derive(Debug, Clone, Copy)]
@@ -45,9 +50,8 @@ impl Ns {
 pub(crate) struct TextAttribute {
     pub(crate) element: (Ns, Local),
     pub(crate) attribute: (Ns, &'static str),
-    /// The collaboration item the value is, for an attribute of a comment or a
-    /// tracked change.
-    pub(crate) collaboration: Option<Collaboration>,
+    /// What the value is, when it is not the body.
+    pub(crate) holds: Option<Holds>,
 }
 
 impl TextAttribute {
@@ -56,7 +60,7 @@ impl TextAttribute {
         Self {
             element,
             attribute,
-            collaboration: None,
+            holds: None,
         }
     }
 
@@ -69,9 +73,9 @@ impl TextAttribute {
         )
     }
 
-    /// This attribute, its value the collaboration item `collaboration`.
-    pub(crate) const fn of(mut self, collaboration: Collaboration) -> Self {
-        self.collaboration = Some(collaboration);
+    /// This attribute, its value what `holds` says.
+    pub(crate) const fn of(mut self, holds: Holds) -> Self {
+        self.holds = Some(holds);
         self
     }
 
@@ -86,25 +90,117 @@ impl TextAttribute {
     }
 }
 
-/// The collaboration item a span of a part holds.
+/// What a span of a part holds, when its format knows it is more than the
+/// document's body: its [`class`] and, when the whole span is one thing, its
+/// [`label`].
+///
+/// [`class`]: Self::class
+/// [`label`]: Self::label
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Collaboration {
-    /// What a comment or a tracked deletion says.
-    Text,
-    /// Who wrote a comment or made a change.
-    Author,
+pub(crate) enum Holds {
+    /// What a comment says.
+    CommentText,
+    /// Who wrote a comment.
+    CommentAuthor,
+    /// What a tracked deletion removed.
+    DeletedText,
+    /// Who made a tracked change.
+    ChangeAuthor,
+    /// A person's name in the body (who last changed a scenario).
+    PersonName,
+    /// Text presented in place of a picture or a table, or shown on hover.
+    AltText,
+    /// A form field's value, entries, or label.
+    FormField,
 }
 
-impl Collaboration {
-    /// The flag of an item holding this.
-    pub(crate) fn flag(self) -> ItemFlag {
+impl Holds {
+    /// The class of content the span is, `None` for the body.
+    pub(crate) fn class(self) -> Option<ContentClass> {
+        match self {
+            Self::CommentText | Self::CommentAuthor => Some(ContentClass::Comment),
+            Self::DeletedText | Self::ChangeAuthor => Some(ContentClass::Revision),
+            Self::PersonName => None,
+            Self::AltText => Some(ContentClass::AltText),
+            Self::FormField => Some(ContentClass::FormField),
+        }
+    }
+
+    /// What the whole span is, when its format knows.
+    pub(crate) fn label(self) -> Option<LabelRef> {
         let label = match self {
-            Self::Text => &builtins::COMMUNICATIONS_CONTENT,
-            Self::Author => &builtins::PERSON_NAME,
+            Self::CommentText | Self::DeletedText => &builtins::COMMUNICATIONS_CONTENT,
+            Self::CommentAuthor | Self::ChangeAuthor | Self::PersonName => &builtins::PERSON_NAME,
+            Self::AltText | Self::FormField => return None,
         };
-        ItemFlag::new(label.to_ref(), HiddenContentKind::Collaboration)
+        Some(label.to_ref())
     }
 }
+
+/// An element whose text is more than the body: what that text [`Holds`], and
+/// the [`UnitKind`] of unit the element stands for, if it is one.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct HoldingElement {
+    /// The element's namespace and local name.
+    pub(crate) name: (&'static str, &'static str),
+    pub(crate) holds: Holds,
+    pub(crate) unit: Option<UnitKind>,
+}
+
+/// A unit of hidden content, which goes whole when what it says is redacted
+/// away, by what else goes with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnitKind {
+    /// Nothing else: a tracked deletion, a presentation comment or reply.
+    Alone,
+    /// A Word comment's anchors in the stories, by its id.
+    WordComment,
+    /// A workbook comment's threaded comments and note shape, by its cell.
+    SheetComment,
+    /// A threaded comment's replies, by its id, and when it starts a thread,
+    /// the workbook comment mirroring it on its cell.
+    ThreadedComment,
+}
+
+impl HoldingElement {
+    const fn new(name: (&'static str, &'static str), holds: Holds) -> Self {
+        Self {
+            name,
+            holds,
+            unit: None,
+        }
+    }
+
+    const fn unit(mut self, kind: UnitKind) -> Self {
+        self.unit = Some(kind);
+        self
+    }
+
+    /// The element `local` in `namespace`, if its text is more than the body.
+    pub(crate) fn of(namespace: Option<&str>, local: &str) -> Option<&'static Self> {
+        let namespace = namespace?;
+        HOLDING_ELEMENTS
+            .iter()
+            .find(|element| element.name == (namespace, local))
+    }
+}
+
+/// The elements whose text is more than the body, in every format.
+const HOLDING_ELEMENTS: &[HoldingElement] = &[
+    HoldingElement::new((W, "del"), Holds::DeletedText).unit(UnitKind::Alone),
+    // The source of a move stays, emptied: it is paired with its destination by
+    // range marks that can span several sources, so taking one away would
+    // leave a half move.
+    HoldingElement::new((W, "moveFrom"), Holds::DeletedText),
+    HoldingElement::new((W, "comment"), Holds::CommentText).unit(UnitKind::WordComment),
+    HoldingElement::new((P, "cm"), Holds::CommentText).unit(UnitKind::Alone),
+    HoldingElement::new((P188, "cm"), Holds::CommentText).unit(UnitKind::Alone),
+    HoldingElement::new((P188, "reply"), Holds::CommentText).unit(UnitKind::Alone),
+    HoldingElement::new((X, "comment"), Holds::CommentText).unit(UnitKind::SheetComment),
+    HoldingElement::new((X, "author"), Holds::CommentAuthor),
+    HoldingElement::new((THREADED, "threadedComment"), Holds::CommentText)
+        .unit(UnitKind::ThreadedComment),
+];
 
 /// Element rules for the hidden attributes `attributes`, all of them the one
 /// item of hidden content `content`: each is removed from every element, or,
@@ -112,7 +208,7 @@ impl Collaboration {
 /// `value`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct HiddenAttributes {
-    content: HiddenContent,
+    content: ContentClass,
     attributes: &'static [TextAttribute],
     treatment: Treatment,
 }
@@ -128,10 +224,7 @@ enum Treatment {
 
 impl HiddenAttributes {
     /// Rules removing `attributes`, the hidden content `content`.
-    pub(crate) const fn strip(
-        content: HiddenContent,
-        attributes: &'static [TextAttribute],
-    ) -> Self {
+    pub(crate) const fn strip(content: ContentClass, attributes: &'static [TextAttribute]) -> Self {
         Self {
             content,
             attributes,
@@ -142,7 +235,7 @@ impl HiddenAttributes {
     /// Rules giving `attributes` the neutral `value`, the hidden content
     /// `content`.
     pub(crate) const fn neutralize(
-        content: HiddenContent,
+        content: ContentClass,
         attributes: &'static [TextAttribute],
         value: &'static str,
     ) -> Self {
@@ -162,7 +255,7 @@ impl HiddenAttributes {
 }
 
 impl Rules for HiddenAttributes {
-    fn content(&self) -> Option<HiddenContent> {
+    fn content(&self) -> Option<ContentClass> {
         Some(self.content)
     }
 
@@ -186,34 +279,27 @@ impl Rules for HiddenAttributes {
 /// it says nothing about when.
 pub(crate) const NEUTRAL_DATE: &str = "1970-01-01T00:00:00Z";
 
-/// Alternative text, in every format: the description and title of a drawing or
-/// picture, and a legacy VML shape's alternative text and title, which may hold
-/// the file name the picture was inserted from.
-pub(crate) const ALTERNATIVE_TEXT: HiddenAttributes = HiddenAttributes::strip(
-    HiddenContent::AlternativeText,
-    &[
-        TextAttribute::unqualified("docPr", "descr"),
-        TextAttribute::unqualified("docPr", "title"),
-        TextAttribute::unqualified("cNvPr", "descr"),
-        TextAttribute::unqualified("cNvPr", "title"),
-        TextAttribute::new((Ns::In(VML), Local::Any), (Ns::Unqualified, "alt")),
-        TextAttribute::new((Ns::In(VML), Local::Any), (Ns::Unqualified, "title")),
-        TextAttribute::new(
-            (Ns::In(VML), Local::Exact("imagedata")),
-            (Ns::In(VML_OFFICE), "title"),
-        ),
-    ],
-);
-
-/// Tooltips, in every format: the text a hyperlink shows on hover.
-pub(crate) const TOOLTIPS: HiddenAttributes = HiddenAttributes::strip(
-    HiddenContent::AlternativeText,
-    &[
-        TextAttribute::new((Ns::Any, Local::Exact("hyperlink")), (Ns::Any, "tooltip")),
-        TextAttribute::unqualified("hlinkClick", "tooltip"),
-        TextAttribute::unqualified("hlinkHover", "tooltip"),
-    ],
-);
+/// Alternative text, in every format, surfaced as what it is: the description
+/// and title of a drawing or picture, a legacy VML shape's alternative text and
+/// title (which may hold the file name the picture was inserted from), and the
+/// tooltip a hyperlink shows on hover.
+pub(crate) const ALT_TEXT: &[TextAttribute] = &[
+    TextAttribute::unqualified("docPr", "descr").of(Holds::AltText),
+    TextAttribute::unqualified("docPr", "title").of(Holds::AltText),
+    TextAttribute::unqualified("cNvPr", "descr").of(Holds::AltText),
+    TextAttribute::unqualified("cNvPr", "title").of(Holds::AltText),
+    TextAttribute::new((Ns::In(VML), Local::Any), (Ns::Unqualified, "alt")).of(Holds::AltText),
+    TextAttribute::new((Ns::In(VML), Local::Any), (Ns::Unqualified, "title")).of(Holds::AltText),
+    TextAttribute::new(
+        (Ns::In(VML), Local::Exact("imagedata")),
+        (Ns::In(VML_OFFICE), "title"),
+    )
+    .of(Holds::AltText),
+    TextAttribute::new((Ns::Any, Local::Exact("hyperlink")), (Ns::Any, "tooltip"))
+        .of(Holds::AltText),
+    TextAttribute::unqualified("hlinkClick", "tooltip").of(Holds::AltText),
+    TextAttribute::unqualified("hlinkHover", "tooltip").of(Holds::AltText),
+];
 
 #[cfg(test)]
 mod tests {
@@ -226,7 +312,7 @@ mod tests {
     fn strips_a_named_attribute_from_any_namespace() {
         let raw =
             r#"<p:cNvPr xmlns:p="urn:p" id="2" name="Picture 1" descr="C:\Users\jane\photo.jpg"/>"#;
-        let rules = HiddenAttributes::strip(HiddenContent::AlternativeText, DESCRIPTION);
+        let rules = HiddenAttributes::strip(ContentClass::AltText, DESCRIPTION);
         let edited = expect_edit(raw, &rules);
         assert_eq!(edited.count, 1);
         assert_eq!(
@@ -238,7 +324,7 @@ mod tests {
     #[test]
     fn a_neutralized_attribute_edits_once() {
         const CREATED: &[TextAttribute] = &[TextAttribute::unqualified("cm", "created")];
-        let rules = HiddenAttributes::neutralize(HiddenContent::Comment, CREATED, NEUTRAL_DATE);
+        let rules = HiddenAttributes::neutralize(ContentClass::Comment, CREATED, NEUTRAL_DATE);
         let raw = r#"<cm id="1" created="2024-05-06T07:08:09.123"/>"#;
         let edited = expect_edit(raw, &rules);
         assert_eq!(

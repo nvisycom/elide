@@ -1,7 +1,8 @@
-use elide_core::redaction::{Disposition, HiddenContent, HiddenContentPolicy};
+use elide_core::content::{ContentClass, EffectiveContentPolicy};
 
 use super::*;
 use crate::fixtures::{pack_typed, part_names, read_text_part};
+use crate::opc::keeping;
 use crate::opc::sanitize::{Sanitized, sanitize};
 use crate::opc::xml::edit::expect_edit;
 
@@ -14,7 +15,7 @@ fn workbook() -> Vec<u8> {
     );
     let shape = |kind: &str| {
         format!(
-            r##"<v:shape id="s{kind}" type="#_x0000_t202"><v:textbox><div>{kind}</div></v:textbox><x:ClientData ObjectType="{kind}"><x:Row>0</x:Row></x:ClientData></v:shape>"##
+            r##"<v:shape id="s{kind}" type="#_x0000_t202"><v:textbox><div>{kind}</div></v:textbox><x:ClientData ObjectType="{kind}"><x:Row>0</x:Row><x:Column>0</x:Column></x:ClientData></v:shape>"##
         )
     };
     let vml = format!(
@@ -41,10 +42,10 @@ fn workbook() -> Vec<u8> {
     ])
 }
 
-fn count(stripped: &elide_codec::StrippedContent, content: HiddenContent) -> usize {
+fn count(stripped: &elide_codec::StrippedContent, content: ContentClass) -> usize {
     stripped
         .iter()
-        .filter(|entry| entry.content == content)
+        .filter(|entry| entry.class == content)
         .map(|entry| entry.count)
         .sum()
 }
@@ -78,7 +79,7 @@ fn threaded_comments_are_read_when_scanned() {
             persons.as_bytes(),
         ),
     ]);
-    let policy = HiddenContentPolicy::default().with_collaboration(Disposition::ScanAsContent);
+    let policy = keeping(&[ContentClass::Comment]);
     let Sanitized { bytes: out, .. } = sanitize(&package, policy, &SheetFormat).unwrap();
     let out = out.unwrap();
     let comments = read_text_part(&out, "xl/threadedComments/threadedComment1.xml");
@@ -92,20 +93,20 @@ fn threaded_comments_are_read_when_scanned() {
     assert!(persons.contains(r#"displayName="Jane Roe""#), "{persons}");
     crate::opc::check::check(&out, policy, &SheetFormat).unwrap();
 
-    let policy = HiddenContentPolicy::default();
+    let policy = EffectiveContentPolicy::strip_all();
     let Sanitized {
         bytes: out,
         stripped,
     } = sanitize(&package, policy, &SheetFormat).unwrap();
     let out = out.unwrap();
     assert_eq!(part_names(&out), ["[Content_Types].xml", "xl/workbook.xml"]);
-    assert_eq!(count(&stripped, HiddenContent::ApplicationData), 0);
+    assert_eq!(count(&stripped, ContentClass::ApplicationData), 0);
     crate::opc::check::check(&out, policy, &SheetFormat).unwrap();
 }
 
 #[test]
-fn the_revision_log_is_stripped_even_when_collaboration_is_redacted() {
-    let policy = HiddenContentPolicy::default().with_collaboration(Disposition::ScanAsContent);
+fn the_revision_log_is_stripped_even_when_revisions_are_kept() {
+    let policy = keeping(&[ContentClass::Revision]);
     let Sanitized {
         bytes: out,
         stripped,
@@ -115,7 +116,7 @@ fn the_revision_log_is_stripped_even_when_collaboration_is_redacted() {
         !names.iter().any(|name| name.contains("revisions")),
         "{names:?}"
     );
-    assert_eq!(count(&stripped, HiddenContent::TrackedChange), 1);
+    assert_eq!(count(&stripped, ContentClass::Revision), 1);
 }
 
 #[test]
@@ -123,13 +124,18 @@ fn comment_notes_go_with_stripped_comments() {
     let Sanitized {
         bytes: out,
         stripped,
-    } = sanitize(&workbook(), HiddenContentPolicy::default(), &SheetFormat).unwrap();
+    } = sanitize(
+        &workbook(),
+        EffectiveContentPolicy::strip_all(),
+        &SheetFormat,
+    )
+    .unwrap();
     let vml = read_text_part(&out.unwrap(), "xl/drawings/vmlDrawing1.vml");
     assert!(!vml.contains("Note") && vml.contains("Button"), "{vml}");
-    assert_eq!(count(&stripped, HiddenContent::Comment), 1);
+    assert_eq!(count(&stripped, ContentClass::Comment), 1);
 
-    // Redacted comments keep their notes.
-    let policy = HiddenContentPolicy::default().with_collaboration(Disposition::ScanAsContent);
+    // Kept comments keep their notes.
+    let policy = keeping(&[ContentClass::Comment]);
     let Sanitized { bytes: out, .. } = sanitize(&workbook(), policy, &SheetFormat).unwrap();
     let vml = read_text_part(&out.unwrap(), "xl/drawings/vmlDrawing1.vml");
     assert!(vml.contains("Note"), "{vml}");
@@ -138,8 +144,8 @@ fn comment_notes_go_with_stripped_comments() {
 /// A crafted drawing nests one note in another; both go without a panic.
 #[test]
 fn nested_notes_are_cut_whole() {
-    let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape>a<v:shape><x:ClientData ObjectType="Note"/></v:shape><x:ClientData ObjectType="Note"/></v:shape><v:rect/></xml>"#;
-    let edited = expect_edit(raw, &CommentNotes);
+    let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape>a<v:shape><x:ClientData ObjectType="Note"><x:Row>0</x:Row><x:Column>0</x:Column></x:ClientData></v:shape><x:ClientData ObjectType="Note"><x:Row>1</x:Row><x:Column>0</x:Column></x:ClientData></v:shape><v:rect/></xml>"#;
+    let edited = expect_edit(raw, &CommentNotes::ALL);
     assert_eq!(
         edited.text,
         r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:rect/></xml>"#
@@ -149,9 +155,76 @@ fn nested_notes_are_cut_whole() {
 /// A note's kind is read as XML reads it, its references decoded.
 #[test]
 fn an_escaped_note_kind_is_a_note() {
-    let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape><x:ClientData ObjectType="Not&#101;"/></v:shape></xml>"#;
-    let edited = expect_edit(raw, &CommentNotes);
+    let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape><x:ClientData ObjectType="Not&#101;"><x:Row>0</x:Row><x:Column>0</x:Column></x:ClientData></v:shape></xml>"#;
+    let edited = expect_edit(raw, &CommentNotes::ALL);
     assert!(!edited.text.contains("v:shape"), "{}", edited.text);
+}
+
+/// A note's row and column are read with their references decoded, so the note
+/// on A11 is told from the one on A2.
+#[test]
+fn an_escaped_note_cell_is_its_cell() {
+    let note = |id: &str, row: &str, column: &str| {
+        format!(
+            r#"<v:shape id="{id}"><x:ClientData ObjectType="Note"><x:Row>{row}</x:Row><x:Column>{column}</x:Column></x:ClientData></v:shape>"#
+        )
+    };
+    let raw = format!(
+        r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel">{}{}</xml>"#,
+        note("a11", "1&#48;", "&#48;"),
+        note("a2", "1", "0"),
+    );
+    for (cell, gone, kept) in [
+        (CellCoord::new(10, 0), "a11", "a2"),
+        (CellCoord::new(1, 0), "a2", "a11"),
+    ] {
+        let cells = HashSet::from([cell]);
+        let edited = expect_edit(&raw, &CommentNotes::on(&cells));
+        let id = |id: &str| format!(r#"id="{id}""#);
+        assert!(
+            !edited.text.contains(&id(gone)) && edited.text.contains(&id(kept)),
+            "{}",
+            edited.text
+        );
+    }
+    // A reference that does not decode may name any cell.
+    let raw = raw.replace("1&#48;", "1&zero;");
+    let cells = HashSet::from([CellCoord::new(1, 0)]);
+    assert!(CommentNotes::on(&cells).apply(&raw).is_err());
+}
+
+/// A note's row or column that does not read as a number, an empty one
+/// included, or a note naming no row or no column, may be any cell's: the
+/// drawing is refused, as for a reference that does not decode.
+#[test]
+fn a_note_cell_that_does_not_read_is_refused() {
+    let note = |client: &str| {
+        format!(
+            r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape><x:ClientData ObjectType="Note">{client}</x:ClientData></v:shape></xml>"#
+        )
+    };
+    let cells = HashSet::from([CellCoord::new(0, 0)]);
+    for client in [
+        "<x:Row>abc</x:Row><x:Column>0</x:Column>",
+        "<x:Row>0</x:Row><x:Column>abc</x:Column>",
+        "<x:Row></x:Row><x:Column>0</x:Column>",
+        "<x:Row>0</x:Row><x:Column> </x:Column>",
+        "<x:Row>0</x:Row>",
+        "<x:Column>0</x:Column>",
+        "",
+    ] {
+        let raw = note(client);
+        for edit in [CommentNotes::ALL, CommentNotes::on(&cells)] {
+            let error = edit.apply(&raw).expect_err(client);
+            assert!(
+                error.to_string().contains("malformed part XML"),
+                "{client}: {error}"
+            );
+        }
+    }
+    // A shape of another kind names no cell of a note.
+    let raw = note("").replace("Note", "Button");
+    assert!(CommentNotes::ALL.apply(&raw).unwrap().is_none());
 }
 
 /// Only the unqualified `ObjectType` is a shape's kind; a foreign one is an
@@ -159,7 +232,7 @@ fn an_escaped_note_kind_is_a_note() {
 #[test]
 fn a_qualified_object_type_is_not_a_kind() {
     let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:z="urn:vendor"><v:shape><x:ClientData ObjectType="Button" z:ObjectType="Note"/></v:shape></xml>"#;
-    assert!(CommentNotes.apply(raw).unwrap().is_none());
+    assert!(CommentNotes::ALL.apply(raw).unwrap().is_none());
 }
 
 /// A note's kind that cannot be read refuses the drawing rather than passing
@@ -167,31 +240,23 @@ fn a_qualified_object_type_is_not_a_kind() {
 #[test]
 fn a_malformed_note_kind_is_refused() {
     let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape><x:ClientData Other="1" Other="2" ObjectType="Note"/></v:shape></xml>"#;
-    assert!(CommentNotes.apply(raw).is_err());
+    assert!(CommentNotes::ALL.apply(raw).is_err());
 }
 
-/// One note counts once, however its text is split.
+/// A kept comment's note keeps its shape, its text box's legacy markup left
+/// out by the rebuild.
 #[test]
-fn a_note_counts_once_whatever_its_text_events() {
-    let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape><v:textbox><div>Jane &amp; Co</div></v:textbox><x:ClientData ObjectType="Note"/></v:shape></xml>"#;
-    let edited = expect_edit(raw, &CommentNoteText);
-    assert_eq!(edited.count, 1);
-    assert!(edited.text.contains("<div></div>"), "{}", edited.text);
-}
-
-#[test]
-fn flagging_every_comment_empties_each_note_and_keeps_its_shape() {
-    let policy = HiddenContentPolicy::default().with_collaboration(Disposition::FlagEverything);
+fn a_kept_comment_keeps_its_note() {
+    let policy = keeping(&[ContentClass::Comment]);
     let Sanitized {
         bytes: out,
         stripped,
     } = sanitize(&workbook(), policy, &SheetFormat).unwrap();
-    let vml = read_text_part(&out.unwrap(), "xl/drawings/vmlDrawing1.vml");
-    assert!(!vml.contains("<div>Note</div>"), "{vml}");
+    let out = out.unwrap();
+    let vml = read_text_part(&out, "xl/drawings/vmlDrawing1.vml");
     assert!(vml.contains(r#"ObjectType="Note""#), "{vml}");
     assert!(vml.contains("<x:Row>0</x:Row>"), "{vml}");
-    // A text box's legacy markup is outside the VML schema, so a button's
-    // label goes in the rebuild.
     assert!(!vml.contains("<div>"), "{vml}");
-    assert_eq!(count(&stripped, HiddenContent::Comment), 1);
+    assert_eq!(count(&stripped, ContentClass::Comment), 0);
+    crate::opc::check::check(&out, policy, &SheetFormat).unwrap();
 }

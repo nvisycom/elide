@@ -6,8 +6,10 @@
 //!
 //! [`opc`]: crate::opc
 
+mod anchors;
 mod sanitize;
 
+pub(crate) use self::anchors::CommentAnchors;
 use crate::opc::{Names, PartClassifier, PartKind, PartRole, TextAttribute};
 use crate::text_package::OoxmlFormat;
 
@@ -15,11 +17,12 @@ use crate::text_package::OoxmlFormat;
 /// engine acts on.
 ///
 /// The document body, its headers, footers, notes, and glossary, its comments
-/// (kept only when collaboration content is redacted), and its charts and
-/// SmartArt carry element text; a relationships part carries external hyperlink
-/// targets; an embedding is binary; the document properties are a property
-/// part; everything else is structure. Comment and change authors, dropdown
-/// entries, and field instructions are text attributes.
+/// (kept only when comments are kept), and its charts and SmartArt carry
+/// element text; a relationships part carries external hyperlink targets; an
+/// embedding is binary; the document properties are a property part;
+/// everything else is structure. Comment and change authors, form-field
+/// entries and labels, table captions, and field instructions are text
+/// attributes.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct WordFormat;
 

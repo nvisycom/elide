@@ -1,5 +1,6 @@
-//! [`XlsxDocument`]: a decoded workbook, re-packed from its redacted streams
-//! and blobs, then checked.
+//! [`XlsxDocument`]: a decoded XLSX workbook.
+//!
+//! The workbook is re-packed from its redacted streams and blobs, then checked.
 
 use std::iter;
 
@@ -8,14 +9,13 @@ use elide_codec::content::ContentData;
 use elide_codec::extract::ExtractStream;
 use elide_codec::{EncodeContext, LocalId, Native, StreamMut};
 use elide_core::Result;
+use elide_core::content::EffectiveContentPolicy;
 use elide_core::modality::tabular::Tabular;
 use elide_core::modality::text::Text;
-use elide_core::redaction::HiddenContentPolicy;
 
 use super::TEXT_STREAM_ID;
 use super::stream::XlsxStream;
-use crate::codec::ooxml::props::DocProps;
-use crate::codec::ooxml::{BODY_STREAM_ID, OoxmlAddress, finish, part_replacements, replacements};
+use crate::codec::ooxml::{BODY_STREAM_ID, OoxmlAddress, Retained};
 use crate::opc::check::check;
 use crate::xlsx::{SheetFormat, Xlsx};
 
@@ -34,13 +34,13 @@ pub(super) struct XlsxDocument {
     pub(super) cells: XlsxStream,
     /// The workbook's text outside its cells.
     pub(super) text: ExtractStream<OoxmlAddress>,
-    /// The document-property parts, when metadata is treated as content.
-    pub(super) properties: DocProps,
+    /// The units and the document-property parts.
+    pub(super) retained: Retained,
     /// The (sanitized) package bytes, retained so the engine re-packs every
     /// unedited part unchanged.
     pub(super) archive: Bytes,
     /// The policy the decode sanitized under, which the output must pass.
-    pub(super) policy: HiddenContentPolicy,
+    pub(super) policy: EffectiveContentPolicy,
 }
 
 impl Native for XlsxDocument {
@@ -55,16 +55,16 @@ impl Native for XlsxDocument {
         );
         iter::once(cells)
             .chain(iter::once(text))
-            .chain(self.properties.streams())
+            .chain(self.retained.properties.streams())
             .collect()
     }
 
     fn encode(&self, context: EncodeContext<'_>) -> Result<ContentData> {
         let edits = self.cells.state.cell_edits();
-        let text = replacements(self.text.items());
-        let parts = part_replacements(&self.properties, context.blobs);
-        let out = Xlsx::open(&self.archive).and_then(|xlsx| xlsx.rewrite(&edits, &text, &parts))?;
-        finish(out, context.removed)
+        self.retained
+            .encode(self.text.items(), context, |text, parts| {
+                Xlsx::open(&self.archive)?.rewrite(&edits, text, parts)
+            })
     }
 
     fn validate(&self, output: &ContentData) -> Result<()> {
