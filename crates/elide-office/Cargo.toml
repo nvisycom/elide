@@ -25,11 +25,11 @@ rustdoc-args = ["--cfg", "docsrs"]
 ## elide core, codec, and markup crates.
 default = []
 
-## Expose `fixtures`: build an OPC package from its parts and read a rewritten
+## Expose `test_util`: build an OPC package from its parts and read a rewritten
 ## one back (decompressed parts, document-property fields), so a dependent
 ## crate's tests can assert on individual parts. Test scaffolding, not part of
 ## the shipped surface.
-fixtures = []
+test-util = []
 
 [dependencies]
 # Internal crates

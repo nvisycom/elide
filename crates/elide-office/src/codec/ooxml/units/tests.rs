@@ -14,8 +14,8 @@ use elide_core::redaction::Redactions;
 
 use super::Threads;
 use crate::codec::{docx_format, pptx_format, xlsx_format};
-use crate::fixtures::{pack_typed, read_text_part};
 use crate::opc::xml::edit::expect_edit;
+use crate::test_util::{pack_typed, read_text_part};
 
 /// The policy keeping comments and revisions, flagged.
 fn flagging() -> HiddenContentPolicy {

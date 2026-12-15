@@ -195,7 +195,7 @@ pub(crate) fn text(path: impl Display, bytes: &[u8]) -> Result<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::pack_parts;
+    use crate::test_util::pack_parts;
 
     /// A relationship to a part the package lacks adds nothing to classify.
     #[test]

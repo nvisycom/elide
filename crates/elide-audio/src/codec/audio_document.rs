@@ -116,11 +116,11 @@ mod tests {
     use crate::codec::test_support::with_chunk;
     use crate::engine::tags::{Block, TagField, TagKey};
     use crate::modality::AudioFormat;
-    use crate::{AudioBuffer, fixtures};
+    use crate::{AudioBuffer, test_util};
 
     /// A document of the test clip, with no tags surfaced.
     fn document() -> AudioDocument {
-        let clip = AudioBuffer::open(&fixtures::wav_ramp(1), AudioFormat::Wav).unwrap();
+        let clip = AudioBuffer::open(&test_util::wav_ramp(1), AudioFormat::Wav).unwrap();
         AudioDocument {
             clip: AudioStream::new(clip, FormatId::new("elide.audio.wav")).unwrap(),
             tags: None,
@@ -132,7 +132,7 @@ mod tests {
     #[test]
     fn a_tagged_output_is_refused_as_a_sanitization_failure() {
         let tagged = with_chunk(
-            &fixtures::wav_ramp(1),
+            &test_util::wav_ramp(1),
             b"LIST\x12\x00\x00\x00INFOIART\x06\x00\x00\x00Jane R",
         );
         let error = document()
@@ -143,14 +143,14 @@ mod tests {
 
     #[test]
     fn padding_in_the_output_is_refused() {
-        let padded = with_chunk(&fixtures::wav_ramp(1), b"JUNK\x04\x00\x00\x00Jane");
+        let padded = with_chunk(&test_util::wav_ramp(1), b"JUNK\x04\x00\x00\x00Jane");
         let error = document()
             .validate(&ContentData::from(padded))
             .expect_err("padded output");
         assert_eq!(error.kind(), ErrorKind::Sanitization);
         assert!(
             document()
-                .validate(&ContentData::new(fixtures::wav_ramp(1)))
+                .validate(&ContentData::new(test_util::wav_ramp(1)))
                 .is_ok()
         );
     }
@@ -188,7 +188,7 @@ mod tests {
         let artist = |value: &[u8; 6]| {
             let mut chunk = b"LIST\x12\x00\x00\x00INFOIART\x06\x00\x00\x00".to_vec();
             chunk.extend(value);
-            with_chunk(&fixtures::wav_ramp(1), &chunk)
+            with_chunk(&test_util::wav_ramp(1), &chunk)
         };
         let document = tagged_document("Jane R");
         assert!(
@@ -198,7 +198,7 @@ mod tests {
         );
         for output in [
             artist(b"John R"),
-            fixtures::wav_ramp(1).to_vec(),
+            test_util::wav_ramp(1).to_vec(),
             with_chunk(
                 &artist(b"Jane R"),
                 b"LIST\x12\x00\x00\x00INFOICMT\x06\x00\x00\x00Jane R",

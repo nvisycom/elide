@@ -162,7 +162,7 @@ mod tests {
 
     fn entity(label: &str, coref: Option<&str>) -> Entity<Text> {
         let location = TextLocation::inline(0..1);
-        let entity = Entity::fixture_at(LabelRef::new(label), location);
+        let entity = Entity::stub_at(LabelRef::new(label), location);
         match coref {
             Some(c) => entity.with_coref(EntityCoRef::new(c.to_owned())),
             None => entity,

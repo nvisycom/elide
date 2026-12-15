@@ -203,9 +203,9 @@ mod tests {
 
     /// An entity fused with one whose operator was picked.
     fn fused_with_a_pick() -> Entity<Text> {
-        let mut absorbed = Entity::fixture("NAME", 0..5);
+        let mut absorbed = Entity::stub("NAME", 0..5);
         pick(&mut absorbed);
-        let mut base = Entity::fixture("NAME", 0..5);
+        let mut base = Entity::stub("NAME", 0..5);
         let location = base.location().clone();
         base.fuse(
             &[absorbed],
@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn a_flagged_entity_reads_its_class() {
-        let detected = Entity::fixture("NAME", 0..5);
+        let detected = Entity::stub("NAME", 0..5);
         assert_eq!(detected.class(), None);
         assert_eq!(detected.view().class(), None);
         let flagged = Entity::<Text>::new(
@@ -281,7 +281,7 @@ mod tests {
     /// The view reads whether detection dropped the entity.
     #[test]
     fn the_view_reads_whether_detection_dropped_it() {
-        let mut entity = Entity::<Text>::fixture("NAME", 0..5);
+        let mut entity = Entity::<Text>::stub("NAME", 0..5);
         assert!(!entity.view().is_dropped());
         entity.record(AuditEvent::new(
             Confidence::MAX,

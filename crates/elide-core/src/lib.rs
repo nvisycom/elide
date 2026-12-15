@@ -5,7 +5,7 @@
 // Lets the derives, which name `::elide_core`, be used inside this crate.
 extern crate self as elide_core;
 
-#[cfg(feature = "fixtures")]
+#[cfg(feature = "test-util")]
 mod asserts;
 pub mod audit;
 pub mod backend;

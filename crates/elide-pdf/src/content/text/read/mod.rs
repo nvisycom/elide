@@ -273,7 +273,7 @@ mod tests {
     use lopdf::{Dictionary, Object, Stream, dictionary};
 
     use super::*;
-    use crate::fixtures::{DocBuilder, Page, encoded, shown, text, tm, to_unicode_cmap, type1};
+    use crate::test_util::{DocBuilder, Page, encoded, shown, text, tm, to_unicode_cmap, type1};
 
     /// Build a one-page document whose single content stream is `ops`, drawing
     /// with a simple Helvetica font (no `/Widths`, so glyph advances are the

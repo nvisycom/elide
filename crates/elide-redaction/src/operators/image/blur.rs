@@ -117,8 +117,8 @@ mod tests {
     fn image_entity() -> (Entity<Image>, ImageData) {
         let bbox = BoundingBox::from_origin(Point::new(0.0, 0.0), Dimensions::new(2.0, 2.0));
         let location = ImageLocation::new(bbox);
-        let entity = Entity::fixture_at("FACE", location);
-        let data = elide_image::fixtures::blank_image_data();
+        let entity = Entity::stub_at("FACE", location);
+        let data = elide_image::test_util::blank_image_data();
         (entity, data)
     }
 

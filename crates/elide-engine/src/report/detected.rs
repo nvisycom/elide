@@ -282,7 +282,7 @@ mod tests {
         let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), Vec::new());
         report.parts.get_mut(&doc()).unwrap().class = ContentClass::Properties;
         let report = report
-            .insert_part::<Text>(doc(), vec![Entity::fixture("PERSON_NAME", 0..4)])
+            .insert_part::<Text>(doc(), vec![Entity::stub("PERSON_NAME", 0..4)])
             .insert_part::<Text>(doc().child("new"), Vec::new());
         assert_eq!(report.parts[&doc()].class, ContentClass::Properties);
         assert_eq!(report.parts[&doc()].entities.ids().len(), 1);
@@ -294,8 +294,8 @@ mod tests {
     /// changed beside its trail does not read back at all.
     #[test]
     fn the_digest_covers_every_entity() {
-        let kept = Entity::fixture("EMAIL_ADDRESS", 0..5);
-        let other = Entity::fixture("PERSON_NAME", 6..9);
+        let kept = Entity::stub("EMAIL_ADDRESS", 0..5);
+        let other = Entity::stub("PERSON_NAME", 6..9);
         let id = Uuid::now_v7();
         let report = |entities: Vec<Entity<Text>>| {
             let mut report = Report::new(SOURCE)
@@ -339,17 +339,17 @@ mod tests {
         // Another report with the same findings has another identity.
         assert_ne!(
             Report::new(SOURCE)
-                .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..5)])
+                .insert_part::<Text>(doc(), vec![Entity::stub("EMAIL_ADDRESS", 0..5)])
                 .digest(),
             Report::new(SOURCE)
-                .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..5)])
+                .insert_part::<Text>(doc(), vec![Entity::stub("EMAIL_ADDRESS", 0..5)])
                 .digest(),
         );
     }
 
     #[test]
     fn a_part_is_read_by_its_id() {
-        let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
+        let entity = Entity::stub("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
         let part = doc().child("word/media/image1.png");
         let report = Report::new(SOURCE).insert_part::<Text>(part.clone(), vec![entity]);
@@ -364,8 +364,7 @@ mod tests {
 
     #[test]
     fn an_unknown_part_or_another_modality_is_not_found() {
-        let report =
-            Report::new(SOURCE).insert_part::<Text>(doc(), vec![Entity::fixture("X", 0..4)]);
+        let report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![Entity::stub("X", 0..4)]);
         let missing = report
             .parts()
             .get::<Text>(&PartId::leaf("missing"))
@@ -415,7 +414,7 @@ mod tests {
 
     #[test]
     fn an_entity_is_reached_in_a_nested_part_by_id_alone() {
-        let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
+        let entity = Entity::stub("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
         let nested = PartId::leaf("report.docx").child("word/media/image1.png");
         let report = Report::new(SOURCE).insert_part::<Text>(nested, vec![entity]);
@@ -443,10 +442,10 @@ mod tests {
             const NAME: &'static str = "other";
         }
 
-        let mut reviewed = Entity::fixture("EMAIL_ADDRESS", 0..4);
+        let mut reviewed = Entity::stub("EMAIL_ADDRESS", 0..4);
         let location = reviewed.location().clone();
         reviewed.record_manual(Manual::new("alice", ManualIntent::Suppress, location));
-        let other = Entity::<Other>::fixture_at("PHONE_NUMBER", TextLocation::inline(0..3));
+        let other = Entity::<Other>::stub_at("PHONE_NUMBER", TextLocation::inline(0..3));
         let report = Report::new(SOURCE)
             .insert_part::<Other>(PartId::leaf("b.txt"), vec![other])
             .insert_part::<Text>(PartId::leaf("a.txt"), vec![reviewed]);

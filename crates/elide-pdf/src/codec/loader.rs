@@ -225,10 +225,10 @@ mod tests {
     use crate::codec::state::PdfState;
     use crate::codec::{FORMAT_ID, pdf_format_with};
     use crate::content::image::Images;
-    use crate::fixtures::{DocBuilder, FontFile, Page, Sfnt, embedding, shown, type1};
     use crate::pdf::Pdf;
     use crate::primitive::RasterMode;
     use crate::sanitize::Rebuild;
+    use crate::test_util::{DocBuilder, FontFile, Page, Sfnt, embedding, shown, type1};
 
     /// A region covered in black.
     const BLACK: ImageReplacement = ImageReplacement::Covered {

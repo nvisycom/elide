@@ -6,9 +6,9 @@ use elide_core::primitive::Color;
 
 use super::{Placed, Point, same, theirs};
 use crate::content::text::{Detection, Text, TextRedaction};
-use crate::fixtures::{DocBuilder, Page, type1};
 use crate::pdf::Pdf;
 use crate::sanitize::Rebuild;
+use crate::test_util::{DocBuilder, Page, type1};
 
 /// PDFium draws every character a cover leaves where it drew it before, through
 /// character and word spacing, horizontal scaling, a `TJ` array's kerns and a

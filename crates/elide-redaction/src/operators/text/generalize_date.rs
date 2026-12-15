@@ -392,7 +392,7 @@ mod tests {
     async fn bare_operator_erases_a_declined_value() {
         // The Operator impl (not just `render`): a declined value takes the
         // safe default of erasure when the operator is used on its own.
-        let e = Entity::fixture("date_of_birth", 0..8);
+        let e = Entity::stub("date_of_birth", 0..8);
         let out = OperatorFixture::<Text>::replacement(
             &GeneralizeDate::new(DateGranularity::Year),
             &e,

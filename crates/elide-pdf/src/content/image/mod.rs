@@ -128,9 +128,9 @@ mod tests {
     use lopdf::{Dictionary, Document, Object, Stream, dictionary};
 
     use super::*;
-    use crate::fixtures::{DocBuilder, Page};
     use crate::pdf::reader::DictionaryExt;
     use crate::sanitize::{Check, Rebuild};
+    use crate::test_util::{DocBuilder, Page};
 
     /// A 1x1 gray image of raw samples.
     fn gray() -> Stream {

@@ -11,11 +11,11 @@ use super::*;
 use crate::content::attachment::Tree;
 use crate::content::outline::Outline;
 use crate::content::text::{Detection, Text, TextBlock, TextRedaction};
-use crate::fixtures::{
+use crate::pdf::reader::DictionaryExt;
+use crate::test_util::{
     DocBuilder, FontFile, Page, Sfnt, Type1, blank, embedding, encoded, shown, to_unicode_cmap,
     type1, with_attachments, with_pages,
 };
-use crate::pdf::reader::DictionaryExt;
 
 /// A one-page document: Helvetica as `/F1`, the page drawing `operations`, with
 /// `resources` added to its resource dictionary and `page` entries set on the

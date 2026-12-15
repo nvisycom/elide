@@ -16,7 +16,7 @@ const EMAIL: &str = "bob.smith@example.com";
 
 /// The body part's XML in `docx`.
 fn body_xml(docx: &[u8]) -> String {
-    let part = elide_office::fixtures::read_part(docx, BODY_PART).expect("body part present");
+    let part = elide_office::test_util::read_part(docx, BODY_PART).expect("body part present");
     String::from_utf8(part).expect("body XML is UTF-8")
 }
 

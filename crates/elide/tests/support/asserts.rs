@@ -8,7 +8,7 @@
 //! brings them in with `use crate::support::asserts::assert_pii_removed;`.
 //!
 //! The entity-label assertions (`assert_label_present!` /
-//! `assert_label_absent!`) live in `elide_core` (behind its `fixtures`
+//! `assert_label_absent!`) live in `elide_core` (behind its `test-util`
 //! feature); tests import those directly with
 //! `use elide_core::assert_label_present;`.
 

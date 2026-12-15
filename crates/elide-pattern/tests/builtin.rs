@@ -7,11 +7,11 @@
 //! label, not byte-offset, so fixtures and regexes can evolve without brittle
 //! churn).
 
-mod fixtures;
+mod test_util;
 
 use elide_core::entity::builtins;
 use elide_core::{assert_label_absent, assert_label_present};
-use fixtures::{scan, scan_in_country};
+use test_util::{scan, scan_in_country};
 
 #[tokio::test]
 async fn builtin_contact() {

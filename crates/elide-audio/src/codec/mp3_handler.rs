@@ -25,8 +25,8 @@ mod tests {
         Segment, contains, decode, keep, redact_tag, redact_tags_holding, stripped, tags,
     };
     use crate::engine::tags::id3_build::{frame, tag};
-    use crate::fixtures;
     use crate::modality::{Audio, AudioLocation, AudioReplacement};
+    use crate::test_util;
 
     /// `bytes` behind an ID3v2 tag of `version` around `frames`.
     fn behind_tag(version: u8, frames: &[u8], bytes: &[u8]) -> Vec<u8> {
@@ -41,7 +41,7 @@ mod tests {
             frame(3, b"COMM", 0, b"\x00eng\x00call me"),
             frame(3, b"APIC", 0, b"\x00image/png\x00\x03\x00\x89PNG"),
         ];
-        behind_tag(3, &frames.concat(), &fixtures::mp3_tone(1))
+        behind_tag(3, &frames.concat(), &test_util::mp3_tone(1))
     }
 
     /// The segments the tags of [`tagged`] decode to.
@@ -63,7 +63,7 @@ mod tests {
     #[tokio::test]
     async fn stream_reports_a_duration() {
         let policy = HiddenContentPolicy::default();
-        let mut doc = decode(&format(), fixtures::mp3_tone(1), &policy)
+        let mut doc = decode(&format(), test_util::mp3_tone(1), &policy)
             .await
             .expect("decode");
         let clip = doc.stream_mut::<Audio>("body").expect("a clip stream");
@@ -149,7 +149,7 @@ mod tests {
                 format!("\x00eng{SECRET}\x00call me").as_bytes(),
             ),
         ];
-        let bytes = behind_tag(3, &frames.concat(), &fixtures::mp3_tone(1));
+        let bytes = behind_tag(3, &frames.concat(), &test_util::mp3_tone(1));
         let mut doc = decode(&format(), bytes, &keep()).await.expect("decode");
         let (_, segments) = tags(&mut doc).expect("tags");
         assert!(segments.iter().all(|(id, ..)| !id.contains("Jane")));
@@ -173,7 +173,7 @@ mod tests {
     #[tokio::test]
     async fn a_frame_redacted_whole_is_removed() {
         let frames = frame(3, b"TXXX", 0, b"\x00Jane Roe\x00Jane Roe");
-        let bytes = behind_tag(3, &frames, &fixtures::mp3_tone(1));
+        let bytes = behind_tag(3, &frames, &test_util::mp3_tone(1));
         let mut doc = decode(&format(), bytes, &keep()).await.expect("decode");
         let flagged = redact_tags_holding(&mut doc, "Jane", TextReplacement::Removed).await;
         assert_eq!(flagged, 2);
@@ -194,7 +194,7 @@ mod tests {
             frame(3, b"TORY", 0, b"\x001999"),
             frame(3, b"TSIZ", 0, b"\x0012345"),
         ];
-        let bytes = behind_tag(3, &frames.concat(), &fixtures::mp3_tone(1));
+        let bytes = behind_tag(3, &frames.concat(), &test_util::mp3_tone(1));
         let mut doc = decode(&format(), bytes.clone(), &keep())
             .await
             .expect("decode");
@@ -226,7 +226,7 @@ mod tests {
     #[tokio::test]
     async fn each_value_of_a_frame_is_a_segment() {
         let frames = frame(4, b"TPE1", 0, b"\x03Jane Roe\x00John Doe");
-        let bytes = behind_tag(4, &frames, &fixtures::mp3_tone(1));
+        let bytes = behind_tag(4, &frames, &test_util::mp3_tone(1));
         let mut doc = decode(&format(), bytes.clone(), &keep())
             .await
             .expect("decode");
@@ -261,7 +261,7 @@ mod tests {
             frame(2, b"COM", 0, b"\x00engshort\x00call me"),
             frame(2, b"PIC", 0, b"\x00PNG\x03\x00\x89PNG"),
         ];
-        let bytes = behind_tag(2, &frames.concat(), &fixtures::mp3_tone(1));
+        let bytes = behind_tag(2, &frames.concat(), &test_util::mp3_tone(1));
         let mut doc = decode(&format(), bytes, &keep()).await.expect("decode");
         assert_eq!(stripped(&doc), [(ContentClass::Properties, 1)]);
         let content = Some(LabelRef::from(&*builtins::COMMUNICATIONS_CONTENT));

@@ -148,9 +148,9 @@ fn ocr_request(subject: &Subject<Image>, ctx: &Context<'_>) -> OcrRequest {
     }
 }
 
-// These tests build a real decoded [`ImageData`] via `fixtures`, which the
-// `fixtures` feature provides (it implies the decoders).
-#[cfg(all(test, feature = "fixtures"))]
+// These tests build a real decoded [`ImageData`] via `test-util`, which the
+// `test-util` feature provides (it implies the decoders).
+#[cfg(all(test, feature = "test-util"))]
 mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -162,10 +162,10 @@ mod tests {
     use elide_core::{Component, ErrorKind};
 
     use super::*;
-    use crate::fixtures;
     use crate::modality::{ImageLocation, LayoutRegion};
     use crate::ocr::OcrResponse;
     use crate::primitive::{BoundingBox, Dimensions, Point};
+    use crate::test_util;
 
     fn loc(x: f64, y: f64, w: f64, h: f64) -> ImageLocation {
         ImageLocation::new(BoundingBox::from_origin(
@@ -193,7 +193,7 @@ mod tests {
             env!("CARGO_PKG_NAME")
         );
 
-        let data = fixtures::blank_image_data();
+        let data = test_util::blank_image_data();
         let scope = Scope::new();
         let ctx = Context::new(&scope);
         let mut subject = Subject::new(data);
@@ -243,7 +243,7 @@ mod tests {
     async fn a_present_artifact_skips_the_backend() {
         let backend = OcrSpy::default();
         let enricher = OcrEnricher::new(backend.clone());
-        let data = fixtures::blank_image_data();
+        let data = test_util::blank_image_data();
         let scope = Scope::new();
         let ctx = Context::new(&scope);
 
@@ -274,7 +274,7 @@ mod tests {
     async fn a_restored_empty_artifact_skips_the_backend() {
         let backend = OcrSpy::default();
         let enricher = OcrEnricher::new(backend.clone());
-        let data = fixtures::blank_image_data();
+        let data = test_util::blank_image_data();
         let scope = Scope::new();
         let ctx = Context::new(&scope);
 
@@ -332,9 +332,9 @@ mod tests {
         let ctx = Context::new(&scope);
         // One already-enriched subject (must be skipped) and two fresh ones.
         let mut subjects = [
-            Subject::new(fixtures::blank_image_data()).with_artifact(Layout::default()),
-            Subject::new(fixtures::blank_image_data()),
-            Subject::new(fixtures::blank_image_data()),
+            Subject::new(test_util::blank_image_data()).with_artifact(Layout::default()),
+            Subject::new(test_util::blank_image_data()),
+            Subject::new(test_util::blank_image_data()),
         ];
 
         enricher
@@ -369,8 +369,8 @@ mod tests {
         let scope = Scope::new();
         let ctx = Context::new(&scope);
         let mut subjects = [
-            Subject::new(fixtures::blank_image_data()),
-            Subject::new(fixtures::blank_image_data()),
+            Subject::new(test_util::blank_image_data()),
+            Subject::new(test_util::blank_image_data()),
         ];
 
         let err = enricher

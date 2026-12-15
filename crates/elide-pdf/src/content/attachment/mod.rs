@@ -114,7 +114,7 @@ mod tests {
     use lopdf::{Document, Object, Stream, dictionary, text_string};
 
     use super::*;
-    use crate::fixtures::{DocBuilder, Page, blank, with_attachments};
+    use crate::test_util::{DocBuilder, Page, blank, with_attachments};
 
     /// `pdf` with `replaced` written back and `removed` dropped.
     fn redacted(pdf: &Pdf, replaced: &[AttachmentReplacement], removed: &[AttachmentId]) -> Pdf {

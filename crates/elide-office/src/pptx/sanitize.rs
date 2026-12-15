@@ -86,10 +86,10 @@ mod tests {
     use elide_core::content::{ContentClass, EffectiveContentPolicy};
 
     use super::*;
-    use crate::fixtures::{pack_typed, part_names, read_text_part};
     use crate::opc::keeping;
     use crate::opc::sanitize::{Sanitized, sanitize};
     use crate::opc::xml::ns::{A, P, P188, R};
+    use crate::test_util::{pack_typed, part_names, read_text_part};
     use crate::text_package::OoxmlPackage;
 
     /// A modern comment and its authors, rebuilt from [MS-PPTX]'s schema: kept

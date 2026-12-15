@@ -64,7 +64,7 @@ pub(crate) type Predicate<M> = Box<dyn Fn(&MatchContext<'_, M>) -> bool + Send +
 /// # #[tokio::main(flavor = "current_thread")]
 /// # async fn main() -> elide_core::Result<()> {
 /// let mut document = TextDoc::new("write to alice@example.com");
-/// let mut entities = vec![Entity::fixture("EMAIL_ADDRESS", 9..26)];
+/// let mut entities = vec![Entity::stub("EMAIL_ADDRESS", 9..26)];
 ///
 /// Anonymizer::<Text>::new()
 ///     .with_catalog(LabelCatalog::with_builtins())
@@ -493,7 +493,7 @@ mod tests {
     use crate::operators::{Keep, Mask, Remove, Replace};
 
     fn entity(label: &str, start: usize, end: usize) -> Entity<Text> {
-        Entity::fixture_conf(label, start..end, Confidence::new(0.9).unwrap())
+        Entity::stub(label, start..end).with_confidence(Confidence::new(0.9).unwrap())
     }
 
     /// `pick` records one [`Selected`] event per entity, naming the winning

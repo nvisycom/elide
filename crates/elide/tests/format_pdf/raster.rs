@@ -26,7 +26,7 @@ use elide::redaction::Redactions;
 use elide::{ErrorKind, Orchestrator, Result};
 use elide_image::modality::{Image, ImageReplacement};
 use elide_image::primitive::Color;
-use elide_pdf::fixtures;
+use elide_pdf::test_util;
 
 use crate::support::fixture::Fixture;
 use crate::support::orchestrator::{TestOrchestrator, build_anonymizer, default_text_analyzer};
@@ -87,7 +87,7 @@ async fn redacted_always(orchestrator: &Orchestrator) -> Result<Bytes> {
 
 /// The total stream size of every image in `pdf`.
 fn image_bytes(pdf: &[u8]) -> usize {
-    fixtures::images(pdf).iter().map(Bytes::len).sum()
+    test_util::images(pdf).iter().map(Bytes::len).sum()
 }
 
 /// Without an image pipeline nothing detects on the renders that replace every
@@ -177,14 +177,14 @@ async fn pages_render_at_the_configured_dpi() -> Result<()> {
 #[tokio::test]
 #[ignore = "requires the native PDFium library at runtime"]
 async fn images_and_attachments_are_surfaced() -> Result<()> {
-    let doc = flattened(fixtures::raw_image(), 72).await?;
+    let doc = flattened(test_util::raw_image(), 72).await?;
     assert!(
         doc.blobs()
             .iter()
             .any(|blob| blob.id.as_str().starts_with("img-"))
     );
 
-    let mut doc = flattened(fixtures::metadata_and_attachment(), 72).await?;
+    let mut doc = flattened(test_util::metadata_and_attachment(), 72).await?;
     let id: LocalId = doc
         .blobs()
         .iter()
@@ -195,7 +195,7 @@ async fn images_and_attachments_are_surfaced() -> Result<()> {
     read_pages(&mut doc)?;
     let out = doc.encode()?;
     assert_eq!(
-        fixtures::attachments(out.as_bytes()),
+        test_util::attachments(out.as_bytes()),
         [Bytes::from_static(b"[NAME]")]
     );
     Ok(())
@@ -209,7 +209,7 @@ async fn images_and_attachments_are_surfaced() -> Result<()> {
 async fn a_scanned_page_region_stays_covered_over_a_removed_image() -> Result<()> {
     let mut doc = pdf_format_with(RasterMode::Auto)
         .decode(
-            ContentData::new(fixtures::scanned_image()),
+            ContentData::new(test_util::scanned_image()),
             &HiddenContentPolicy::default(),
         )
         .await?;
@@ -231,7 +231,7 @@ async fn a_scanned_page_region_stays_covered_over_a_removed_image() -> Result<()
     page.write_at(redactions).await?;
 
     let out = doc.encode()?;
-    let samples = fixtures::image_samples(out.as_bytes());
+    let samples = test_util::image_samples(out.as_bytes());
     assert_eq!(samples.len(), 1, "the page is one image");
     assert!(
         samples[0].iter().all(|&sample| sample == 200),

@@ -373,7 +373,7 @@ mod tests {
     use lopdf::{EncryptionState, EncryptionVersion, Object, Permissions, Stream, dictionary};
 
     use super::*;
-    use crate::fixtures::blank;
+    use crate::test_util::blank;
 
     /// A document that saves past the limit it would be opened within is
     /// refused when written, not when opened again.

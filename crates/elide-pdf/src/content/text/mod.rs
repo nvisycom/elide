@@ -379,9 +379,9 @@ mod tests {
     use lopdf::{Dictionary, Document, Object, Stream, dictionary};
 
     use super::*;
-    use crate::fixtures::{DocBuilder, Page, to_unicode_cmap, type1};
     use crate::pdf::reader::{DeviceRect, GlyphRect, Point};
     use crate::sanitize::{Check, Rebuild};
+    use crate::test_util::{DocBuilder, Page, to_unicode_cmap, type1};
 
     /// Every stream of the PDF `bytes`, decoded, as text.
     fn streams_of(bytes: &[u8]) -> String {

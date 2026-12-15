@@ -20,6 +20,7 @@ set `default-features = false` to drop them.
 | `ocr` | `OcrEnricher`; enables `image` |
 | `stt` | `SttEnricher`; enables `audio` |
 | `mocks` | A `MockBackend` for NER, LLM, OCR, and speech-to-text, for tests |
+| `test-util` | Ready-made documents for tests, under `test_util::{office, image, pdf, audio}` for each enabled format |
 
 ## Modalities
 

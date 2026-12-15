@@ -218,7 +218,7 @@ mod tests {
     #[tokio::test]
     async fn round_trips_through_encrypt_then_decrypt() {
         let op = encryptor();
-        let e = Entity::fixture("email_address", 0..5);
+        let e = Entity::stub("email_address", 0..5);
 
         let replacement = encrypt(&op, &e, "alice@example.com").await;
         let recovered = op.deanonymize(&e, &replacement).await.unwrap();
@@ -228,7 +228,7 @@ mod tests {
     #[tokio::test]
     async fn equal_plaintexts_get_distinct_ciphertexts() {
         let op = encryptor();
-        let e = Entity::fixture("email_address", 0..5);
+        let e = Entity::stub("email_address", 0..5);
 
         let a = encrypt(&op, &e, "secret").await;
         let b = encrypt(&op, &e, "secret").await;
@@ -237,7 +237,7 @@ mod tests {
 
     #[tokio::test]
     async fn wrong_key_does_not_recover() {
-        let e = Entity::fixture("email_address", 0..5);
+        let e = Entity::stub("email_address", 0..5);
         let replacement = encrypt(&encryptor(), &e, "secret").await;
 
         let other = AesEncrypt::with_key([9u8; 32].to_vec());
@@ -251,7 +251,7 @@ mod tests {
         let op = AesEncrypt::with_key(vec![0u8; 16]);
         let err = op
             .anonymize(
-                &Entity::fixture("email_address", 0..5),
+                &Entity::stub("email_address", 0..5),
                 &TextData::new("secret"),
             )
             .await
@@ -278,11 +278,11 @@ mod tests {
 
         let card = {
             let loc = TextLocation::inline(0..5);
-            Entity::<Text>::fixture_at("payment_card", loc)
+            Entity::<Text>::stub_at("payment_card", loc)
         };
         let ssn = {
             let loc = TextLocation::inline(0..5);
-            Entity::<Text>::fixture_at("ssn", loc)
+            Entity::<Text>::stub_at("ssn", loc)
         };
 
         let replacement = encrypt(&op, &card, "secret").await;

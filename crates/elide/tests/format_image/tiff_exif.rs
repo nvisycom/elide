@@ -5,7 +5,7 @@
 //! The TIFF counterpart of [`jpeg_exif`]: TIFF stores EXIF as the file's own
 //! IFD (not an embedded segment), so this exercises the EXIF-as-IFD transfer
 //! path where the metadata is transplanted onto the freshly-encoded container.
-//! The fixture and its assertions come from `elide_image::fixtures`, so this
+//! The fixture and its assertions come from `elide_image::test_util`, so this
 //! test needs no image/EXIF crate of its own.
 //!
 //! [`jpeg_exif`]: super::jpeg_exif
@@ -19,7 +19,7 @@ use elide::modality::image::Image;
 use elide::recognition::Scope;
 use elide::redaction::operators::Cover;
 use elide::redaction::{Anonymizer, Rule};
-use elide_image::fixtures::{has_gps_tiff, is_valid_image, tiff_with_gps};
+use elide_image::test_util::{has_gps_tiff, is_valid_image, tiff_with_gps};
 
 #[tokio::test]
 async fn tiff_gps_is_stripped_through_the_facade() {

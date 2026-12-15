@@ -554,7 +554,7 @@ impl Simple {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::to_unicode_cmap;
+    use crate::test_util::to_unicode_cmap;
 
     /// A one-byte-and-two-byte `/ToUnicode` CMap mapping `<41>` to `J`,
     /// `<8140>` to `a` (as a Shift-JIS font's would), and `<5C71>` to `x`.

@@ -4,8 +4,8 @@
 use bytes::Bytes;
 use elide::codec::{Document, LocalId};
 use elide::content::{ContentClass, HiddenContentPolicy};
-use elide_image::fixtures::png;
-use elide_pdf::fixtures;
+use elide_image::test_util::png;
+use elide_pdf::test_util;
 
 use super::decode;
 
@@ -25,14 +25,14 @@ fn image_blobs(doc: &Document) -> Vec<(LocalId, Bytes)> {
 /// PNG, and a redaction of one is written back and passes the check.
 #[tokio::test]
 async fn raw_samples_surface_as_png_and_round_trip() {
-    let mut doc = decode(fixtures::raw_image(), HiddenContentPolicy::default()).await;
+    let mut doc = decode(test_util::raw_image(), HiddenContentPolicy::default()).await;
     let blobs = image_blobs(&doc);
     assert_eq!(blobs.len(), 1);
     assert!(blobs[0].1.starts_with(PNG));
 
     doc.replace_blob(&blobs[0].0, png(2, 2)).unwrap();
     let encoded = doc.encode().expect("a redacted raw image passes the check");
-    assert_eq!(fixtures::images(encoded.as_bytes()).len(), 1);
+    assert_eq!(test_util::images(encoded.as_bytes()).len(), 1);
 }
 
 /// What cannot be surfaced (fax samples, an inline image) is removed at decode,
@@ -41,7 +41,7 @@ async fn raw_samples_surface_as_png_and_round_trip() {
 #[tokio::test]
 async fn unsurfaceable_and_unreadable_images_are_removed() {
     let mut doc = decode(
-        fixtures::unsurfaceable_images(),
+        test_util::unsurfaceable_images(),
         HiddenContentPolicy::default(),
     )
     .await;
@@ -57,13 +57,13 @@ async fn unsurfaceable_and_unreadable_images_are_removed() {
     assert_eq!(blobs.len(), 1);
     doc.remove_blob(&blobs[0].0).unwrap();
     let encoded = doc.encode().expect("encode");
-    assert!(fixtures::images(encoded.as_bytes()).is_empty());
-    assert!(!fixtures::draws_images(encoded.as_bytes()));
+    assert!(test_util::images(encoded.as_bytes()).is_empty());
+    assert!(!test_util::draws_images(encoded.as_bytes()));
 }
 
 #[tokio::test]
 async fn document_surfaces_and_replaces_an_image() {
-    let source = fixtures::jpeg_image();
+    let source = test_util::jpeg_image();
     let mut doc = decode(source.clone(), HiddenContentPolicy::default()).await;
 
     // The document surfaces the one embedded image as a blob.
@@ -74,18 +74,18 @@ async fn document_surfaces_and_replaces_an_image() {
     // original.
     doc.replace_blob(&blobs[0].0, png(2, 2)).unwrap();
     let encoded = doc.encode().unwrap();
-    let after = fixtures::images(encoded.as_bytes());
+    let after = test_util::images(encoded.as_bytes());
     assert_eq!(after.len(), 1);
     assert_ne!(
         after[0],
-        fixtures::images(&source)[0],
+        test_util::images(&source)[0],
         "image was not redacted"
     );
 }
 
 #[tokio::test]
 async fn replace_blob_rejects_an_unknown_id() {
-    let mut doc = decode(fixtures::jpeg_image(), HiddenContentPolicy::default()).await;
+    let mut doc = decode(test_util::jpeg_image(), HiddenContentPolicy::default()).await;
     let err = doc
         .replace_blob(&LocalId::new("img-9999-0"), png(2, 2))
         .unwrap_err();

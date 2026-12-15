@@ -52,7 +52,7 @@ mod tests {
     #[tokio::test]
     async fn keep_writes_nothing() {
         let location = TextLocation::inline(0..6);
-        let entity: Entity<Text> = Entity::fixture_at("AMOUNT", location.clone());
+        let entity: Entity<Text> = Entity::stub_at("AMOUNT", location.clone());
         let out = Keep
             .anonymize(&entity, &TextData::new("$1,000"))
             .await

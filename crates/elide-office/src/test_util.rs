@@ -1,4 +1,4 @@
-//! Test fixtures for Office documents: build OPC packages and read them back.
+//! Office test documents, and helpers to build and read OPC packages.
 //!
 //! Reading a part out of a rewritten package means reversing the same zip
 //! container the engine writes. Downstream crates test redaction by asserting
@@ -7,11 +7,12 @@
 //! the raw container bytes would give a false pass. This module owns that
 //! decompression so a test never has to reconstruct the packaging itself.
 //!
-//! Gated behind the `fixtures` feature: it is scaffolding for tests in this
+//! Gated behind the `test-util` feature: it is scaffolding for tests in this
 //! crate and its dependents, not part of the shipped surface.
 
 use std::io::{Cursor, Read, Write};
 
+use bytes::Bytes;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -66,6 +67,59 @@ pub fn pack_typed(parts: &[(&str, &str, &[u8])]) -> Vec<u8> {
     let mut packed: Vec<(&str, &[u8])> = vec![("[Content_Types].xml", manifest.as_bytes())];
     packed.extend(parts.iter().map(|&(name, _, bytes)| (name, bytes)));
     pack_parts(&packed)
+}
+
+/// The WordprocessingML namespace.
+const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+/// A Word document with a comment, ready to decode as `docx`.
+///
+/// `word/comments.xml` holds one comment, `Check with legal`, by `John Doe`
+/// (initials `JD`). The body reads `Payment due in sixty days.`, where `sixty`
+/// is a tracked insertion replacing the tracked deletion `thirty`, both by
+/// `Jane Roe`. The body and `word/styles.xml` each carry an XML comment,
+/// `<!-- private note -->`.
+#[must_use]
+pub fn docx_with_comment() -> Bytes {
+    const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+    const RELATIONSHIP: &str =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const MAIN: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml";
+
+    let rels = format!(
+        r#"<?xml version="1.0"?><Relationships xmlns="{PACKAGE}"><Relationship Id="rId1" Type="{RELATIONSHIP}/officeDocument" Target="word/document.xml"/></Relationships>"#
+    );
+    let document_rels = format!(
+        r#"<?xml version="1.0"?><Relationships xmlns="{PACKAGE}"><Relationship Id="rId2" Type="{RELATIONSHIP}/comments" Target="comments.xml"/></Relationships>"#
+    );
+    let body = format!(
+        r#"<?xml version="1.0"?><w:document xmlns:w="{W}"><w:body><!-- private note --><w:p><w:r><w:t>Payment due in </w:t></w:r><w:del w:id="1" w:author="Jane Roe"><w:r><w:delText>thirty</w:delText></w:r></w:del><w:ins w:id="2" w:author="Jane Roe"><w:r><w:t>sixty</w:t></w:r></w:ins><w:r><w:t> days.</w:t></w:r></w:p></w:body></w:document>"#
+    );
+    let comments = format!(
+        r#"<?xml version="1.0"?><w:comments xmlns:w="{W}"><w:comment w:id="0" w:author="John Doe" w:initials="JD"><w:p><w:r><w:t>Check with legal</w:t></w:r></w:p></w:comment></w:comments>"#
+    );
+    let styles =
+        format!(r#"<?xml version="1.0"?><w:styles xmlns:w="{W}"><!-- private note --></w:styles>"#);
+    let package = pack_typed(&[
+        ("_rels/.rels", "", rels.as_bytes()),
+        ("word/_rels/document.xml.rels", "", document_rels.as_bytes()),
+        (
+            "word/document.xml",
+            &format!("{MAIN}.document.main+xml"),
+            body.as_bytes(),
+        ),
+        (
+            "word/comments.xml",
+            &format!("{MAIN}.comments+xml"),
+            comments.as_bytes(),
+        ),
+        (
+            "word/styles.xml",
+            &format!("{MAIN}.styles+xml"),
+            styles.as_bytes(),
+        ),
+    ]);
+    Bytes::from(package)
 }
 
 /// Read one part out of an OPC package by its full name, decompressed.
@@ -240,6 +294,15 @@ mod tests {
         let names = part_names(&package);
         assert!(names.contains(&"[Content_Types].xml".to_owned()));
         assert!(names.contains(&"word/document.xml".to_owned()));
+    }
+
+    #[test]
+    fn the_docx_carries_its_comment() {
+        let package = docx_with_comment();
+        let comments = read_text_part(&package, "word/comments.xml");
+        assert!(comments.contains("Check with legal"), "{comments}");
+        let manifest = read_text_part(&package, "[Content_Types].xml");
+        assert!(manifest.contains("/word/comments.xml"), "{manifest}");
     }
 
     #[test]

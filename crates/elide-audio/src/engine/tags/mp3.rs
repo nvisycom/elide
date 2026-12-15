@@ -247,7 +247,7 @@ mod tests {
 
     use super::*;
     use crate::engine::tags::id3::build::{frame, tag};
-    use crate::fixtures;
+    use crate::test_util;
 
     /// What `untag` finds in `bytes`, and their frames once it is removed.
     fn strip(bytes: &[u8]) -> Result<(Untagged, Bytes)> {
@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn the_encoder_version_is_blanked_and_gapless_playback_kept() {
-        let bytes = with_lame_tag(&fixtures::mp3_tone(1));
+        let bytes = with_lame_tag(&test_util::mp3_tone(1));
         assert_eq!(gapless(&bytes), (Some(DELAY), Some(PADDING)));
 
         let (untagged, frames) = strip(&bytes).unwrap();
@@ -327,7 +327,7 @@ mod tests {
 
     #[test]
     fn a_stream_without_a_lame_tag_is_unchanged() {
-        let tone = fixtures::mp3_tone(1);
+        let tone = test_util::mp3_tone(1);
         let (untagged, frames) = strip(&tone).unwrap();
         assert_eq!((untagged.unread, frames), (0, tone));
     }

@@ -5,7 +5,7 @@
 //! stay apart, one operator shared behind an `Arc` serves several rules, and
 //! operators chosen at run time attach as trait objects.
 
-mod fixtures;
+mod test_util;
 
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -16,16 +16,13 @@ use elide_core::recognition::Scope;
 use elide_core::redaction::DynOperator;
 use elide_redaction::operators::{Remove, Replace};
 use elide_redaction::{Anonymizer, Rule};
-use fixtures::TextDoc;
+use test_util::TextDoc;
 
 /// Disjoint entities each redact separately, the baseline behaviour.
 #[tokio::test]
 async fn disjoint_entities_redact_separately() {
     let mut doc = TextDoc::new("alice and bob");
-    let mut entities = vec![
-        Entity::fixture("NAME", 0..5),
-        Entity::fixture("NAME", 10..13),
-    ];
+    let mut entities = vec![Entity::stub("NAME", 0..5), Entity::stub("NAME", 10..13)];
     Anonymizer::new()
         .with(Rule::fallback(Replace::default()))
         .anonymize(&mut doc, &mut entities, &Scope::default())
@@ -42,7 +39,7 @@ async fn disjoint_entities_redact_separately() {
 async fn overlap_merges_under_safest_operator() {
     let mut doc = TextDoc::new("0123456789abc");
     // NAME [0,5) → Replace (Partial); SSN [3,12) → Remove (Irrecoverable).
-    let mut entities = vec![Entity::fixture("NAME", 0..5), Entity::fixture("SSN", 3..12)];
+    let mut entities = vec![Entity::stub("NAME", 0..5), Entity::stub("SSN", 3..12)];
     Anonymizer::new()
         .with(Rule::label(LabelRef::new("NAME"), Replace::default()))
         .with(Rule::label(LabelRef::new("SSN"), Remove))
@@ -70,9 +67,9 @@ async fn overlap_merges_under_safest_operator() {
 async fn transitive_overlap_chain_merges() {
     let mut doc = TextDoc::new("0123456789abcdef");
     let mut entities = vec![
-        Entity::fixture("A", 0..5),
-        Entity::fixture("B", 4..9),
-        Entity::fixture("C", 8..13),
+        Entity::stub("A", 0..5),
+        Entity::stub("B", 4..9),
+        Entity::stub("C", 8..13),
     ];
     Anonymizer::new()
         .with(Rule::fallback(Remove))
@@ -92,9 +89,9 @@ async fn non_coalescible_overlap_stays_separate() {
     // Same range, different page: overlaps() is true (page is ignored) but
     // union() is None, so clustering must keep them apart.
     let full = elide_core::primitive::UnitBoundingBox::new(0.0, 0.0, 1.0, 1.0);
-    let mut a = Entity::fixture("A", 0..5);
+    let mut a = Entity::stub("A", 0..5);
     a.lift(a.location().clone().with_rects(NonZeroU32::MIN, [full]));
-    let mut b = Entity::fixture("B", 0..5);
+    let mut b = Entity::stub("B", 0..5);
     b.lift(
         b.location()
             .clone()
@@ -129,10 +126,7 @@ async fn a_shared_operator_serves_several_rules() {
     let mut doc = TextDoc::new("alice bob");
     let remove = Arc::new(Remove);
 
-    let mut entities = vec![
-        Entity::fixture("NAME", 0..5),
-        Entity::fixture("SECRET", 6..9),
-    ];
+    let mut entities = vec![Entity::stub("NAME", 0..5), Entity::stub("SECRET", 6..9)];
     Anonymizer::new()
         .with(Rule::label(LabelRef::new("NAME"), Arc::clone(&remove)))
         .with(Rule::label(LabelRef::new("SECRET"), remove))
@@ -153,10 +147,7 @@ async fn operators_chosen_at_run_time_attach_as_trait_objects() {
     let boxed: Box<dyn DynOperator<Text>> = Box::new(Replace::default());
     let arced: Arc<dyn DynOperator<Text>> = Arc::new(Remove);
 
-    let mut entities = vec![
-        Entity::fixture("NAME", 0..5),
-        Entity::fixture("SECRET", 6..9),
-    ];
+    let mut entities = vec![Entity::stub("NAME", 0..5), Entity::stub("SECRET", 6..9)];
     Anonymizer::new()
         .with(Rule::label(LabelRef::new("NAME"), boxed))
         .with(Rule::label(LabelRef::new("SECRET"), arced))

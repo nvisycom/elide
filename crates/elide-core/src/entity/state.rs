@@ -220,7 +220,7 @@ mod tests {
     #[test]
     fn the_state_serializes_as_the_entity_does_without_id_and_audit() {
         let entity =
-            Entity::<Text>::fixture("EMAIL_ADDRESS", 0..4).with_language("en".parse().unwrap());
+            Entity::<Text>::stub("EMAIL_ADDRESS", 0..4).with_language("en".parse().unwrap());
 
         let Value::Object(mut whole) = serde_json::to_value(&entity).unwrap() else {
             panic!("an entity serializes as an object");

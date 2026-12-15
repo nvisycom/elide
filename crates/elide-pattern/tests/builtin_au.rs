@@ -5,11 +5,11 @@
 //! pattern and dictionary, then asserts the entities a real Australian document
 //! of that domain is expected to surface (substring + label).
 
-mod fixtures;
+mod test_util;
 
 use elide_core::assert_label_present;
 use elide_core::entity::builtins;
-use fixtures::scan;
+use test_util::scan;
 
 #[tokio::test]
 async fn builtin_identity() {

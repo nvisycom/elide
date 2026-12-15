@@ -421,7 +421,7 @@ mod tests {
     async fn bare_operator_erases_a_declined_value() {
         // The Operator impl (not just `render`): a declined value takes the
         // safe default of erasure when the operator is used on its own.
-        let e = Entity::fixture("age", 0..3);
+        let e = Entity::stub("age", 0..3);
         let out = OperatorFixture::<Text>::replacement(
             &Clamp::new().with_ceiling(90.0, "x"),
             &e,

@@ -10,7 +10,7 @@ use elide::modality::text::Text;
 use elide::recognition::Scope;
 use elide::redaction::operators::Remove;
 use elide::redaction::{Anonymizer, Rule};
-use elide_pdf::fixtures;
+use elide_pdf::test_util;
 
 use super::decode;
 
@@ -30,7 +30,7 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 #[tokio::test]
 async fn decode_removes_metadata_and_surfaces_attachments() {
     let doc = decode(
-        fixtures::metadata_and_attachment(),
+        test_util::metadata_and_attachment(),
         HiddenContentPolicy::default(),
     )
     .await;
@@ -48,7 +48,7 @@ async fn decode_removes_metadata_and_surfaces_attachments() {
 /// declares is redacted away.
 #[tokio::test]
 async fn scanned_metadata_is_redacted_in_place() {
-    let source = fixtures::metadata_and_attachment();
+    let source = test_util::metadata_and_attachment();
     assert!(
         contains(&source, b"(Jane Roe)"),
         "fixture should name the author"
@@ -78,7 +78,7 @@ async fn scanned_metadata_is_redacted_in_place() {
 #[tokio::test]
 async fn a_removed_attachment_is_dropped_on_encode() {
     let mut doc = decode(
-        fixtures::metadata_and_attachment(),
+        test_util::metadata_and_attachment(),
         HiddenContentPolicy::default(),
     )
     .await;
@@ -91,7 +91,7 @@ async fn a_removed_attachment_is_dropped_on_encode() {
     doc.remove_blob(&id).unwrap();
     let out = doc.encode().expect("encode");
     assert!(
-        fixtures::attachments(out.as_bytes()).is_empty(),
+        test_util::attachments(out.as_bytes()).is_empty(),
         "attachment survived"
     );
 }

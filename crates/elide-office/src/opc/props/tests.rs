@@ -1,11 +1,11 @@
 use elide_core::entity::builtins;
 
 use super::*;
-use crate::fixtures::property_fields as pairs;
 use crate::opc::props::strip::UnsurfacedProperties;
 use crate::opc::props::vocabulary::UnreviewedNamespaces;
 use crate::opc::props::walk::Walk;
 use crate::opc::xml::edit::{Edit, edit, expect_edit};
+use crate::test_util::property_fields as pairs;
 
 const CORE: &[u8] = br#"<?xml version="1.0" encoding="utf-8"?>
 <coreProperties xmlns="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">

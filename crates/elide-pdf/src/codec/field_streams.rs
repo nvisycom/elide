@@ -14,9 +14,9 @@ use lopdf::{Object, Stream, dictionary};
 
 use super::{OUTLINE_PART_ID, PROPERTIES_PART_ID, pdf_format};
 use crate::content::properties::xmp::MAX_PACKET_BYTES;
-use crate::fixtures::{DocBuilder, Page, shown, type1};
 use crate::pdf::Pdf;
 use crate::sanitize::Check;
+use crate::test_util::{DocBuilder, Page, shown, type1};
 
 /// An XMP packet naming the author, the document's id, and its PDF/A part.
 const PACKET: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">

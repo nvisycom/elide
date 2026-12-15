@@ -95,11 +95,11 @@ mod tests {
     use elide_core::ErrorKind;
 
     use super::*;
-    use crate::fixtures;
     use crate::modality::{AudioFormat, AudioReplacement};
+    use crate::test_util;
 
     fn stream() -> AudioStream {
-        let clip = AudioBuffer::open(&fixtures::wav_ramp(1), AudioFormat::Wav).unwrap();
+        let clip = AudioBuffer::open(&test_util::wav_ramp(1), AudioFormat::Wav).unwrap();
         AudioStream::new(clip, FormatId::new("elide.audio.wav")).unwrap()
     }
 
@@ -123,6 +123,6 @@ mod tests {
             let err = stream.write_at(batch).await.unwrap_err();
             assert_eq!(err.kind(), ErrorKind::MalformedInput, "{outside:?}");
         }
-        assert_eq!(stream.clip.encode().unwrap(), fixtures::wav_ramp(1));
+        assert_eq!(stream.clip.encode().unwrap(), test_util::wav_ramp(1));
     }
 }

@@ -21,11 +21,11 @@ use elide_core::{Component, Result};
 use elide_detection::Analyzer;
 use elide_engine::Orchestrator;
 use elide_format::FormatRegistry;
-use elide_image::fixtures::{
-    has_gps, is_valid_image, jpeg_with_tags, jpeg_with_thumbnail, pixel, text_tag,
-};
 use elide_image::modality::{Image, ImageLocation};
 use elide_image::primitive::{BoundingBox, Dimensions, Point};
+use elide_image::test_util::{
+    has_gps, is_valid_image, jpeg_with_tags, jpeg_with_thumbnail, pixel, text_tag,
+};
 use elide_redaction::operators::{Cover, Keep, Remove, Replace};
 use elide_redaction::{Anonymizer, Rule};
 

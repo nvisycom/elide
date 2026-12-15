@@ -2,9 +2,9 @@ use elide_core::content::{ContentClass, EffectiveContentPolicy};
 
 use super::*;
 use crate::docx::WordFormat;
-use crate::fixtures::{add_part, edit_part, part_names, read_part};
 use crate::opc::keeping;
 use crate::pptx::SlideFormat;
+use crate::test_util::{add_part, edit_part, part_names, read_part};
 use crate::xlsx::SheetFormat;
 
 const SAMPLE_DOCX: &[u8] = include_bytes!("../../../testdata/docx/body_header_hyperlink.docx");

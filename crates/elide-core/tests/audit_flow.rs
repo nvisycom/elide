@@ -13,10 +13,10 @@ use elide_core::primitive::{
 };
 use elide_core::{Component, Result};
 
-mod fixtures;
+mod test_util;
 use elide_core::audit::detection::Fused;
 use elide_core::audit::recognition::{Model, Pattern};
-use fixtures::{Text, TextData, TextLocation, TextReplacement};
+use test_util::{Text, TextData, TextLocation, TextReplacement};
 
 /// A trivial "highest confidence wins" fusion: the strongest entity absorbs
 /// every other, keeping its own location and score, as the toolkit fusion step

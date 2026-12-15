@@ -232,7 +232,7 @@ mod tests {
     use lopdf::{Stream, dictionary};
 
     use super::*;
-    use crate::fixtures::{DocBuilder, Page};
+    use crate::test_util::{DocBuilder, Page};
 
     /// A one-page document drawing nothing, its page as `page` and with its own
     /// resources unless `page` sets them.

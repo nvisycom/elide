@@ -54,7 +54,7 @@ mod tests {
 
     use super::*;
     use crate::codec::ooxml::{OoxmlAddress, OoxmlDocument, decode_native};
-    use crate::fixtures;
+    use crate::test_util;
 
     const BODY_PART: &str = "word/document.xml";
 
@@ -69,7 +69,7 @@ mod tests {
     /// run.
     fn docx_with_body(body_text: &str) -> ContentData {
         let body = body_xml(body_text);
-        let package = fixtures::pack_typed(&[
+        let package = test_util::pack_typed(&[
             (
                 "_rels/.rels",
                 "",
@@ -191,7 +191,8 @@ mod tests {
         // The rebuilt part has "Bob" replaced, "Alice" untouched.
         let out = Native::encode(&doc, EncodeContext::leaf(Charset::utf8())).unwrap();
         // The output is an OPC package; the body part contains the replacement.
-        let body_bytes = fixtures::read_part(out.as_bytes(), BODY_PART).expect("body part present");
+        let body_bytes =
+            test_util::read_part(out.as_bytes(), BODY_PART).expect("body part present");
         let body = String::from_utf8(body_bytes).expect("body part is UTF-8");
         assert!(body.contains("Alice [NAME]"), "body was: {body}");
         assert!(!body.contains("Alice Bob"));
@@ -220,7 +221,7 @@ mod tests {
                 r#"<?xml version="1.0"?><w:comments xmlns:w="{w}"><w:comment w:id="0" w:author="John Doe"><w:p><w:r><w:t>check this</w:t></w:r></w:p></w:comment></w:comments>"#
             );
             let core = r#"<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Jane Roe</dc:creator><cp:lastModifiedBy>John Doe</cp:lastModifiedBy></cp:coreProperties>"#;
-            let package = fixtures::pack_typed(&[
+            let package = test_util::pack_typed(&[
                 (
                     BODY_PART,
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",

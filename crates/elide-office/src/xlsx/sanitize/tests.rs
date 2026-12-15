@@ -1,10 +1,10 @@
 use elide_core::content::{ContentClass, EffectiveContentPolicy};
 
 use super::*;
-use crate::fixtures::{pack_typed, part_names, read_text_part};
 use crate::opc::keeping;
 use crate::opc::sanitize::{Sanitized, sanitize};
 use crate::opc::xml::edit::expect_edit;
+use crate::test_util::{pack_typed, part_names, read_text_part};
 
 /// A workbook with a revision log and a legacy drawing holding one comment note
 /// and one button.

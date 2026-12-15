@@ -149,7 +149,7 @@ mod tests {
     #[tokio::test]
     async fn digest_is_stable_for_a_fixed_key() {
         let op = HmacHash::sha256(b"secret-key".to_vec());
-        let e = Entity::fixture("payment_card", 0..5);
+        let e = Entity::stub("payment_card", 0..5);
         let a = op
             .anonymize(&e, &TextData::new("4111111111111234"))
             .await
@@ -163,7 +163,7 @@ mod tests {
 
     #[tokio::test]
     async fn digest_changes_with_the_key() {
-        let e = Entity::fixture("payment_card", 0..5);
+        let e = Entity::stub("payment_card", 0..5);
         let value = TextData::new("4111111111111234");
         let a = HmacHash::sha256(b"key-a".to_vec())
             .anonymize(&e, &value)
@@ -181,7 +181,7 @@ mod tests {
         // Our dispatch must route each constructor to its own variant, a
         // swap bug would make both digests identical. (The digest *widths*
         // are a property of the sha2 crate, so we don't assert them here.)
-        let e = Entity::fixture("payment_card", 0..5);
+        let e = Entity::stub("payment_card", 0..5);
         let value = TextData::new("4111111111111234");
         let s256 = HmacHash::sha256(b"k".to_vec())
             .anonymize(&e, &value)
@@ -205,11 +205,11 @@ mod tests {
         let op = HmacHash::new(Sha2Algorithm::Sha256, Arc::new(PerLabel));
         let value = TextData::new("same-value");
         let a = op
-            .anonymize(&Entity::fixture("payment_card", 0..5), &value)
+            .anonymize(&Entity::stub("payment_card", 0..5), &value)
             .await
             .unwrap();
         let b = op
-            .anonymize(&Entity::fixture("ssn", 0..5), &value)
+            .anonymize(&Entity::stub("ssn", 0..5), &value)
             .await
             .unwrap();
         assert_ne!(

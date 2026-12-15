@@ -154,7 +154,7 @@ mod tests {
         let op = WithFallback::new(Clamp::new().with_ceiling(90.0, "90 or older"), Remove);
         let out = OperatorFixture::<Text>::replacement(
             &op,
-            &Entity::fixture("age", 0..3),
+            &Entity::stub("age", 0..3),
             &TextData::new("94"),
         )
         .await;
@@ -168,7 +168,7 @@ mod tests {
         let op = WithFallback::new(Clamp::new().with_ceiling(90.0, "x"), Keep);
         let out = OperatorFixture::<Text>::replacement(
             &op,
-            &Entity::fixture("age", 0..3),
+            &Entity::stub("age", 0..3),
             &TextData::new("N/A"),
         )
         .await;
@@ -198,14 +198,14 @@ mod tests {
     async fn the_side_that_ran_reports_its_profile() {
         let op = WithFallback::new(Clamp::new().with_ceiling(90.0, "x"), Keep);
         let clamped =
-            Operator::<Text>::anonymize(&op, &Entity::fixture("age", 0..3), &TextData::new("94"))
+            Operator::<Text>::anonymize(&op, &Entity::stub("age", 0..3), &TextData::new("94"))
                 .await
                 .unwrap()
                 .expect("the clamp applies");
         assert_eq!(clamped.leak_profile, LeakProfile::Partial);
 
         let in_range =
-            Operator::<Text>::anonymize(&op, &Entity::fixture("age", 0..3), &TextData::new("73"))
+            Operator::<Text>::anonymize(&op, &Entity::stub("age", 0..3), &TextData::new("73"))
                 .await
                 .unwrap()
                 .expect("the clamp passes it through");
@@ -214,7 +214,7 @@ mod tests {
         let declined = WithFallback::new(Clamp::new().with_ceiling(90.0, "x"), Remove);
         let removed = Operator::<Text>::anonymize(
             &declined,
-            &Entity::fixture("age", 0..3),
+            &Entity::stub("age", 0..3),
             &TextData::new("N/A"),
         )
         .await

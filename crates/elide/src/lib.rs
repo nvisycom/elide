@@ -12,6 +12,9 @@ pub mod recognition;
 pub mod redaction;
 
 pub mod codec;
+#[cfg(feature = "test-util")]
+#[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
+pub mod test_util;
 
 #[doc(inline)]
 pub use elide_core::audit;

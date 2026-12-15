@@ -935,7 +935,7 @@ mod tests {
     #[test]
     fn a_report_reads_back_only_with_intact_trails() {
         let report = Report::new(SOURCE)
-            .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
+            .insert_part::<Text>(doc(), vec![Entity::stub("EMAIL_ADDRESS", 0..4)]);
         assert_eq!(
             round_trip(&report, &text_registry()).digest(),
             report.digest()
@@ -954,7 +954,7 @@ mod tests {
 
     #[test]
     fn checked_restore_rejects_a_valid_but_shortened_entity_trail() {
-        let original = Entity::fixture("EMAIL_ADDRESS", 0..4);
+        let original = Entity::stub("EMAIL_ADDRESS", 0..4);
         let mut reviewed = original.clone();
         reviewed.record_manual(Manual::new(
             "reviewer-7",
@@ -1025,7 +1025,7 @@ mod tests {
         // container) in the docx integration test; here we check the entry shape
         // and the empty-parts case directly.
         let report = Report::new(SOURCE)
-            .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
+            .insert_part::<Text>(doc(), vec![Entity::stub("EMAIL_ADDRESS", 0..4)]);
 
         let value = serde_json::to_value(&report).unwrap();
         // parts is an array of `{ id, modality, entities }` entries.
@@ -1210,8 +1210,8 @@ mod tests {
     fn a_part_class_is_read_back_under_its_digest() {
         let part = PartId::root().child("docProps/core.xml");
         let mut report = Report::new(SOURCE)
-            .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)])
-            .insert_part::<Text>(part.clone(), vec![Entity::fixture("PERSON", 0..4)]);
+            .insert_part::<Text>(doc(), vec![Entity::stub("EMAIL_ADDRESS", 0..4)])
+            .insert_part::<Text>(part.clone(), vec![Entity::stub("PERSON", 0..4)]);
         report.parts.get_mut(&part).unwrap().class = ContentClass::Properties;
         let registry = text_registry();
         let json = serde_json::to_string(&report).unwrap();
@@ -1256,7 +1256,7 @@ mod tests {
             StrippedBy::Policy,
         );
         let mut report = Report::new(SOURCE)
-            .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
+            .insert_part::<Text>(doc(), vec![Entity::stub("EMAIL_ADDRESS", 0..4)]);
         report.walk = WalkRecord {
             stripped: record,
             ..WalkRecord::default()
@@ -1310,7 +1310,7 @@ mod tests {
     fn serializes_a_nested_path_as_a_segment_array() {
         let nested = PartId::leaf("scan-A.docx").child("word/media/image1.png");
         let report = Report::new(SOURCE)
-            .insert_part::<Text>(nested, vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
+            .insert_part::<Text>(nested, vec![Entity::stub("EMAIL_ADDRESS", 0..4)]);
 
         let value = serde_json::to_value(&report).unwrap();
         assert_eq!(
@@ -1337,13 +1337,13 @@ mod tests {
                 // A decoded finding and a source-only reviewer add: both coordinate
                 // arms must validate against the schema on the wire.
                 vec![
-                    Entity::fixture("EMAIL_ADDRESS", 0..4),
+                    Entity::stub("EMAIL_ADDRESS", 0..4),
                     source_only_entity("US_SSN"),
                 ],
             )
             .insert_part::<Text>(
                 doc().child("word/media/image1.png"),
-                vec![Entity::fixture("PHONE_NUMBER", 0..4)],
+                vec![Entity::stub("PHONE_NUMBER", 0..4)],
             );
 
         for report in [
@@ -1368,20 +1368,20 @@ mod tests {
     fn part_entities_serialize_as_the_report_writes_them() {
         let schema = serde_json::to_value(schemars::schema_for!(PartEntity)).unwrap();
         // A detection dropped is still found: its trail says why.
-        let mut dropped = Entity::fixture("PERSON_NAME", 5..9);
+        let mut dropped = Entity::stub("PERSON_NAME", 5..9);
         dropped.record(AuditEvent::new(
             Confidence::MAX,
             Dropped::rejected(ComponentId::new("threshold", "1")),
         ));
         let entities = vec![
-            Entity::fixture("EMAIL_ADDRESS", 0..4),
+            Entity::stub("EMAIL_ADDRESS", 0..4),
             source_only_entity("US_SSN"),
             dropped,
         ];
         let nested = doc().child("word/media/image1.png");
         let report = Report::new(SOURCE)
             .insert_part::<Text>(doc(), entities.clone())
-            .insert_part::<Text>(nested.clone(), vec![Entity::fixture("PHONE_NUMBER", 0..4)]);
+            .insert_part::<Text>(nested.clone(), vec![Entity::stub("PHONE_NUMBER", 0..4)]);
 
         for entity in &entities {
             let found = report.parts().find(entity.id()).unwrap();
@@ -1409,7 +1409,7 @@ mod tests {
     #[test]
     fn serialized_reviews_validate_against_the_schema() {
         let schema = serde_json::to_value(schemars::schema_for!(Review)).unwrap();
-        let entity = Entity::fixture("EMAIL_ADDRESS", 0..4);
+        let entity = Entity::stub("EMAIL_ADDRESS", 0..4);
         let id = entity.id();
         let report = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity]);
 
@@ -1468,7 +1468,7 @@ mod tests {
     #[test]
     fn round_trips_a_sole_document_report() {
         let report = Report::new(SOURCE)
-            .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
+            .insert_part::<Text>(doc(), vec![Entity::stub("EMAIL_ADDRESS", 0..4)]);
         let back = round_trip(&report, &text_registry());
 
         let entities = back
@@ -1489,7 +1489,7 @@ mod tests {
     #[test]
     fn report_deserializer_rebuilds_without_an_orchestrator() {
         let report = Report::new(SOURCE)
-            .insert_part::<Text>(doc(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]);
+            .insert_part::<Text>(doc(), vec![Entity::stub("EMAIL_ADDRESS", 0..4)]);
         let json = serde_json::to_string(&report).unwrap();
 
         let mut de = serde_json::Deserializer::from_str(&json);
@@ -1508,8 +1508,8 @@ mod tests {
         // A document with a nested container part, its full path must survive.
         let nested = doc().child("word/media/image1.png");
         let report = Report::new(SOURCE)
-            .insert_part::<Text>(doc(), vec![Entity::fixture("A", 0..4)])
-            .insert_part::<Text>(nested.clone(), vec![Entity::fixture("B", 0..4)]);
+            .insert_part::<Text>(doc(), vec![Entity::stub("A", 0..4)])
+            .insert_part::<Text>(nested.clone(), vec![Entity::stub("B", 0..4)]);
         let back = round_trip(&report, &text_registry());
 
         assert!(
@@ -1533,8 +1533,8 @@ mod tests {
         let a = PartId::leaf("message-1.eml").child("part-2.png");
         let b = PartId::leaf("message-2.eml").child("part-2.png");
         let report = Report::new(SOURCE)
-            .insert_part::<Text>(a.clone(), vec![Entity::fixture("A", 0..4)])
-            .insert_part::<Text>(b.clone(), vec![Entity::fixture("B", 0..4)]);
+            .insert_part::<Text>(a.clone(), vec![Entity::stub("A", 0..4)])
+            .insert_part::<Text>(b.clone(), vec![Entity::stub("B", 0..4)]);
         let back = round_trip(&report, &text_registry());
 
         assert_eq!(
@@ -1603,8 +1603,7 @@ mod tests {
     fn entry_fields_may_arrive_in_any_order() {
         // A real entity array, with `entities` before `modality` and `id` last,
         // the reverse of what we emit.
-        let entities =
-            serde_json::to_string(&vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]).unwrap();
+        let entities = serde_json::to_string(&vec![Entity::stub("EMAIL_ADDRESS", 0..4)]).unwrap();
         let json = format!(
             r#"{{"parts":[{{"entities":{entities},"modality":"text","id":[]}}],"source":"0000000000000000000000000000000000000000000000000000000000000000","id":"01960000-0000-7000-8000-000000000000"}}"#
         );

@@ -1,13 +1,13 @@
 //! Shared helpers for the `builtin_*` end-to-end test suites.
 //!
 //! Each per-region test file (`tests/builtin.rs`, `tests/builtin_us.rs`,
-//! `tests/builtin_uk.rs`, …) declares this module via `mod fixtures;` and calls
+//! `tests/builtin_uk.rs`, …) declares this module via `mod test_util;` and calls
 //! [`scan`] + the `assert_*` helpers to express expectations against a single
 //! shared [`PatternRecognizer`] built from every shipped pattern and
 //! dictionary.
 //!
 //! The label assertions (`assert_label_present!` / `assert_label_absent!`) come
-//! from `elide_core` (behind its `fixtures` feature); only the value-aware
+//! from `elide_core` (behind its `test-util` feature); only the value-aware
 //! [`assert_match`] and the scan drivers are local here.
 //!
 //! The module is `include`d by each `builtin_*` binary, so a helper used by

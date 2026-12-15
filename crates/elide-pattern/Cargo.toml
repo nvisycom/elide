@@ -53,7 +53,7 @@ jiff = { workspace = true, features = [] }
 
 [dev-dependencies]
 # Internal crates
-elide-core = { workspace = true, features = ["serde", "fixtures"] }
+elide-core = { workspace = true, features = ["serde", "test-util"] }
 
 # Async runtime & parallelism
 tokio = { workspace = true, features = ["macros", "rt"] }

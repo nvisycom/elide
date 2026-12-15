@@ -20,7 +20,7 @@ use elide::modality::text::Text;
 use elide::recognition::Scope;
 use elide::redaction::operators::Remove;
 use elide::redaction::{Anonymizer, Rule};
-use elide_office::fixtures::{pack_parts, part_names, property_fields, read_part};
+use elide_office::test_util::{pack_parts, part_names, property_fields, read_part};
 
 use super::FIXTURE;
 use crate::support::orchestrator::{build_analyzer, build_anonymizer};
@@ -31,7 +31,7 @@ const EDITOR: &str = "Oleh Martsokha";
 fn has_editor(docx: &[u8]) -> bool {
     read_part(docx, "docProps/core.xml")
         .map(|core| {
-            elide_office::fixtures::property_fields(&core)
+            elide_office::test_util::property_fields(&core)
                 .iter()
                 .any(|(k, v)| k == "cp:lastModifiedBy" && v == EDITOR)
         })

@@ -9,10 +9,10 @@ use read_fonts::{FontRef, TableProvider};
 
 use super::{Comparison, Placed, hidden, placed, reads_programs, rebuilt, theirs};
 use crate::content::text::Text;
-use crate::fixtures::{
+use crate::pdf::Pdf;
+use crate::test_util::{
     Cff, DocBuilder, FontFile, Page, Sfnt, Type1, embedding, to_unicode_cmap, type1,
 };
-use crate::pdf::Pdf;
 
 /// A case: a document, and whether its source document is compared too, as it
 /// is where a font gives no widths but embeds a program the rebuild reads them

@@ -24,8 +24,8 @@ mod tests {
         contains, decode, keep, redact_tag, stripped, tags, with_chunk,
     };
     use crate::engine::tags::id3_build::{frame, tag};
-    use crate::fixtures;
     use crate::modality::Audio;
+    use crate::test_util;
 
     /// `bytes` with a `LIST/INFO` chunk naming an artist appended.
     fn with_artist(bytes: &[u8]) -> Vec<u8> {
@@ -36,7 +36,7 @@ mod tests {
     async fn stream_reports_one_second() {
         let mut doc = decode(
             &format(),
-            fixtures::wav_ramp(1),
+            test_util::wav_ramp(1),
             &HiddenContentPolicy::default(),
         )
         .await
@@ -52,7 +52,7 @@ mod tests {
     async fn tags_are_stripped_and_recorded_by_default() {
         let mut doc = decode(
             &format(),
-            with_artist(&fixtures::wav_ramp(1)),
+            with_artist(&test_util::wav_ramp(1)),
             &HiddenContentPolicy::default(),
         )
         .await
@@ -65,7 +65,7 @@ mod tests {
 
     #[tokio::test]
     async fn tags_are_surfaced_when_properties_are_kept() {
-        let mut doc = decode(&format(), with_artist(&fixtures::wav_ramp(1)), &keep())
+        let mut doc = decode(&format(), with_artist(&test_util::wav_ramp(1)), &keep())
             .await
             .expect("decode");
         assert!(stripped(&doc).is_empty());
@@ -84,7 +84,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_redaction_is_written_into_its_tag() {
-        let mut doc = decode(&format(), with_artist(&fixtures::wav_ramp(1)), &keep())
+        let mut doc = decode(&format(), with_artist(&test_util::wav_ramp(1)), &keep())
             .await
             .expect("decode");
         redact_tag(&mut doc, "IART", TextReplacement::replaced("[PERSON]")).await;
@@ -97,7 +97,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_tag_redacted_to_nothing_is_removed() {
-        let mut doc = decode(&format(), with_artist(&fixtures::wav_ramp(1)), &keep())
+        let mut doc = decode(&format(), with_artist(&test_util::wav_ramp(1)), &keep())
             .await
             .expect("decode");
         redact_tag(&mut doc, "IART", TextReplacement::Removed).await;
@@ -113,7 +113,7 @@ mod tests {
     async fn what_cannot_be_surfaced_is_stripped_even_when_kept() {
         let bytes = with_chunk(
             &with_chunk(
-                &with_artist(&fixtures::wav_ramp(1)),
+                &with_artist(&test_util::wav_ramp(1)),
                 b"bext\x04\x00\x00\x00Jane",
             ),
             b"JUNK\x02\x00\x00\x00Ro",
@@ -138,7 +138,7 @@ mod tests {
     async fn loader_rejects_content_of_another_format() {
         let err = decode(
             &format(),
-            fixtures::mp3_tone(1),
+            test_util::mp3_tone(1),
             &HiddenContentPolicy::default(),
         )
         .await
@@ -157,7 +157,7 @@ mod tests {
         if tag.len() % 2 == 1 {
             chunk.push(0);
         }
-        let bytes = with_chunk(&with_artist(&fixtures::wav_ramp(1)), &chunk);
+        let bytes = with_chunk(&with_artist(&test_util::wav_ramp(1)), &chunk);
         conformance::segment_ids(&format(), bytes.clone().into(), &keep())
             .await
             .expect("stable ids");
@@ -209,7 +209,7 @@ mod tests {
     #[tokio::test]
     async fn an_info_value_is_written_back_in_its_encoding() {
         let bytes = with_chunk(
-            &fixtures::wav_ramp(1),
+            &test_util::wav_ramp(1),
             b"LIST\x10\x00\x00\x00INFOICMT\x04\x00\x00\x00caf\xE9",
         );
         let doc = decode(&format(), bytes, &keep()).await.expect("decode");
@@ -219,7 +219,7 @@ mod tests {
 
         // A redaction it cannot hold whole is written in UTF-8 instead.
         let bytes = with_chunk(
-            &fixtures::wav_ramp(1),
+            &test_util::wav_ramp(1),
             b"LIST\x10\x00\x00\x00INFOICMT\x04\x00\x00\x00caf\xE9",
         );
         let mut doc = decode(&format(), bytes, &keep()).await.expect("decode");

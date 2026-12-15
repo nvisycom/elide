@@ -155,7 +155,7 @@ impl<'a> Languages<'a> {
     }
 }
 
-#[cfg(all(test, feature = "fixtures"))]
+#[cfg(all(test, feature = "test-util"))]
 mod tests {
     use std::ops::Range;
 
