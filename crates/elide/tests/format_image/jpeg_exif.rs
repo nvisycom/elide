@@ -5,7 +5,7 @@
 //! Proves the built-in metadata pipeline is reachable and wires cleanly: the
 //! image is a document, its EXIF the `#exif` stream; the labelled GPS field is
 //! detected with nothing configured and erased in the one re-encode. The
-//! fixture and its assertions come from `elide_image::fixtures`, so this test
+//! fixture and its assertions come from `elide_image::test_util`, so this test
 //! needs no image/EXIF crate of its own.
 
 use elide::Orchestrator;
@@ -18,7 +18,7 @@ use elide::modality::text::Text;
 use elide::recognition::Scope;
 use elide::redaction::operators::Cover;
 use elide::redaction::{Anonymizer, Rule};
-use elide_image::fixtures::{
+use elide_image::test_util::{
     description, has_gps, is_valid_image, jpeg_with_description, jpeg_with_gps,
 };
 

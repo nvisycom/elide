@@ -33,10 +33,10 @@ serde = ["dep:serde"]
 ## `Dpi`). Implies `serde`.
 schema = ["serde", "dep:schemars"]
 
-## Expose `fixtures`: build small in-memory PDF fixtures (embedded images,
+## Expose `test_util`: build small in-memory PDF fixtures (embedded images,
 ## an attachment, metadata) and inspect an encoded PDF, so a downstream crate
 ## can exercise the PDF codec without depending on `lopdf`/`image` itself.
-fixtures = []
+test-util = []
 
 ## Not an API: expose each codec layer (open, rebuild, text, redact, write,
 ## check) to the `codec` benchmarks, so each is timed alone.

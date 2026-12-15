@@ -17,7 +17,7 @@ use elide::modality::tabular::Tabular;
 use elide::recognition::Scope;
 use elide::redaction::operators::Remove;
 use elide::redaction::{Anonymizer, Rule};
-use elide_office::fixtures::read_part;
+use elide_office::test_util::read_part;
 
 use super::FIXTURE;
 
@@ -26,7 +26,7 @@ use super::FIXTURE;
 fn has_timestamp(xlsx: &[u8]) -> bool {
     read_part(xlsx, "docProps/core.xml")
         .map(|core| {
-            elide_office::fixtures::property_fields(&core)
+            elide_office::test_util::property_fields(&core)
                 .iter()
                 .any(|(k, _)| k == "dcterms:created" || k == "dcterms:modified")
         })

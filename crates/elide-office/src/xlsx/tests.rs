@@ -1,8 +1,8 @@
 use elide_core::content::EffectiveContentPolicy;
 
 use super::*;
-use crate::fixtures::{edit_part, pack_parts, pack_typed, read_text_part};
 use crate::opc::xml::ns::X;
+use crate::test_util::{edit_part, pack_parts, pack_typed, read_text_part};
 
 /// A real Excel-authored workbook (Microsoft): one sheet `in`, a header row and
 /// two data rows of PII (names, emails, phones, cards, IBANs, SSNs, IPs) stored
@@ -471,13 +471,13 @@ fn a_duplicate_cell_does_not_cover_an_edit_that_matched_nothing() {
 #[test]
 fn an_entity_encoded_shared_index_keeps_its_string() {
     let source = markup_workbook();
-    let source = crate::fixtures::read_text_part(&source, "xl/worksheets/sheet1.xml");
+    let source = crate::test_util::read_text_part(&source, "xl/worksheets/sheet1.xml");
     assert!(source.contains(r#"<c r="A1" t="s"><v>0</v></c>"#));
     let sheet = source.replace(
         r#"<c r="A1" t="s"><v>0</v></c>"#,
         r#"<c r="A1" t="s"><v>&#48;</v></c>"#,
     );
-    let package = crate::fixtures::pack_typed(&[
+    let package = crate::test_util::pack_typed(&[
         ("_rels/.rels", "", br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>"#),
         ("xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", read_text_part(&markup_workbook(), "xl/workbook.xml").as_bytes()),
         ("xl/_rels/workbook.xml.rels", "", read_text_part(&markup_workbook(), "xl/_rels/workbook.xml.rels").as_bytes()),

@@ -53,7 +53,7 @@ mod tests {
 
     fn entity() -> Entity<Tabular> {
         let location = TabularLocation::new(1, 0);
-        Entity::fixture_at("PERSON", location)
+        Entity::stub_at("PERSON", location)
     }
 
     #[tokio::test]

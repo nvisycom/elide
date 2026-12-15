@@ -40,9 +40,9 @@ serde = ["dep:serde", "hipstr/serde", "jiff/serde", "uuid/serde"]
 ## the serde representation, and the derive reads serde attributes.
 schema = ["serde", "dep:schemars"]
 
-## In-memory test fixtures (the `TextDoc`, `Entity::fixture` builders),
+## In-memory test helpers (the `TextDoc` builder, the `Entity::stub` stubs),
 ## colocated with the types they build. For downstream `[dev-dependencies]`.
-fixtures = []
+test-util = []
 ## Test doubles (`MockRecognizer`, `MockOperator`) for driving a pipeline
 ## without a real recognizer or operator. For downstream `[dev-dependencies]`.
 mocks = []

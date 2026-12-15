@@ -3,7 +3,7 @@
 //! fallback, first-matching-rule-wins, and the provenance/attribution the run
 //! records for each redaction.
 
-mod fixtures;
+mod test_util;
 
 use elide_core::audit::redaction::RuleMatch;
 use elide_core::entity::{Entity, EntityCoRef, Label, LabelCatalog, LabelRef};
@@ -13,7 +13,7 @@ use elide_core::recognition::Scope;
 use elide_core::redaction::{Attribution, CitedAttribution, FreeformAttribution};
 use elide_redaction::operators::{Keep, Mask, Remove, Replace};
 use elide_redaction::{Anonymizer, Rule};
-use fixtures::{TextDoc, anonymize_one};
+use test_util::{TextDoc, anonymize_one};
 
 #[tokio::test]
 async fn anonymize_resolves_label_to_operator_with_fallback() {
@@ -21,8 +21,8 @@ async fn anonymize_resolves_label_to_operator_with_fallback() {
     //                          0123456789012345678901234567
     let mut doc = TextDoc::new("call 555-867-5309 or a@b.com");
     let mut entities = vec![
-        Entity::fixture("PHONE_NUMBER", 5..17), // "555-867-5309" -> Mask
-        Entity::fixture("EMAIL_ADDRESS", 21..28), // "a@b.com" -> fallback Remove
+        Entity::stub("PHONE_NUMBER", 5..17),   // "555-867-5309" -> Mask
+        Entity::stub("EMAIL_ADDRESS", 21..28), // "a@b.com" -> fallback Remove
     ];
 
     Anonymizer::<Text>::new()
@@ -47,7 +47,7 @@ async fn anonymize_replace_renders_label_and_value() {
             Replace::new("<{label}:{value}>"),
         )),
         "name: Alice",
-        Entity::fixture("PERSON", 6..11), // "Alice"
+        Entity::stub("PERSON", 6..11), // "Alice"
     )
     .await;
     assert_eq!(out, "name: <PERSON:Alice>");
@@ -60,9 +60,9 @@ async fn anonymize_replace_threads_coref_through_template() {
     // Alice and "she" share a cluster; Bob is his own.
     let alice = EntityCoRef::new("alice");
     let mut entities = vec![
-        Entity::fixture("PERSON", 0..5).with_coref(alice.clone()), // "Alice"
-        Entity::fixture("PERSON", 11..14).with_coref(EntityCoRef::new("bob")), // "Bob"
-        Entity::fixture("PERSON", 15..18).with_coref(alice),       // "she"
+        Entity::stub("PERSON", 0..5).with_coref(alice.clone()), // "Alice"
+        Entity::stub("PERSON", 11..14).with_coref(EntityCoRef::new("bob")), // "Bob"
+        Entity::stub("PERSON", 15..18).with_coref(alice),       // "she"
     ];
 
     Anonymizer::<Text>::new()
@@ -89,7 +89,7 @@ async fn anonymize_replace_coref_empty_when_unset() {
             Replace::new("[{label}:{coref}]"),
         )),
         "name: Alice",
-        Entity::fixture("PERSON", 6..11), // "Alice", no coref
+        Entity::stub("PERSON", 6..11), // "Alice", no coref
     )
     .await;
     // Unset coref expands to empty.
@@ -102,7 +102,7 @@ async fn anonymize_skips_unmapped_without_fallback() {
     let out = anonymize_one(
         Anonymizer::<Text>::new(),
         "123-45-6789",
-        Entity::fixture("SSN", 0..11),
+        Entity::stub("SSN", 0..11),
     )
     .await;
     assert_eq!(out, "123-45-6789");
@@ -112,8 +112,8 @@ async fn anonymize_skips_unmapped_without_fallback() {
 async fn anonymize_predicate_gates_on_confidence() {
     let mut doc = TextDoc::new("call 555-867-5309 or a@b.com");
     let mut entities = vec![
-        Entity::fixture_conf("PHONE_NUMBER", 5..17, Confidence::clamped(0.2)), // weak -> Keep
-        Entity::fixture_conf("EMAIL_ADDRESS", 21..28, Confidence::MAX),        // strong -> Remove
+        Entity::stub("PHONE_NUMBER", 5..17).with_confidence(Confidence::clamped(0.2)), // weak -> Keep
+        Entity::stub("EMAIL_ADDRESS", 21..28).with_confidence(Confidence::MAX), // strong -> Remove
     ];
 
     // A weak detection is kept verbatim; everything else falls through to the
@@ -137,8 +137,8 @@ async fn anonymize_predicate_gates_on_confidence() {
 async fn anonymize_selects_by_tag() {
     let mut doc = TextDoc::new("4111111111111111 and bob");
     let mut entities = vec![
-        Entity::fixture("payment_card", 0..16), // tagged "financial" -> Mask
-        Entity::fixture("person_name", 21..24), // no financial tag -> fallback Remove
+        Entity::stub("payment_card", 0..16), // tagged "financial" -> Mask
+        Entity::stub("person_name", 21..24), // no financial tag -> fallback Remove
     ];
 
     // A catalog gives labels their tags; the tag rule then matches any entity
@@ -163,8 +163,8 @@ async fn anonymize_selects_by_tag() {
 async fn catalog_predicate_resolves_tags_through_the_catalog() {
     let mut doc = TextDoc::new("4111111111111111 and bob");
     let mut entities = vec![
-        Entity::fixture("payment_card", 0..16), // financial -> Mask
-        Entity::fixture("person_name", 21..24), // not financial -> fallback Remove
+        Entity::stub("payment_card", 0..16), // financial -> Mask
+        Entity::stub("person_name", 21..24), // not financial -> fallback Remove
     ];
 
     let mut catalog = LabelCatalog::new();
@@ -205,7 +205,7 @@ async fn anonymize_first_matching_rule_wins() {
                 Replace::new("[SECOND]"),
             )),
         "a@b.com",
-        Entity::fixture("EMAIL_ADDRESS", 0..7),
+        Entity::stub("EMAIL_ADDRESS", 0..7),
     )
     .await;
     assert_eq!(out, "[FIRST]");
@@ -214,7 +214,7 @@ async fn anonymize_first_matching_rule_wins() {
 #[tokio::test]
 async fn anonymize_records_redaction_provenance_with_rule_and_attribution() {
     let mut doc = TextDoc::new("a@b.com here");
-    let mut entities = vec![Entity::fixture("EMAIL_ADDRESS", 0..7)];
+    let mut entities = vec![Entity::stub("EMAIL_ADDRESS", 0..7)];
 
     Anonymizer::<Text>::new()
         .with(
@@ -249,7 +249,7 @@ async fn anonymize_records_redaction_provenance_with_rule_and_attribution() {
 #[tokio::test]
 async fn anonymize_records_fallback_rule_with_no_attribution() {
     let mut doc = TextDoc::new("a@b.com");
-    let mut entities = vec![Entity::fixture("EMAIL_ADDRESS", 0..7)];
+    let mut entities = vec![Entity::stub("EMAIL_ADDRESS", 0..7)];
 
     // A bare operator via the fallback rule: matched_by is Fallback, no attribution.
     Anonymizer::<Text>::new()
@@ -270,7 +270,7 @@ async fn anonymize_records_fallback_rule_with_no_attribution() {
 #[tokio::test]
 async fn because_records_a_freeform_attribution() {
     let mut doc = TextDoc::new("a@b.com");
-    let mut entities = vec![Entity::fixture("EMAIL_ADDRESS", 0..7)];
+    let mut entities = vec![Entity::stub("EMAIL_ADDRESS", 0..7)];
 
     // A freeform attribution built from a bare name, no description.
     Anonymizer::<Text>::new()
@@ -298,7 +298,7 @@ async fn because_records_a_freeform_attribution() {
 #[tokio::test]
 async fn because_records_a_cited_attribution() {
     let mut doc = TextDoc::new("a@b.com");
-    let mut entities = vec![Entity::fixture("EMAIL_ADDRESS", 0..7)];
+    let mut entities = vec![Entity::stub("EMAIL_ADDRESS", 0..7)];
 
     Anonymizer::<Text>::new()
         .with(

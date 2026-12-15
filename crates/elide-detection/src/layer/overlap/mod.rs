@@ -180,7 +180,7 @@ mod tests {
     use crate::layer::Run;
 
     fn entity(label: &str, span: Range<usize>, conf: f32) -> Entity<Text> {
-        Entity::fixture_conf(label, span, Confidence::new(conf).unwrap())
+        Entity::stub(label, span).with_confidence(Confidence::new(conf).unwrap())
     }
 
     fn has_kind(entity: &Entity<Text>, f: impl Fn(&AuditKind<Text>) -> bool) -> bool {

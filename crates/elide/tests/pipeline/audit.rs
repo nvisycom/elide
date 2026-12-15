@@ -20,7 +20,7 @@ fn redacted_entity(label: &str) -> Entity<Text> {
         LeakProfile::Irrecoverable,
         RuleMatch::Fallback,
     );
-    let mut entity = Entity::fixture_at_conf(LabelRef::new(label), location, conf);
+    let mut entity = Entity::stub_at(LabelRef::new(label), location).with_confidence(conf);
     entity.record(AuditEvent::new(conf, selection));
     let picked = entity.audit().selection_event().unwrap().hash();
     entity.record(AuditEvent::new(

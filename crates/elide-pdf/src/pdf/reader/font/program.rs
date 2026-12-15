@@ -292,8 +292,8 @@ mod tests {
     use lopdf::dictionary;
 
     use super::*;
-    use crate::fixtures::{Cff, FontFile, Sfnt, Type1, embedding};
     use crate::pdf::reader::MAX_CONTENT_BYTES;
+    use crate::test_util::{Cff, FontFile, Sfnt, Type1, embedding};
 
     /// The widths the program `font` embeds gives it.
     fn embedded_widths(doc: &Document, font: &Dictionary) -> Option<[f64; 256]> {

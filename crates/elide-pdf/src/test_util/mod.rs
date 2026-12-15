@@ -1,4 +1,4 @@
-//! Small in-memory PDF fixtures, behind the `fixtures` feature.
+//! Small in-memory PDF fixtures, behind the `test-util` feature.
 //!
 //! A downstream crate testing the PDF codec needs real documents carrying
 //! embedded images, attachments, and metadata, and a way to check what an

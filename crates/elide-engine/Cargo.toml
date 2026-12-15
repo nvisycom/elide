@@ -73,10 +73,10 @@ schemars = { workspace = true, features = [], optional = true }
 
 [dev-dependencies]
 # Internal crates
-elide-core = { workspace = true, features = ["fixtures", "mocks"] }
+elide-core = { workspace = true, features = ["test-util", "mocks"] }
 elide-codec = { workspace = true, features = ["serde", "mocks"] }
 elide-format = { workspace = true, features = ["serde", "png", "jpeg"] }
-elide-image = { workspace = true, features = ["fixtures"] }
+elide-image = { workspace = true, features = ["test-util"] }
 # The image pipeline test covers frames with `Cover`.
 elide-redaction = { workspace = true, features = ["image"] }
 

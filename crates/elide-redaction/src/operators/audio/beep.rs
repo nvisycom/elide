@@ -157,13 +157,13 @@ mod tests {
 
     fn audio_entity() -> Entity<Audio> {
         let location = AudioLocation::new(TimeSpan::from_millis(0, 100));
-        Entity::fixture_at("PERSON", location)
+        Entity::stub_at("PERSON", location)
     }
 
     #[tokio::test]
     async fn default_is_a_1khz_sine() {
         let out = Beep::default()
-            .replacement(&audio_entity(), &elide_audio::fixtures::blank_audio_data())
+            .replacement(&audio_entity(), &elide_audio::test_util::blank_audio_data())
             .await;
         assert_eq!(
             out,
@@ -181,7 +181,7 @@ mod tests {
             .unwrap()
             .with_amplitude(0.25)
             .with_waveform(Waveform::Square)
-            .replacement(&audio_entity(), &elide_audio::fixtures::blank_audio_data())
+            .replacement(&audio_entity(), &elide_audio::test_util::blank_audio_data())
             .await;
         assert_eq!(
             out,

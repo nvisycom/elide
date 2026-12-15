@@ -67,19 +67,19 @@ impl TextRecognizable for Audio {
     }
 }
 
-// These tests build a real [`AudioData`] via the `fixtures` module (with `wav`
+// These tests build a real [`AudioData`] via the `test-util` module (with `wav`
 // for the fixture encoder).
-#[cfg(all(test, feature = "fixtures", feature = "wav"))]
+#[cfg(all(test, feature = "test-util", feature = "wav"))]
 mod tests {
     use elide_core::recognition::Subject;
 
     use super::{TranscriptSegment, TranscriptWord, *};
-    use crate::fixtures;
     use crate::primitive::TimeSpan;
+    use crate::test_util;
 
     #[test]
     fn as_text_is_none_without_a_transcript() {
-        let subject = Subject::<Audio>::new(fixtures::blank_audio_data());
+        let subject = Subject::<Audio>::new(test_util::blank_audio_data());
         assert_eq!(Audio::as_text(subject.data(), subject.artifact()), None);
     }
 
@@ -91,7 +91,7 @@ mod tests {
                     TimeSpan::from_millis(1_100, 1_800),
                     "555-1234",
                 )]);
-        Subject::new(fixtures::blank_audio_data()).with_artifact(Transcription::new(vec![segment]))
+        Subject::new(test_util::blank_audio_data()).with_artifact(Transcription::new(vec![segment]))
     }
 
     #[test]
@@ -115,7 +115,7 @@ mod tests {
 
     #[test]
     fn locate_without_transcript_is_none() {
-        let subject = Subject::<Audio>::new(fixtures::blank_audio_data());
+        let subject = Subject::<Audio>::new(test_util::blank_audio_data());
         // No transcript: the range can't be placed, so no location.
         assert!(Audio::locate(0..5, subject.data(), subject.artifact()).is_none());
     }

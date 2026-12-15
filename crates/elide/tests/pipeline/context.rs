@@ -52,7 +52,7 @@ async fn image_context_boosts_and_keeps_the_native_region() {
     ];
     let scope = Scope::new();
     let ctx = Context::new(&scope);
-    let subject = Subject::<Image>::new(elide_image::fixtures::blank_image_data())
+    let subject = Subject::<Image>::new(elide_image::test_util::blank_image_data())
         .with_artifact(Layout::new(regions));
     let entities = ssn_recognizer().recognize(&subject, &ctx).await.unwrap();
 
@@ -90,7 +90,7 @@ async fn audio_context_boosts_and_keeps_the_native_timespan() {
         ]);
     let scope = Scope::new();
     let ctx = Context::new(&scope);
-    let subject = Subject::<Audio>::new(elide_audio::fixtures::blank_audio_data())
+    let subject = Subject::<Audio>::new(elide_audio::test_util::blank_audio_data())
         .with_artifact(Transcription::new(vec![segment]));
     let entities = ssn_recognizer().recognize(&subject, &ctx).await.unwrap();
 

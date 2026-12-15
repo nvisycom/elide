@@ -29,7 +29,7 @@ impl Modality for Unregistered {
 /// An entity of modality `M` over the first four bytes.
 fn entity<M: Modality<Location = TextLocation>>() -> Entity<M> {
     let location = TextLocation::inline(0..4);
-    Entity::fixture_at(EMAIL_ADDRESS.to_ref(), location)
+    Entity::stub_at(EMAIL_ADDRESS.to_ref(), location)
 }
 
 /// An orchestrator over the mock format and one mock document.

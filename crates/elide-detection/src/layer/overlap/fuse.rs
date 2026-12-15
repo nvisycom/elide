@@ -160,7 +160,7 @@ mod tests {
     use crate::layer::Run;
 
     fn entity(label: &str, span: Range<usize>, conf: f32) -> Entity<Text> {
-        Entity::fixture_conf(label, span, Confidence::new(conf).unwrap())
+        Entity::stub(label, span).with_confidence(Confidence::new(conf).unwrap())
     }
 
     fn has_kind(entity: &Entity<Text>, f: impl Fn(&AuditKind<Text>) -> bool) -> bool {
@@ -286,7 +286,7 @@ mod tests {
                 [UnitBoundingBox::new(0.0, 0.0, 1.0, 1.0)],
             );
             let confidence = Confidence::new(conf).unwrap();
-            Entity::fixture_at_conf("EMAIL", location, confidence)
+            Entity::stub_at("EMAIL", location).with_confidence(confidence)
         };
         let out = FuseLayer::noisy_or().with_grouping(AnyWhere).run(vec![
             on_page(1, 0.9),

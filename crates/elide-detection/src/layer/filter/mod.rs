@@ -91,7 +91,7 @@ mod tests {
     use crate::layer::{Run, winner};
 
     fn entity(label: &str, confidence: f32) -> Entity<Text> {
-        Entity::fixture_conf(label, 0..1, Confidence::new(confidence).unwrap())
+        Entity::stub(label, 0..1).with_confidence(Confidence::new(confidence).unwrap())
     }
 
     /// A candidate below the threshold is rejected outright.

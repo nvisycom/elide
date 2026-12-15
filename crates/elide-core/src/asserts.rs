@@ -7,8 +7,8 @@
 //! tabular, or image suite uses the same assertions. An entity detection
 //! [dropped] is no finding, so they pass over it.
 //!
-//! Gated behind the `fixtures` feature and intended for `[dev-dependencies]`:
-//! `elide-core = { ..., features = ["fixtures"] }`, then
+//! Gated behind the `test-util` feature and intended for `[dev-dependencies]`:
+//! `elide-core = { ..., features = ["test-util"] }`, then
 //! `use elide_core::{assert_label_present, assert_label_absent};`.
 //!
 //! [`Entity<M>`]: crate::entity::Entity

@@ -4,7 +4,7 @@ mod data;
 mod location;
 mod replacement;
 mod source_ref;
-#[cfg(feature = "fixtures")]
+#[cfg(feature = "test-util")]
 mod test_doc;
 mod tokens;
 
@@ -14,8 +14,8 @@ pub use self::data::TextData;
 pub use self::location::{Detected, Marked, TextLocation};
 pub use self::replacement::TextReplacement;
 pub use self::source_ref::SourceRef;
-#[cfg(feature = "fixtures")]
-#[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
+#[cfg(feature = "test-util")]
+#[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
 pub use self::test_doc::TextDoc;
 pub use self::tokens::{Token, Tokens};
 use super::text_recognizable::TextRecognizable;
@@ -126,8 +126,7 @@ mod tests {
     #[test]
     fn entity_offset_of_a_marked_location_is_none() {
         // A reviewer mark has no span, so there is nothing to rebase.
-        let entity =
-            Entity::fixture_at("US_SSN", TextLocation::marked_source(SourceRef::new(0..5)));
+        let entity = Entity::stub_at("US_SSN", TextLocation::marked_source(SourceRef::new(0..5)));
         assert!(entity.offset(10).is_none());
     }
 

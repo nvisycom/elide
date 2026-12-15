@@ -48,7 +48,7 @@ impl LlmModality for Image {
 mod tests {
     use elide_core::audit::recognition::ModelId;
     use elide_core::primitive::ComponentId;
-    use elide_image::fixtures;
+    use elide_image::test_util;
 
     use super::*;
     use crate::candidates::UnitBox;
@@ -79,8 +79,8 @@ mod tests {
     fn lift_denormalises_boxes_using_the_decoded_dimensions() {
         // A box over the left half of a 100x80 image scales to pixels 0..50 x
         // 0..80, from the payload's intrinsic dimensions.
-        let data = fixtures::image_data(
-            fixtures::png(100, 80),
+        let data = test_util::image_data(
+            test_util::png(100, 80),
             elide_image::modality::ImageFormat::Png,
         );
         let batch = Candidates {
@@ -98,8 +98,8 @@ mod tests {
     /// the model meant, clamped to the image.
     #[test]
     fn lift_orders_corners_and_clamps_to_the_image() {
-        let data = fixtures::image_data(
-            fixtures::png(100, 80),
+        let data = test_util::image_data(
+            test_util::png(100, 80),
             elide_image::modality::ImageFormat::Png,
         );
         let batch = Candidates {
@@ -115,8 +115,8 @@ mod tests {
     /// dropped.
     #[test]
     fn lift_drops_empty_and_non_finite_boxes() {
-        let data = fixtures::image_data(
-            fixtures::png(100, 80),
+        let data = test_util::image_data(
+            test_util::png(100, 80),
             elide_image::modality::ImageFormat::Png,
         );
         let batch = Candidates {

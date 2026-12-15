@@ -24,11 +24,7 @@ fn runtime() -> Runtime {
 }
 
 fn entity(start: usize, end: usize) -> Entity<Text> {
-    Entity::fixture_conf(
-        "NAME",
-        start..end,
-        Confidence::new(0.9).expect("confidence"),
-    )
+    Entity::stub("NAME", start..end).with_confidence(Confidence::new(0.9).expect("confidence"))
 }
 
 /// Disjoint spans: each entity clusters one-per, isolating per-entity cost from

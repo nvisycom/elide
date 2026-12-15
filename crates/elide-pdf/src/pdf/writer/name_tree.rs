@@ -79,8 +79,8 @@ mod tests {
     use lopdf::dictionary;
 
     use super::*;
-    use crate::fixtures::blank;
     use crate::pdf::reader::NameTree;
+    use crate::test_util::blank;
 
     /// A document whose `/Dests` tree has one leaf held in a referenced
     /// `/Names` array.

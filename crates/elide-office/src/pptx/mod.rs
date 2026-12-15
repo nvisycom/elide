@@ -45,8 +45,8 @@ impl OoxmlFormat for SlideFormat {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::{pack_typed, read_text_part};
     use crate::opc::Replacement;
+    use crate::test_util::{pack_typed, read_text_part};
     use crate::text_package::OoxmlPackage;
 
     /// The opened PPTX package under test.

@@ -428,7 +428,7 @@ impl Package {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::pack_typed;
+    use crate::test_util::pack_typed;
 
     #[test]
     fn an_attribute_value_reads_as_xml_normalizes_it() {

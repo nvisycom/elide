@@ -25,15 +25,15 @@ pub use self::origin::Origin;
 pub use self::state::EntityState;
 pub use self::view::EntityView;
 use crate::audit::detection::{Annotated, Fused};
-#[cfg(any(test, feature = "fixtures"))]
+#[cfg(any(test, feature = "test-util"))]
 use crate::audit::recognition::{Pattern, PatternRule};
 use crate::audit::review::{Manual, ManualIntent};
 use crate::audit::{AuditDigest, AuditEvent, AuditHash, AuditLog, Standing};
 use crate::content::ContentClass;
 use crate::modality::Modality;
-#[cfg(any(test, feature = "fixtures"))]
+#[cfg(any(test, feature = "test-util"))]
 use crate::modality::text::{Text, TextLocation};
-#[cfg(any(test, feature = "fixtures"))]
+#[cfg(any(test, feature = "test-util"))]
 use crate::primitive::ComponentId;
 use crate::primitive::{Confidence, LanguageTag};
 use crate::{Error, Result};
@@ -166,7 +166,11 @@ impl<M: Modality> Entity<M> {
     ///
     /// [`new`]: Self::new
     pub fn with_id(id: Uuid, confidence: Confidence, origin: impl Into<Origin<M>>) -> Self {
-        let event = AuditEvent::new(confidence, origin.into().into_kind());
+        Self::opened(id, AuditEvent::new(confidence, origin.into().into_kind()))
+    }
+
+    /// The entity `id` whose trail `event` opens.
+    fn opened(id: Uuid, event: AuditEvent<M>) -> Self {
         let state = EntityState::originated(&event)
             .expect("a recognition or an inclusion starts an entity");
         let mut audit = AuditLog::default();
@@ -430,55 +434,49 @@ impl<M: Modality> Entity<M> {
     }
 }
 
-/// Test fixtures, behind the `fixtures` feature.
-#[cfg(any(test, feature = "fixtures"))]
-#[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
+/// Test stubs, behind the `test-util` feature.
+#[cfg(any(test, feature = "test-util"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
 impl<M: Modality> Entity<M> {
-    /// A test entity for `label` at `location`.
-    ///
-    /// Started by a pattern recognition at `Confidence::MAX`, the standard test
-    /// fixture.
-    pub fn fixture_at(label: impl Into<LabelRef>, location: M::Location) -> Self {
-        Self::fixture_at_conf(label, location, Confidence::MAX)
-    }
-
-    /// Like [`fixture_at`], but at an explicit `confidence`, for
-    /// confidence-gated tests.
-    ///
-    /// [`fixture_at`]: Self::fixture_at
-    pub fn fixture_at_conf(
-        label: impl Into<LabelRef>,
-        location: M::Location,
-        confidence: Confidence,
-    ) -> Self {
+    /// A stub entity for `label` at `location`: a pattern match by a `test`
+    /// component at `Confidence::MAX`.
+    pub fn stub_at(label: impl Into<LabelRef>, location: M::Location) -> Self {
         let found = Pattern::new(
             ComponentId::new("test", "1"),
             label,
             location,
             PatternRule::default(),
         );
-        Entity::new(confidence, found)
+        Entity::new(Confidence::MAX, found)
+    }
+
+    /// This entity opened at `confidence` instead, for confidence-gated tests.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the trail holds more than the event that opened it: only a
+    /// fresh entity, such as one [`stub_at`] makes, can be re-opened.
+    ///
+    /// [`stub_at`]: Self::stub_at
+    #[must_use]
+    pub fn with_confidence(self, confidence: Confidence) -> Self {
+        let [opening] = self.audit.events() else {
+            panic!("only a fresh stub takes another confidence");
+        };
+        Self::opened(self.id, AuditEvent::new(confidence, opening.kind.clone()))
     }
 }
 
-/// Text test fixtures, behind the `fixtures` feature.
-#[cfg(any(test, feature = "fixtures"))]
-#[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
+/// Text test stubs, behind the `test-util` feature.
+#[cfg(any(test, feature = "test-util"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
 impl Entity<Text> {
-    /// A test text entity for `label` over the byte range `span`.
+    /// A stub text entity for `label` over the byte range `span`, as
+    /// [`stub_at`] makes.
     ///
-    /// Started by a pattern recognition at `Confidence::MAX`, the standard test
-    /// fixture.
-    pub fn fixture(label: &str, span: Range<usize>) -> Self {
-        Self::fixture_conf(label, span, Confidence::MAX)
-    }
-
-    /// Like [`fixture`], but at an explicit `confidence`, for confidence-gated
-    /// selection tests.
-    ///
-    /// [`fixture`]: Self::fixture
-    pub fn fixture_conf(label: &str, span: Range<usize>, confidence: Confidence) -> Self {
-        Self::fixture_at_conf(label.to_owned(), TextLocation::inline(span), confidence)
+    /// [`stub_at`]: Self::stub_at
+    pub fn stub(label: &str, span: Range<usize>) -> Self {
+        Self::stub_at(label.to_owned(), TextLocation::inline(span))
     }
 }
 
@@ -602,7 +600,7 @@ mod tests {
     #[cfg(feature = "serde")]
     #[test]
     fn an_entity_disagreeing_with_its_trail_is_refused() {
-        let entity = Entity::fixture("NAME", 0..5);
+        let entity = Entity::stub("NAME", 0..5);
         let mut json = serde_json::to_value(&entity).unwrap();
         assert!(serde_json::from_value::<Entity<Text>>(json.clone()).is_ok());
         json["label"] = serde_json::json!("PUBLIC");
@@ -641,7 +639,7 @@ mod tests {
     /// does not relabel or move it.
     #[test]
     fn a_later_recognition_does_not_relabel() {
-        let mut entity = Entity::fixture("NAME", 0..5);
+        let mut entity = Entity::stub("NAME", 0..5);
         let elsewhere = TextLocation::inline(20..30);
         entity.record(AuditEvent::new(
             Confidence::MAX,
@@ -660,7 +658,7 @@ mod tests {
 
     #[test]
     fn a_manual_suppression_suppresses() {
-        let mut entity = Entity::fixture("NAME", 0..5);
+        let mut entity = Entity::stub("NAME", 0..5);
         let loc = entity.state.location.clone();
         assert!(
             entity.record_manual(
@@ -675,7 +673,7 @@ mod tests {
     /// drop stays on the trail as why detection left it out.
     #[test]
     fn a_drop_suppresses_until_a_reviewer_confirms() {
-        let mut entity = Entity::fixture("NAME", 0..5);
+        let mut entity = Entity::stub("NAME", 0..5);
         let loc = entity.state.location.clone();
         let by = ComponentId::new("threshold", "1");
         let confidence = entity.confidence();
@@ -703,7 +701,7 @@ mod tests {
     /// confirming it again takes that drop back.
     #[test]
     fn a_confirmation_after_a_later_drop_records() {
-        let mut entity = Entity::fixture("NAME", 0..5);
+        let mut entity = Entity::stub("NAME", 0..5);
         let loc = entity.state.location.clone();
         let confidence = entity.confidence();
         entity.record_manual(Manual::new("reviewer", ManualIntent::Confirm, loc.clone()));
@@ -723,7 +721,7 @@ mod tests {
     /// they set, without suppressing the entity.
     #[test]
     fn an_amendment_sets_its_field_and_records_it() {
-        let mut entity = Entity::fixture("NAME", 0..5);
+        let mut entity = Entity::stub("NAME", 0..5);
         let moved = TextLocation::inline(1..4);
         assert!(
             entity.record_manual(
@@ -754,7 +752,7 @@ mod tests {
     /// entity.
     #[test]
     fn a_late_inclusion_changes_nothing() {
-        let mut entity = Entity::fixture("NAME", 0..5);
+        let mut entity = Entity::stub("NAME", 0..5);
         let (label, location) = (entity.label().clone(), entity.location().clone());
         entity.record(AuditEvent::new(
             Confidence::MAX,
@@ -770,7 +768,7 @@ mod tests {
     /// and returns false, so re-applying a suppression does not grow the trail.
     #[test]
     fn record_manual_suppress_is_idempotent() {
-        let mut entity = Entity::fixture("NAME", 0..5);
+        let mut entity = Entity::stub("NAME", 0..5);
         assert!(
             entity.record_manual(Manual::new(
                 "reviewer-7",
@@ -801,7 +799,7 @@ mod tests {
     /// trail still verifies.
     #[test]
     fn fusing_shared_trails_keeps_each_event_once() {
-        let mut base = Entity::fixture("NAME", 0..5);
+        let mut base = Entity::stub("NAME", 0..5);
         let absorbed = [base.clone(), base.clone()];
         let conf = base.state.confidence;
         let location = base.state.location.clone();
@@ -819,8 +817,8 @@ mod tests {
     /// back as itself.
     #[test]
     fn fusing_leaves_the_absorbed_whole() {
-        let mut base = Entity::fixture("NAME", 0..5);
-        let other = Entity::fixture("NAME", 0..5);
+        let mut base = Entity::stub("NAME", 0..5);
+        let other = Entity::stub("NAME", 0..5);
         let conf = base.state.confidence;
         let location = base.state.location.clone();
         base.fuse(
@@ -848,9 +846,9 @@ mod tests {
             entity.record(AuditEvent::new(Confidence::MAX, selection));
             entity.audit.selection_event().unwrap().hash()
         };
-        let mut absorbed = Entity::fixture("NAME", 0..5);
+        let mut absorbed = Entity::stub("NAME", 0..5);
         let theirs = pick(&mut absorbed);
-        let mut base = Entity::fixture("NAME", 0..5);
+        let mut base = Entity::stub("NAME", 0..5);
         let location = base.state.location.clone();
         base.fuse(
             &[absorbed],
@@ -870,7 +868,7 @@ mod tests {
     /// event is on the trail without its effect on the entity.
     #[test]
     fn a_recorded_decision_takes_effect() {
-        let mut entity = Entity::fixture("NAME", 0..5);
+        let mut entity = Entity::stub("NAME", 0..5);
         let moved = TextLocation::inline(2..4);
         entity.record(AuditEvent::new(
             entity.state.confidence,
@@ -896,7 +894,7 @@ mod tests {
     /// decides nothing about redaction, so the earlier `Suppress` still stands.
     #[test]
     fn an_amendment_after_a_suppression_stays_suppressed() {
-        let mut entity = Entity::fixture("NAME", 0..5);
+        let mut entity = Entity::stub("NAME", 0..5);
         let loc = entity.state.location.clone();
         entity.record_manual(Manual::new(
             "reviewer-7",

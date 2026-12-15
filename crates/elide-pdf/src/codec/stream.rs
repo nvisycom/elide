@@ -181,8 +181,8 @@ mod tests {
 
     use super::*;
     use crate::content::text::Text;
-    use crate::fixtures::{DocBuilder, Page, shown, type1};
     use crate::pdf::Pdf;
+    use crate::test_util::{DocBuilder, Page, shown, type1};
 
     /// The body stream of a one-page document showing `Jane Roe`.
     fn body() -> PdfStream {

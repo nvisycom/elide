@@ -179,7 +179,9 @@ mod tests {
             }
             let location = TextLocation::inline(0..1);
             let confidence = Confidence::new(0.9).unwrap();
-            Ok(vec![Entity::fixture_at_conf("THING", location, confidence)])
+            Ok(vec![
+                Entity::stub_at("THING", location).with_confidence(confidence),
+            ])
         }
 
         async fn recognize_batch(

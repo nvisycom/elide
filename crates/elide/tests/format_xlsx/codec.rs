@@ -10,7 +10,7 @@ use elide::modality::tabular::{Tabular, TabularLocation, TabularReplacement};
 use elide::modality::text::{Text, TextReplacement};
 use elide::modality::{ChunkReader as _, DataReader as _, DataWriter as _};
 use elide::redaction::Redactions;
-use elide_office::fixtures::part_names;
+use elide_office::test_util::part_names;
 
 /// The two-sheet workbook whose shared string is reused across sheets, for the
 /// de-share / cell-addressing mechanics tests.
@@ -300,6 +300,6 @@ async fn a_text_redaction_splices_into_its_comment() {
 }
 
 fn read_part(bytes: &[u8], name: &str) -> Vec<u8> {
-    elide_office::fixtures::read_part(bytes, name)
+    elide_office::test_util::read_part(bytes, name)
         .unwrap_or_else(|| panic!("part `{name}` present in package"))
 }

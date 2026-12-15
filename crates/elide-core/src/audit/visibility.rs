@@ -65,7 +65,7 @@ mod tests {
     }
 
     fn entity() -> Entity<Text> {
-        Entity::fixture_at("ssn", TextLocation::inline(0..4))
+        Entity::stub_at("ssn", TextLocation::inline(0..4))
     }
 
     /// Record a pick of `operator`, then a redaction applying it.

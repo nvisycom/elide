@@ -62,7 +62,7 @@ fn audit() -> Audit {
     Audit {
         source: "sha256:abc".to_owned(),
         report: Report::new("a.txt".digest())
-            .insert_part::<Text>(PartId::root(), vec![Entity::fixture("EMAIL_ADDRESS", 0..4)]),
+            .insert_part::<Text>(PartId::root(), vec![Entity::stub("EMAIL_ADDRESS", 0..4)]),
     }
 }
 

@@ -516,9 +516,9 @@ mod tests {
 
     use super::*;
     use crate::docx::WordFormat;
-    use crate::fixtures::pack_typed;
     use crate::opc::package::content_types::{ContentType, PML, SML, WML};
     use crate::opc::package::kind::Reached;
+    use crate::test_util::pack_typed;
 
     /// Of two parts that are both refused, the error names the first in the
     /// package, every time.

@@ -79,8 +79,8 @@ pub trait Operator<M: Modality>: Component + Send + Sync {
 }
 
 /// What an [`Operator`] writes, for a test: the replacement alone.
-#[cfg(feature = "fixtures")]
-#[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
+#[cfg(feature = "test-util")]
+#[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
 pub trait OperatorFixture<M: Modality>: Operator<M> {
     /// The replacement [`anonymize`] gives `entity` over `data`, or `None` when
     /// it leaves it as it is.
@@ -104,7 +104,7 @@ pub trait OperatorFixture<M: Modality>: Operator<M> {
     }
 }
 
-#[cfg(feature = "fixtures")]
+#[cfg(feature = "test-util")]
 impl<M: Modality, O: Operator<M>> OperatorFixture<M> for O {}
 
 impl<M, T> Operator<M> for Arc<T>

@@ -52,7 +52,7 @@ schemars = { workspace = true, features = [], optional = true }
 
 [dev-dependencies]
 # Internal crates
-elide-core = { workspace = true, features = ["fixtures", "mocks"] }
+elide-core = { workspace = true, features = ["test-util", "mocks"] }
 
 # (De)serialization
 serde_json = { workspace = true, features = [] }

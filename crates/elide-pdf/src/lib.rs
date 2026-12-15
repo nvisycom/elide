@@ -6,10 +6,10 @@
 #[doc(hidden)]
 pub mod bench;
 pub mod codec;
-#[cfg(any(test, feature = "fixtures"))]
-#[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
-pub mod fixtures;
 pub mod primitive;
+#[cfg(any(test, feature = "test-util"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
+pub mod test_util;
 
 pub(crate) mod content;
 pub(crate) mod pdf;

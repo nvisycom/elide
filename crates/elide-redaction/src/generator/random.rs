@@ -31,7 +31,7 @@ mod tests {
     use super::*;
 
     fn surrogate(label: &str) -> TextReplacement {
-        let entity = Entity::fixture(label, 0..5);
+        let entity = Entity::stub(label, 0..5);
         RandomToken.generate(&entity, &TextData::new("alice"))
     }
 

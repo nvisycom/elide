@@ -4,9 +4,9 @@
 #![doc = include_str!("../README.md")]
 
 pub mod codec;
-#[cfg(any(test, feature = "fixtures"))]
-#[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
-pub mod fixtures;
+#[cfg(any(test, feature = "test-util"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
+pub mod test_util;
 
 pub(crate) mod opc;
 

@@ -43,8 +43,8 @@ fn text_prompt_renders_template() {
 fn image_prompt_renders_template() {
     let prompt = Jinja2Prompt::<Image>::from_template(IMAGE_J2).expect("image.j2 compiles");
 
-    let data = elide_image::fixtures::image_data(
-        elide_image::fixtures::png(4, 4),
+    let data = elide_image::test_util::image_data(
+        elide_image::test_util::png(4, 4),
         elide_image::modality::ImageFormat::Png,
     );
     let scope = Scope::new().with_tags(vec!["badge".to_owned()]);

@@ -8,7 +8,7 @@ use elide_codec::content::ContentData;
 use elide_core::content::HiddenContentPolicy;
 use elide_core::{ErrorKind, Result};
 use elide_format::FormatRegistry;
-use elide_image::fixtures::{jpeg_with_tags, png};
+use elide_image::test_util::{jpeg_with_tags, png};
 
 /// The format id `bytes` resolve to with no filename or content type.
 async fn sniffed(bytes: impl Into<ContentData>) -> Result<&'static str> {

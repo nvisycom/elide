@@ -1,10 +1,10 @@
 use elide_core::content::{ContentClass, EffectiveContentPolicy};
 
 use super::*;
-use crate::fixtures::{pack_typed, read_text_part};
 use crate::opc::check::check;
 use crate::opc::sanitize::{Sanitized, sanitize};
 use crate::opc::{Replacement, keeping};
+use crate::test_util::{pack_typed, read_text_part};
 use crate::text_package::OoxmlPackage;
 
 /// The content type of a Word document's body.
@@ -229,7 +229,7 @@ fn a_property_part_off_its_usual_path_goes() {
         stripped,
     } = sanitize(&package, policy, &WordFormat).unwrap();
     let out = out.unwrap();
-    let names = crate::fixtures::part_names(&out);
+    let names = crate::test_util::part_names(&out);
     assert!(!names.iter().any(|n| n == "metadata/core.xml"), "{names:?}");
     assert!(names.iter().any(|n| n == "docProps/core.xml"), "{names:?}");
     assert!(

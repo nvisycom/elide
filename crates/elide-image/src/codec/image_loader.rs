@@ -112,10 +112,10 @@ fn record(stripped: &mut StrippedContent, removed: StrippedMetadata) {
     stripped.record(ContentClass::Thumbnail, None, removed.thumbnails);
 }
 
-// `fixtures` provides the sample data below and implies `exif`, `jpeg`, and `png`,
+// `test-util` provides the sample data below and implies `exif`, `jpeg`, and `png`,
 // the decoders these tests exercise; without it (e.g. `--features codec` alone)
 // the module would not compile.
-#[cfg(all(test, feature = "fixtures"))]
+#[cfg(all(test, feature = "test-util"))]
 mod tests {
     use bytes::Bytes;
     use elide_codec::content::Charset;
@@ -133,9 +133,9 @@ mod tests {
     use crate::codec::{EXIF_PART_ID, THUMBNAIL_PART_ID, jpeg_format, png_format};
     use crate::exif::testing::{bare_jpeg, jpeg_with, set_gps, with_unreferenced};
     use crate::exif::{Keep, Source};
-    use crate::fixtures;
     use crate::modality::{Image, ImageLocation, ImageReplacement};
     use crate::primitive::{BoundingBox, Color, Dimensions, Point};
+    use crate::test_util;
 
     fn bbox(x: f64, y: f64, w: f64, h: f64) -> ImageLocation {
         ImageLocation::new(BoundingBox::from_origin(
@@ -279,7 +279,7 @@ mod tests {
 
     #[tokio::test]
     async fn decode_stream_reports_full_frame() {
-        let mut doc = decode(&strip_all(), fixtures::png(4, 4)).await;
+        let mut doc = decode(&strip_all(), test_util::png(4, 4)).await;
         assert_eq!(stream_ids(&mut doc), ["pixels"]);
         let stream = pixels(&mut doc);
         assert_eq!(stream.id().name, "elide.image.png");
@@ -293,7 +293,7 @@ mod tests {
 
     #[tokio::test]
     async fn read_at_crops_region() {
-        let mut doc = decode(&strip_all(), fixtures::png(4, 4)).await;
+        let mut doc = decode(&strip_all(), test_util::png(4, 4)).await;
         let stream = pixels(&mut doc);
         let data = stream.read_at(&bbox(1.0, 1.0, 2.0, 2.0)).await.unwrap();
         let dims = data.dimensions();
@@ -304,7 +304,7 @@ mod tests {
 
     #[tokio::test]
     async fn redact_block_paints_region_and_reencodes() {
-        let mut doc = decode(&strip_all(), fixtures::png(4, 4)).await;
+        let mut doc = decode(&strip_all(), test_util::png(4, 4)).await;
         cover_top_left(pixels(&mut doc)).await;
         let out = doc.encode().unwrap();
         let painted = image::load_from_memory(out.as_bytes()).unwrap();
@@ -317,19 +317,19 @@ mod tests {
     /// output carries no GPS even when nothing is redacted.
     #[tokio::test]
     async fn the_default_policy_strips_and_records_the_properties() {
-        let mut doc = decode(&strip_all(), fixtures::png_with_gps()).await;
+        let mut doc = decode(&strip_all(), test_util::png_with_gps()).await;
         assert_eq!(stream_ids(&mut doc), ["pixels"]);
         assert!(doc.changed_at_decode());
         assert!(stripped(&doc, ContentClass::Properties) > 0);
         let out = doc.encode().unwrap();
-        assert!(!fixtures::has_gps_png(out.as_bytes()), "GPS survived");
+        assert!(!test_util::has_gps_png(out.as_bytes()), "GPS survived");
     }
 
     /// Kept, the properties are a stream of their class, a segment per field
     /// named by its key and labelled with what it is.
     #[tokio::test]
     async fn kept_properties_are_a_segment_per_labelled_field() {
-        let jpeg = fixtures::jpeg_with_tags(true, &[("Artist", "Jane Roe")]);
+        let jpeg = test_util::jpeg_with_tags(true, &[("Artist", "Jane Roe")]);
         let mut doc = decode(
             &HiddenContentPolicy::scanning([ContentClass::Properties]),
             jpeg,
@@ -357,7 +357,7 @@ mod tests {
     async fn a_pixel_redaction_and_a_field_removal_land_in_one_image() {
         let mut doc = decode(
             &HiddenContentPolicy::scanning([ContentClass::Properties]),
-            fixtures::jpeg_with_gps(),
+            test_util::jpeg_with_gps(),
         )
         .await;
         cover_top_left(pixels(&mut doc)).await;
@@ -367,7 +367,7 @@ mod tests {
         let painted = image::load_from_memory(out.as_bytes()).unwrap();
         let redacted = painted.get_pixel(0, 0);
         assert!(is_dark(redacted), "pixel redaction lost: {redacted:?}");
-        assert!(!fixtures::has_gps(out.as_bytes()), "GPS survived");
+        assert!(!test_util::has_gps(out.as_bytes()), "GPS survived");
     }
 
     /// A field redacted to nothing is removed from the image, not left blank,
@@ -375,7 +375,7 @@ mod tests {
     /// is written back.
     #[tokio::test]
     async fn a_field_removed_whole_drops_its_tag() {
-        let jpeg = fixtures::jpeg_with_tags(
+        let jpeg = test_util::jpeg_with_tags(
             false,
             &[
                 ("Make", "Nvisy"),
@@ -396,10 +396,10 @@ mod tests {
         )
         .await;
         let out = doc.encode().unwrap();
-        assert_eq!(fixtures::text_tag(out.as_bytes(), "Make"), None);
-        assert_eq!(fixtures::text_tag(out.as_bytes(), "Model"), None);
+        assert_eq!(test_util::text_tag(out.as_bytes(), "Make"), None);
+        assert_eq!(test_util::text_tag(out.as_bytes(), "Model"), None);
         assert_eq!(
-            fixtures::text_tag(out.as_bytes(), "Artist").as_deref(),
+            test_util::text_tag(out.as_bytes(), "Artist").as_deref(),
             Some("[NAME]")
         );
 
@@ -424,13 +424,13 @@ mod tests {
     async fn a_kept_field_nothing_redacts_stays() {
         let mut doc = decode(
             &HiddenContentPolicy::scanning([ContentClass::Properties]),
-            fixtures::png_with_gps(),
+            test_util::png_with_gps(),
         )
         .await;
         cover_top_left(pixels(&mut doc)).await;
         let out = doc.encode().unwrap();
         assert!(
-            fixtures::has_gps_png(out.as_bytes()),
+            test_util::has_gps_png(out.as_bytes()),
             "an unredacted GPS dropped"
         );
     }
@@ -453,7 +453,7 @@ mod tests {
     /// Under the default policy the thumbnail goes at decode, recorded.
     #[tokio::test]
     async fn the_default_policy_strips_and_records_the_thumbnail() {
-        let mut doc = decode(&strip_all(), fixtures::jpeg_with_thumbnail()).await;
+        let mut doc = decode(&strip_all(), test_util::jpeg_with_thumbnail()).await;
         assert_eq!(stream_ids(&mut doc), ["pixels"]);
         assert_eq!(stripped(&doc, ContentClass::Thumbnail), 1);
         let out = doc.encode().unwrap();
@@ -486,7 +486,7 @@ mod tests {
         let preview = image::load_from_memory(&preview).unwrap();
         assert_eq!(preview.dimensions(), (2, 2));
         assert!(is_dark(preview.get_pixel(1, 1)), "the thumbnail shows red");
-        assert_eq!(fixtures::text_tag(out.as_bytes(), "Artist"), None);
+        assert_eq!(test_util::text_tag(out.as_bytes(), "Artist"), None);
     }
 
     /// Whether `pixel` is near black.
@@ -583,7 +583,7 @@ mod tests {
     async fn a_thumbnail_redaction_lands_in_the_image() {
         let mut doc = decode(
             &HiddenContentPolicy::scanning([ContentClass::Thumbnail]),
-            fixtures::jpeg_with_thumbnail(),
+            test_util::jpeg_with_thumbnail(),
         )
         .await;
         cover_top_left(thumbnail(&mut doc)).await;
@@ -648,7 +648,7 @@ mod tests {
             doc.thumbnail.as_ref().unwrap().buffer.source_bytes()
         );
         assert!(
-            !fixtures::has_gps(&embedded),
+            !test_util::has_gps(&embedded),
             "the thumbnail's GPS survived"
         );
         let out = doc.encode(EncodeContext::leaf(Charset::utf8())).unwrap();
@@ -668,7 +668,10 @@ mod tests {
         .await;
         let out = doc.encode().unwrap();
         let preview = thumbnail_of(out.as_bytes()).expect("a thumbnail");
-        assert!(!fixtures::has_gps(&preview), "the thumbnail's GPS survived");
+        assert!(
+            !test_util::has_gps(&preview),
+            "the thumbnail's GPS survived"
+        );
         assert!(stream_ids(&mut doc).contains(&THUMBNAIL_PART_ID.to_owned()));
     }
 
@@ -735,7 +738,10 @@ mod tests {
         assert!(stripped(&doc, ContentClass::Properties) > 0);
         let out = doc.encode().unwrap();
         let preview = thumbnail_of(out.as_bytes()).expect("a thumbnail");
-        assert!(!fixtures::has_gps(&preview), "the thumbnail's GPS survived");
+        assert!(
+            !test_util::has_gps(&preview),
+            "the thumbnail's GPS survived"
+        );
     }
 
     /// A thumbnail is a JPEG whatever its host: its stream is named so.
@@ -744,7 +750,7 @@ mod tests {
         let mut exif = Exif::new();
         exif.set_thumbnail(Some(bare_jpeg()));
         let png = ExifWriter::new()
-            .write(&exif, &fixtures::png(4, 4))
+            .write(&exif, &test_util::png(4, 4))
             .unwrap();
         let mut doc = decode(
             &HiddenContentPolicy::scanning([ContentClass::Thumbnail]),
@@ -759,7 +765,7 @@ mod tests {
     /// the stream too, as it does out of the image.
     #[tokio::test]
     async fn a_group_cleared_by_a_removal_leaves_the_stream() {
-        let jpeg = fixtures::jpeg_with_tags(
+        let jpeg = test_util::jpeg_with_tags(
             true,
             &[
                 ("Make", "Nvisy"),
@@ -782,10 +788,10 @@ mod tests {
             .collect();
         assert_eq!(ids, ["Artist"]);
         let out = doc.encode().unwrap();
-        assert_eq!(fixtures::text_tag(out.as_bytes(), "Model"), None);
-        assert!(!fixtures::has_gps(out.as_bytes()));
+        assert_eq!(test_util::text_tag(out.as_bytes(), "Model"), None);
+        assert!(!test_util::has_gps(out.as_bytes()));
         assert_eq!(
-            fixtures::text_tag(out.as_bytes(), "Artist").as_deref(),
+            test_util::text_tag(out.as_bytes(), "Artist").as_deref(),
             Some("Jane Roe")
         );
     }
@@ -796,7 +802,7 @@ mod tests {
     async fn a_replaced_coordinate_reads_as_removed() {
         let mut doc = decode(
             &HiddenContentPolicy::scanning([ContentClass::Properties]),
-            fixtures::jpeg_with_tags(true, &[("Artist", "Jane Roe")]),
+            test_util::jpeg_with_tags(true, &[("Artist", "Jane Roe")]),
         )
         .await;
         edit_field(
@@ -813,7 +819,7 @@ mod tests {
             .collect();
         assert_eq!(ids, ["Artist"]);
         let out = doc.encode().unwrap();
-        assert!(!fixtures::has_gps(out.as_bytes()));
+        assert!(!test_util::has_gps(out.as_bytes()));
     }
 
     /// The output check refuses a field, a thumbnail, or a thumbnail's own

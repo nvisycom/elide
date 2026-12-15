@@ -148,9 +148,9 @@ fn stt_request(subject: &Subject<Audio>, ctx: &Context<'_>) -> SttRequest {
     }
 }
 
-// These tests build a real [`AudioData`] via the `fixtures` module (with `wav`
+// These tests build a real [`AudioData`] via the `test-util` module (with `wav`
 // for the fixture encoder).
-#[cfg(all(test, feature = "fixtures", feature = "wav"))]
+#[cfg(all(test, feature = "test-util", feature = "wav"))]
 mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -162,10 +162,10 @@ mod tests {
     use elide_core::{Component, ErrorKind};
 
     use super::*;
-    use crate::fixtures;
     use crate::modality::{TranscriptSegment, TranscriptWord};
     use crate::primitive::TimeSpan;
     use crate::stt::SttResponse;
+    use crate::test_util;
 
     /// A fixed two-word segment with timings the enricher stamps as a
     /// `Transcription`.
@@ -186,7 +186,7 @@ mod tests {
             env!("CARGO_PKG_NAME")
         );
 
-        let data = fixtures::blank_audio_data();
+        let data = test_util::blank_audio_data();
         let scope = Scope::new();
         let ctx = Context::new(&scope);
         let mut subject = Subject::new(data);
@@ -238,7 +238,7 @@ mod tests {
     async fn a_present_artifact_skips_the_backend() {
         let backend = SttSpy::default();
         let enricher = SttEnricher::new(backend.clone());
-        let data = fixtures::blank_audio_data();
+        let data = test_util::blank_audio_data();
         let scope = Scope::new();
         let ctx = Context::new(&scope);
 
@@ -270,7 +270,7 @@ mod tests {
     async fn a_restored_empty_artifact_skips_the_backend() {
         let backend = SttSpy::default();
         let enricher = SttEnricher::new(backend.clone());
-        let data = fixtures::blank_audio_data();
+        let data = test_util::blank_audio_data();
         let scope = Scope::new();
         let ctx = Context::new(&scope);
 
@@ -296,8 +296,8 @@ mod tests {
         let scope = Scope::new();
         let ctx = Context::new(&scope);
         let mut subjects = [
-            Subject::new(fixtures::blank_audio_data()),
-            Subject::new(fixtures::blank_audio_data()),
+            Subject::new(test_util::blank_audio_data()),
+            Subject::new(test_util::blank_audio_data()),
         ];
 
         let err = enricher

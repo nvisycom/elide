@@ -128,11 +128,11 @@ mod tests {
     /// Build a Text entity over the full span of `source` so offsets are
     /// self-documenting.
     fn entity_over(label: LabelRef, source: &str) -> Entity<Text> {
-        Entity::fixture_at(label, TextLocation::inline(0..source.len()))
+        Entity::stub_at(label, TextLocation::inline(0..source.len()))
     }
 
     fn coref_entity(label: LabelRef, source: &str, coref_id: &str) -> Entity<Text> {
-        Entity::fixture_at(label, TextLocation::inline(0..source.len()))
+        Entity::stub_at(label, TextLocation::inline(0..source.len()))
             .with_coref(EntityCoRef::new(coref_id))
     }
 
@@ -187,7 +187,7 @@ mod tests {
     async fn entity_language_overrides_default() {
         let op = fake();
         let source = TextData::new("名前");
-        let entity = Entity::<Text>::fixture_at(
+        let entity = Entity::<Text>::stub_at(
             person_name(),
             TextLocation::inline(0..source.as_str().len()),
         )
@@ -251,7 +251,7 @@ mod tests {
     #[tokio::test]
     async fn tabular_impl_emits_cell_replaced() {
         let op = fake();
-        let entity = Entity::<Tabular>::fixture_at(
+        let entity = Entity::<Tabular>::stub_at(
             person_name(),
             TabularLocation {
                 row_index: 0u32,

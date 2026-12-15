@@ -120,6 +120,16 @@ codec-pptx = ["dep:elide-office", "elide-format/pptx"]
 codec-pdf = ["dep:elide-pdf", "elide-format/pdf"]
 codec-pdf-render = ["codec-pdf", "elide-format/pdf-render"]
 
+## The format crates' test fixtures as `test_util::{office, image, pdf, audio}`,
+## each present when its format is enabled. Test scaffolding, not part of the
+## shipped surface: enable it in `[dev-dependencies]`.
+test-util = [
+    "elide-office?/test-util",
+    "elide-image?/test-util",
+    "elide-pdf?/test-util",
+    "elide-audio?/test-util",
+]
+
 ## Ship the no-op mock backends in the re-exported recognizer crates.
 mocks = ["elide-ner?/mocks", "elide-llm?/mocks", "elide-audio?/mocks", "elide-image?/mocks"]
 
@@ -165,11 +175,11 @@ elide-redaction = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
 # Internal crates
-elide-core = { workspace = true, features = ["fixtures", "mocks"] }
-elide-office = { workspace = true, features = ["fixtures"] }
-elide-image = { workspace = true, features = ["fixtures"] }
-elide-audio = { workspace = true, features = ["fixtures", "wav"] }
-elide-pdf = { workspace = true, features = ["fixtures"] }
+elide-core = { workspace = true, features = ["test-util", "mocks"] }
+elide-office = { workspace = true, features = ["test-util"] }
+elide-image = { workspace = true, features = ["test-util"] }
+elide-audio = { workspace = true, features = ["test-util", "wav"] }
+elide-pdf = { workspace = true, features = ["test-util"] }
 
 # (De)serialization
 serde = { workspace = true, features = [] }

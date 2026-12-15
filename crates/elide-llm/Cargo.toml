@@ -100,7 +100,7 @@ reqwest-tracing = { workspace = true, features = [], optional = true }
 [dev-dependencies]
 # elide-image test fixtures (a real in-memory PNG) so the image `lift` test can
 # decode true dimensions without pulling in the `image` crate directly.
-elide-image = { workspace = true, features = ["fixtures"] }
+elide-image = { workspace = true, features = ["test-util"] }
 
 # Async runtime & parallelism
 tokio = { workspace = true, features = ["macros", "rt"] }
