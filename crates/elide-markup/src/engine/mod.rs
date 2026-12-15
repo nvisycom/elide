@@ -1,6 +1,15 @@
 //! The markup engine HTML and XML both run on, knowing neither dialect.
 //!
-//! How its parts fit is in `docs/design/html-sanitizer.md` (§4).
+//! The [`Dialect`] trait names what a dialect is: its format, how its text is
+//! grouped into passages ([`Reading`]), the character references it reads,
+//! where it declares its charset, and one `write` under its [`Rules`]; its
+//! `rebuild` and `check` are written over that. A rebuild writes through one
+//! [`Output`] (text, offsets, what was left out, and the [`Markup`] written);
+//! `items` builds the item stream from that record, `address` maps each value
+//! back onto the raw bytes, and [`escape`] writes a changed value back as its
+//! dialect escapes it. [`charset`] reads the XML declaration and keeps a
+//! declaration true; its byte helpers serve HTML's prescan too, as XHTML opens
+//! with an XML declaration.
 
 mod address;
 pub(crate) mod charset;
