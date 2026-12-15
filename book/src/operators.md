@@ -70,7 +70,7 @@ keeps its surroundings.
 - **Exposed**: the original survives as it was. `Keep` leaves it in place,
   a `Replace` template with `{value}` writes it back, and `Clamp` passes a
   value inside its bounds through. Such a finding's `visibility()` is
-  disclosed, not withheld.
+  `Kept`, not `Withheld`.
 
 The declared profile is the worst an operator does to any value, what a policy
 is checked against. Each value's redaction records what was written for it:

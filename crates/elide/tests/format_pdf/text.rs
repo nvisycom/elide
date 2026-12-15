@@ -9,7 +9,7 @@ use std::assert_matches;
 use std::num::NonZeroU32;
 
 use elide::Result;
-use elide::audit::{AuditKind, Disclosure, Visibility};
+use elide::audit::{AuditKind, Visibility};
 use elide::codec::FormatRegistry;
 use elide::content::HiddenContentPolicy;
 use elide::entity::{LabelCatalog, builtins};
@@ -154,15 +154,12 @@ async fn kept_text_stays_in_the_pdf_and_reads_as_disclosed() -> Result<()> {
     let found: Vec<_> = applied.parts().entities().collect();
     assert!(found.iter().any(|found| {
         found.entity().label() == &builtins::EMAIL_ADDRESS.to_ref()
-            && matches!(
-                found.entity().visibility(),
-                Some(Visibility::Disclosed(Disclosure::Kept(_)))
-            )
+            && matches!(found.entity().visibility(), Visibility::Kept { .. })
     }));
     assert!(
         found
             .iter()
-            .any(|found| found.entity().visibility().is_some_and(|v| v.is_withheld()))
+            .any(|found| found.entity().visibility().is_withheld())
     );
     for found in &found {
         let entity = applied

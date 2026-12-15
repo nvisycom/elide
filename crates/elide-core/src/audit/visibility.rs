@@ -1,12 +1,12 @@
-//! [`Visibility`]: whether redaction's output hides an entity, and why.
+//! [`Visibility`]: what redaction's output does with an entity.
 
 use super::redaction::Selected;
 use crate::redaction::LeakProfile;
 
-/// Whether redaction's output hides an entity, and on what decision.
+/// What redaction's output does with an entity.
 ///
 /// Read with [`AuditLog::visibility`]. Only a redaction of the entity's
-/// current decision withholds it: a later decision to keep it writes no
+/// current selection withholds it: a later decision to keep it writes no
 /// redaction, so an earlier one stays on its trail without hiding anything.
 ///
 /// [`AuditLog::visibility`]: crate::audit::AuditLog::visibility
@@ -18,12 +18,23 @@ pub enum Visibility<'a> {
         /// and the policy's reason.
         selection: &'a Selected,
         /// How much what was written in its place leaks. It can leak less
-        /// than the selection's profile, when the operator's fallback did
-        /// not run.
+        /// than the selection's profile when the operator has a fallback:
+        /// the selection declares the worst of either side, this what the
+        /// side that ran wrote.
         leak_profile: LeakProfile,
     },
-    /// The output leaves it as it was.
-    Disclosed(Disclosure<'a>),
+    /// The policy chose an operator that leaves it as it was, such as `Keep`.
+    Kept {
+        /// The decision that kept it.
+        selection: &'a Selected,
+    },
+    /// A reviewer marked it a false positive.
+    Suppressed,
+    /// Detection left it out of its findings.
+    Dropped,
+    /// No operator was chosen for it: no rule matched it, or the report it is
+    /// in was never applied.
+    Unchosen,
 }
 
 impl Visibility<'_> {
@@ -32,17 +43,6 @@ impl Visibility<'_> {
     pub const fn is_withheld(&self) -> bool {
         matches!(self, Self::Withheld { .. })
     }
-}
-
-/// Why redaction's output leaves an entity as it was.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Disclosure<'a> {
-    /// A reviewer marked it a false positive.
-    Suppressed,
-    /// The policy chose an operator that leaves it as it was, such as `Keep`.
-    Kept(&'a Selected),
-    /// No rule of the policy matched it.
-    Unmatched,
 }
 
 #[cfg(test)]
@@ -88,10 +88,10 @@ mod tests {
         redact(&mut entity, "remove", LeakProfile::Irrecoverable);
         assert!(matches!(
             entity.audit().visibility(),
-            Some(Visibility::Withheld {
+            Visibility::Withheld {
                 leak_profile: LeakProfile::Irrecoverable,
                 ..
-            })
+            }
         ));
         assert_eq!(entity.view().visibility(), entity.audit().visibility());
     }
@@ -109,12 +109,12 @@ mod tests {
         ));
         assert!(matches!(
             entity.audit().visibility(),
-            Some(Visibility::Disclosed(Disclosure::Kept(_)))
+            Visibility::Kept { .. }
         ));
     }
 
     #[test]
-    fn a_suppressed_entity_is_disclosed_and_a_dropped_one_is_no_finding() {
+    fn a_suppressed_entity_and_a_dropped_one_are_left_as_they_were() {
         let mut suppressed = entity();
         redact(&mut suppressed, "remove", LeakProfile::Irrecoverable);
         let location = suppressed.location().clone();
@@ -122,24 +122,18 @@ mod tests {
             Confidence::MAX,
             Manual::new("reviewer", ManualIntent::Suppress, location),
         ));
-        assert_eq!(
-            suppressed.audit().visibility(),
-            Some(Visibility::Disclosed(Disclosure::Suppressed))
-        );
+        assert_eq!(suppressed.audit().visibility(), Visibility::Suppressed);
 
         let mut dropped = entity();
         dropped.record(AuditEvent::new(
             Confidence::MAX,
             Dropped::rejected(ComponentId::new("threshold", "1")),
         ));
-        assert_eq!(dropped.audit().visibility(), None);
+        assert_eq!(dropped.audit().visibility(), Visibility::Dropped);
     }
 
     #[test]
-    fn an_entity_no_rule_matched_is_unmatched() {
-        assert_eq!(
-            entity().audit().visibility(),
-            Some(Visibility::Disclosed(Disclosure::Unmatched))
-        );
+    fn an_entity_with_no_operator_chosen_is_unchosen() {
+        assert_eq!(entity().audit().visibility(), Visibility::Unchosen);
     }
 }

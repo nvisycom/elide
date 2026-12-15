@@ -23,7 +23,7 @@ println!("applied report digest: {}", applied.digest());
 // What the output withholds, finding by finding.
 for found in applied.parts().entities() {
     let entity = found.entity();
-    if let Some(Visibility::Withheld { leak_profile, .. }) = entity.visibility() {
+    if let Visibility::Withheld { leak_profile, .. } = entity.visibility() {
         println!("{}: {} withheld ({leak_profile:?})", found.part(), entity.label());
     }
 }
@@ -47,16 +47,18 @@ review again.
 ## What the output withholds
 
 `visibility()`, on an entity's audit trail or on the entity read without its
-modality, says whether the output hides it, and why:
+modality, says what the output does with it:
 
 - **Withheld:** the output hides it, with the decision that hid it (the
   operator, the rule that chose it, and the policy's reason) and how much what
   replaced it leaks.
-- **Disclosed:** the output leaves it as it was, because a reviewer suppressed
-  it, the policy kept it (with an operator that writes the value as it was,
-  such as `Keep`), or no rule matched it.
-
-A finding detection dropped was never a finding, so it has none.
+- **Kept:** the policy chose an operator that writes the value as it was, such
+  as `Keep`.
+- **Suppressed:** a reviewer marked it a false positive.
+- **Dropped:** detection left it out of its findings, so it was never a
+  finding to account for.
+- **Unchosen:** no operator was chosen for it: no rule matched it, or the
+  report it is in was never applied.
 
 A finding is withheld by what was written in its place, not by what the
 operator could have written: under `WithFallback::new(Clamp::new(), Keep)`, a

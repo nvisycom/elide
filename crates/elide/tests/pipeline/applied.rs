@@ -1,7 +1,7 @@
 //! What an applied report records: each finding withheld or left visible and
 //! why, and how far the analysis reached.
 
-use elide::audit::{Disclosure, Visibility};
+use elide::audit::Visibility;
 use elide::codec::FormatRegistry;
 use elide::content::HiddenContentPolicy;
 use elide::entity::{LabelCatalog, LabelRef, builtins};
@@ -84,7 +84,7 @@ async fn applied() -> Result<(Report, AppliedReport)> {
 }
 
 /// Each finding's label and what the output does with it, in report order.
-fn visibilities(applied: &AppliedReport) -> Vec<(LabelRef, Option<Visibility<'_>>)> {
+fn visibilities(applied: &AppliedReport) -> Vec<(LabelRef, Visibility<'_>)> {
     applied
         .parts()
         .entities()
@@ -100,10 +100,10 @@ async fn an_applied_report_shows_what_was_withheld_and_what_was_left_visible() -
     let withheld: Vec<_> = visibilities
         .iter()
         .filter_map(|(label, visibility)| match visibility {
-            Some(Visibility::Withheld {
+            Visibility::Withheld {
                 selection,
                 leak_profile,
-            }) => Some((label, selection, leak_profile)),
+            } => Some((label, selection, leak_profile)),
             _ => None,
         })
         .collect();
@@ -114,30 +114,33 @@ async fn an_applied_report_shows_what_was_withheld_and_what_was_left_visible() -
     assert_eq!(selection.operator.name, "remove");
     assert_eq!(**leak_profile, LeakProfile::Irrecoverable);
 
-    let disclosed: Vec<_> = visibilities
-        .iter()
-        .filter_map(|(label, visibility)| match visibility {
-            Some(Visibility::Disclosed(why)) => Some((label.clone(), *why)),
-            _ => None,
-        })
-        .collect();
-    let suppressed = builtins::EMAIL_ADDRESS.to_ref();
-    let kept = builtins::FAX_NUMBER.to_ref();
-    let unmatched = builtins::BANK_ACCOUNT.to_ref();
-    assert!(
-        disclosed.contains(&(suppressed, Disclosure::Suppressed)),
-        "{disclosed:?}"
+    let shown = |wanted: &LabelRef, matches: fn(&Visibility<'_>) -> bool| {
+        visibilities
+            .iter()
+            .filter(|(label, visibility)| label == wanted && matches(visibility))
+            .count()
+    };
+    let email = builtins::EMAIL_ADDRESS.to_ref();
+    let fax = builtins::FAX_NUMBER.to_ref();
+    let account = builtins::BANK_ACCOUNT.to_ref();
+    assert_eq!(
+        shown(&email, |v| *v == Visibility::Suppressed),
+        1,
+        "{visibilities:?}"
     );
-    assert!(
-        disclosed.iter().any(|(label, why)| *label == kept
-            && matches!(why, Disclosure::Kept(selection) if selection.operator.name == "keep")),
-        "{disclosed:?}"
+    assert_eq!(
+        shown(&fax, |v| matches!(
+            v,
+            Visibility::Kept { selection } if selection.operator.name == "keep"
+        )),
+        1,
+        "{visibilities:?}"
     );
-    assert!(
-        disclosed.contains(&(unmatched, Disclosure::Unmatched)),
-        "{disclosed:?}"
+    assert_eq!(
+        shown(&account, |v| *v == Visibility::Unchosen),
+        1,
+        "{visibilities:?}"
     );
-    assert_eq!(disclosed.len(), 3, "{disclosed:?}");
     Ok(())
 }
 
@@ -175,15 +178,15 @@ async fn a_fallback_is_judged_by_the_side_that_ran() -> Result<()> {
 
     let withheld: Vec<_> = visibilities
         .iter()
-        .filter(|(_, visibility)| visibility.is_some_and(|v| v.is_withheld()))
+        .filter(|(_, visibility)| visibility.is_withheld())
         .collect();
     let [
         (
             label,
-            Some(Visibility::Withheld {
+            Visibility::Withheld {
                 selection,
                 leak_profile,
-            }),
+            },
         ),
     ] = withheld.as_slice()
     else {
@@ -194,9 +197,7 @@ async fn a_fallback_is_judged_by_the_side_that_ran() -> Result<()> {
     assert_eq!(*leak_profile, LeakProfile::Partial);
     let kept = visibilities
         .iter()
-        .filter(|(_, visibility)| {
-            matches!(visibility, Some(Visibility::Disclosed(Disclosure::Kept(_))))
-        })
+        .filter(|(_, visibility)| matches!(visibility, Visibility::Kept { .. }))
         .count();
     assert_eq!(
         kept, 3,

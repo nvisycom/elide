@@ -41,9 +41,9 @@ trait Trail: Send + Sync {
     /// The class of hidden content the entity is, as [`Entity::class`]
     /// reads it.
     fn class(&self) -> Option<ContentClass>;
-    /// Whether redaction's output hides the entity, as
+    /// What redaction's output does with the entity, as
     /// [`AuditLog::visibility`] reads it.
-    fn visibility(&self) -> Option<Visibility<'_>>;
+    fn visibility(&self) -> Visibility<'_>;
 }
 
 impl<M: Modality> Trail for AuditLog<M> {
@@ -63,7 +63,7 @@ impl<M: Modality> Trail for AuditLog<M> {
         self.flagged().map(|flagged| flagged.class)
     }
 
-    fn visibility(&self) -> Option<Visibility<'_>> {
+    fn visibility(&self) -> Visibility<'_> {
         AuditLog::visibility(self)
     }
 }
@@ -130,10 +130,10 @@ impl<'a> EntityView<'a> {
         self.suppressed
     }
 
-    /// Whether redaction's output hides the entity, and on what decision, as
-    /// [`AuditLog::visibility`] reads it; `None` for one detection dropped.
+    /// What redaction's output does with the entity, as
+    /// [`AuditLog::visibility`] reads it.
     #[must_use]
-    pub fn visibility(&self) -> Option<Visibility<'a>> {
+    pub fn visibility(&self) -> Visibility<'a> {
         self.trail.visibility()
     }
 

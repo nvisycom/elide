@@ -228,15 +228,15 @@ and this project adheres to
   `#[must_use]`, so dropping it is a warning. It serializes as a report does
   and reads back only as an applied report, against its own digest
 - `AuditLog::visibility`, and `EntityView::visibility` for an entity read
-  without its modality, say whether redaction's output hides an entity
-  (`Visibility::Withheld`, with the selection that hid it and how much what
-  replaced it leaks) or leaves it as it was (`Visibility::Disclosed`: a
-  reviewer suppressed it, the policy kept it, or no rule matched it), and
-  `None` for one detection dropped. A finding is judged by what was written in
-  its place, and only a redaction of its current selection counts: a later
-  decision to keep it writes no redaction, so an earlier one hides nothing.
-  What a deployment hands out with a redacted document, such as a certificate,
-  it builds from the applied report
+  without its modality, say what redaction's output does with an entity:
+  `Withheld`, with the selection that hid it and how much what replaced it
+  leaks; `Kept` by a selection that leaves it as it was; `Suppressed` by a
+  reviewer; `Dropped` by detection; or `Unchosen`, with no operator chosen. A
+  finding is judged by what was written in its place, and only a redaction of
+  its current selection counts: a later decision to keep it writes no
+  redaction, so an earlier one hides nothing. What a deployment hands out with
+  a redacted document, such as a certificate, it builds from the applied
+  report
 - Audit events record what each decision set: a recognition its label and
   location, a fusion the merged location, a redaction the location it wrote.
   The crate-level `audit` module holds the trail (`AuditLog`, `AuditEvent`,

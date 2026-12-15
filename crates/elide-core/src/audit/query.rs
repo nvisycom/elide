@@ -3,7 +3,7 @@
 use super::detection::Dropped;
 use super::redaction::{Redacted, Selected};
 use super::review::ManualIntent;
-use super::{AuditEvent, AuditKind, AuditLog, Disclosure, Standing, Visibility};
+use super::{AuditEvent, AuditKind, AuditLog, Standing, Visibility};
 use crate::modality::Modality;
 use crate::primitive::Confidence;
 
@@ -134,22 +134,20 @@ impl<M: Modality> AuditLog<M> {
         })
     }
 
-    /// Whether redaction's output hides this entity, and on what decision;
-    /// `None` for one detection dropped, which was never a finding.
+    /// What redaction's output does with this entity.
     ///
-    /// A reviewer's suppression discloses it. Otherwise it is withheld when
-    /// a redaction applied its current [`selection`] and that leaves less
-    /// than the original exposed; a redaction of an earlier decision, which
-    /// a later decision to keep it superseded, hides nothing. Else it is kept
-    /// by its selection, or unmatched when it has none.
+    /// Detection's drop and a reviewer's suppression leave it as it was.
+    /// Otherwise it is withheld when a redaction applied its current
+    /// [`selection`] and that leaves less than the original exposed; a
+    /// redaction of an earlier selection, which a later decision to keep it
+    /// superseded, hides nothing. Else it is kept by its selection, or
+    /// unchosen when it has none.
     ///
     /// [`selection`]: Self::selection
-    pub fn visibility(&self) -> Option<Visibility<'_>> {
+    pub fn visibility(&self) -> Visibility<'_> {
         match self.standing() {
-            Some(Standing::Dropped) => return None,
-            Some(Standing::Suppressed) => {
-                return Some(Visibility::Disclosed(Disclosure::Suppressed));
-            }
+            Some(Standing::Dropped) => return Visibility::Dropped,
+            Some(Standing::Suppressed) => return Visibility::Suppressed,
             Some(Standing::Confirmed) | None => {}
         }
         let picked = self.selection_event().and_then(|event| match &event.kind {
@@ -157,9 +155,9 @@ impl<M: Modality> AuditLog<M> {
             _ => None,
         });
         let Some((picked, selection)) = picked else {
-            return Some(Visibility::Disclosed(Disclosure::Unmatched));
+            return Visibility::Unchosen;
         };
-        Some(match self.redaction() {
+        match self.redaction() {
             Some(redaction)
                 if redaction.selection == picked && redaction.leak_profile.withholds() =>
             {
@@ -168,8 +166,8 @@ impl<M: Modality> AuditLog<M> {
                     leak_profile: redaction.leak_profile,
                 }
             }
-            _ => Visibility::Disclosed(Disclosure::Kept(selection)),
-        })
+            _ => Visibility::Kept { selection },
+        }
     }
 
     /// Why detection left this entity out, when it did: the [`Dropped`] event
