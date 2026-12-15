@@ -52,8 +52,8 @@ pub(super) fn reflatten(edit: &mut Edit, replacements: &[PageReplacement]) -> Re
         let size = vec![
             0.into(),
             0.into(),
-            Object::Real(width as f32),
-            Object::Real(height as f32),
+            Object::Real(width),
+            Object::Real(height),
         ];
         page.set("MediaBox", size.clone());
         page.set("CropBox", size);

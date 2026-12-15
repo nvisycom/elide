@@ -633,7 +633,7 @@ fn cover_number(numbers: &Numbers, glyph: Located) -> Result<f64> {
 /// `DeviceRGB`, a page's `DefaultRGB` (8.6.5.6) doesn't remap it, and a
 /// document whose output intent isn't RGB can still use it.
 fn cover_space() -> Object {
-    let reals = |values: &[f32]| Object::Array(values.iter().copied().map(Object::Real).collect());
+    let reals = |values: &[f64]| Object::Array(values.iter().copied().map(Object::Real).collect());
     Object::Array(vec![
         Object::Name(b"CalRGB".to_vec()),
         Object::Dictionary(dictionary! {
@@ -696,7 +696,7 @@ fn filled(space: &[u8], boxes: &[(Color, DeviceRect)]) -> Vec<Operation> {
     ];
     for run in boxes.chunk_by(|(a, _), (b, _)| a == b) {
         let (color, _) = run[0];
-        let rgb = [color.r, color.g, color.b].map(|c| Object::Real(f32::from(c) / 255.0));
+        let rgb = [color.r, color.g, color.b].map(|c| Object::Real(f64::from(c) / 255.0));
         operations.push(Operation::new("sc", rgb.to_vec()));
         for (_, rect) in run {
             let corners = [
@@ -707,7 +707,7 @@ fn filled(space: &[u8], boxes: &[(Color, DeviceRect)]) -> Vec<Operation> {
             ];
             operations.push(Operation::new(
                 "re",
-                corners.map(|v| Object::Real(v as f32)).to_vec(),
+                corners.map(|v| Object::Real(v)).to_vec(),
             ));
         }
         operations.push(Operation::new("f", Vec::new()));
@@ -1076,7 +1076,7 @@ fn split(bytes: &[u8], format: StringFormat, covers: &[Cover]) -> Vec<Object> {
     };
     for &Cover { offset, number } in covers {
         string(at..offset, &mut pieces);
-        pieces.push(Object::Real(number as f32));
+        pieces.push(Object::Real(number));
         at = offset;
     }
     string(at..bytes.len(), &mut pieces);

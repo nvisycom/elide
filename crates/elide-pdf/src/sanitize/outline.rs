@@ -169,7 +169,7 @@ impl Builder<'_> {
                 .resolve_numbers::<3>(color)
                 .filter(|rgb| rgb.iter().all(|value| (0.0..=1.0).contains(value)))?;
             Some(Object::Array(
-                rgb.map(|value| Object::Real(value as f32)).to_vec(),
+                rgb.map(|value| Object::Real(value)).to_vec(),
             ))
         });
         let flags = dict

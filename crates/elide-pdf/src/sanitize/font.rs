@@ -261,6 +261,6 @@ fn number(value: f64) -> Object {
     if value.fract() == 0.0 && value.abs() < f64::from(i32::MAX) {
         Object::Integer(value as i64)
     } else {
-        Object::Real(value as f32)
+        Object::Real(value)
     }
 }

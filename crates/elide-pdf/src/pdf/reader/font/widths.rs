@@ -412,7 +412,7 @@ mod tests {
         dictionary! {
             "Type" => "Font",
             "Subtype" => "Type3",
-            "FontMatrix" => matrix.iter().map(|&v| Object::Real(v as f32)).collect::<Vec<_>>(),
+            "FontMatrix" => matrix.iter().map(|&v| Object::Real(v)).collect::<Vec<_>>(),
             "FirstChar" => 65,
             "Widths" => vec![50.into(), 80.into()],
             "FontDescriptor" => dictionary! { "Ascent" => 70, "Descent" => -20 },

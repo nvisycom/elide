@@ -180,10 +180,10 @@ impl<'a> Builder<'a> {
             state.set("BM", blend);
         }
         if let Some(alpha) = stroking {
-            state.set("CA", Object::Real(alpha.clamp(0.0, 1.0) as f32));
+            state.set("CA", Object::Real(alpha.clamp(0.0, 1.0)));
         }
         if let Some(alpha) = nonstroking {
-            state.set("ca", Object::Real(alpha.clamp(0.0, 1.0) as f32));
+            state.set("ca", Object::Real(alpha.clamp(0.0, 1.0)));
         }
         Ok(Some(state))
     }
