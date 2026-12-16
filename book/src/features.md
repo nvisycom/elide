@@ -1,10 +1,11 @@
 # Feature flags
 
 Always compiled in are the document pipeline (the `Orchestrator`, `Report`,
-review, and the `FormatRegistry`), serialization, the `Text` modality, and the operators with no dependency of their own. The rest is
-behind features, so a build compiles only the recognizers, modalities,
-formats, and operators it uses. The defaults are `pattern`, `ner`, and `llm`;
-set `default-features = false` to drop them.
+review, and the `FormatRegistry`), serialization, the `Text` modality, and the
+operators with no dependency of their own. The rest is behind features, so a
+build compiles only the recognizers, modalities, formats, and operators it uses.
+The defaults are `pattern`, `ner`, and `llm`; set `default-features = false` to
+drop them.
 
 ## Recognizers and enrichers
 
@@ -13,11 +14,12 @@ set `default-features = false` to drop them.
 | `pattern` (default) | `PatternRecognizer`: regexes, dictionaries, and validators |
 | `ner` (default) | `NerRecognizer` |
 | `llm` (default) | `LlmRecognizer` and its prompts |
-| `llm-rig` | `RigBackend`, for hosted and local LLMs; enables `llm` |
+| `llm-rig` | `RigBackend`, for Ollama, OpenAI, Anthropic, and Gemini; enables `llm` |
 | `llm-jinja2` | `Jinja2Prompt`, prompts from templates; enables `llm` |
 | `lingua` | Language detection, with no languages compiled in |
 | `lingua-common`, `lingua-all` | Language detection for common languages, or all of about 75 |
 | `ocr` | `OcrEnricher`; enables `image` |
+| `ocrs` | `OcrsBackend`, a pure-Rust OCR engine; enables `ocr` |
 | `stt` | `SttEnricher`; enables `audio` |
 | `mocks` | A `MockBackend` for NER, LLM, OCR, and speech-to-text, for tests |
 | `test-util` | Ready-made documents for tests, under `test_util::{office, image, pdf, audio}` for each enabled format |
@@ -49,9 +51,9 @@ own:
 
 ## Operators
 
-The operators without dependencies of their own (`Keep`, `Remove`, `Cover`, `Replace`,
-`Mask`, `Truncate`, `Clamp`, `Pseudonymize`, and those of each enabled
-modality) are always available. The rest are opt-in:
+The operators without dependencies of their own (`Keep`, `Remove`, `Cover`,
+`Replace`, `Mask`, `Truncate`, `Clamp`, `Pseudonymize`, and those of each
+enabled modality) are always available. The rest are opt-in:
 
 | Feature | Enables |
 |---|---|
@@ -79,7 +81,3 @@ Entities, configuration, and reports always implement `Serialize` and
 | Feature | Enables |
 |---|---|
 | `schema` | JSON Schemas for them through `schemars` |
-
-The provider features of `RigBackend` (`openai-gpt`, `anthropic-claude`,
-`google-gemini`) and the `ocrs` OCR engine are features of `elide-llm` and
-`elide-image`: depend on those crates directly to enable them.

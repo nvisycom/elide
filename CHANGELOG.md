@@ -15,8 +15,11 @@ and this project adheres to
 - Multimodal detection-and-redaction toolkit for PII/PHI across text, tabular
   data, images, and audio, and the hidden content documents carry
 - The `elide` facade always carries the document pipeline: the orchestrator,
-  reports and review, the format registry, serde, and the text modality. Features add recognizers, modalities, formats, operators, and
-  backend decorators
+  reports and review, the format registry, serde, and the text modality.
+  Features add recognizers, modalities, formats, operators, and backend
+  decorators, and the inner crates' optional engines (`llm-rig` for the
+  `RigBackend` and every provider it reaches, `ocrs` for the OCR engine), so a
+  caller never depends on an inner crate to enable one
 - The `Orchestrator` sits at the crate root; what it produces lives in
   `report` and `review`, and the `Schema` that reads any of it back from its
   serialized form in `schema`. A report covers one document:

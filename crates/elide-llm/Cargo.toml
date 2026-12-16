@@ -17,13 +17,12 @@ repository = { workspace = true }
 documentation = { workspace = true }
 
 [features]
-## No backend on by default: enable `rig` (or a provider feature, which
-## implies it) for the rig-backed network backend, or `mocks` for the
-## in-process stub.
+## No backend on by default: enable `rig` for the rig-backed network backend,
+## or `mocks` for the in-process stub.
 default = []
 
-## Ship the rig-backed `RigBackend`: the provider clients, the HTTP middleware
-## stack, and the rig dependency itself. Without it the crate ships only the
+## Ship the rig-backed `RigBackend`: its providers (Ollama, OpenAI, Anthropic,
+## Gemini), the HTTP middleware stack, and the rig dependency itself. Without it the crate ships only the
 ## `LlmBackend` trait, the recognizer, candidates, prompts.
 rig = [
     "dep:rig",
@@ -46,13 +45,6 @@ rig = [
 mocks = []
 ## Load prompt wording from a Jinja2 template file (`Jinja2Prompt`).
 jinja2 = ["dep:minijinja"]
-
-## Enable the OpenAI GPT completion provider (implies `rig`).
-openai-gpt = ["rig"]
-## Enable the Anthropic Claude completion provider (implies `rig`).
-anthropic-claude = ["rig"]
-## Enable the Google Gemini completion provider (implies `rig`).
-google-gemini = ["rig"]
 
 [package.metadata.docs.rs]
 all-features = true

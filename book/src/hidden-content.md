@@ -5,7 +5,7 @@ history, tracked deletions, reviewers' comments, a thumbnail of the first
 page, a template path on someone's disk, a script. Redacting the visible text
 and shipping the rest leaks exactly what the redaction was meant to hide.
 
-Every codec therefore sorts what a file carries into three kinds. **Visible
+Every codec therefore sorts what a file carries into three groups. **Visible
 content** (body text, cells, pixels, speech, a form field's value, alternative
 text) is kept and redacted. **Hidden content** is stripped when the file is
 decoded, before anything is detected, unless the policy asks to keep it, so
@@ -162,7 +162,8 @@ be reviewed before anything is redacted, and audited after. Each entry names
 the part it came from, its kind, how many items, and who stripped it: the
 policy, which asked for it (`StrippedBy::Policy`), or the format, which could
 not keep what the policy asked (`StrippedBy::Format`), the kind or an item of
-a kind it keeps (a camera's maker note among the EXIF fields it surfaces). Never the removed value itself:
+a kind it keeps (a camera's maker note among the EXIF fields it surfaces).
+Never the removed value itself:
 
 ```rust,no_run
 use elide::prelude::*;

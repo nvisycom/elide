@@ -1,9 +1,9 @@
 # Containers
 
-A DOCX holds body text, embedded images, and document properties: parts in
-three modalities, each needing its own analyzer and anonymizer. The
-`Orchestrator` drives them: register a pipeline per
-modality, and it sends every part to the matching one.
+A DOCX holds body text, document properties, and embedded images: parts in two
+modalities, text and image, each needing its own analyzer and anonymizer. The
+`Orchestrator` drives them: register a pipeline per modality, and it sends
+every part to the matching one.
 
 ```rust,no_run
 use elide::prelude::operators::*;

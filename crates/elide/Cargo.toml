@@ -25,9 +25,9 @@ rustdoc-args = ["--cfg", "docsrs"]
 ## `default-features = false` to drop them and opt into only what you need.
 ##
 ## The engine (`Orchestrator`, `Report`, `Review`), the `codec` module, serde
-## derives, and the `metadata` modality are always present: they are the
-## document pipeline every caller runs. Features add recognizers, modalities,
-## formats, and operators.
+## derives, and the `Text` modality, which also carries a document's
+## properties, are always present: they are the document pipeline every caller
+## runs. Features add recognizers, modalities, formats, and operators.
 default = ["pattern", "ner", "llm"]
 
 ## Derive `schemars::JsonSchema` on the re-exported domain types, for
@@ -60,11 +60,11 @@ lingua-common = ["lingua", "elide-lingua/common"]
 lingua-all = ["lingua", "elide-lingua/all"]
 
 ## Re-export the LLM recognizer crate. Lean by default (the trait, recognizer,
-## prompts, and — with `mocks` — the stub backend); add `llm-rig` or a provider
-## feature for the rig-backed network backend.
+## prompts, and — with `mocks` — the stub backend); add `llm-rig` for the
+## rig-backed network backend.
 llm = ["dep:elide-llm"]
-## The rig-backed `RigBackend` and its HTTP stack in the re-exported LLM
-## crate.
+## The rig-backed `RigBackend`, with every provider it reaches (Ollama, OpenAI,
+## Anthropic, Gemini), and its HTTP stack in the re-exported LLM crate.
 llm-rig = ["llm", "elide-llm/rig"]
 ## The `Jinja2Prompt` template-driven prompt builder, so a caller can load
 ## detect-pass prompts from `.j2` templates without depending on `elide-llm`
@@ -75,6 +75,9 @@ llm-jinja2 = ["llm", "elide-llm/jinja2"]
 stt = ["dep:elide-audio", "elide-audio/stt", "audio"]
 ## Re-export the OCR recognizer (from the image crate).
 ocr = ["dep:elide-image", "elide-image/ocr", "image"]
+## The pure-Rust `ocrs` OCR engine (`OcrsBackend`), whose models are loaded
+## from disk at run time; enables `ocr`.
+ocrs = ["ocr", "elide-image/ocrs"]
 
 ## The `audio` modality. Implied by the audio codec formats.
 audio = ["dep:elide-audio", "elide-redaction/audio", "elide-engine/audio"]

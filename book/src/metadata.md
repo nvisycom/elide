@@ -51,9 +51,8 @@ other field is kept, unless every field is flagged (see below).
 
 Properties a format cannot surface field by field are stripped even when
 properties are kept, and the report records them as stripped by the format:
-an image's
-XMP and IPTC, a camera's maker note, an EXIF tag no field reads, an ID3
-picture or URL frame, a page's or an image's own XMP inside a PDF, and a
+an image's XMP and IPTC, a camera's maker note, an EXIF tag no field reads, an
+ID3 picture or URL frame, a page's or an image's own XMP inside a PDF, and a
 document property no field surfaces, such as a revision count. So is an
 image's embedded preview unless the policy keeps `thumbnail`: nothing ships
 that detection could not see.
@@ -116,8 +115,9 @@ its key, which the field's flagged audit entry carries:
 ```rust,no_run
 use elide::prelude::operators::*;
 use elide::prelude::*;
+use elide::redaction::MatchContext;
 
-let is_artist = |cx: &elide::redaction::MatchContext<'_, Text>| {
+let is_artist = |cx: &MatchContext<'_, Text>| {
     cx.entity
         .audit()
         .flagged()

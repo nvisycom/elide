@@ -20,10 +20,9 @@ let analyzer = Analyzer::<Text>::new().with_recognizer(llm);
 # }
 ```
 
-`RigBackend` (feature `llm-rig`) talks to the provider. Ollama needs no key;
-OpenAI, Anthropic, and Gemini are enabled by the `openai-gpt`,
-`anthropic-claude`, and `google-gemini` features of `elide-llm`, with
-`Provider::openai`, `Provider::anthropic`, and `Provider::gemini`. A
+`RigBackend` (feature `llm-rig`) talks to the provider: Ollama, which needs no
+key, or OpenAI, Anthropic, and Gemini, with `Provider::openai`,
+`Provider::anthropic`, and `Provider::gemini`. A
 `RigBackend<Image>` sends the image to a vision model instead.
 
 ## Prompts

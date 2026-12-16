@@ -13,8 +13,8 @@ The response holds spans: byte ranges into that text, with a label and a
 score.
 
 ```rust
-use elide::backend::Backend;
 use elide::audit::recognition::ModelId;
+use elide::backend::Backend;
 use elide::prelude::*;
 use elide::recognition::ner::NerRecognizer;
 use elide::recognition::ner::backend::{NerRequest, NerResponse, NerSpan};

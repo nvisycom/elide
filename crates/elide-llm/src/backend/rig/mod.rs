@@ -66,11 +66,8 @@ impl<M> RigBackend<M> {
         // `/v1/chat/completions`), so a daemon exposing only its native endpoint
         // keeps working.
         let model: DynModel<Completion> = match &provider {
-            #[cfg(feature = "openai-gpt")]
             Provider::OpenAi(p) => p.openai_client(http).completion(p.model.as_str()).into(),
-            #[cfg(feature = "anthropic-claude")]
             Provider::Anthropic(p) => p.anthropic_client(http).completion(p.model.as_str()).into(),
-            #[cfg(feature = "google-gemini")]
             Provider::Gemini(p) => p.gemini_client(http).completion(p.model.as_str()).into(),
             Provider::Ollama(p) => p
                 .ollama_client(http)

@@ -145,7 +145,7 @@ SOFTWARE.
 
 ## Mozilla CA certificates
 
-`elide-llm`'s `rig` backend connects to model providers over TLS with `rustls`, through `rig-reqwest`, which bundles Mozilla's root certificate store (via [webpki-roots](https://github.com/rustls/webpki-roots)'s `webpki-root-certs`). Any binary built with that backend contains it: the `rig` feature, or a provider feature that enables it (`openai-gpt`, `anthropic-claude`, `google-gemini`; `llm-rig` on `elide`). A binary built with only the `mocks` backend does not. The store is shared under the Community Data License Agreement – Permissive 2.0, whose text must accompany it:
+`elide-llm`'s `rig` backend connects to model providers over TLS with `rustls`, through `rig-reqwest`, which bundles Mozilla's root certificate store (via [webpki-roots](https://github.com/rustls/webpki-roots)'s `webpki-root-certs`). Any binary built with that backend contains it: the `rig` feature (`llm-rig` on `elide`). A binary built with only the `mocks` backend does not. The store is shared under the Community Data License Agreement – Permissive 2.0, whose text must accompany it:
 
 ```text
 # Community Data License Agreement - Permissive - Version 2.0
