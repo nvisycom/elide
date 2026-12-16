@@ -58,6 +58,10 @@ use crate::schema::digest;
 /// report carries every decision to [`anonymize_with`] and to whoever audits it
 /// after.
 ///
+/// A clone is the same report, id included, so a review made of one applies to
+/// either: clone one to see what a review would make of it without applying
+/// the review to the original.
+///
 /// A report is **pure entity data**: it carries no live document state, so it
 /// can be built from scratch ([`new`] + [`insert_part`]), serialized to a
 /// part-list `{ parts: [..] }` view, stored, and read back against its [digest]
@@ -77,6 +81,7 @@ use crate::schema::digest;
 /// [`ReviewPolicy`]: crate::review::ReviewPolicy
 /// [digest]: Self::digest
 /// [`Schema`]: crate::schema::Schema
+#[derive(Clone)]
 #[must_use = "a report is the record of what was found and, once applied, of what was redacted"]
 pub struct Report {
     /// The report's identity, minted when it is created and kept across reviews
@@ -256,6 +261,7 @@ impl Report {
 }
 
 /// One part of a report: what its content is, and its entities.
+#[derive(Clone)]
 pub(crate) struct ReportPart {
     /// What the part's content is: the body, or hidden content a format kept.
     pub(crate) kind: ContentKind,
@@ -274,6 +280,8 @@ mod tests {
 
     use super::super::test_support::{SOURCE, doc};
     use super::*;
+    use crate::Orchestrator;
+    use crate::review::Review;
     use crate::schema::Schema;
 
     /// Setting a part's entities again keeps what the part is.
@@ -287,6 +295,33 @@ mod tests {
         assert_eq!(report.parts[&doc()].kind, ContentKind::Properties);
         assert_eq!(report.parts[&doc()].entities.ids().len(), 1);
         assert_eq!(report.parts[&doc().child("new")].kind, ContentKind::Body);
+    }
+
+    /// A review applied to a clone changes the clone alone.
+    #[test]
+    fn a_clone_is_reviewed_apart_from_its_original() {
+        let entity = Entity::stub("EMAIL_ADDRESS", 0..5);
+        let id = entity.id();
+        let original = Report::new(SOURCE).insert_part::<Text>(doc(), vec![entity]);
+        let digest = original.digest();
+        let mut copy = original.clone();
+        assert_eq!(copy.digest(), digest);
+
+        let mut review = Review::new(&copy);
+        review.part::<Text>(&doc()).unwrap().suppress(id);
+        Orchestrator::new()
+            .review(&mut copy, &review, "reviewer")
+            .unwrap();
+
+        assert_eq!(original.digest(), digest);
+        assert_ne!(copy.digest(), digest);
+        let suppressed = |report: &Report| {
+            report
+                .parts()
+                .entity::<Text>(id)
+                .is_some_and(Entity::is_suppressed)
+        };
+        assert!(suppressed(&copy) && !suppressed(&original));
     }
 
     /// The digest moves with an entity dropped, and does not move with the

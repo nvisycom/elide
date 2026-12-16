@@ -229,7 +229,7 @@ mod tests {
     }
 
     #[test]
-    fn a_flagged_class_selects_every_segment_by_its_label_or_its_kind() {
+    fn a_flagged_kind_selects_every_segment_by_its_label_or_its_kinds_reserved_label() {
         let policy = resolved(
             &HiddenContentPolicy::default()
                 .with_kinds(ContentKind::METADATA, ContentDisposition::Flag),
@@ -248,7 +248,7 @@ mod tests {
     }
 
     #[test]
-    fn a_scanned_class_selects_a_segment_whose_label_the_catalog_declares() {
+    fn a_scanned_kind_selects_a_segment_whose_label_the_catalog_declares() {
         let policy = resolved(
             &HiddenContentPolicy::default()
                 .with_kind(ContentKind::Comment, ContentDisposition::Scan),

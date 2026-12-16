@@ -543,8 +543,8 @@ impl<'a> Writer<'a> {
             }
             self.out.text.push_str(&attr.name.local);
             let name = name_at..self.out.text.len();
-            if let Some((source, _)) = &attr.source {
-                self.map_name(name_at, source.clone());
+            if let Some(source) = &attr.source {
+                self.map_name(name_at, source.name.clone());
             }
             if matches!(value, Value::Bare) {
                 continue;
@@ -554,8 +554,8 @@ impl<'a> Writer<'a> {
             self.escaped(&attr.value, SpanKind::Attribute);
             let written = value_at..self.out.text.len();
             self.out.text.push('"');
-            if let Some((_, source)) = &attr.source {
-                self.map(&attr.value, value_at, Read::Whole(source.clone()));
+            if let Some(source) = &attr.source {
+                self.map(&attr.value, value_at, Read::Whole(source.value.clone()));
             }
             match value {
                 Value::Item(kind) => self.out.mark(Markup::Attribute {

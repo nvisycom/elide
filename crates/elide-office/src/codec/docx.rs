@@ -368,7 +368,7 @@ mod tests {
 
         /// Kept revisions do not keep comments, nor the other way round.
         #[tokio::test]
-        async fn each_class_is_kept_on_its_own() {
+        async fn each_kind_is_kept_on_its_own() {
             let mut doc = decode(&flagging(&[ContentKind::Revision])).await;
             assert_eq!(stripped(&doc, ContentKind::Comment), 1);
             let kinds: Vec<Option<ContentKind>> = segments(&mut doc, "body")

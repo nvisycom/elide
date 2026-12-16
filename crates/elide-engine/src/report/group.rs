@@ -97,6 +97,14 @@ pub(crate) trait EntityGroup: ErasedGroup {
     /// Each entity in the group's order, read without naming its modality,
     /// and to serialize as it is.
     fn entries(&self) -> Box<dyn Iterator<Item = (EntityView<'_>, &ErasedEntity<'_>)> + '_>;
+    /// The group cloned into a box of its own.
+    fn clone_box(&self) -> Box<dyn EntityGroup>;
+}
+
+impl Clone for Box<dyn EntityGroup> {
+    fn clone(&self) -> Self {
+        self.clone_box()
+    }
 }
 
 impl<M: Modality> EntityGroup for Vec<Entity<M>>
@@ -118,6 +126,10 @@ where
             self.iter()
                 .map(|entity| (entity.view(), entity as &ErasedEntity<'_>)),
         )
+    }
+
+    fn clone_box(&self) -> Box<dyn EntityGroup> {
+        Box::new(self.clone())
     }
 }
 

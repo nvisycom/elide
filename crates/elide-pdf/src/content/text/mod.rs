@@ -222,13 +222,25 @@ pub(crate) enum StreamTarget {
 pub(crate) struct Address {
     /// The stream the glyph's operator lives in.
     pub(crate) stream: StreamTarget,
+    /// The operand within that stream that holds the string.
+    pub(crate) at: OperandAt,
+    /// Index of the string within a `TJ` array operand, or `None` for a plain
+    /// `Tj`/`'`/`"` string operand.
+    pub(crate) item: Option<usize>,
+}
+
+/// An operand of an operation, within one decoded content stream.
+///
+/// It names no [`StreamTarget`]: one stream object can be reached as more than
+/// one (a page's content, and a form drawn on it), and its operands are the
+/// same whichever reached them, so an edit to an operand is keyed by this
+/// alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct OperandAt {
     /// Index of the operation within the decoded content stream.
     pub(crate) op: usize,
     /// Index of the operand within that operation.
     pub(crate) operand: usize,
-    /// Index of the string within a `TJ` array operand, or `None` for a plain
-    /// `Tj`/`'`/`"` string operand.
-    pub(crate) item: Option<usize>,
 }
 
 /// One stretch of the decoded-to-glyph-bytes correspondence: a contiguous range
@@ -407,8 +419,7 @@ mod tests {
         let ligature = GlyphBytes {
             address: Address {
                 stream: StreamTarget::PageContent,
-                op: 0,
-                operand: 0,
+                at: OperandAt { op: 0, operand: 0 },
                 item: None,
             },
             bytes: 0..1,
@@ -430,8 +441,7 @@ mod tests {
         let glyph = |byte: usize| GlyphBytes {
             address: Address {
                 stream: StreamTarget::PageContent,
-                op: 0,
-                operand: 0,
+                at: OperandAt { op: 0, operand: 0 },
                 item: None,
             },
             bytes: byte..byte + 1,

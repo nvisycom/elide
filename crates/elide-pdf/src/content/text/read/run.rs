@@ -9,7 +9,9 @@ use elide_core::Result;
 use lopdf::Object;
 
 use super::geometry::{Cursor, SpaceRule, TextState};
-use crate::content::text::{Address, GlyphBytes, Mover, OffsetRun, PenStep, StreamTarget};
+use crate::content::text::{
+    Address, GlyphBytes, Mover, OffsetRun, OperandAt, PenStep, StreamTarget,
+};
 use crate::pdf::reader::font::{FontText, Glyph, GlyphMetrics, WidthSource, decode_glyphs};
 use crate::pdf::reader::{Clip, DeviceRect, GlyphRect, Matrix, ObjectExt, Point};
 
@@ -130,8 +132,7 @@ impl TextRun<'_> {
             let operand = operand_base + i;
             let address = |item| Address {
                 stream,
-                op,
-                operand,
+                at: OperandAt { op, operand },
                 item,
             };
             match value {

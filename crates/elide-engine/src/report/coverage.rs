@@ -48,7 +48,7 @@ pub struct Analyzed {
 
 /// How far an analysis reached, which only an analysis records: applying a
 /// report carries it as it was.
-#[derive(Debug, Default, AuditHash)]
+#[derive(Debug, Clone, Default, AuditHash)]
 pub(crate) struct Coverage {
     /// The labels the request put in scope, sorted: its whole vocabulary,
     /// whether or not anything could find each.

@@ -18,7 +18,7 @@ pub(crate) const ENGINE: &str = env!("CARGO_PKG_VERSION");
 
 /// What one walk over the document saw, which the report keeps whole until the
 /// next walk replaces it.
-#[derive(Debug, Default, AuditHash)]
+#[derive(Debug, Clone, Default, AuditHash)]
 pub(crate) struct WalkRecord {
     /// The content stripped.
     pub(crate) stripped: StrippedRecord,
@@ -62,8 +62,17 @@ impl WalkRecord {
 /// The content a walk saw stripped, keyed by part, kind, and who stripped
 /// it, with how many items. Each walk builds its own and hands it to the
 /// report whole.
-#[derive(Debug, Default, AuditHash)]
-pub(crate) struct StrippedRecord(BTreeMap<(PartId, ContentKind, StrippedBy), usize>);
+#[derive(Debug, Clone, Default, AuditHash)]
+pub(crate) struct StrippedRecord(BTreeMap<StrippedKey, usize>);
+
+/// What a [`StrippedRecord`] counts by: where, what, and who stripped it, in
+/// the order its entries sort by.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, AuditHash)]
+struct StrippedKey {
+    part: PartId,
+    kind: ContentKind,
+    stripped_by: StrippedBy,
+}
 
 impl StrippedRecord {
     /// Record `count` items of `kind` stripped from `part` by `stripped_by`.
@@ -75,7 +84,12 @@ impl StrippedRecord {
         stripped_by: StrippedBy,
     ) {
         if count > 0 {
-            *self.0.entry((part, kind, stripped_by)).or_default() += count;
+            let key = StrippedKey {
+                part,
+                kind,
+                stripped_by,
+            };
+            *self.0.entry(key).or_default() += count;
         }
     }
 
@@ -95,24 +109,30 @@ impl StrippedRecord {
                     item.kind, item.part
                 ));
             }
-            Ok(((item.part, item.kind, item.stripped_by), item.count))
+            let key = StrippedKey {
+                part: item.part,
+                kind: item.kind,
+                stripped_by: item.stripped_by,
+            };
+            Ok((key, item.count))
         };
-        let twice = |(part, kind, _): &(PartId, ContentKind, StrippedBy)| {
-            format!("stripped kind `{kind}` of part `{part}` is listed twice")
+        let twice = |key: &StrippedKey| {
+            format!(
+                "stripped kind `{}` of part `{}` is listed twice",
+                key.kind, key.part
+            )
         };
         collect_unique(items, entry, twice).map(Self)
     }
 
     /// Every record, ordered by part, kind, then who stripped it.
     pub(crate) fn iter(&self) -> impl Iterator<Item = StrippedItem> + '_ {
-        self.0
-            .iter()
-            .map(|((part, kind, stripped_by), &count)| StrippedItem {
-                part: part.clone(),
-                kind: *kind,
-                count,
-                stripped_by: *stripped_by,
-            })
+        self.0.iter().map(|(key, &count)| StrippedItem {
+            part: key.part.clone(),
+            kind: key.kind,
+            count,
+            stripped_by: key.stripped_by,
+        })
     }
 }
 
@@ -163,7 +183,7 @@ pub struct StrippedItem {
 /// The charsets a walk read text parts in, keyed by part: each part whose text
 /// was not UTF-8, with how its charset was found. A guessed one is how a
 /// reviewer learns the text was read on a guess.
-#[derive(Debug, Default, AuditHash)]
+#[derive(Debug, Clone, Default, AuditHash)]
 pub(crate) struct CharsetRecord(BTreeMap<PartId, (String, CharsetSource)>);
 
 impl CharsetRecord {
@@ -250,7 +270,7 @@ mod tests {
     /// What the policy and the format strip of one kind at one part are
     /// counted apart, each with who stripped it.
     #[test]
-    fn a_class_stripped_by_policy_and_by_format_keeps_both() {
+    fn a_kind_stripped_by_policy_and_by_format_keeps_both() {
         let mut record = StrippedRecord::default();
         record.record(doc(), ContentKind::Comment, 2, StrippedBy::Policy);
         record.record(doc(), ContentKind::Comment, 1, StrippedBy::Format);

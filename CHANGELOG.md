@@ -207,6 +207,9 @@ and this project adheres to
   or replace a newer one. A region suppression spares what the region
   covers, by span, by raw bytes, or by rendered boxes, so a reviewer's mark
   can clear what it encloses
+- A `Report` is `Clone`, id included, so a review made of it applies to the
+  copy as well: apply one to a clone to see what it would make of the report
+  without applying it to the original
 - A `ReviewPolicy` decides which edits a review may make, shown each as a
   `ProposedEdit`: what it does (a `Decision`), the entities whose redaction it
   narrows, and its actor and reason. The standard policies each check one

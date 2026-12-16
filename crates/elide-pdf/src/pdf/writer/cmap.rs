@@ -40,6 +40,24 @@ const FOOTER: &str = "endcmap\n\
     end\n\
     end\n";
 
+/// The codes of one length from `low` to `high`, both included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CodeRange {
+    /// The codes' length in bytes.
+    len: u8,
+    /// The first code.
+    low: u32,
+    /// The last code.
+    high: u32,
+}
+
+/// A run of codes whose destinations step one by one from the first's.
+struct Run<'a> {
+    codes: CodeRange,
+    /// The first code's destination.
+    first: &'a [u16],
+}
+
 /// A `/ToUnicode` CMap as lopdf reads it: each code, by its length in bytes,
 /// and the UTF-16 units it maps to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,45 +144,63 @@ impl UnicodeMap {
         let mut out = String::from(HEADER);
         for section in self.codespace().chunks(SECTION) {
             let _ = writeln!(out, "{} begincodespacerange", section.len());
-            for &(len, low, high) in section {
-                let _ = writeln!(out, "{} {}", code_hex(len, low), code_hex(len, high));
+            for range in section {
+                let _ = writeln!(
+                    out,
+                    "{} {}",
+                    code_hex(range.len, range.low),
+                    code_hex(range.len, range.high)
+                );
             }
             out.push_str("endcodespacerange\n");
         }
 
         // A run stays within one last-byte block, as a range's bounds differ
         // only in their last byte.
-        let mut runs: Vec<(u8, u32, u32, &[u16])> = Vec::new();
+        let mut runs: Vec<Run<'_>> = Vec::new();
         for (&(len, code), units) in &self.codes {
-            if let Some((run_len, low, high, first)) = runs.last_mut()
-                && *run_len == len
-                && *high + 1 == code
+            if let Some(run) = runs.last_mut()
+                && run.codes.len == len
+                && run.codes.high + 1 == code
                 && code & 0xFF != 0
-                && steps(first, code - *low, units)
+                && steps(run.first, code - run.codes.low, units)
             {
-                *high = code;
+                run.codes.high = code;
                 continue;
             }
-            runs.push((len, code, code, units));
+            runs.push(Run {
+                codes: CodeRange {
+                    len,
+                    low: code,
+                    high: code,
+                },
+                first: units,
+            });
         }
-        let (chars, ranges): (Vec<_>, Vec<_>) =
-            runs.into_iter().partition(|&(_, low, high, _)| low == high);
+        let (chars, ranges): (Vec<_>, Vec<_>) = runs
+            .into_iter()
+            .partition(|run| run.codes.low == run.codes.high);
         for section in chars.chunks(SECTION) {
             let _ = writeln!(out, "{} beginbfchar", section.len());
-            for &(len, code, _, units) in section {
-                let _ = writeln!(out, "{} {}", code_hex(len, code), units_hex(units));
+            for Run { codes, first } in section {
+                let _ = writeln!(
+                    out,
+                    "{} {}",
+                    code_hex(codes.len, codes.low),
+                    units_hex(first)
+                );
             }
             out.push_str("endbfchar\n");
         }
         for section in ranges.chunks(SECTION) {
             let _ = writeln!(out, "{} beginbfrange", section.len());
-            for &(len, low, high, units) in section {
+            for Run { codes, first } in section {
                 let _ = writeln!(
                     out,
                     "{} {} {}",
-                    code_hex(len, low),
-                    code_hex(len, high),
-                    units_hex(units)
+                    code_hex(codes.len, codes.low),
+                    code_hex(codes.len, codes.high),
+                    units_hex(first)
                 );
             }
             out.push_str("endbfrange\n");
@@ -182,7 +218,7 @@ impl UnicodeMap {
     /// bytes they have apart and a reader splits them as the source did. A map
     /// of no code spans the one-byte codes, so the CMap stays one a reader
     /// reads.
-    fn codespace(&self) -> Vec<(u8, u32, u32)> {
+    fn codespace(&self) -> Vec<CodeRange> {
         let mut leads: BTreeSet<(u32, u8)> = BTreeSet::new();
         let mut rest: BTreeMap<u8, (u32, u32)> = BTreeMap::new();
         for &(len, code) in self.codes.keys() {
@@ -196,23 +232,36 @@ impl UnicodeMap {
                 *high = with_byte(*high, byte, value.max((*high >> byte) & 0xFF));
             }
         }
-        let mut runs: Vec<(u8, u32, u32)> = Vec::new();
+        // Each run of first bytes, as a range of them.
+        let mut runs: Vec<CodeRange> = Vec::new();
         for (lead, len) in leads {
             match runs.last_mut() {
-                Some((run_len, _, last)) if *run_len == len => *last = lead,
-                _ => runs.push((len, lead, lead)),
+                Some(run) if run.len == len => run.high = lead,
+                _ => runs.push(CodeRange {
+                    len,
+                    low: lead,
+                    high: lead,
+                }),
             }
         }
-        let mut spaces: Vec<(u8, u32, u32)> = runs
+        let mut spaces: Vec<CodeRange> = runs
             .into_iter()
-            .map(|(len, first, last)| {
-                let shift = 8 * (u32::from(len) - 1);
-                let (low_tail, high_tail) = rest[&len];
-                (len, first << shift | low_tail, last << shift | high_tail)
+            .map(|run| {
+                let shift = 8 * (u32::from(run.len) - 1);
+                let (low_tail, high_tail) = rest[&run.len];
+                CodeRange {
+                    len: run.len,
+                    low: run.low << shift | low_tail,
+                    high: run.high << shift | high_tail,
+                }
             })
             .collect();
         if spaces.is_empty() {
-            spaces.push((1, 0x00, 0xFF));
+            spaces.push(CodeRange {
+                len: 1,
+                low: 0x00,
+                high: 0xFF,
+            });
         }
         spaces
     }

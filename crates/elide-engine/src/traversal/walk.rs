@@ -1,7 +1,6 @@
 //! [`Walk`]: the one recursive part-tree walk both phases drive.
 
-use elide_codec::content::ContentData;
-use elide_codec::{Document, LocalId, StreamMut};
+use elide_codec::{Blob, Document, LocalId, StreamMut};
 use elide_core::content::{ContentKind, EffectiveContentPolicy};
 use elide_core::{Error, ErrorKind, Result};
 
@@ -81,17 +80,10 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
             // The blobs are cloned out so no borrow is held across the recursion,
             // which needs a fresh `&mut document` to fold back; the streams are
             // then lent for the leaf action.
-            let blobs: Vec<(LocalId, PartId, ContentData, String)> = document
+            let blobs: Vec<(PartId, Blob)> = document
                 .blobs()
                 .iter()
-                .map(|blob| {
-                    (
-                        blob.id.clone(),
-                        prefix.child(blob.id.clone()),
-                        blob.content.clone(),
-                        blob.hint.clone(),
-                    )
-                })
+                .map(|blob| (prefix.child(blob.id.clone()), blob.clone()))
                 .collect();
             // A document's first stream is its own content, keyed under the
             // document's path; each later stream keys under its local id.
@@ -129,7 +121,7 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
             // `replace_blob` needs a fresh `&mut document`, so the folds are staged
             // and applied after the recursion releases the borrow.
             let mut folds: Vec<(LocalId, Fold)> = Vec::new();
-            for (id, part_id, content, hint) in blobs {
+            for (part_id, blob) in blobs {
                 if !self.visitor.enters(&part_id) {
                     continue;
                 }
@@ -142,7 +134,7 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
                 let fold = match self
                     .orchestrator
                     .registry()
-                    .decode(content, &hint, &policy)
+                    .decode(blob.content, &blob.hint, &policy)
                     .await
                 {
                     Ok(mut child) => {
@@ -163,7 +155,7 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
                     }
                     Err(error) => return Err(error),
                 };
-                folds.push((id, fold));
+                folds.push((blob.id, fold));
             }
             for (id, fold) in folds {
                 match fold {

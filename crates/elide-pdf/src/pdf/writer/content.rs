@@ -23,6 +23,14 @@ pub(super) enum Target {
     Stream(ObjectId),
 }
 
+/// A content stream rewritten, to write back.
+pub(super) struct StreamEdit<C> {
+    target: Target,
+    content: Vec<u8>,
+    /// What the rewrite reports cutting.
+    cut: C,
+}
+
 /// The content streams of `doc`'s pages (each set of shared streams once), form
 /// XObjects, tiling patterns and Type3 glyph procedures that `rewrite` changes,
 /// with their new content and what `rewrite` reports cutting. `rewrite` reads a
@@ -31,7 +39,7 @@ pub(super) enum Target {
 pub(super) fn plan<C>(
     doc: &Document,
     mut rewrite: impl FnMut(&Document, &[u8], &Scope<'_>) -> Result<Option<(Vec<u8>, C)>>,
-) -> Result<Vec<(Target, Vec<u8>, C)>> {
+) -> Result<Vec<StreamEdit<C>>> {
     let mut edits = Vec::new();
     // Pages can share content streams: rewrite each set once.
     let mut seen: BTreeSet<Vec<ObjectId>> = BTreeSet::new();
@@ -41,7 +49,11 @@ pub(super) fn plan<C>(
         }
         let bytes = doc.page_content(page)?;
         if let Some((content, cut)) = rewrite(doc, &bytes, &Scope::page(doc, page))? {
-            edits.push((Target::Page(page), content, cut));
+            edits.push(StreamEdit {
+                target: Target::Page(page),
+                content,
+                cut,
+            });
         }
     }
     // Each content stream with the resources it resolves its names in.
@@ -73,16 +85,25 @@ pub(super) fn plan<C>(
         }
         let bytes = stream.decoded()?;
         if let Some((content, cut)) = rewrite(doc, &bytes, &Scope::new(resources))? {
-            edits.push((Target::Stream(id), content, cut));
+            edits.push(StreamEdit {
+                target: Target::Stream(id),
+                content,
+                cut,
+            });
         }
     }
     Ok(edits)
 }
 
 /// Write each planned content stream back, returning what each cut.
-pub(super) fn apply<C>(doc: &mut Document, edits: Vec<(Target, Vec<u8>, C)>) -> Result<Vec<C>> {
+pub(super) fn apply<C>(doc: &mut Document, edits: Vec<StreamEdit<C>>) -> Result<Vec<C>> {
     let mut cuts = Vec::with_capacity(edits.len());
-    for (target, content, cut) in edits {
+    for StreamEdit {
+        target,
+        content,
+        cut,
+    } in edits
+    {
         match target {
             Target::Page(page) => doc
                 .change_page_content(page, content)

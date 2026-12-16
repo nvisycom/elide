@@ -98,7 +98,16 @@ pub(super) struct Attr {
     /// lowercased, as the allowlist reads it.
     pub(super) key: String,
     pub(super) value: String,
-    pub(super) source: Option<(Range<usize>, Range<usize>)>,
+    /// Where its name and value were read in the source, when it has a value
+    /// there.
+    pub(super) source: Option<AttributeSource>,
+}
+
+/// Where an attribute's name and value were read in the source.
+#[derive(Debug)]
+pub(super) struct AttributeSource {
+    pub(super) name: Range<usize>,
+    pub(super) value: Range<usize>,
 }
 
 /// A text node, and where each stretch appended to it was read from.
@@ -659,8 +668,13 @@ fn placed_in(source: &str, attributes: Vec<Attribute>, located: Option<&Located>
             key.make_ascii_lowercase();
             let placed = read
                 .iter()
-                .find(|(name, _)| source[name.clone()].eq_ignore_ascii_case(&key))
-                .and_then(|(name, value)| value.clone().map(|value| (name.clone(), value)));
+                .find(|attribute| source[attribute.name.clone()].eq_ignore_ascii_case(&key))
+                .and_then(|attribute| {
+                    Some(AttributeSource {
+                        name: attribute.name.clone(),
+                        value: attribute.value.clone()?,
+                    })
+                });
             Attr {
                 name: attr.name,
                 key,
