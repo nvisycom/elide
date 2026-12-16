@@ -1,0 +1,8 @@
+Content-Type: multipart/mixed; boundary=m
+
+--m
+Content-Disposition: attachment; filename="report.txt"
+Content-Type: text/plain
+
+Report
+--m--

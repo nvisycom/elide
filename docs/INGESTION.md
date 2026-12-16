@@ -90,7 +90,9 @@ declares, and is refused without one; in a markup comment it is always refused,
 as the document's own declaration would disagree with the bytes. A charset other
 than UTF-8 is recorded on the report with how it was found, so a text read on a
 guess is visible to review. Bytes not valid in their charset, or a charset no
-decoder reads, are refused rather than read as something else.
+decoder reads, are refused rather than read as something else; only text
+declared US-ASCII that holds bytes past ASCII is read as windows-1252, the
+superset its label is taken for, and recorded as such.
 
 ## 3. Format Resolution
 
@@ -133,14 +135,19 @@ sanitizing step, not only a parsing one.
 Each format rebuilds the document from an allowlist as it decodes it: an HTML
 element is copied only if it renders, an Office part only if the schema allows
 its elements where they sit, a PDF object only if it draws a page, links one, or
-is an attached file. What a format needs to render the content (an image's
-orientation, a page's size, a charset) is structure: always kept, never
-exposed.
+is an attached file, and an email header field only if a mail reader shows it
+or MIME needs it to assemble the message (a part's type and encoding, the
+`Content-ID` its `cid:` links resolve to, or in a `multipart/related` the
+`Content-Location` its HTML places it by). What a format needs to render the
+content (an image's orientation, a page's size, a charset) is structure: always
+kept, never exposed.
 
 Every piece of content has a kind, named by what it is rather than the format
-that carries it: `body`, `properties`, `comment`, `revision`, `script`,
-`thumbnail`, and so on, visible or hidden. Visible content is always kept and
-scanned. For hidden content the caller chooses, per kind, through a
+that carries it: `body`, `properties`, `transport`, `comment`, `revision`,
+`script`, `thumbnail`, and so on, visible or hidden. A message's transport trace
+(`Received` and the delivery addresses) is `transport`, and its mailer and
+organization, which no reader shows, are `properties`. Visible content is always
+kept and scanned. For hidden content the caller chooses, per kind, through a
 hidden-content policy: strip it, keep it for detection to scan as content, or
 flag every item so redaction decides it. A format declares which kinds it
 can keep and redact in place, and the policy is resolved against that before
@@ -391,7 +398,10 @@ plain text, JSON, HTML, and XML; the tabular modality covers CSV and the cells
 of an XLSX workbook; DOCX, PPTX, and XLSX are containers of text, tables,
 embedded images, and properties. PDF covers born-digital text layers, attached
 files, and embedded images; rendering scanned pages for OCR needs the native
-PDFium library. The image modality covers PNG, JPEG, and TIFF; the audio
+PDFium library. Email covers EML messages and mbox mailboxes: the header fields
+a reader shows are text, and each body and attachment is a document of its own,
+redacted by its format; encrypted mail is refused, and Outlook's MSG is not yet
+read. The image modality covers PNG, JPEG, and TIFF; the audio
 modality covers WAV and MP3. The WebAssembly build reads every format but MP3,
 and PDF without page rendering. Each format is a plug-in behind the same loader
 and document contracts, so the set is open to extension rather than fixed: a

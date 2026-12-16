@@ -1,0 +1,8 @@
+Received: from relay.example.com (10.0.0.1)
+From: Jane <jane@example.com>
+Message-ID: <1@host.example.com>
+DKIM-Signature: v=1; d=example.com
+X-MS-Exchange-Organization-AuthAs: Internal
+Subject: Hi
+
+body

@@ -1,0 +1,19 @@
+Content-Type: multipart/alternative; boundary=a
+
+--a
+Content-Type: text/plain
+
+plain
+--a
+Content-Type: multipart/related; boundary=r
+
+--r
+Content-Type: text/html
+
+<img src="cid:x">
+--r--
+--a
+Content-Type: text/calendar
+
+BEGIN:VCALENDAR
+--a--

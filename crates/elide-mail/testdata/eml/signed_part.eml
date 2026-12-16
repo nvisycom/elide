@@ -1,0 +1,16 @@
+Content-Type: multipart/mixed; boundary=m
+
+--m
+Content-Type: multipart/signed; protocol="application/pgp-signature";
+ micalg=pgp-sha256; boundary=s
+
+--s
+Content-Type: text/plain
+
+Signed text
+--s
+Content-Type: application/pgp-signature
+
+sig
+--s--
+--m--

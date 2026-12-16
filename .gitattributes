@@ -1,3 +1,8 @@
+# Email fixtures are byte-exact: RFC 5322 messages end their lines with CRLF,
+# which a line-ending conversion would rewrite.
+*.eml -text
+*.mbox -text
+
 # Charset fixtures are byte-exact: each is in the charset it tests, which a
 # text conversion could rewrite.
 **/testdata/**/charset_* -text
