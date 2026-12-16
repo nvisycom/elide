@@ -15,22 +15,22 @@
 //!
 //! [`ImageBuffer`]: crate::ImageBuffer
 
-#[cfg(feature = "codec")]
+#[cfg(all(feature = "codec", feature = "_internal"))]
 mod entity;
 mod source;
 mod tags;
 mod value;
 
-#[cfg(feature = "codec")]
+#[cfg(all(feature = "codec", feature = "_internal"))]
 pub(crate) use self::entity::{groups, stream_fields};
 pub(crate) use self::source::{Scrubbed, Source};
-#[cfg(feature = "codec")]
+#[cfg(all(feature = "codec", feature = "_internal"))]
 pub(crate) use self::tags::Field;
 
 /// What a decode kept beside what renders the image and holds the EXIF
 /// structure together, which its encoded output is checked against: nothing,
 /// the surfaced fields, the thumbnail, or both.
-#[cfg(feature = "codec")]
+#[cfg(all(feature = "codec", feature = "_internal"))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Keep {
     /// Every EXIF tag a surfaced field reads, in the IFD it reads it from.

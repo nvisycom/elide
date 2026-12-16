@@ -25,14 +25,19 @@ rustdoc-args = ["--cfg", "docsrs"]
 ## No default features: bytes-in/bytes-out, no format enabled until asked.
 default = []
 
+## Internal marker: at least one format is enabled, so the codec's shared
+## decode-redact-recompose machinery is compiled. Enabled by any format
+## feature; not meant to be named directly.
+_internal = []
+
 ## The JPEG format: decode/encode and lossless metadata strip.
-jpeg = ["image/jpeg"]
+jpeg = ["_internal", "image/jpeg"]
 
 ## The PNG format: decode/encode and lossless metadata strip.
-png = ["image/png"]
+png = ["_internal", "image/png"]
 
 ## The TIFF format: decode/encode and lossless metadata strip.
-tiff = ["image/tiff"]
+tiff = ["_internal", "image/tiff"]
 
 ## EXIF metadata: strip an image's metadata down to what renders it, and read
 ## and edit the privacy-relevant fields the `codec` surfaces. Pulls in
@@ -50,10 +55,12 @@ exif = ["dep:exifkit"]
 ## (`png`/`jpeg`/`tiff`) to register a pixel format.
 codec = ["dep:elide-codec", "elide-codec/extract", "exif"]
 
-## Expose `test_util`: build small in-memory image fixtures (a JPEG carrying a
-## GPS EXIF tag) and inspect them, so a downstream crate can exercise the EXIF
-## path without depending on `image`/`exifkit` itself. Implies `exif`.
-test-util = ["exif", "jpeg", "png"]
+## Expose `test_util`: build small in-memory image fixtures (a PNG, a JPEG
+## carrying a GPS EXIF tag) and inspect them, so a downstream crate can exercise
+## an image handler or the EXIF path without depending on `image` or `exifkit`
+## itself. Each fixture is present when its format is enabled, its EXIF with
+## `exif`; it enables none of them.
+test-util = []
 
 ## Derive `serde::{Serialize, Deserialize}` on the image modality's types, so a
 ## caller can ship them across a boundary. Implies the same on elide-core's

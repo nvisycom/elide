@@ -155,7 +155,7 @@ impl ImageBuffer {
     }
 
     /// `raster` with every redaction this buffer painted painted again.
-    #[cfg(feature = "codec")]
+    #[cfg(all(feature = "codec", feature = "_internal"))]
     pub(crate) fn repaint(&self, mut raster: RasterImage) -> RasterImage {
         for (region, replacement) in &self.painted {
             raster.redact(*region, replacement);

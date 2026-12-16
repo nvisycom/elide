@@ -16,31 +16,40 @@
 //! [`Document`]: elide_codec::Document
 //! [`Stream`]: elide_codec::Stream
 
+#[cfg(feature = "_internal")]
 mod macros;
 
+#[cfg(feature = "_internal")]
 mod image_document;
+#[cfg(feature = "_internal")]
 mod image_loader;
+#[cfg(feature = "_internal")]
 mod image_stream;
 #[cfg(feature = "jpeg")]
 mod jpeg_handler;
 #[cfg(feature = "png")]
 mod png_handler;
+#[cfg(feature = "_internal")]
 mod properties;
 #[cfg(feature = "tiff")]
 mod tiff_handler;
 
 /// The `#exif` part id: the image's properties, a text segment per surfaced
 /// EXIF field.
+#[cfg(feature = "_internal")]
 const EXIF_PART_ID: &str = "#exif";
 
 /// The pixel body part id: the decoded (redacted) image.
+#[cfg(feature = "_internal")]
 const PIXEL_PART_ID: &str = "pixels";
 
 /// The `#thumbnail` part id: the EXIF thumbnail's pixels.
+#[cfg(feature = "_internal")]
 const THUMBNAIL_PART_ID: &str = "#thumbnail";
 
 /// The JPEG format's id, which names the JPEG format and every `#thumbnail`
 /// stream, an EXIF thumbnail being a JPEG whatever its host's format.
+#[cfg(feature = "_internal")]
 const JPEG_FORMAT_ID: &str = "elide.image.jpeg";
 
 #[cfg(feature = "jpeg")]

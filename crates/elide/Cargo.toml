@@ -177,7 +177,7 @@ elide-redaction = { workspace = true, features = ["serde"] }
 # Internal crates
 elide-core = { workspace = true, features = ["test-util", "mocks"] }
 elide-office = { workspace = true, features = ["test-util"] }
-elide-image = { workspace = true, features = ["test-util"] }
+elide-image = { workspace = true, features = ["test-util", "png", "jpeg", "exif"] }
 elide-audio = { workspace = true, features = ["test-util", "wav"] }
 elide-pdf = { workspace = true, features = ["test-util"] }
 

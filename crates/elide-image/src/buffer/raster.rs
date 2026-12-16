@@ -92,7 +92,7 @@ impl RasterImage {
 
     /// The image scaled to exactly `size`, as 8-bit RGB: a preview of it,
     /// such as an EXIF thumbnail.
-    #[cfg(feature = "codec")]
+    #[cfg(all(feature = "codec", feature = "_internal"))]
     pub(crate) fn preview(&self, size: Dimensions<u32>) -> Self {
         let scaled = self.inner.thumbnail_exact(size.width, size.height);
         Self::new(DynamicImage::ImageRgb8(scaled.into_rgb8()), self.format)

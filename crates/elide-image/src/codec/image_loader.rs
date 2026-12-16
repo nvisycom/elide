@@ -112,10 +112,8 @@ fn record(stripped: &mut StrippedContent, removed: StrippedMetadata) {
     stripped.record(ContentKind::Thumbnail, None, removed.thumbnails);
 }
 
-// `test-util` provides the sample data below and implies `exif`, `jpeg`, and `png`,
-// the decoders these tests exercise; without it (e.g. `--features codec` alone)
-// the module would not compile.
-#[cfg(all(test, feature = "test-util"))]
+// The sample data below comes from `test-util`, as PNGs and JPEGs.
+#[cfg(all(test, feature = "test-util", feature = "png", feature = "jpeg"))]
 mod tests {
     use bytes::Bytes;
     use elide_codec::content::Charset;

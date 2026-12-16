@@ -49,10 +49,11 @@ serde = ["dep:serde", "elide-core/serde"]
 ## Implies `serde`.
 schema = ["serde", "dep:schemars", "elide-core/schema"]
 
-## Expose `test_util`: build small in-memory audio fixtures (a WAV ramp, an MP3
-## tone), so a downstream crate can exercise an audio handler without depending
-## on `hound`/`mp3lame-encoder` itself. Implies both formats.
-test-util = ["wav", "mp3"]
+## Expose `test_util`: build small in-memory audio fixtures, so a downstream
+## crate can exercise an audio handler without depending on `hound` or
+## `mp3lame-encoder` itself. Each fixture is present when its format is enabled
+## (a WAV ramp with `wav`, an MP3 tone with `mp3`); it enables neither.
+test-util = []
 
 ## Adapt the audio formats to the `elide-codec` contracts: the per-format
 ## `*_format()` descriptors the format registry assembles, each decoding a clip

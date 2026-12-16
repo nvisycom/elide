@@ -98,9 +98,8 @@ reqwest-retry = { workspace = true, features = [], optional = true }
 reqwest-tracing = { workspace = true, features = [], optional = true }
 
 [dev-dependencies]
-# elide-image test fixtures (a real in-memory PNG) so the image `lift` test can
-# decode true dimensions without pulling in the `image` crate directly.
-elide-image = { workspace = true, features = ["test-util"] }
+# Internal crates
+elide-image = { workspace = true, features = ["test-util", "png"] }
 
 # Async runtime & parallelism
 tokio = { workspace = true, features = ["macros", "rt"] }

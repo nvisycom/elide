@@ -1,6 +1,6 @@
 //! The rebuild: what it keeps of a document, and how it writes it.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use elide_codec::content::{Charset, ContentData};
 use elide_core::ErrorKind;
@@ -12,7 +12,8 @@ use super::super::url::css_loads_remote;
 use super::super::{Html, dom};
 use super::{keep_comments, keep_undisplayed, only_visible, rebuilt, recorded, texts, undisplayed};
 use crate::engine::test_util::{
-    Doc, check, keeping, rebuild, rebuilt as rebuilt_under, replace, strip, stripped, values,
+    Doc, LINEAR_TIME, check, keeping, rebuild, rebuilt as rebuilt_under, replace, strip, stripped,
+    values,
 };
 use crate::engine::{Dialect, Rules};
 
@@ -1049,7 +1050,7 @@ fn text_joined_across_many_removals_stays_linear() {
     let started = Instant::now();
     let out = rebuilt(&raw);
     assert!(out.starts_with("<p>&amp;abab"), "{}", &out[..40]);
-    assert!(started.elapsed() < Duration::from_secs(10));
+    assert!(started.elapsed() < LINEAR_TIME);
 }
 
 #[test]
@@ -1100,7 +1101,7 @@ fn hidden_attributes_kept_across_many_cuts_stay_linear() {
     );
     let started = Instant::now();
     let rebuilt = rebuild::<Html>(&raw, &keep_undisplayed()).expect("sanitize");
-    assert!(started.elapsed() < Duration::from_secs(10));
+    assert!(started.elapsed() < LINEAR_TIME);
     assert_eq!(
         stripped(&rebuilt.stripped),
         [(ContentKind::Comment, n), (ContentKind::Undisplayed, n)]
@@ -1108,12 +1109,12 @@ fn hidden_attributes_kept_across_many_cuts_stay_linear() {
     assert!(rebuilt.text.ends_with(r#"title="a">x</b>&amp;abcd</p>"#));
 }
 
-/// `raw` rebuilt well within a few seconds, ending in `Visible`.
+/// `raw` rebuilt in linear time, ending in `Visible`.
 fn rebuilds_quickly(raw: &str) {
     let started = Instant::now();
     let out = rebuilt(raw);
     assert!(out.contains("Visible"), "{}", &out[..80.min(out.len())]);
-    assert!(started.elapsed() < Duration::from_secs(3));
+    assert!(started.elapsed() < LINEAR_TIME);
 }
 
 /// Many distinct attributes, written `n` times.
@@ -1147,7 +1148,7 @@ fn a_tag_of_many_attributes_stays_linear() {
     let raw = format!("<div{}>Visible</div>", distinct_attributes(50_000));
     let error = rebuild::<Html>(&raw, &strip()).unwrap_err();
     assert_eq!(error.kind(), ErrorKind::ResourceLimit);
-    assert!(started.elapsed() < Duration::from_secs(3));
+    assert!(started.elapsed() < LINEAR_TIME);
     // Counted wherever a tag may start, a quoted value or a style sheet too.
     let raw = format!(
         "<style>a<div{}</style><p title='<b{}'>",
@@ -1179,12 +1180,12 @@ fn unmatched_end_tags_under_deep_nesting_stay_linear() {
         "{}",
         &out[out.len().saturating_sub(80)..]
     );
-    assert!(started.elapsed() < Duration::from_secs(10));
+    assert!(started.elapsed() < LINEAR_TIME);
     let started = Instant::now();
     let raw = format!("<div>{}{}</div>", "<span>".repeat(n), "</b>".repeat(n));
     let error = rebuild::<Html>(&raw, &strip()).unwrap_err();
     assert_eq!(error.kind(), ErrorKind::ResourceLimit);
-    assert!(started.elapsed() < Duration::from_secs(3));
+    assert!(started.elapsed() < LINEAR_TIME);
 }
 
 /// Nesting is bounded as it is written, however the tree builder got there:
@@ -1224,7 +1225,7 @@ fn hidden_siblings_with_stray_end_tags_stay_linear() {
     let rebuilt = rebuild::<Html>(&raw, &strip()).expect("sanitize");
     assert_eq!(rebuilt.text, "<p>Visible</p>");
     assert_eq!(stripped(&rebuilt.stripped), [(ContentKind::Undisplayed, n)]);
-    assert!(started.elapsed() < Duration::from_secs(10));
+    assert!(started.elapsed() < LINEAR_TIME);
 }
 
 /// A list item a list's end tag closes is hidden up to there, and what

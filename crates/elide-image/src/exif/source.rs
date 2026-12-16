@@ -258,7 +258,7 @@ impl<'a> Source<'a> {
     }
 }
 
-#[cfg(feature = "codec")]
+#[cfg(all(feature = "codec", feature = "_internal"))]
 impl Source<'_> {
     /// Check that this container carries no metadata a decode-time reduction
     /// keeping `keep` would remove, the check run on an encoded image.
@@ -398,7 +398,7 @@ fn exif_error(error: &ExifError) -> Error {
 
 /// The error for metadata, named by `what`, that survived into an encoded
 /// image.
-#[cfg(feature = "codec")]
+#[cfg(all(feature = "codec", feature = "_internal"))]
 fn survived(what: &str) -> Error {
     Error::sanitization(format!("encoded image still carries metadata: {what}"))
 }
@@ -413,12 +413,12 @@ mod tests {
     use exifkit::value::{EncodedText, Rational, Value};
 
     use super::*;
-    #[cfg(feature = "codec")]
+    #[cfg(all(feature = "codec", feature = "_internal"))]
     use crate::exif::Keep;
     use crate::exif::testing::{bare_jpeg, contains, jpeg_with, set_gps, with_unreferenced};
 
     /// An output check keeping the surfaced fields.
-    #[cfg(feature = "codec")]
+    #[cfg(all(feature = "codec", feature = "_internal"))]
     const FIELDS: Keep = Keep {
         fields: true,
         thumbnail: false,
@@ -547,7 +547,7 @@ mod tests {
         let bytes = tiff_with_thumbnail();
         let tiff = |bytes| Source::new(bytes, ImageFormat::Tiff);
         assert!(exif_of(&bytes).has_previews());
-        #[cfg(feature = "codec")]
+        #[cfg(all(feature = "codec", feature = "_internal"))]
         assert!(tiff(&bytes).check_stripped(Keep::default()).is_err());
 
         let stripped = scrub(tiff(&bytes), false, false);
@@ -555,7 +555,7 @@ mod tests {
         let left = exif_of(&stripped.bytes);
         assert!(!left.has_previews());
         assert!(left.ifd(IfdKind::Primary).is_some());
-        #[cfg(feature = "codec")]
+        #[cfg(all(feature = "codec", feature = "_internal"))]
         tiff(&stripped.bytes)
             .check_stripped(Keep::default())
             .expect("a stripped TIFF passes");
@@ -739,7 +739,7 @@ mod tests {
     /// An image appended after the primary image's end, as a multi-picture JPEG
     /// stores its previews, goes with its own EXIF, and the output check
     /// refuses a file that still carries one.
-    #[cfg(feature = "codec")]
+    #[cfg(all(feature = "codec", feature = "_internal"))]
     #[test]
     fn strip_cuts_an_appended_image_with_gps() {
         let mut bytes = bare_jpeg();
@@ -820,7 +820,7 @@ mod tests {
         let stripped = strip(&bytes);
         assert_eq!(stripped.bytes, bare_jpeg());
         assert_eq!(transfer(&bytes, bare_jpeg()), bare_jpeg());
-        #[cfg(feature = "codec")]
+        #[cfg(all(feature = "codec", feature = "_internal"))]
         assert!(source(&bytes).check_stripped(Keep::default()).is_err());
     }
 
@@ -837,14 +837,14 @@ mod tests {
         let bytes = with_unreferenced(&jpeg, junk);
         assert!(source(&bytes).values().is_ok());
 
-        #[cfg(feature = "codec")]
+        #[cfg(all(feature = "codec", feature = "_internal"))]
         assert!(source(&bytes).check_stripped(Keep::default()).is_err());
 
         let stripped = strip(&bytes);
         assert_eq!(stripped.removed, 0);
         assert!(!contains(&stripped.bytes, junk));
         assert!(carries(&stripped.bytes, Tag::ORIENTATION));
-        #[cfg(feature = "codec")]
+        #[cfg(all(feature = "codec", feature = "_internal"))]
         source(&stripped.bytes)
             .check_stripped(Keep::default())
             .expect("a stripped image passes");
@@ -884,14 +884,14 @@ mod tests {
             [(Field::Artist, "A".to_owned())]
         );
 
-        #[cfg(feature = "codec")]
+        #[cfg(all(feature = "codec", feature = "_internal"))]
         assert!(source(&bytes).check_stripped(FIELDS).is_err());
 
         let reduced = reduce(&bytes, true);
         assert_eq!(reduced.removed, 1);
         assert!(!contains(&reduced.bytes, b"Jan"));
         assert_eq!(keys(&reduced.bytes), [Field::Artist]);
-        #[cfg(feature = "codec")]
+        #[cfg(all(feature = "codec", feature = "_internal"))]
         source(&reduced.bytes)
             .check_stripped(FIELDS)
             .expect("a reduced image passes");
@@ -956,7 +956,7 @@ mod tests {
     /// With the fields kept only what a surfaced field reads stays: a maker
     /// note and a tag no field surfaces go, and the output check holds the
     /// reduced image to the same allowlist.
-    #[cfg(feature = "codec")]
+    #[cfg(all(feature = "codec", feature = "_internal"))]
     #[test]
     fn kept_fields_keep_only_what_a_field_surfaces() {
         let bytes = jpeg_with(|exif| {
@@ -988,7 +988,7 @@ mod tests {
     /// With the fields kept a surfaced tag stays only where its field reads
     /// it: a second copy in another IFD reached no detection, so it goes, and
     /// the output check refuses it.
-    #[cfg(feature = "codec")]
+    #[cfg(all(feature = "codec", feature = "_internal"))]
     #[test]
     fn kept_fields_drop_a_misplaced_copy_of_a_field() {
         let bytes = jpeg_with(|exif| {
@@ -1031,7 +1031,7 @@ mod tests {
 
     /// A kept thumbnail stays with its IFD while the rest goes, and the output
     /// check allows it only when kept.
-    #[cfg(feature = "codec")]
+    #[cfg(all(feature = "codec", feature = "_internal"))]
     #[test]
     fn a_kept_thumbnail_stays() {
         let preview = bare_jpeg();
