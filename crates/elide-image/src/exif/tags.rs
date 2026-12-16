@@ -3,7 +3,7 @@
 //! For each surfaced field: the tags it is read from and what a redaction of
 //! it must clear; and which tags an image keeps when its metadata is reduced.
 
-#[cfg(feature = "codec")]
+#[cfg(all(feature = "codec", feature = "_internal"))]
 use elide_core::entity::{LabelRef, builtins};
 use elide_core::modality::text::TextReplacement;
 use exifkit::ifd::IfdKind;
@@ -141,7 +141,7 @@ impl Field {
     }
 }
 
-#[cfg(feature = "codec")]
+#[cfg(all(feature = "codec", feature = "_internal"))]
 impl Field {
     /// The field's key, as it is streamed.
     pub(crate) const fn key(self) -> &'static str {

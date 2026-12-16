@@ -4,6 +4,7 @@
 //! rest rebuild and read a document, and say what its streams hold.
 
 use std::collections::HashSet;
+use std::time::Duration;
 
 use elide_codec::content::{Charset, ContentData};
 use elide_codec::extract::ExtractStream;
@@ -22,6 +23,13 @@ use super::output::{Mode, Output};
 use super::reading::Reading;
 use super::{Dialect, Rules};
 use crate::references::CharacterReferences;
+
+/// How long a test of linear time may take.
+///
+/// The bound catches a quadratic blowup, not a slow run: at the sizes these
+/// tests use, a linear rebuild takes seconds even unoptimized on a busy runner,
+/// and a quadratic one takes many minutes.
+pub(crate) const LINEAR_TIME: Duration = Duration::from_secs(60);
 
 /// A dialect that copies its text as it is, recording its elements, their
 /// double-quoted attributes, its comments, and the text between: the engine

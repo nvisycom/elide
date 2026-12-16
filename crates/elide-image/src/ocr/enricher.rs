@@ -148,9 +148,8 @@ fn ocr_request(subject: &Subject<Image>, ctx: &Context<'_>) -> OcrRequest {
     }
 }
 
-// These tests build a real decoded [`ImageData`] via `test-util`, which the
-// `test-util` feature provides (it implies the decoders).
-#[cfg(all(test, feature = "test-util"))]
+// These tests build a real decoded [`ImageData`] from a `test-util` PNG.
+#[cfg(all(test, feature = "test-util", feature = "png"))]
 mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};

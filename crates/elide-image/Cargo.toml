@@ -25,14 +25,19 @@ rustdoc-args = ["--cfg", "docsrs"]
 ## No default features: bytes-in/bytes-out, no format enabled until asked.
 default = []
 
+## Internal marker: at least one format is enabled, so the codec's shared
+## decode-redact-recompose machinery is compiled. Enabled by any format
+## feature; not meant to be named directly.
+_internal = []
+
 ## The JPEG format: decode/encode and lossless metadata strip.
-jpeg = ["image/jpeg"]
+jpeg = ["_internal", "image/jpeg"]
 
 ## The PNG format: decode/encode and lossless metadata strip.
-png = ["image/png"]
+png = ["_internal", "image/png"]
 
 ## The TIFF format: decode/encode and lossless metadata strip.
-tiff = ["image/tiff"]
+tiff = ["_internal", "image/tiff"]
 
 ## EXIF metadata: strip an image's metadata down to what renders it, and read
 ## and edit the privacy-relevant fields the `codec` surfaces. Pulls in

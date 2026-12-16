@@ -262,7 +262,7 @@ mod tests {
     use elide_core::modality::{ChunkReader, DataWriter};
     use elide_core::redaction::Redactions;
 
-    use crate::engine::test_util::{Doc, TestDialect};
+    use crate::engine::test_util::{Doc, LINEAR_TIME, TestDialect};
 
     /// Many comments removed, landing in one run of letters a removal could
     /// join into a reference, are written back in linear time.
@@ -282,7 +282,7 @@ mod tests {
         let started = std::time::Instant::now();
         doc.write_at(redactions).await.unwrap();
         let out = doc.encoded();
-        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+        assert!(started.elapsed() < LINEAR_TIME);
         assert_eq!(out, format!("<r>{}</r>", "a".repeat(n)));
     }
 
