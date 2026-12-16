@@ -230,14 +230,10 @@ mod tests {
 
     #[test]
     fn a_flagged_class_selects_every_segment_by_its_label_or_its_kind() {
-        let policy = resolved(&HiddenContentPolicy::default().with_kinds(
-            [
-                ContentKind::Properties,
-                ContentKind::CustomData,
-                ContentKind::Transport,
-            ],
-            ContentDisposition::Flag,
-        ));
+        let policy = resolved(
+            &HiddenContentPolicy::default()
+                .with_kinds(ContentKind::METADATA, ContentDisposition::Flag),
+        );
         let scope = Scope::default();
         let person = LabelRef::from("person_name");
         assert_eq!(

@@ -93,7 +93,7 @@ trait Carries<M: SerdeModality> {
     const FIELD: &'static str;
     /// Whether the entry says what its part's content is, as `kind`, left
     /// out for the body.
-    const CLASSED: bool = false;
+    const HAS_KIND: bool = false;
 
     /// The schema of [`FIELD`].
     ///
@@ -105,9 +105,9 @@ trait Carries<M: SerdeModality> {
 enum ReportPart {}
 
 impl<M: SerdeModality> Carries<M> for ReportPart {
-    const CLASSED: bool = true;
     const FIELD: &'static str = "entities";
     const FORM: &'static str = "Report";
+    const HAS_KIND: bool = true;
 
     fn field(generator: &mut SchemaGenerator) -> Json {
         let entity = generator.subschema_for::<Entity<M>>();
@@ -177,7 +177,7 @@ impl<F: Carries<M>, M: SerdeModality> JsonSchema for Arm<F, M> {
             },
             "required": ["id", "modality", F::FIELD],
         });
-        if F::CLASSED {
+        if F::HAS_KIND {
             let kind = generator.subschema_for::<ContentKind>().to_value();
             if let Some(properties) = schema
                 .get_mut("properties")

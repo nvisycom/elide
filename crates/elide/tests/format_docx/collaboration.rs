@@ -20,14 +20,8 @@ use elide_office::test_util::{docx_with_comment, read_text_part};
 /// redact it with `anonymizer`, and return the encoded package.
 async fn encoded(collaboration: ContentDisposition, anonymizer: Anonymizer<Text>) -> Vec<u8> {
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Comment,
-            ContentKind::Revision,
-            ContentKind::Annotation,
-        ],
-        collaboration,
-    );
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::COLLABORATION, collaboration);
     let orchestrator = Orchestrator::new()
         .with_registry(registry.clone())
         .with_modality::<Text>(Analyzer::new(), anonymizer);
@@ -110,14 +104,8 @@ async fn xml_comments_go_under_every_disposition() {
 #[tokio::test]
 async fn a_plain_orchestrator_still_erases_what_is_flagged() {
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Comment,
-            ContentKind::Revision,
-            ContentKind::Annotation,
-        ],
-        ContentDisposition::Flag,
-    );
+    let policy = HiddenContentPolicy::default()
+        .with_kinds(ContentKind::COLLABORATION, ContentDisposition::Flag);
     let orchestrator = Orchestrator::new().with_registry(registry.clone());
     let mut document = registry
         .decode(docx_with_comment(), "docx", &policy)

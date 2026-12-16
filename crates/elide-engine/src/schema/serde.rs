@@ -1081,14 +1081,8 @@ mod tests {
     fn the_walk_and_coverage_read_back_under_the_digest() {
         let mut report = Report::new(SOURCE);
         report.walk = WalkRecord {
-            policy: HiddenContentPolicy::default().with_kinds(
-                [
-                    ContentKind::Properties,
-                    ContentKind::CustomData,
-                    ContentKind::Transport,
-                ],
-                ContentDisposition::Scan,
-            ),
+            policy: HiddenContentPolicy::default()
+                .with_kinds(ContentKind::METADATA, ContentDisposition::Scan),
             format: "elide.document.docx".to_owned(),
             ..WalkRecord::default()
         };

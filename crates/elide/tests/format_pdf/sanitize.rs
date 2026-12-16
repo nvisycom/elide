@@ -53,14 +53,8 @@ async fn scanned_metadata_is_redacted_in_place() {
         contains(&source, b"(Jane Roe)"),
         "fixture should name the author"
     );
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Properties,
-            ContentKind::CustomData,
-            ContentKind::Transport,
-        ],
-        ContentDisposition::Scan,
-    );
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Scan);
     let kept = decode(source.clone(), policy.clone()).await;
     let out = kept.encode().expect("encode");
     assert!(contains(out.as_bytes(), b"(Jane Roe)"), "Info was dropped");

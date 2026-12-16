@@ -80,14 +80,8 @@ async fn redact(raw: &str, policy: HiddenContentPolicy, scope: Scope) -> String 
 async fn a_scan_keeps_a_meta_field_nothing_detects() {
     let raw =
         r#"<html><head><meta name="description" content="A page"></head><body>x</body></html>"#;
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Properties,
-            ContentKind::CustomData,
-            ContentKind::Transport,
-        ],
-        ContentDisposition::Scan,
-    );
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Scan);
     let scope =
         Scope::new().with_catalog(LabelCatalog::from_iter([builtins::EMAIL_ADDRESS.clone()]));
     let out = redact(raw, policy, scope).await;
@@ -100,14 +94,8 @@ async fn a_scan_keeps_a_meta_field_nothing_detects() {
 async fn a_scan_erases_a_meta_field_its_catalog_declares() {
     let raw =
         r#"<html><head><meta name="description" content="A page"></head><body>x</body></html>"#;
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Properties,
-            ContentKind::CustomData,
-            ContentKind::Transport,
-        ],
-        ContentDisposition::Scan,
-    );
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Scan);
     let scope = Scope::new().with_catalog(LabelCatalog::with_builtins());
     let out = redact(raw, policy, scope).await;
     assert!(!out.contains("A page"), "{out}");
@@ -118,14 +106,8 @@ async fn a_scan_erases_a_meta_field_its_catalog_declares() {
 async fn flagging_erases_a_meta_field_with_no_catalog() {
     let raw =
         r#"<html><head><meta name="description" content="A page"></head><body>x</body></html>"#;
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Properties,
-            ContentKind::CustomData,
-            ContentKind::Transport,
-        ],
-        ContentDisposition::Flag,
-    );
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Flag);
     let out = redact(raw, policy, Scope::new()).await;
     assert!(!out.contains("A page"), "{out}");
     assert!(out.contains("<body>x</body>"), "{out}");
@@ -145,14 +127,8 @@ const REPEATED: [&str; 7] = [
 
 #[tokio::test]
 async fn a_repeated_meta_attribute_hides_nothing() {
-    let flag = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Properties,
-            ContentKind::CustomData,
-            ContentKind::Transport,
-        ],
-        ContentDisposition::Flag,
-    );
+    let flag =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Flag);
     for tag in REPEATED {
         let raw = format!("<html><head>{tag}</head><body>x</body></html>");
         for policy in [flag.clone(), HiddenContentPolicy::default()] {
@@ -165,14 +141,8 @@ async fn a_repeated_meta_attribute_hides_nothing() {
 #[tokio::test]
 async fn every_repeated_content_of_a_field_is_erased() {
     let raw = r#"<html><head><meta name="author" content="Bob" content="Jane Roe"></head><body>x</body></html>"#;
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Properties,
-            ContentKind::CustomData,
-            ContentKind::Transport,
-        ],
-        ContentDisposition::Flag,
-    );
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Flag);
     let out = redact(raw, policy, Scope::new()).await;
     assert!(!out.contains("Bob"), "{out}");
     assert!(!out.contains("Jane Roe"), "{out}");
@@ -182,14 +152,8 @@ async fn every_repeated_content_of_a_field_is_erased() {
 /// suppressed.
 async fn comment_sparing(range: Range<usize>) -> String {
     let raw = "<!-- Acme call Jane --><p>x</p>";
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Comment,
-            ContentKind::Revision,
-            ContentKind::Annotation,
-        ],
-        ContentDisposition::Flag,
-    );
+    let policy = HiddenContentPolicy::default()
+        .with_kinds(ContentKind::COLLABORATION, ContentDisposition::Flag);
     let mut run = Run::analyze(raw, policy, Scope::new()).await;
     run.spare(range);
     run.redact().await

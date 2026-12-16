@@ -27,14 +27,8 @@ fn workbook() -> bytes::Bytes {
 /// The drawing of the workbook redacted, with no rules, under `collaboration`.
 async fn drawing(collaboration: ContentDisposition) -> String {
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Comment,
-            ContentKind::Revision,
-            ContentKind::Annotation,
-        ],
-        collaboration,
-    );
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::COLLABORATION, collaboration);
     let orchestrator = Orchestrator::new()
         .with_registry(registry.clone())
         .with_modality::<Text>(Analyzer::new(), Anonymizer::new());

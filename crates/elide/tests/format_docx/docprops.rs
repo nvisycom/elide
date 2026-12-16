@@ -44,14 +44,8 @@ async fn docx_core_properties_are_redacted_through_the_facade() {
     assert!(has_editor(&original), "fixture should name the editor");
 
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Properties,
-            ContentKind::CustomData,
-            ContentKind::Transport,
-        ],
-        ContentDisposition::Scan,
-    );
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Scan);
     let orchestrator = Orchestrator::new()
         .with_scope(Scope::new().with_catalog(LabelCatalog::with_builtins()))
         .with_registry(registry.clone())
@@ -183,14 +177,8 @@ async fn findings_inside_property_values_are_redacted_alone() {
             build_analyzer::<Text>().expect("analyzer"),
             build_anonymizer::<Text>(),
         );
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Properties,
-            ContentKind::CustomData,
-            ContentKind::Transport,
-        ],
-        ContentDisposition::Scan,
-    );
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Scan);
     let handle = registry
         .decode(with_free_text_properties(), "docx", &policy)
         .await

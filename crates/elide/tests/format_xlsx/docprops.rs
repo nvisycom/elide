@@ -39,14 +39,8 @@ async fn xlsx_core_property_timestamps_are_stripped_through_the_facade() {
     assert!(has_timestamp(&original), "fixture should carry timestamps");
 
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Properties,
-            ContentKind::CustomData,
-            ContentKind::Transport,
-        ],
-        ContentDisposition::Scan,
-    );
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Scan);
     let orchestrator = Orchestrator::new()
         .with_scope(Scope::new().with_catalog(LabelCatalog::with_builtins()))
         .with_registry(registry.clone())

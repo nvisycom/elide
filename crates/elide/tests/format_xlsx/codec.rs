@@ -38,14 +38,8 @@ async fn decode_with(bytes: &'static [u8], policy: HiddenContentPolicy) -> Docum
 
 /// Decode `bytes` keeping its comments for redaction.
 async fn decode_redacting_comments(bytes: &'static [u8]) -> Document {
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Comment,
-            ContentKind::Revision,
-            ContentKind::Annotation,
-        ],
-        ContentDisposition::Scan,
-    );
+    let policy = HiddenContentPolicy::default()
+        .with_kinds(ContentKind::COLLABORATION, ContentDisposition::Scan);
     decode_with(bytes, policy).await
 }
 

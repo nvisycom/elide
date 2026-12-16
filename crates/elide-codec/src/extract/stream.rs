@@ -367,7 +367,6 @@ mod tests {
             .with_kind(ContentKind::Properties);
         assert_eq!(Stream::kind(&stream), ContentKind::Properties);
         let chunks = stream.chunks().unwrap();
-        // Each chunk's text, id, label, and kind.
         type Read<'a> = (
             &'a str,
             Option<&'a str>,

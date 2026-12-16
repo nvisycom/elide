@@ -53,14 +53,7 @@ async fn redact_under(
     metadata: ContentDisposition,
 ) -> Bytes {
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Properties,
-            ContentKind::CustomData,
-            ContentKind::Transport,
-        ],
-        metadata,
-    );
+    let policy = HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, metadata);
     let mut document = registry
         .decode(bytes, "jpg", &policy)
         .await
@@ -86,14 +79,8 @@ async fn labelled_fields_are_detected_and_erased_with_nothing_configured() {
 
     let orchestrator = orchestrator();
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Properties,
-            ContentKind::CustomData,
-            ContentKind::Transport,
-        ],
-        ContentDisposition::Scan,
-    );
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Scan);
     let mut document = registry
         .decode(original, "jpg", &policy)
         .await
@@ -201,14 +188,8 @@ async fn a_kept_field_goes_with_its_group() {
                 .with(Rule::fallback(Remove)),
         )
         .with_registry(registry.clone());
-    let policy = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Properties,
-            ContentKind::CustomData,
-            ContentKind::Transport,
-        ],
-        ContentDisposition::Flag,
-    );
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Flag);
     let mut document = registry
         .decode(bytes, "jpg", &policy)
         .await

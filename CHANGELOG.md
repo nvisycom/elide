@@ -177,15 +177,15 @@ and this project adheres to
   `EntityView`: id, label, the kind of hidden content it is when flagged (as
   `Entity::content_kind` reads it), confidence, coreference, whether detection
   dropped it and whether it is suppressed, and each audit event's
-  `AuditKindTag`, actor,
-  the label it names, the pattern or model that matched, a reviewer's decision,
-  confidence, timestamp, and attribution, read as walked, over the whole trail,
-  along the entity's line, or as its detections: each recognition, flagged item,
-  or reviewer's inclusion fused into it), `reviewers` names every reviewer who
-  included an entity or decided about one, `stripped` and `stripped_from` read
-  the hidden content stripped, `charsets` the charset each text part not in
-  UTF-8 was read in, and `unanalyzed` each part no pipeline analyzed, with its
-  modality, passed through as it was. A report records what its last walk saw
+  `AuditKindTag`, actor, the label it names, the pattern or model that
+  matched, a reviewer's decision, confidence, timestamp, and attribution, read
+  as walked, over the whole trail, along the entity's line, or as its
+  detections: each recognition, flagged item, or reviewer's inclusion fused
+  into it), `reviewers` names every reviewer who included an entity or decided
+  about one, `stripped` and `stripped_from` read the hidden content stripped,
+  `charsets` the charset each text part not in UTF-8 was read in, and
+  `unanalyzed` each part no pipeline analyzed, with its modality, passed
+  through as it was. A report records what its last walk saw
   (`policy`, `format`, and the engine's version, `engine`) and how far its
   analysis reached: the labels the request put in scope (`in_scope`, its
   vocabulary, not what anything could find), each modality analyzed with the
@@ -341,9 +341,10 @@ and this project adheres to
   `comment`, `revision`, `script`, `thumbnail`, ...), named by what it is
   rather than the format that carries it, visible or hidden, all in
   `elide::content`. Visible content is always scanned; a per-document
-  `HiddenContentPolicy` sets each hidden kind (`with_kind`, `with_kinds`),
-  and every other through its default, to a `ContentDisposition`: `Strip`
-  (the default), `Scan`, or `Flag`. Its JSON Schema names only the hidden
+  `HiddenContentPolicy` sets each hidden kind (`with_kind`, `with_kinds`,
+  with `ContentKind::METADATA` and `ContentKind::COLLABORATION` for the usual
+  groups), and every other through its default, to a `ContentDisposition`:
+  `Strip` (the default), `Scan`, or `Flag`. Its JSON Schema names only the hidden
   kinds, and a policy naming a visible one is refused
 - Each format declares the kinds it can surface (`Format::with_surfaces`),
   every format surfacing its body, and the policy is resolved against them

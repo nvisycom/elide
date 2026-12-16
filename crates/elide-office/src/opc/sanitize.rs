@@ -578,22 +578,8 @@ mod tests {
     #[test]
     fn every_kept_xml_kind_has_a_schema_root() {
         let policy = HiddenContentPolicy::default()
-            .with_kinds(
-                [
-                    ContentKind::Properties,
-                    ContentKind::CustomData,
-                    ContentKind::Transport,
-                ],
-                ContentDisposition::Scan,
-            )
-            .with_kinds(
-                [
-                    ContentKind::Comment,
-                    ContentKind::Revision,
-                    ContentKind::Annotation,
-                ],
-                ContentDisposition::Scan,
-            )
+            .with_kinds(ContentKind::METADATA, ContentDisposition::Scan)
+            .with_kinds(ContentKind::COLLABORATION, ContentDisposition::Scan)
             .resolve(|_| true);
         let part = PartPath::from("word/part.xml");
         let mut rootless = Vec::new();

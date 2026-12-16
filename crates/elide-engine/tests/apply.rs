@@ -104,14 +104,8 @@ async fn a_report_is_tied_to_the_policy_its_document_was_decoded_under() -> Resu
         HiddenContentPolicy::default().with_kind(ContentKind::Comment, ContentDisposition::Scan),
     )
     .await?;
-    let scanned = HiddenContentPolicy::default().with_kinds(
-        [
-            ContentKind::Properties,
-            ContentKind::CustomData,
-            ContentKind::Transport,
-        ],
-        ContentDisposition::Scan,
-    );
+    let scanned =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Scan);
     let mut kept = decode(scanned).await?;
     assert_eq!(stripped.source(), again.source());
     assert_ne!(stripped.source(), comments.source());

@@ -168,6 +168,13 @@ named_enum! {
 }
 
 impl ContentKind {
+    /// The kinds that record people working on a document: comments,
+    /// revisions, and annotations.
+    pub const COLLABORATION: [Self; 3] = [Self::Comment, Self::Revision, Self::Annotation];
+    /// The kinds that describe a document: its properties, the data stores
+    /// an application binds into it, and a message's transport trace.
+    pub const METADATA: [Self; 3] = [Self::Properties, Self::CustomData, Self::Transport];
+
     /// Whether a reader perceives content of this kind.
     #[must_use]
     pub const fn is_visible(self) -> bool {
@@ -427,8 +434,7 @@ impl HiddenContentPolicy {
     }
 }
 
-/// How many kinds there are.
-const CLASSES: usize = ContentKind::ALL.len();
+const KINDS: usize = ContentKind::ALL.len();
 
 /// A [`HiddenContentPolicy`] resolved against what one format can surface.
 ///
@@ -436,8 +442,8 @@ const CLASSES: usize = ContentKind::ALL.len();
 /// A format reads only this, so no policy decision lives in a format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EffectiveContentPolicy {
-    asked: [ContentDisposition; CLASSES],
-    resolved: [ContentDisposition; CLASSES],
+    asked: [ContentDisposition; KINDS],
+    resolved: [ContentDisposition; KINDS],
     keeps_hidden: bool,
 }
 
@@ -518,6 +524,9 @@ pub enum StrippedBy {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "schema")]
+    use serde_json::Value;
+
     use super::*;
 
     #[cfg(feature = "serde")]
@@ -574,8 +583,8 @@ mod tests {
     #[test]
     fn a_policy_naming_visible_content_is_refused() {
         let read = |json| serde_json::from_value::<HiddenContentPolicy>(json);
-        assert!(read(serde_json::json!({ "categories": { "metadata": "scan" } })).is_err());
         assert!(read(serde_json::json!({ "kinds": { "form_field": "flag" } })).is_err());
+        assert!(read(serde_json::json!({ "kinds": { "body": "strip" } })).is_err());
         let policy =
             read(serde_json::json!({ "default": "scan", "kinds": { "comment": "flag" } })).unwrap();
         assert_eq!(
@@ -584,6 +593,14 @@ mod tests {
                 .with_default(ContentDisposition::Scan)
                 .with_kind(ContentKind::Comment, ContentDisposition::Flag)
         );
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn an_unknown_entry_is_refused() {
+        let read = |json| serde_json::from_value::<HiddenContentPolicy>(json);
+        assert!(read(serde_json::json!({ "categories": { "metadata": "scan" } })).is_err());
+        assert!(read(serde_json::json!({ "kinds": { "metadata": "scan" } })).is_err());
     }
 
     #[test]
@@ -652,7 +669,7 @@ mod tests {
         let schema = serde_json::to_value(schemars::schema_for!(HiddenContentPolicy)).unwrap();
         let kinds = schema
             .pointer("/properties/kinds/properties")
-            .and_then(serde_json::Value::as_object)
+            .and_then(Value::as_object)
             .expect("kinds keyed by name");
         for kind in ContentKind::ALL {
             assert_eq!(
@@ -663,7 +680,7 @@ mod tests {
         }
         assert_eq!(
             schema.pointer("/properties/kinds/additionalProperties"),
-            Some(&serde_json::Value::Bool(false))
+            Some(&Value::Bool(false))
         );
     }
 
