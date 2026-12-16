@@ -27,11 +27,11 @@ fn allowlisted(raw: &str, vocabulary: &'static Vocabulary) -> String {
     let marked = PackageMarkup(vocabulary)
         .apply(raw)
         .unwrap()
-        .map_or_else(|| raw.to_owned(), |edited| edited.text);
+        .map_or_else(|| raw.to_owned(), |edited| edited.spliced.text);
     PackageText
         .apply(&marked)
         .unwrap()
-        .map_or(marked, |edited| edited.text)
+        .map_or(marked, |edited| edited.spliced.text)
 }
 
 #[test]

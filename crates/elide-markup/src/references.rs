@@ -1,4 +1,7 @@
-//! [`decode_references`]: decoding a markup text's character references.
+//! Character references: [`decode_references`] reads them.
+//!
+//! [`joined_close`] only locates: it finds the `>` that would close a `]]>`
+//! where a cut joins two texts, which the caller then writes as `&gt;`.
 //!
 //! References are decoded by XML's or HTML's rules, with the [`OffsetMap`] back
 //! to the text's raw bytes.
@@ -317,6 +320,27 @@ const C1_REPLACEMENTS: [Option<char>; 32] = [
     Some('\u{0178}'),
 ];
 
+/// Where in `kept`, written after `written`, a `>` closes a `]]>`.
+///
+/// A `]]>` is not allowed in text, so a writer joining the two writes that `>`
+/// as a reference: the one past the `]`s `kept` opens with, when `written` ends
+/// in the rest. A cut between two stretches of text can join `]` to `]>`; no
+/// tag ends in `]`, so such a join is always in text.
+#[must_use]
+pub fn joined_close(written: &str, kept: &str) -> Option<usize> {
+    let lead = kept.bytes().take_while(|&b| b == b']').count();
+    if kept.as_bytes().get(lead) != Some(&b'>') {
+        return None;
+    }
+    let before = written
+        .bytes()
+        .rev()
+        .take(2)
+        .take_while(|&b| b == b']')
+        .count();
+    (before > 0 && before + lead >= 2).then_some(lead)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -404,5 +428,14 @@ mod tests {
             decode("&#0;&#xD800;&#99999999999;"),
             "\u{FFFD}\u{FFFD}\u{FFFD}"
         );
+    }
+
+    #[test]
+    fn a_close_a_join_makes_is_found() {
+        assert_eq!(joined_close("a]]", ">b"), Some(0));
+        assert_eq!(joined_close("a]", "]>b"), Some(1));
+        assert_eq!(joined_close("a]", ">b"), None);
+        assert_eq!(joined_close("a", "]]>b"), None);
+        assert_eq!(joined_close("a]]", "b>"), None);
     }
 }

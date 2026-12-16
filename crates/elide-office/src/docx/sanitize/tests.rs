@@ -2,7 +2,7 @@ use elide_core::content::{ContentKind, EffectiveContentPolicy};
 
 use super::*;
 use crate::opc::check::check;
-use crate::opc::sanitize::{Sanitized, sanitize};
+use crate::opc::sanitize::Sanitized;
 use crate::opc::{Replacement, keeping};
 use crate::test_util::{pack_typed, read_text_part};
 use crate::text_package::OoxmlPackage;
@@ -49,7 +49,8 @@ fn pictures_and_svg_images_are_kept() {
     let Sanitized {
         bytes: out,
         stripped,
-    } = sanitize(&package, EffectiveContentPolicy::strip_all(), &WordFormat).unwrap();
+        ..
+    } = Sanitized::new(&package, EffectiveContentPolicy::strip_all(), &WordFormat).unwrap();
     let out = out.unwrap_or(package);
     let document = read_text_part(&out, "word/document.xml");
     assert!(
@@ -102,7 +103,8 @@ fn alternative_text_and_form_labels_are_kept_and_read_as_what_they_are() {
     let Sanitized {
         bytes: out,
         stripped,
-    } = sanitize(
+        ..
+    } = Sanitized::new(
         &document(),
         EffectiveContentPolicy::strip_all(),
         &WordFormat,
@@ -138,7 +140,7 @@ fn alternative_text_and_form_labels_are_kept_and_read_as_what_they_are() {
 #[test]
 fn kept_collaboration_surfaces_its_authors_and_drops_its_dates() {
     let policy = keeping(&[ContentKind::Comment, ContentKind::Revision]);
-    let Sanitized { bytes: out, .. } = sanitize(&document(), policy, &WordFormat).unwrap();
+    let Sanitized { bytes: out, .. } = Sanitized::new(&document(), policy, &WordFormat).unwrap();
     let out = out.unwrap();
     for name in ["word/document.xml", "word/comments.xml"] {
         assert!(
@@ -169,7 +171,7 @@ fn strict_revisions_are_resolved() {
     );
     let package = pack_typed(&[("word/document.xml", DOCUMENT, body.as_bytes())]);
     let policy = EffectiveContentPolicy::strip_all();
-    let Sanitized { bytes: out, .. } = sanitize(&package, policy, &WordFormat).unwrap();
+    let Sanitized { bytes: out, .. } = Sanitized::new(&package, policy, &WordFormat).unwrap();
     let out = out.unwrap();
     let body = read_text_part(&out, "word/document.xml");
     for hidden in ["deleted", "w:del ", "w:ins ", "commentRangeStart", "w:date"] {
@@ -191,7 +193,7 @@ fn a_deleted_table_row_or_cell_goes_whole() {
         );
         let package = pack_typed(&[("word/document.xml", DOCUMENT, body.as_bytes())]);
         let policy = EffectiveContentPolicy::strip_all();
-        let Sanitized { bytes: out, .. } = sanitize(&package, policy, &WordFormat).unwrap();
+        let Sanitized { bytes: out, .. } = Sanitized::new(&package, policy, &WordFormat).unwrap();
         let out = out.unwrap();
         let body = read_text_part(&out, "word/document.xml");
         for hidden in [
@@ -227,7 +229,8 @@ fn a_property_part_off_its_usual_path_goes() {
     let Sanitized {
         bytes: out,
         stripped,
-    } = sanitize(&package, policy, &WordFormat).unwrap();
+        ..
+    } = Sanitized::new(&package, policy, &WordFormat).unwrap();
     let out = out.unwrap();
     let names = crate::test_util::part_names(&out);
     assert!(!names.iter().any(|n| n == "metadata/core.xml"), "{names:?}");
@@ -248,7 +251,7 @@ fn an_accepted_insertion_hands_its_namespaces_to_its_children() {
     );
     let package = pack_typed(&[("word/document.xml", DOCUMENT, body.as_bytes())]);
     let policy = EffectiveContentPolicy::strip_all();
-    let Sanitized { bytes: out, .. } = sanitize(&package, policy, &WordFormat).unwrap();
+    let Sanitized { bytes: out, .. } = Sanitized::new(&package, policy, &WordFormat).unwrap();
     let out = out.unwrap();
     let body = read_text_part(&out, "word/document.xml");
     assert!(
@@ -258,7 +261,7 @@ fn an_accepted_insertion_hands_its_namespaces_to_its_children() {
             "{body}"
         );
     check(&out, policy, &WordFormat).unwrap();
-    let Sanitized { bytes: again, .. } = sanitize(&out, policy, &WordFormat).unwrap();
+    let Sanitized { bytes: again, .. } = Sanitized::new(&out, policy, &WordFormat).unwrap();
     assert!(again.is_none_or(|again| again == out));
 }
 
@@ -277,7 +280,8 @@ fn a_strict_external_hyperlink_is_kept() {
     let Sanitized {
         bytes: out,
         stripped,
-    } = sanitize(&package, policy, &WordFormat).unwrap();
+        ..
+    } = Sanitized::new(&package, policy, &WordFormat).unwrap();
     let out = out.unwrap_or(package);
     let body = read_text_part(&out, "word/document.xml");
     assert!(body.contains(r#"<w:hyperlink r:id="rId1">"#), "{body}");
@@ -336,7 +340,7 @@ fn stripped_comments_take_their_reference_runs() {
     );
     let package = pack_typed(&[("word/document.xml", DOCUMENT, body.as_bytes())]);
     let Sanitized { bytes: out, .. } =
-        sanitize(&package, EffectiveContentPolicy::strip_all(), &WordFormat).unwrap();
+        Sanitized::new(&package, EffectiveContentPolicy::strip_all(), &WordFormat).unwrap();
     let body = read_text_part(&out.unwrap(), "word/document.xml");
     assert!(
         body.contains("<w:p><w:r><w:t>Approved</w:t></w:r></w:p>"),

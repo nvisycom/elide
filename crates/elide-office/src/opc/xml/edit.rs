@@ -19,8 +19,10 @@ use std::collections::HashSet;
 use std::fmt::Display;
 use std::ops::Range;
 
+use elide_codec::extract::{OffsetMap, OffsetRun};
 use elide_core::content::ContentKind;
 use elide_core::{Error, Result};
+use elide_markup::joined_close;
 use quick_xml::events::attributes::Attribute as XmlAttribute;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::name::{Namespace, ResolveResult};
@@ -167,31 +169,8 @@ impl Edit for XmlComments {
         if !raw.contains("<!--") {
             return Ok(None);
         }
-        cut_events(raw, |event| matches!(event, Event::Comment(_)))
+        Edited::cutting_events(raw, |event| matches!(event, Event::Comment(_)))
     }
-}
-
-/// `raw` without each event `cuts` picks, each counted, or `None` when it picks
-/// none.
-///
-/// # Errors
-///
-/// [`ErrorKind::MalformedInput`] if `raw` is not well-formed XML.
-///
-/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-pub(crate) fn cut_events(raw: &str, cuts: impl Fn(&Event<'_>) -> bool) -> Result<Option<Edited>> {
-    let mut reader = SpannedReader::new(raw);
-    let mut spans = Vec::new();
-    loop {
-        let (event, span) = reader.read_event().map_err(malformed_xml)?;
-        if matches!(event, Event::Eof) {
-            break;
-        }
-        if cuts(&event) {
-            spans.push(span);
-        }
-    }
-    Ok(Edited::removing(raw, spans))
 }
 
 impl<R: Rules> Edit for R {
@@ -345,25 +324,51 @@ impl<S: Default> Cut<S> {
 /// neutral value, an event cut, as the edit counts them).
 #[derive(Debug)]
 pub(crate) struct Edited {
-    pub(crate) text: String,
+    /// The new text, and the map from it back onto the text the edit changed.
+    pub(crate) spliced: Spliced,
     pub(crate) count: usize,
 }
 
 impl Edited {
-    /// `raw` with `cuts` [spliced], each kept span [joined], `count` items
-    /// changed, or `None` when there are no cuts.
+    /// `raw` with `cuts` [spliced], `count` items changed, or `None` when
+    /// there are no cuts.
     ///
-    /// [spliced]: splice
-    /// [joined]: push_joined
+    /// [spliced]: Spliced::new
     pub(crate) fn from_cuts<S: AsRef<str>>(
         raw: &str,
         cuts: Vec<Cut<S>>,
         count: usize,
     ) -> Option<Self> {
         (!cuts.is_empty()).then(|| Self {
-            text: splice_with(raw, cuts, push_joined),
+            spliced: Spliced::new(raw, cuts),
             count,
         })
+    }
+
+    /// `raw` without each event `picks` picks, each counted, or `None` when it
+    /// picks none.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::MalformedInput`] if `raw` is not well-formed XML.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    pub(crate) fn cutting_events(
+        raw: &str,
+        picks: impl Fn(&Event<'_>) -> bool,
+    ) -> Result<Option<Self>> {
+        let mut reader = SpannedReader::new(raw);
+        let mut spans = Vec::new();
+        loop {
+            let (event, span) = reader.read_event().map_err(malformed_xml)?;
+            if matches!(event, Event::Eof) {
+                break;
+            }
+            if picks(&event) {
+                spans.push(span);
+            }
+        }
+        Ok(Self::removing(raw, spans))
     }
 
     /// `raw` without `ranges`, each one item changed, or `None` when there are
@@ -396,7 +401,7 @@ pub(crate) fn expect_edit(raw: &str, edit: &(impl Edit + ?Sized)) -> Edited {
 /// text no extraction reads, and OOXML never uses one.
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-pub(crate) fn edit(raw: &str, rules: &dyn Rules) -> Result<Option<Edited>> {
+fn edit(raw: &str, rules: &dyn Rules) -> Result<Option<Edited>> {
     let mut reader = SpannedReader::new_ns(raw);
     // Each byte range cut, and what takes its place (nothing, a neutral
     // attribute value, or the namespaces an unwrapped element declared).
@@ -777,30 +782,116 @@ pub(crate) fn refuse_doctype(event: &Event<'_>) -> Result<()> {
     Ok(())
 }
 
-/// `raw` with each of `cuts` replaced by its text, cuts applied in order of
-/// where they start (an insertion ahead of a cut starting where it does). A cut
-/// may nest in or overlap one before it: only the part past what is already cut
-/// goes, and its text is still written.
-pub(crate) fn splice<S: AsRef<str>>(raw: &str, cuts: Vec<Cut<S>>) -> String {
-    splice_with(raw, cuts, String::push_str)
+/// A spliced text, and the map from it back onto what it was spliced from.
+#[derive(Debug)]
+pub(crate) struct Spliced {
+    pub(crate) text: String,
+    /// Each kept stretch one-for-one onto where it was, and what a cut wrote
+    /// atomically onto all it replaced. What a cut only removed or only
+    /// inserted has nothing on the other side, so no run maps it.
+    pub(crate) map: OffsetMap,
 }
 
-/// [`splice`], writing each kept span of `raw` with `keep`.
-pub(crate) fn splice_with<S: AsRef<str>>(
-    raw: &str,
-    mut cuts: Vec<Cut<S>>,
-    mut keep: impl FnMut(&mut String, &str),
-) -> String {
-    cuts.sort_by_key(Cut::order);
-    let mut out = String::with_capacity(raw.len());
-    let mut cursor = 0;
-    for Cut { range, with } in cuts {
-        keep(&mut out, &raw[cursor..range.start.max(cursor)]);
-        out.push_str(with.as_ref());
-        cursor = cursor.max(range.end);
+impl Spliced {
+    /// `raw` with each of `cuts` replaced by its text.
+    ///
+    /// Cuts apply in order of where they start (an insertion ahead of a cut
+    /// starting where it does). A cut may nest in or overlap one before it:
+    /// only the part past what is already cut goes, and its text is still
+    /// written.
+    ///
+    /// A `]]>` is not allowed in text, so where a cut joins `]` to `]>` its
+    /// `>` is written as a reference; no tag ends in `]`, so such a join is
+    /// always in text.
+    pub(crate) fn new<S: AsRef<str>>(raw: &str, cuts: Vec<Cut<S>>) -> Self {
+        Splicer::new(raw).splice(cuts)
     }
-    keep(&mut out, &raw[cursor..]);
-    out
+
+    /// [`new`] for cuts that must not overlap, into the part `part`, checked
+    /// first with [`check_cuts`].
+    ///
+    /// # Errors
+    ///
+    /// As [`check_cuts`].
+    ///
+    /// [`new`]: Self::new
+    pub(crate) fn checked<S: AsRef<str>>(
+        raw: &str,
+        part: impl Display,
+        mut cuts: Vec<Cut<S>>,
+    ) -> Result<Self> {
+        cuts.sort_by_key(Cut::order);
+        check_cuts(raw, part, cuts.iter().map(|cut| cut.range.clone()))?;
+        Ok(Self::new(raw, cuts))
+    }
+}
+
+/// A splice of `raw` being written, and where each stretch of it came from.
+struct Splicer<'a> {
+    raw: &'a str,
+    out: String,
+    runs: Vec<OffsetRun>,
+}
+
+impl<'a> Splicer<'a> {
+    fn new(raw: &'a str) -> Self {
+        Self {
+            raw,
+            out: String::with_capacity(raw.len()),
+            runs: Vec::new(),
+        }
+    }
+
+    fn splice<S: AsRef<str>>(mut self, mut cuts: Vec<Cut<S>>) -> Spliced {
+        cuts.sort_by_key(Cut::order);
+        self.runs.reserve(2 * cuts.len() + 1);
+        let mut cursor = 0;
+        for Cut { range, with } in cuts {
+            let start = range.start.max(cursor);
+            self.keep(cursor..start);
+            cursor = range.end.max(cursor);
+            self.write(with.as_ref(), start..cursor);
+        }
+        self.keep(cursor..self.raw.len());
+        Spliced {
+            text: self.out,
+            map: OffsetMap::new(self.runs),
+        }
+    }
+
+    /// Keep the stretch `kept` of `raw`, its `>` written as a reference where
+    /// it closes a `]]>` with what is written before it.
+    fn keep(&mut self, kept: Range<usize>) {
+        if let Some(lead) = joined_close(&self.out, &self.raw[kept.clone()]) {
+            let gt = kept.start + lead;
+            self.copy(kept.start..gt);
+            self.write("&gt;", gt..gt + 1);
+            self.copy(gt + 1..kept.end);
+        } else {
+            self.copy(kept);
+        }
+    }
+
+    /// Copy the stretch `kept` of `raw` one-for-one.
+    fn copy(&mut self, kept: Range<usize>) {
+        if !kept.is_empty() {
+            let at = self.out.len();
+            self.out.push_str(&self.raw[kept.clone()]);
+            self.runs
+                .push(OffsetRun::identity(at..self.out.len(), kept));
+        }
+    }
+
+    /// Write `text` in place of the stretch `replaced` of `raw`, atomically
+    /// onto all of it.
+    fn write(&mut self, text: &str, replaced: Range<usize>) {
+        let at = self.out.len();
+        self.out.push_str(text);
+        if !text.is_empty() && !replaced.is_empty() {
+            self.runs
+                .push(OffsetRun::entity(at..self.out.len(), replaced));
+        }
+    }
 }
 
 /// The declarations in `carried` that the element `e` does not make itself,
@@ -890,42 +981,6 @@ impl Growth {
         }
         Ok(())
     }
-}
-
-/// Append the source span `kept` to `text`. A `]]>` is not allowed in text, so
-/// where a cut joins `]` to `]>` its `>` is written as a reference; no tag ends
-/// in `]`, so such a join is always in text.
-pub(crate) fn push_joined(text: &mut String, kept: &str) {
-    let before = text
-        .bytes()
-        .rev()
-        .take(2)
-        .take_while(|&b| b == b']')
-        .count();
-    let lead = kept.bytes().take_while(|&b| b == b']').count();
-    if before > 0 && before + lead >= 2 && kept.as_bytes().get(lead) == Some(&b'>') {
-        text.push_str(&kept[..lead]);
-        text.push_str("&gt;");
-        text.push_str(&kept[lead + 1..]);
-    } else {
-        text.push_str(kept);
-    }
-}
-
-/// [`splice`] for cuts that must not overlap, into the part `part`, checked
-/// first with [`check_cuts`].
-///
-/// # Errors
-///
-/// As [`check_cuts`].
-pub(crate) fn splice_checked<S: AsRef<str>>(
-    raw: &str,
-    part: impl Display,
-    mut cuts: Vec<Cut<S>>,
-) -> Result<String> {
-    cuts.sort_by_key(Cut::order);
-    check_cuts(raw, part, cuts.iter().map(|cut| cut.range.clone()))?;
-    Ok(splice(raw, cuts))
 }
 
 /// Check that each of `ranges`, in order of where they start, lies within `raw`
@@ -1060,7 +1115,7 @@ mod tests {
         // The paragraph's rsid, the insertion, the deletion, the run's rsid.
         assert_eq!(edited.count, 4);
         assert_eq!(
-            edited.text,
+            edited.spliced.text,
             r#"<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:r><w:t>kept</w:t></w:r><w:r><w:t xml:space="preserve"> tail</w:t></w:r></w:p>"#
         );
     }
@@ -1068,7 +1123,7 @@ mod tests {
     #[test]
     fn matches_by_namespace_not_prefix() {
         let raw = r#"<x:del xmlns:x="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><x:r/></x:del><del>kept</del>"#;
-        assert_eq!(expect_edit(raw, &Revisions).text, "<del>kept</del>");
+        assert_eq!(expect_edit(raw, &Revisions).spliced.text, "<del>kept</del>");
     }
 
     #[test]
@@ -1134,7 +1189,7 @@ mod tests {
     #[test]
     fn splice_tolerates_nested_cuts_and_inserts_ahead() {
         assert_eq!(
-            splice(
+            Spliced::new(
                 "abcdef",
                 vec![
                     Cut::remove(1..5),
@@ -1142,25 +1197,78 @@ mod tests {
                     Cut::new(1..1, "X"),
                     Cut::new(5..6, "Y"),
                 ]
-            ),
+            )
+            .text,
             "aXY"
+        );
+    }
+
+    /// A cut that joins `]]` to a `>` leaves no `]]>` in text, whatever the
+    /// cut was for.
+    #[test]
+    fn a_splice_escapes_the_close_a_cut_joins() {
+        assert_eq!(
+            Spliced::new("<t>a]]x>b</t>", vec![Cut::<&str>::remove(6..7)]).text,
+            "<t>a]]&gt;b</t>"
+        );
+        assert_eq!(
+            Spliced::new("<t>a]x]>b</t>", vec![Cut::new(5..6, "]")]).text,
+            "<t>a]]]&gt;b</t>"
+        );
+    }
+
+    /// A spliced text maps back onto what it kept, one-for-one, and what a cut
+    /// wrote onto all it replaced; what a cut only removed maps onto nothing.
+    #[test]
+    fn a_splice_maps_back_onto_its_source() {
+        let raw = r#"<w:p w:rsidR="00A1"><w:t>Call 555</w:t></w:p>"#;
+        let attribute = raw.find(" w:rsidR").unwrap()..raw.find('>').unwrap();
+        let Spliced { text, map } = Spliced::new(
+            raw,
+            vec![Cut::remove(attribute.clone()), Cut::new(0..4, "<w:x")],
+        );
+        assert_eq!(text, "<w:x><w:t>Call 555</w:t></w:p>");
+        let number = text.find("555").unwrap();
+        let given = raw.find("555").unwrap();
+        assert_eq!(map.raw_ranges(number..number + 3), vec![given..given + 3]);
+        assert_eq!(map.raw_ranges(1..2), vec![0..4]);
+        assert_eq!(map.whole(attribute), None);
+    }
+
+    /// Where a join writes a `>` as a reference, the reference maps onto the
+    /// `>` it was written for.
+    #[test]
+    fn a_joined_reference_maps_onto_its_character() {
+        let raw = "<t>a]]<!--c-->>b</t>";
+        let comment = raw.find("<!--").unwrap()..raw.find("-->").unwrap() + 3;
+        let Spliced { text, map } = Spliced::new(raw, vec![Cut::<&str>::remove(comment.clone())]);
+        assert_eq!(text, "<t>a]]&gt;b</t>");
+        let reference = text.find("&gt;").unwrap();
+        assert_eq!(
+            map.raw_ranges(reference..reference + 4),
+            vec![comment.end..comment.end + 1]
+        );
+        assert_eq!(
+            map.raw_ranges(reference + 4..reference + 5),
+            vec![comment.end + 1..comment.end + 2]
         );
     }
 
     #[test]
     fn a_checked_splice_refuses_overlaps_and_split_characters() {
         assert_eq!(
-            splice_checked(
+            Spliced::checked(
                 "abcdef",
                 "p",
                 vec![Cut::new(4..5, "Y"), Cut::new(0..1, "X")]
             )
-            .unwrap(),
+            .unwrap()
+            .text,
             "XbcdYf"
         );
         let overlapping: Vec<Cut<&str>> = vec![Cut::remove(0..3), Cut::remove(2..4)];
-        assert!(splice_checked("abcdef", "p", overlapping).is_err());
-        assert!(splice_checked("é", "p", vec![Cut::<&str>::remove(1..2)]).is_err());
-        assert!(splice_checked("ab", "p", vec![Cut::<&str>::remove(1..3)]).is_err());
+        assert!(Spliced::checked("abcdef", "p", overlapping).is_err());
+        assert!(Spliced::checked("é", "p", vec![Cut::<&str>::remove(1..2)]).is_err());
+        assert!(Spliced::checked("ab", "p", vec![Cut::<&str>::remove(1..3)]).is_err());
     }
 }

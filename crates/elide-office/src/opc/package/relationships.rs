@@ -14,14 +14,11 @@
 //!
 //! [`package_xml`]: super::package_xml
 
-use std::collections::HashSet;
 use std::ops::Range;
 
 use elide_core::{Error, Result};
 
-use crate::opc::package::package_xml::{
-    Entry, EntryAttribute, RELATIONSHIPS, entries, without_entries,
-};
+use crate::opc::package::package_xml::{Entry, EntryAttribute, RELATIONSHIPS, entries};
 use crate::opc::package::part::PartPath;
 use crate::opc::xml::ns::transitional_type;
 
@@ -150,18 +147,6 @@ pub(crate) fn parse_spanned(xml: &str) -> Result<Vec<(Relationship, Option<Range
         .collect()
 }
 
-/// The relationships part `xml` with every relationship whose id is in
-/// `removed` dropped, byte-for-byte otherwise.
-///
-/// # Errors
-///
-/// [`ErrorKind::MalformedInput`] if the part is not well-formed.
-///
-/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-pub(crate) fn without(xml: &str, removed: &HashSet<String>) -> Result<String> {
-    without_entries(xml, &RELATIONSHIPS, "Id", |id| removed.contains(id))
-}
-
 /// The source part of the relationships part `rels`: `word/document.xml` for
 /// `word/_rels/document.xml.rels`, or `None` for the package's own
 /// `_rels/.rels`.
@@ -226,7 +211,19 @@ pub(crate) fn resolve(source: Option<&PartPath>, target: &str) -> PartPath {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::*;
+    use crate::opc::package::package_xml::DropEntries;
+    use crate::opc::xml::edit::Edit;
+
+    /// `raw` with the relationships whose id is in `removed` dropped.
+    fn dropped(raw: &str, removed: &HashSet<String>) -> String {
+        DropEntries::Relationships(removed)
+            .apply(raw)
+            .unwrap()
+            .map_or_else(|| raw.to_owned(), |edited| edited.spliced.text)
+    }
 
     const RELS: &str = r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="t/styles" Target="styles.xml"/><Relationship Id="rId2" Type="t/attachedTemplate" Target="file:///C:/Users/jsmith/Normal.dotm" TargetMode="External"/><Relationship Id="rId3" Type="t/image" Target="../media/image1.png"/></Relationships>"#;
 
@@ -247,11 +244,11 @@ mod tests {
         let removed: HashSet<String> = ["drop".to_owned()].into();
         for attributes in [r#"v:Id="keep" Id="drop""#, r#"Id="drop" v:Id="keep""#] {
             let raw = rels(&entry(attributes));
-            assert_eq!(without(&raw, &removed).unwrap(), rels(""), "{attributes}");
+            assert_eq!(dropped(&raw, &removed), rels(""), "{attributes}");
         }
         // A kept id stays whatever its qualified shadow names.
         let raw = rels(&entry(r#"v:Id="drop" Id="keep""#));
-        assert_eq!(without(&raw, &removed).unwrap(), raw);
+        assert_eq!(dropped(&raw, &removed), raw);
     }
 
     /// A relationship without an unqualified `Id` is refused, a qualified one
@@ -286,7 +283,7 @@ mod tests {
     #[test]
     fn without_drops_only_the_named_relationships() {
         let removed: HashSet<String> = ["rId2".to_owned()].into_iter().collect();
-        let out = without(RELS, &removed).unwrap();
+        let out = dropped(RELS, &removed);
         assert!(!out.contains("jsmith"));
         assert!(out.contains(r#"Id="rId1""#) && out.contains(r#"Id="rId3""#));
     }
@@ -299,7 +296,7 @@ mod tests {
             "\u{feff}<?xml version=\"1.0\"?><Relationships><Relationship Id=\"rId1\" Type=\"t/core\" Target=\"docProps/core.xml\" />{removed_rel}</Relationships>"
         );
         let removed: HashSet<String> = ["rId2".to_owned()].into_iter().collect();
-        let out = without(&rels, &removed).unwrap();
+        let out = dropped(&rels, &removed);
         assert_eq!(out, rels.replace(removed_rel, ""));
     }
 

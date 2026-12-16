@@ -44,7 +44,7 @@ use self::props::DocProps;
 use self::units::Removal;
 use super::{CodecIdentity, format_of, local_id, part_path};
 use crate::opc::package::index::Index;
-use crate::opc::sanitize::{Sanitized, Sanitizer, remove_parts, sanitize};
+use crate::opc::sanitize::{Origins, Sanitized, Sanitizer, remove_parts};
 use crate::opc::{Block, Embedding, Holds, Issue, PartPath, PartReplacement, Replacement, Unit};
 use crate::text_package::OoxmlFormat;
 
@@ -103,26 +103,39 @@ pub(crate) fn items(blocks: Vec<Block>) -> Vec<ExtractedItem<OoxmlAddress>> {
         .collect()
 }
 
-/// `content` sanitized under `policy` by `sanitizer`: the package bytes that
-/// will ship (the source itself when nothing was stripped), and what was
-/// stripped.
-///
-/// # Errors
-///
-/// [`MalformedInput`] if the bytes are not a package this crate can sanitize.
-///
-/// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
-pub(crate) fn sanitized(
-    content: &ContentData,
-    policy: EffectiveContentPolicy,
-    sanitizer: &dyn Sanitizer,
-) -> Result<(Bytes, StrippedContent)> {
-    let source = content.to_bytes();
-    let Sanitized {
-        bytes: sanitized,
-        stripped,
-    } = sanitize(&source, policy, sanitizer)?;
-    Ok((sanitized.map_or(source, Bytes::from), stripped))
+/// A package sanitized for decoding.
+pub(crate) struct SanitizedPackage {
+    /// The package bytes that will ship: the source itself when nothing was
+    /// stripped.
+    pub(crate) archive: Bytes,
+    /// What was stripped.
+    pub(crate) stripped: StrippedContent,
+    /// Where the bytes of each part the sanitizing changed came from.
+    pub(crate) origins: Origins,
+}
+
+impl SanitizedPackage {
+    /// `content` sanitized under `policy` by `sanitizer`.
+    ///
+    /// # Errors
+    ///
+    /// [`MalformedInput`] if the bytes are not a package this crate can
+    /// sanitize.
+    ///
+    /// [`MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    pub(crate) fn new(
+        content: &ContentData,
+        policy: EffectiveContentPolicy,
+        sanitizer: &dyn Sanitizer,
+    ) -> Result<Self> {
+        let source = content.to_bytes();
+        let sanitized = Sanitized::new(&source, policy, sanitizer)?;
+        Ok(Self {
+            archive: sanitized.bytes.map_or(source, Bytes::from),
+            stripped: sanitized.stripped,
+            origins: sanitized.origins,
+        })
+    }
 }
 
 /// Refuse a decode whose extraction left `issues`: a text-bearing part that

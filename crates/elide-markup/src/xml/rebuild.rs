@@ -10,10 +10,11 @@ use quick_xml::NsReader;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::name::{Namespace, ResolveResult};
 
-use super::tag::start_tag;
+use super::tag::StartTag;
 use crate::engine::Rules;
 use crate::engine::markup::Markup;
 use crate::engine::output::{BOM, Mode, Output};
+use crate::references::joined_close;
 
 /// The XInclude namespace, whose `include` element pulls in another document.
 const XINCLUDE: &str = "http://www.w3.org/2001/XInclude";
@@ -213,7 +214,7 @@ impl Rebuild<'_> {
             self.copy_markup(span);
             return Ok(());
         }
-        let tag = start_tag(self.raw, e)?;
+        let tag = StartTag::read(self.raw, e)?;
         let written = self.copy_markup(span.clone());
         // The tag is copied whole, so what it holds moves with it.
         let moved = |range: Range<usize>| {
@@ -238,17 +239,7 @@ impl Rebuild<'_> {
     /// removal joins `]` to `]>` its `>` is written as a reference.
     fn copy_text(&mut self, span: Range<usize>) {
         let at = self.out.text.len();
-        let text = &self.raw[span.clone()];
-        let before = self
-            .out
-            .text
-            .bytes()
-            .rev()
-            .take(2)
-            .take_while(|&b| b == b']')
-            .count();
-        let lead = text.bytes().take_while(|&b| b == b']').count();
-        if before > 0 && before + lead >= 2 && text.as_bytes().get(lead) == Some(&b'>') {
+        if let Some(lead) = joined_close(&self.out.text, &self.raw[span.clone()]) {
             let gt = span.start + lead;
             self.copy(span.start..gt);
             self.out.write_entity("&gt;", gt..gt + 1);

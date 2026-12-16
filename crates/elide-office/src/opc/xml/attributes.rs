@@ -304,7 +304,7 @@ pub(crate) const ALT_TEXT: &[TextAttribute] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::opc::xml::edit::{edit, expect_edit};
+    use crate::opc::xml::edit::{Edit, expect_edit};
 
     const DESCRIPTION: &[TextAttribute] = &[TextAttribute::unqualified("cNvPr", "descr")];
 
@@ -316,7 +316,7 @@ mod tests {
         let edited = expect_edit(raw, &rules);
         assert_eq!(edited.count, 1);
         assert_eq!(
-            edited.text,
+            edited.spliced.text,
             r#"<p:cNvPr xmlns:p="urn:p" id="2" name="Picture 1"/>"#
         );
     }
@@ -328,9 +328,9 @@ mod tests {
         let raw = r#"<cm id="1" created="2024-05-06T07:08:09.123"/>"#;
         let edited = expect_edit(raw, &rules);
         assert_eq!(
-            edited.text,
+            edited.spliced.text,
             format!(r#"<cm id="1" created="{NEUTRAL_DATE}"/>"#)
         );
-        assert!(edit(&edited.text, &rules).unwrap().is_none());
+        assert!(rules.apply(&edited.spliced.text).unwrap().is_none());
     }
 }

@@ -8,6 +8,7 @@ mod attributes;
 mod comments_cdata;
 mod element_name_context;
 mod entities_and_escapes;
+mod marked;
 mod namespaces;
 mod nested_structure;
 mod redaction;

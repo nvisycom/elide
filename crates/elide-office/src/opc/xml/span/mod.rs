@@ -35,7 +35,7 @@ use crate::opc::package::part::PartPath;
 use crate::opc::package::relationships::{self, HYPERLINK};
 use crate::opc::xml::attributes::{HoldingElement, Holds, TextAttribute};
 use crate::opc::xml::edit::{
-    Action, Attribute, Name, Resolved, Rules, SpannedReader, edit, local_name, namespace_of,
+    Action, Attribute, Edit, Name, Resolved, Rules, SpannedReader, local_name, namespace_of,
 };
 use crate::opc::xml::ns::{W, X, XML, transitional};
 use crate::opc::{Unit, attribute_value, unescape};
@@ -538,7 +538,7 @@ fn named_values(raw: &str, attributes: &[&TextAttribute]) -> Readable<Vec<(usize
         attributes,
         found: RefCell::new(Vec::new()),
     };
-    edit(raw, &named).map_err(|_| Unreadable)?;
+    named.apply(raw).map_err(|_| Unreadable)?;
     Ok(named.found.into_inner())
 }
 

@@ -33,7 +33,7 @@ use self::sheet::{CellValue, parse_cells};
 use self::strings::{parse_shared_strings, shared_string_items};
 use self::workbook::{Sheet, resolve_sheets};
 use crate::opc::package::index::text;
-use crate::opc::xml::edit::{Cut, splice, splice_checked};
+use crate::opc::xml::edit::{Cut, Spliced};
 use crate::opc::{
     Extraction, Names, Package, PartClassifier, PartKind, PartPath, PartReplacement, PartRole,
     Replacement, TextAttribute, attribute_value,
@@ -467,7 +467,7 @@ impl Xlsx {
         if orphans.is_empty() {
             return Ok(None);
         }
-        let pruned = splice(&raw, orphans);
+        let pruned = Spliced::new(&raw, orphans).text;
         Ok(Some((shared, pruned)))
     }
 
@@ -518,7 +518,7 @@ fn splice_sheet(part: &str, raw: &str, edits: &HashMap<CellCoord, &CellEdit>) ->
 
     // Reject overlapping splices (two edits landing on the same/nested span)
     // and ones off the sheet's character boundaries.
-    splice_checked(raw, part, splices)
+    Spliced::checked(raw, part, splices).map(|spliced| spliced.text)
 }
 
 #[cfg(test)]

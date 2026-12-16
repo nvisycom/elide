@@ -2,7 +2,7 @@ use elide_core::content::{ContentKind, EffectiveContentPolicy};
 
 use super::*;
 use crate::opc::keeping;
-use crate::opc::sanitize::{Sanitized, sanitize};
+use crate::opc::sanitize::Sanitized;
 use crate::opc::xml::edit::expect_edit;
 use crate::test_util::{pack_typed, part_names, read_text_part};
 
@@ -80,7 +80,7 @@ fn threaded_comments_are_read_when_scanned() {
         ),
     ]);
     let policy = keeping(&[ContentKind::Comment]);
-    let Sanitized { bytes: out, .. } = sanitize(&package, policy, &SheetFormat).unwrap();
+    let Sanitized { bytes: out, .. } = Sanitized::new(&package, policy, &SheetFormat).unwrap();
     let out = out.unwrap();
     let comments = read_text_part(&out, "xl/threadedComments/threadedComment1.xml");
     assert!(
@@ -97,7 +97,8 @@ fn threaded_comments_are_read_when_scanned() {
     let Sanitized {
         bytes: out,
         stripped,
-    } = sanitize(&package, policy, &SheetFormat).unwrap();
+        ..
+    } = Sanitized::new(&package, policy, &SheetFormat).unwrap();
     let out = out.unwrap();
     assert_eq!(part_names(&out), ["[Content_Types].xml", "xl/workbook.xml"]);
     assert_eq!(count(&stripped, ContentKind::ApplicationData), 0);
@@ -110,7 +111,8 @@ fn the_revision_log_is_stripped_even_when_revisions_are_kept() {
     let Sanitized {
         bytes: out,
         stripped,
-    } = sanitize(&workbook(), policy, &SheetFormat).unwrap();
+        ..
+    } = Sanitized::new(&workbook(), policy, &SheetFormat).unwrap();
     let names = part_names(&out.unwrap());
     assert!(
         !names.iter().any(|name| name.contains("revisions")),
@@ -124,7 +126,8 @@ fn comment_notes_go_with_stripped_comments() {
     let Sanitized {
         bytes: out,
         stripped,
-    } = sanitize(
+        ..
+    } = Sanitized::new(
         &workbook(),
         EffectiveContentPolicy::strip_all(),
         &SheetFormat,
@@ -136,7 +139,7 @@ fn comment_notes_go_with_stripped_comments() {
 
     // Kept comments keep their notes.
     let policy = keeping(&[ContentKind::Comment]);
-    let Sanitized { bytes: out, .. } = sanitize(&workbook(), policy, &SheetFormat).unwrap();
+    let Sanitized { bytes: out, .. } = Sanitized::new(&workbook(), policy, &SheetFormat).unwrap();
     let vml = read_text_part(&out.unwrap(), "xl/drawings/vmlDrawing1.vml");
     assert!(vml.contains("Note"), "{vml}");
 }
@@ -147,7 +150,7 @@ fn nested_notes_are_cut_whole() {
     let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape>a<v:shape><x:ClientData ObjectType="Note"><x:Row>0</x:Row><x:Column>0</x:Column></x:ClientData></v:shape><x:ClientData ObjectType="Note"><x:Row>1</x:Row><x:Column>0</x:Column></x:ClientData></v:shape><v:rect/></xml>"#;
     let edited = expect_edit(raw, &CommentNotes::ALL);
     assert_eq!(
-        edited.text,
+        edited.spliced.text,
         r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:rect/></xml>"#
     );
 }
@@ -157,7 +160,11 @@ fn nested_notes_are_cut_whole() {
 fn an_escaped_note_kind_is_a_note() {
     let raw = r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape><x:ClientData ObjectType="Not&#101;"><x:Row>0</x:Row><x:Column>0</x:Column></x:ClientData></v:shape></xml>"#;
     let edited = expect_edit(raw, &CommentNotes::ALL);
-    assert!(!edited.text.contains("v:shape"), "{}", edited.text);
+    assert!(
+        !edited.spliced.text.contains("v:shape"),
+        "{}",
+        edited.spliced.text
+    );
 }
 
 /// A note's row and column are read with their references decoded, so the note
@@ -182,9 +189,9 @@ fn an_escaped_note_cell_is_its_cell() {
         let edited = expect_edit(&raw, &CommentNotes::on(&cells));
         let id = |id: &str| format!(r#"id="{id}""#);
         assert!(
-            !edited.text.contains(&id(gone)) && edited.text.contains(&id(kept)),
+            !edited.spliced.text.contains(&id(gone)) && edited.spliced.text.contains(&id(kept)),
             "{}",
-            edited.text
+            edited.spliced.text
         );
     }
     // A reference that does not decode may name any cell.
@@ -251,7 +258,8 @@ fn a_kept_comment_keeps_its_note() {
     let Sanitized {
         bytes: out,
         stripped,
-    } = sanitize(&workbook(), policy, &SheetFormat).unwrap();
+        ..
+    } = Sanitized::new(&workbook(), policy, &SheetFormat).unwrap();
     let out = out.unwrap();
     let vml = read_text_part(&out, "xl/drawings/vmlDrawing1.vml");
     assert!(vml.contains(r#"ObjectType="Note""#), "{vml}");

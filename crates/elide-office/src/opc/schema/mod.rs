@@ -87,8 +87,8 @@ use self::table::{NAMESPACES, ROOTS, TYPES};
 use crate::opc::package::archive::MAX_PART_BYTES;
 use crate::opc::package::content_types::{ContentType, DML, PML, SML, THREADED_COMMENTS, WML};
 use crate::opc::xml::edit::{
-    Cut, Growth, Name, Skipped, SpannedReader, StartTag, attribute_extent, declarations,
-    namespace_of, push_joined, redeclared, refuse_doctype, splice_with,
+    Cut, Growth, Name, Skipped, SpannedReader, Spliced, StartTag, attribute_extent, declarations,
+    namespace_of, redeclared, refuse_doctype,
 };
 use crate::opc::xml::ns::{
     A, C, CS, CX, DGM, DSP, LC, MC, P, P188, PIC, R, THREADED, VML, VML_EXCEL, VML_OFFICE,
@@ -375,10 +375,12 @@ pub(crate) fn root(content_type: &ContentType) -> Option<Root> {
     }
 }
 
-/// A part rebuilt from its schema: its new text, and what was left out.
+/// A part rebuilt from its schema: its new text and where it came from, and
+/// what was left out.
 #[derive(Debug)]
 pub(crate) struct Rebuilt {
-    pub(crate) text: String,
+    /// The rebuilt text, and the map from it back onto the part as it was.
+    pub(crate) spliced: Spliced,
     pub(crate) removed: BTreeMap<ContentKind, usize>,
 }
 
@@ -752,16 +754,16 @@ impl<'a> Rebuild<'a> {
         // An insertion sorts ahead of a cut starting where it does. An
         // attribute cut never overlaps another: an element left out whole is
         // cut before its attributes are read.
-        let text = splice_with(self.raw, self.cuts, push_joined);
+        let spliced = Spliced::new(self.raw, self.cuts);
         // Escaped CDATA and carried declarations can grow the part past what
         // a package may hold.
-        if text.len() as u64 > self.limit {
+        if spliced.text.len() as u64 > self.limit {
             return Err(malformed_xml(
                 "the rebuilt part outgrows the part size limit",
             ));
         }
         Ok(Some(Rebuilt {
-            text,
+            spliced,
             removed: self.removed,
         }))
     }
