@@ -231,6 +231,29 @@ pub(crate) struct Address {
     pub(crate) item: Option<usize>,
 }
 
+impl Address {
+    /// The operand the string is in.
+    pub(crate) const fn operand_at(&self) -> OperandAt {
+        OperandAt {
+            stream: self.stream,
+            op: self.op,
+            operand: self.operand,
+        }
+    }
+}
+
+/// An operand of an operation in a content stream: the [`Address`] of a
+/// string without the string within it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct OperandAt {
+    /// The stream the operation lives in.
+    pub(crate) stream: StreamTarget,
+    /// Index of the operation within the decoded content stream.
+    pub(crate) op: usize,
+    /// Index of the operand within that operation.
+    pub(crate) operand: usize,
+}
+
 /// One stretch of the decoded-to-glyph-bytes correspondence: a contiguous range
 /// of decoded characters and the glyph bytes, at one [`Address`], that drew
 /// them.

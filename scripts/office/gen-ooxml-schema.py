@@ -422,7 +422,7 @@ class Generator:
         w("// transitional schemas and the [MS-DOCX], [MS-ODRAWXML], [MS-XLSX], and")
         w("// [MS-PPTX] extension schemas. Do not edit.")
         w("")
-        w("use super::{Child, Type};")
+        w("use super::{Attribute, Child, Type};")
         w("")
         w("/// The namespaces the schemas name, by index; 0 is no namespace.")
         w(f"pub(super) static NAMESPACES: [&str; {len(namespaces)}] = [")
@@ -445,7 +445,7 @@ class Generator:
         w("/// The elements a part may have as its root, with their types.")
         w(f"pub(super) static ROOTS: [Child; {len(roots)}] = [")
         for n, l, c in roots:
-            w(f'    Child({n}, "{l}", {c}),')
+            w(f'    Child::new({n}, "{l}", {c}),')
         w("];")
         OUT.write_text("\n".join(out) + "\n")
         print(f"{OUT}: {len(namespaces)} namespaces, {len(types)} types, {len(roots)} roots")

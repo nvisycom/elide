@@ -410,7 +410,14 @@ pub(super) struct ArtifactLeaf;
 
 /// An artifact set's parts, as the generic seeds assemble them.
 #[derive(Default)]
-pub(super) struct ArtifactParts(Vec<(PartId, ModalityTag, Box<dyn ArtifactGroup>)>);
+pub(super) struct ArtifactParts(Vec<ArtifactPart>);
+
+/// One part of an artifact set: where it is, its modality, and its artifact.
+pub(super) struct ArtifactPart {
+    id: PartId,
+    modality: ModalityTag,
+    artifact: Box<dyn ArtifactGroup>,
+}
 
 /// One reconstructed artifact group: the erased artifact plus its modality.
 pub(super) struct ParsedArtifact {
@@ -460,14 +467,18 @@ impl Leaf for ArtifactLeaf {
     fn set_part(
         parts: &mut ArtifactParts,
         id: PartId,
-        _class: Option<ContentKind>,
+        _kind: Option<ContentKind>,
         parsed: ParsedArtifact,
     ) {
         let modality = ModalityTag {
             id: parsed.entry.type_id,
             name: parsed.name,
         };
-        parts.0.push((id, modality, parsed.artifact));
+        parts.0.push(ArtifactPart {
+            id,
+            modality,
+            artifact: parsed.artifact,
+        });
     }
 }
 
@@ -503,7 +514,7 @@ impl Leaf for EditLeaf {
     fn set_part(
         parts: &mut ReviewParts,
         id: PartId,
-        _class: Option<ContentKind>,
+        _kind: Option<ContentKind>,
         edits: Box<dyn EditGroup>,
     ) {
         parts.0.push((id, edits));
@@ -705,8 +716,8 @@ impl<'de> Visitor<'de> for ArtifactSetSeed<'_> {
         }
         let source = source.ok_or_else(|| DeError::missing_field("source"))?;
         let mut set = Artifacts::new(source);
-        for (id, modality, artifact) in parts.unwrap_or_default().0 {
-            set.set_part(id, modality, artifact);
+        for part in parts.unwrap_or_default().0 {
+            set.set_part(part.id, part.modality, part.artifact);
         }
         Ok(set)
     }
@@ -1040,7 +1051,7 @@ mod tests {
     }
 
     #[test]
-    fn the_stripped_section_is_written_by_class_and_read_back() {
+    fn the_stripped_section_is_written_by_kind_and_read_back() {
         let mut record = StrippedRecord::default();
         record.record(
             PartId::leaf("report.docx").child("word/comments.xml"),
@@ -1204,7 +1215,7 @@ mod tests {
     /// A part's kind is written on its entry, left out for the body, and read
     /// back under the digest, which it counts toward.
     #[test]
-    fn a_part_class_is_read_back_under_its_digest() {
+    fn a_part_kind_is_read_back_under_its_digest() {
         let part = PartId::root().child("docProps/core.xml");
         let mut report = Report::new(SOURCE)
             .insert_part::<Text>(doc(), vec![Entity::stub("EMAIL_ADDRESS", 0..4)])

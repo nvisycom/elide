@@ -177,16 +177,32 @@ enum Holder {
     Catalog,
 }
 
-/// The parts the rebuild copies itself, each by where it is held, its key, and
-/// the kind the policy must keep for it to be copied: none for one that may
-/// hold structure, which its copy reads and records what it leaves behind of.
-/// Any other entry of the trailer or the catalog is recorded by [`record`].
-const COPIED: [(Holder, &[u8], Option<ContentKind>); 4] = [
-    (Holder::Trailer, b"Info", Some(ContentKind::Properties)),
-    (Holder::Catalog, b"Lang", None),
-    (Holder::Catalog, b"Metadata", None),
-    (Holder::Catalog, b"Outlines", Some(ContentKind::Navigation)),
+/// The parts the rebuild copies itself. Any other entry of the trailer or the
+/// catalog is recorded by [`record`].
+const COPIED: [CopiedPart; 4] = [
+    CopiedPart::new(Holder::Trailer, b"Info", Some(ContentKind::Properties)),
+    CopiedPart::new(Holder::Catalog, b"Lang", None),
+    CopiedPart::new(Holder::Catalog, b"Metadata", None),
+    CopiedPart::new(Holder::Catalog, b"Outlines", Some(ContentKind::Navigation)),
 ];
+
+/// A part the rebuild copies itself.
+struct CopiedPart {
+    /// Where it is held.
+    holder: Holder,
+    /// Its key there.
+    key: &'static [u8],
+    /// The kind the policy must keep for it to be copied: none for one that
+    /// may hold structure, which its copy reads and records what it leaves
+    /// behind of.
+    kind: Option<ContentKind>,
+}
+
+impl CopiedPart {
+    const fn new(holder: Holder, key: &'static [u8], kind: Option<ContentKind>) -> Self {
+        Self { holder, key, kind }
+    }
+}
 
 /// One copy of a source object: the index in [`Builder::scopes`] of the scope
 /// it was copied for, when it depends on that scope, and its id.
@@ -312,8 +328,10 @@ impl<'a> Builder<'a> {
     /// Whether the rebuild copies the part `key` held by `holder` itself
     /// ([`COPIED`]), so it is not recorded as left behind.
     fn copies(&self, holder: Holder, key: &[u8]) -> bool {
-        COPIED.iter().any(|&(at, copied, kind)| {
-            at == holder && copied == key && kind.is_none_or(|kind| self.policy.keeps(kind))
+        COPIED.iter().any(|part| {
+            part.holder == holder
+                && part.key == key
+                && part.kind.is_none_or(|kind| self.policy.keeps(kind))
         })
     }
 

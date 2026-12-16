@@ -40,7 +40,7 @@ impl Builder<'_> {
         };
         let mut copy = Dictionary::new();
         for (key, value) in info {
-            let Some((name, object, text)) = info_entry(source, key, value) else {
+            let Some(InfoEntry { name, object, text }) = InfoEntry::read(source, key, value) else {
                 self.record(ContentKind::Properties);
                 continue;
             };
@@ -183,17 +183,26 @@ impl Builder<'_> {
     }
 }
 
-/// The document information entry `key` of `value`: its key, its value
-/// resolved, and its text, when both read as text.
-fn info_entry<'a>(
-    doc: &'a Document,
-    key: &'a [u8],
-    value: &'a Object,
-) -> Option<(&'a str, &'a Object, String)> {
-    let key = str::from_utf8(key).ok()?;
-    let object = doc.resolve(value)?;
-    let text = decode_text_string(object).ok()?;
-    Some((key, object, text))
+/// A document information entry whose key and value both read as text.
+struct InfoEntry<'a> {
+    /// Its key.
+    name: &'a str,
+    /// Its value, resolved.
+    object: &'a Object,
+    /// Its value's text.
+    text: String,
+}
+
+impl<'a> InfoEntry<'a> {
+    /// The entry `key` of `value` in `doc`, when both read as text.
+    fn read(doc: &'a Document, key: &'a [u8], value: &'a Object) -> Option<Self> {
+        let object = doc.resolve(value)?;
+        Some(Self {
+            name: str::from_utf8(key).ok()?,
+            object,
+            text: decode_text_string(object).ok()?,
+        })
+    }
 }
 
 /// The XMP packet the `/Metadata` entry `metadata` holds, and how many of its

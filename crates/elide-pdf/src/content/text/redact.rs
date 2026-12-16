@@ -31,7 +31,8 @@ use lopdf::{Dictionary, Document, Object, ObjectId, StringFormat, dictionary};
 #[cfg(doc)]
 use super::OffsetMap;
 use super::{
-    Address, Detection, GlyphBytes, GlyphSite, Mover, StreamTarget, TextBlock, TextRedaction,
+    Address, Detection, GlyphBytes, GlyphSite, Mover, OperandAt, StreamTarget, TextBlock,
+    TextRedaction,
 };
 use crate::pdf::Edit;
 use crate::pdf::reader::{
@@ -918,7 +919,7 @@ fn apply_deletions(
     // Each `TJ` array's strings that lose their first or last glyph, by
     // index, for each array: its kerns are zeroed once every string is
     // drained, in one pass however many lost glyphs.
-    let mut edges: BTreeMap<(StreamTarget, usize, usize), Edges> = BTreeMap::new();
+    let mut edges: BTreeMap<OperandAt, Edges> = BTreeMap::new();
     let mut covers: Vec<StringCovers> = Vec::new();
     for (address, cuts) in sites {
         let bytes = string_at(content, address).ok_or_else(|| missing_glyph(address))?;
@@ -927,7 +928,7 @@ fn apply_deletions(
             // Recorded even for a string that lost no end, so one emptied by
             // covers still counts as having drawn a glyph.
             let edge = edges
-                .entry((address.stream, address.op, address.operand))
+                .entry(address.operand_at())
                 .or_default()
                 .entry(k)
                 .or_default();
@@ -942,12 +943,12 @@ fn apply_deletions(
         }
     }
     let mut zeroed = BTreeSet::new();
-    for (&(stream, op, operand), edges) in &edges {
-        if let Some(Object::Array(items)) = content.operations[op].operands.get_mut(operand) {
+    for (&at, edges) in &edges {
+        if let Some(Object::Array(items)) = content.operations[at.op].operands.get_mut(at.operand) {
             zeroed.extend(zero_kerns(items, edges).into_iter().map(|item| Address {
-                stream,
-                op,
-                operand,
+                stream: at.stream,
+                op: at.op,
+                operand: at.operand,
                 item: Some(item),
             }));
         }
@@ -976,7 +977,7 @@ fn put_covers(
     strings.sort_by_key(|string| Reverse(string.address));
     // Each `TJ` array's covered elements, by index, split once every string
     // is known, so the array is rebuilt in one pass.
-    let mut arrays: BTreeMap<(usize, usize), BTreeMap<usize, Vec<Object>>> = BTreeMap::new();
+    let mut arrays: BTreeMap<OperandAt, BTreeMap<usize, Vec<Object>>> = BTreeMap::new();
     let mut shown = Vec::new();
     for StringCovers { address, covers } in strings {
         let operand = content
@@ -990,7 +991,7 @@ fn put_covers(
                     return Err(missing_glyph(&address));
                 };
                 arrays
-                    .entry((address.op, address.operand))
+                    .entry(address.operand_at())
                     .or_default()
                     .insert(k, split(bytes, *format, &covers));
             }
@@ -1003,8 +1004,8 @@ fn put_covers(
             _ => return Err(missing_glyph(&address)),
         }
     }
-    for ((op, operand), mut pieces_at) in arrays {
-        if let Some(Object::Array(items)) = content.operations[op].operands.get_mut(operand) {
+    for (at, mut pieces_at) in arrays {
+        if let Some(Object::Array(items)) = content.operations[at.op].operands.get_mut(at.operand) {
             let mut rebuilt = Vec::with_capacity(items.len() + pieces_at.len());
             for (k, item) in mem::take(items).into_iter().enumerate() {
                 match pieces_at.remove(&k) {

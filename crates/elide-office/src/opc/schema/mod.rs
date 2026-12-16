@@ -64,8 +64,8 @@ macro_rules! ty {
         Type {
             text: $text,
             wildcard: $wildcard,
-            attributes: &[$(($an, $al)),*],
-            children: &[$(Child($cn, $cl, $ct)),*],
+            attributes: &[$(Attribute { namespace: $an, local: $al }),*],
+            children: &[$(Child::new($cn, $cl, $ct)),*],
         }
     };
 }
@@ -104,39 +104,50 @@ pub(crate) struct Type {
     /// Whether the type admits a schema wildcard, whose content is outside the
     /// schema.
     wildcard: bool,
-    /// The attributes it declares, as (namespace index, local name), sorted.
-    attributes: &'static [(u8, &'static str)],
+    /// The attributes it declares, sorted.
+    attributes: &'static [Attribute],
     /// The child elements it allows, sorted.
     children: &'static [Child],
 }
 
-/// An element a type allows: (namespace index, local name, type index).
+/// An attribute a type declares.
 #[derive(Debug)]
-pub(crate) struct Child(u8, &'static str, u16);
+pub(crate) struct Attribute {
+    /// The index of its namespace.
+    namespace: u8,
+    /// Its local name.
+    local: &'static str,
+}
+
+/// An element a type allows.
+#[derive(Debug)]
+pub(crate) struct Child {
+    /// The index of its namespace.
+    namespace: u8,
+    /// Its local name.
+    local: &'static str,
+    /// The index of its type.
+    ty: u16,
+}
 
 impl Child {
-    /// The index of the element's namespace.
-    fn namespace(&self) -> u8 {
-        self.0
-    }
-
-    /// The element's local name.
-    fn local(&self) -> &'static str {
-        self.1
-    }
-
-    /// The index of the element's type.
-    fn ty(&self) -> u16 {
-        self.2
+    /// The element `local` in the namespace indexed `namespace`, of the type
+    /// indexed `ty`.
+    const fn new(namespace: u8, local: &'static str, ty: u16) -> Self {
+        Self {
+            namespace,
+            local,
+            ty,
+        }
     }
 
     /// The type of the element `local` in the namespace indexed `namespace`
     /// among `children`, sorted, if one of them is it.
     fn find(children: &[Self], namespace: u8, local: &str) -> Option<u16> {
         children
-            .binary_search_by(|child| (child.namespace(), child.local()).cmp(&(namespace, local)))
+            .binary_search_by(|child| (child.namespace, child.local).cmp(&(namespace, local)))
             .ok()
-            .map(|at| children[at].ty())
+            .map(|at| children[at].ty)
     }
 }
 
@@ -156,7 +167,9 @@ impl Type {
     /// indexed `namespace`.
     fn declares(&self, namespace: u8, local: &str) -> bool {
         self.attributes
-            .binary_search_by(|(n, l)| (*n, *l).cmp(&(namespace, local)))
+            .binary_search_by(|attribute| {
+                (attribute.namespace, attribute.local).cmp(&(namespace, local))
+            })
             .is_ok()
     }
 
@@ -187,8 +200,7 @@ fn namespace_index(namespace: Option<&str>) -> Option<u8> {
 /// or VML's `o:relid`. A type hangs on the element's parent, so this asks of
 /// every type an element of that name has.
 pub(crate) fn declares_reference(element: Name<'_>, attribute: Name<'_>) -> bool {
-    type Key<'a> = (u8, &'a str, u8, &'a str);
-    static DECLARED: OnceLock<HashSet<Key<'static>>> = OnceLock::new();
+    static DECLARED: OnceLock<HashSet<DeclaredAttribute<'static>>> = OnceLock::new();
     let declared = DECLARED.get_or_init(|| {
         let r = namespace_index(Some(R));
         let o = namespace_index(Some(VML_OFFICE));
@@ -197,12 +209,19 @@ pub(crate) fn declares_reference(element: Name<'_>, attribute: Name<'_>) -> bool
             .flat_map(|ty| ty.children)
             .chain(&ROOTS)
             .flat_map(|child| {
-                let (namespace, local) = (child.namespace(), child.local());
-                ty(child.ty())
+                ty(child.ty)
                     .attributes
                     .iter()
-                    .filter(move |&&(n, l)| Some(n) == r || (Some(n) == o && l == "relid"))
-                    .map(move |&(n, l)| (namespace, local, n, l))
+                    .filter(move |attribute| {
+                        Some(attribute.namespace) == r
+                            || (Some(attribute.namespace) == o && attribute.local == "relid")
+                    })
+                    .map(move |attribute| DeclaredAttribute {
+                        element_namespace: child.namespace,
+                        element: child.local,
+                        attribute_namespace: attribute.namespace,
+                        attribute: attribute.local,
+                    })
             })
             .collect()
     });
@@ -212,12 +231,22 @@ pub(crate) fn declares_reference(element: Name<'_>, attribute: Name<'_>) -> bool
     ) else {
         return false;
     };
-    declared.contains(&(
+    declared.contains(&DeclaredAttribute {
         element_namespace,
-        element.local,
+        element: element.local,
         attribute_namespace,
-        attribute.local,
-    ))
+        attribute: attribute.local,
+    })
+}
+
+/// An attribute an element's type declares, each by the index of its namespace
+/// and its local name.
+#[derive(PartialEq, Eq, Hash)]
+struct DeclaredAttribute<'a> {
+    element_namespace: u8,
+    element: &'a str,
+    attribute_namespace: u8,
+    attribute: &'a str,
 }
 
 /// The root element a part must have.
@@ -740,9 +769,31 @@ impl<'a> Rebuild<'a> {
     }
 }
 
-/// A payload of `a:graphicData`: its namespace index and local name.
+/// A payload of `a:graphicData` or of an extension, as the schemas index it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Payload(u8, &'static str);
+struct Payload {
+    /// The index of the payload element's namespace.
+    namespace: u8,
+    /// The payload element's local name.
+    local: &'static str,
+}
+
+impl Payload {
+    /// Whether the payload is the element `local` in the namespace indexed
+    /// `namespace`.
+    fn is(self, namespace: u8, local: &str) -> bool {
+        self.namespace == namespace && self.local == local
+    }
+}
+
+/// A payload element, by its namespace and local name.
+#[derive(Debug, Clone, Copy)]
+struct PayloadElement {
+    /// Its namespace.
+    namespace: &'static str,
+    /// Its local name.
+    local: &'static str,
+}
 
 /// A payload `a:graphicData` may hold, by the `uri` naming it.
 struct PayloadUri {
@@ -750,10 +801,8 @@ struct PayloadUri {
     area: &'static str,
     /// The payload's name in the URI.
     name: &'static str,
-    /// The payload element's namespace.
-    namespace: &'static str,
-    /// The payload element's local name.
-    local: &'static str,
+    /// The payload element.
+    element: PayloadElement,
 }
 
 impl PayloadUri {
@@ -766,8 +815,7 @@ impl PayloadUri {
         Self {
             area,
             name,
-            namespace,
-            local,
+            element: PayloadElement { namespace, local },
         }
     }
 
@@ -797,14 +845,31 @@ const PAYLOADS: &[PayloadUri] = &[
 /// reference a part the rebuild keeps, a slide's modern comments ([MS-PPTX])
 /// and a SmartArt data model's drawing ([MS-ODRAWXML]). Each is a global
 /// element of the schemas, read as its type there.
-const EXTENSIONS: &[(&str, &str, &str)] = &[
-    ("{6950BFC3-D8DA-4A85-94F7-54DA5524770B}", P188, "commentRel"),
-    (
+const EXTENSIONS: &[ExtensionUri] = &[
+    ExtensionUri::new("{6950BFC3-D8DA-4A85-94F7-54DA5524770B}", P188, "commentRel"),
+    ExtensionUri::new(
         "http://schemas.microsoft.com/office/drawing/2008/diagram",
         DSP,
         "dataModelExt",
     ),
 ];
+
+/// A payload an extension may hold, by the `uri` naming it.
+struct ExtensionUri {
+    /// The URI.
+    uri: &'static str,
+    /// The payload element.
+    element: PayloadElement,
+}
+
+impl ExtensionUri {
+    const fn new(uri: &'static str, namespace: &'static str, local: &'static str) -> Self {
+        Self {
+            uri,
+            element: PayloadElement { namespace, local },
+        }
+    }
+}
 
 /// The payload the `uri` of the `a:graphicData` `e` names, transitional or
 /// strict, or `None` for one this rebuild does not keep.
@@ -813,7 +878,7 @@ fn graphic_payload(e: &BytesStart<'_>) -> Result<Option<Payload>> {
         PAYLOADS
             .iter()
             .find(|payload| payload.named_by(uri))
-            .map(|payload| (payload.namespace, payload.local))
+            .map(|payload| payload.element)
     })
 }
 
@@ -823,8 +888,8 @@ fn extension_payload(e: &BytesStart<'_>) -> Result<Option<Payload>> {
     named_payload(e, |uri| {
         EXTENSIONS
             .iter()
-            .find(|&&(named, ..)| named == uri)
-            .map(|&(_, namespace, local)| (namespace, local))
+            .find(|extension| extension.uri == uri)
+            .map(|extension| extension.element)
     })
 }
 
@@ -832,7 +897,7 @@ fn extension_payload(e: &BytesStart<'_>) -> Result<Option<Payload>> {
 /// `uri` or `select` finds none.
 fn named_payload(
     e: &BytesStart<'_>,
-    select: impl FnOnce(&str) -> Option<(&'static str, &'static str)>,
+    select: impl FnOnce(&str) -> Option<PayloadElement>,
 ) -> Result<Option<Payload>> {
     let uri = e.try_get_attribute("uri").map_err(malformed_xml)?;
     let Some(uri) = uri else {
@@ -840,8 +905,11 @@ fn named_payload(
     };
     // A reference in the value stands for the character it names.
     let uri = attribute_value(&uri.value)?;
-    Ok(select(&uri).and_then(|(namespace, local)| {
-        namespace_index(Some(namespace)).map(|index| Payload(index, local))
+    Ok(select(&uri).and_then(|element| {
+        namespace_index(Some(element.namespace)).map(|namespace| Payload {
+            namespace,
+            local: element.local,
+        })
     }))
 }
 
@@ -919,16 +987,12 @@ fn decide(
     };
     let ty = match scope {
         Scope::Typed(parent) => ty(parent).child(index, local),
-        Scope::Graphic(parent, Some(Payload(namespace, name)))
-            if (namespace, name) == (index, local) =>
-        {
+        Scope::Graphic(parent, Some(payload)) if payload.is(index, local) => {
             ty(parent).child(index, local)
         }
         Scope::Graphic(..) => None,
         // An extension holds the global element its `uri` names.
-        Scope::Extension(Payload(namespace, name)) if (namespace, name) == (index, local) => {
-            root_type(index, local)
-        }
+        Scope::Extension(payload) if payload.is(index, local) => root_type(index, local),
         Scope::Extension(_) => None,
         // A VML drawing holds the global VML shapes.
         Scope::Vml if namespace.is_some_and(|namespace| VML_SHAPES.contains(&namespace)) => {

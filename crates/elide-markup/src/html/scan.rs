@@ -188,7 +188,16 @@ pub(super) fn most_attributes(source: &str, limit: usize) -> Option<usize> {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Located {
     pub(super) name: Range<usize>,
-    pub(super) attributes: Vec<(Range<usize>, Option<Range<usize>>)>,
+    pub(super) attributes: Vec<LocatedAttribute>,
+}
+
+/// Where an attribute of a located tag is in the source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct LocatedAttribute {
+    /// Its name.
+    pub(super) name: Range<usize>,
+    /// Its value, `None` for a bare attribute.
+    pub(super) value: Option<Range<usize>>,
 }
 
 /// The start tag `name` at the first `<` of `source` in `within`, read to its
@@ -213,21 +222,30 @@ pub(super) fn locate(source: &str, within: Range<usize>, name: &str) -> Option<L
         let step = step(state, byte);
         let last = located.attributes.last_mut();
         match (step, last) {
-            (Step::Attribute, _) => located.attributes.push((at..at + 1, None)),
-            (Step::To(State::Name), Some((name, _))) if state == State::Name => name.end = at + 1,
-            (Step::Value(read), Some((_, value))) => {
-                *value = Some(if read == State::Unquoted {
+            (Step::Attribute, _) => located.attributes.push(LocatedAttribute {
+                name: at..at + 1,
+                value: None,
+            }),
+            (Step::To(State::Name), Some(attribute)) if state == State::Name => {
+                attribute.name.end = at + 1;
+            }
+            (Step::Value(read), Some(attribute)) => {
+                attribute.value = Some(if read == State::Unquoted {
                     at..at + 1
                 } else {
                     at + 1..at + 1
                 });
             }
-            (Step::To(read), Some((_, Some(value))))
-                if read == state
-                    && matches!(
-                        read,
-                        State::DoubleQuoted | State::SingleQuoted | State::Unquoted
-                    ) =>
+            (
+                Step::To(read),
+                Some(LocatedAttribute {
+                    value: Some(value), ..
+                }),
+            ) if read == state
+                && matches!(
+                    read,
+                    State::DoubleQuoted | State::SingleQuoted | State::Unquoted
+                ) =>
             {
                 value.end = at + 1;
             }
@@ -263,7 +281,10 @@ mod tests {
         let read: Vec<_> = located
             .attributes
             .iter()
-            .map(|(name, value)| (&source[name.clone()], value.clone().map(|v| &source[v])))
+            .map(|attribute| {
+                let value = attribute.value.clone().map(|v| &source[v]);
+                (&source[attribute.name.clone()], value)
+            })
             .collect();
         assert_eq!(
             read,

@@ -538,7 +538,7 @@ mod tests {
     }
 
     #[test]
-    fn all_lists_every_class_at_its_index() {
+    fn all_lists_every_kind_at_its_index() {
         for (index, kind) in ContentKind::ALL.into_iter().enumerate() {
             assert_eq!(kind.index(), index);
         }
@@ -558,7 +558,7 @@ mod tests {
     }
 
     #[test]
-    fn a_class_entry_wins_over_the_default() {
+    fn a_kind_entry_wins_over_the_default() {
         let policy = HiddenContentPolicy::default()
             .with_default(ContentDisposition::Scan)
             .with_kind(ContentKind::Transport, ContentDisposition::Flag);
@@ -574,7 +574,7 @@ mod tests {
 
     #[test]
     #[should_panic(expected = "visible content is always scanned")]
-    fn a_visible_class_is_not_configurable() {
+    fn a_visible_kind_is_not_configurable() {
         let _ =
             HiddenContentPolicy::default().with_kind(ContentKind::Body, ContentDisposition::Flag);
     }

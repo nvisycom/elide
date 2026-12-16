@@ -331,7 +331,7 @@ fn every_kept_content_type_names_a_root_the_schema_defines() {
         let index = namespace_index(Some(namespace)).expect(content_type);
         assert!(
             ROOTS
-                .binary_search_by(|Child(n, l, _)| (*n, *l).cmp(&(index, local)))
+                .binary_search_by(|child| (child.namespace, child.local).cmp(&(index, local)))
                 .is_ok(),
             "{content_type}: {local}"
         );
