@@ -76,8 +76,7 @@ schemars = { workspace = true, features = [], optional = true }
 elide-core = { workspace = true, features = ["test-util", "mocks"] }
 elide-codec = { workspace = true, features = ["serde", "mocks"] }
 elide-format = { workspace = true, features = ["serde", "png", "jpeg"] }
-elide-image = { workspace = true, features = ["test-util"] }
-# The image pipeline test covers frames with `Cover`.
+elide-image = { workspace = true, features = ["test-util", "jpeg", "exif"] }
 elide-redaction = { workspace = true, features = ["image"] }
 
 # (De)serialization

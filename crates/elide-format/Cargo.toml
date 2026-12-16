@@ -96,7 +96,7 @@ infer = { workspace = true, features = [], optional = true }
 [dev-dependencies]
 # Internal crates
 elide-codec = { workspace = true, features = ["mocks"] }
-elide-image = { workspace = true, features = ["test-util"] }
+elide-image = { workspace = true, features = ["test-util", "png", "jpeg", "exif"] }
 elide-plain = { workspace = true, features = ["txt"] }
 
 # Async runtime & parallelism

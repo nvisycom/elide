@@ -50,10 +50,12 @@ exif = ["dep:exifkit"]
 ## (`png`/`jpeg`/`tiff`) to register a pixel format.
 codec = ["dep:elide-codec", "elide-codec/extract", "exif"]
 
-## Expose `test_util`: build small in-memory image fixtures (a JPEG carrying a
-## GPS EXIF tag) and inspect them, so a downstream crate can exercise the EXIF
-## path without depending on `image`/`exifkit` itself. Implies `exif`.
-test-util = ["exif", "jpeg", "png"]
+## Expose `test_util`: build small in-memory image fixtures (a PNG, a JPEG
+## carrying a GPS EXIF tag) and inspect them, so a downstream crate can exercise
+## an image handler or the EXIF path without depending on `image` or `exifkit`
+## itself. Each fixture is present when its format is enabled, its EXIF with
+## `exif`; it enables none of them.
+test-util = []
 
 ## Derive `serde::{Serialize, Deserialize}` on the image modality's types, so a
 ## caller can ship them across a boundary. Implies the same on elide-core's

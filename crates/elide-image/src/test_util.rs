@@ -4,13 +4,36 @@
 //! real EXIF, and a way to check whether a tag survived a round-trip, without
 //! taking a direct dependency on `image` or `exifkit`. These helpers build and
 //! inspect such fixtures so the test stays in this crate's vocabulary.
+//!
+//! Each fixture is present when the features it needs are: an image of a
+//! format with that format's feature, its EXIF with `exif`.
 
+#[cfg(any(
+    feature = "png",
+    all(feature = "exif", any(feature = "jpeg", feature = "tiff"))
+))]
 use std::io::Cursor;
 
 use bytes::Bytes;
-use exifkit::tag::{self, Tag, TagOf};
+#[cfg(feature = "exif")]
+use exifkit::ExifReader;
+#[cfg(all(
+    feature = "exif",
+    any(feature = "jpeg", feature = "png", feature = "tiff")
+))]
+use exifkit::tag;
+#[cfg(feature = "exif")]
+use exifkit::tag::{Tag, TagOf};
+#[cfg(all(
+    feature = "exif",
+    any(feature = "jpeg", feature = "png", feature = "tiff")
+))]
 use exifkit::value::Rational;
-use exifkit::{Exif, ExifReader, ExifWriter};
+#[cfg(all(
+    feature = "exif",
+    any(feature = "jpeg", feature = "png", feature = "tiff")
+))]
+use exifkit::{Exif, ExifWriter};
 use image::GenericImageView;
 
 use crate::ImageBuffer;
@@ -37,6 +60,7 @@ pub fn image_data(bytes: impl Into<Bytes>, format: ImageFormat) -> ImageData {
 /// For a test that needs *some* valid image payload but does not care about its
 /// pixels (it exercises the OCR artifact or an empty-recognition path, not the
 /// image itself).
+#[cfg(feature = "png")]
 #[must_use]
 pub fn blank_image_data() -> ImageData {
     image_data(png(1, 1), ImageFormat::Png)
@@ -47,6 +71,7 @@ pub fn blank_image_data() -> ImageData {
 /// For a downstream test that needs a real, decodable image of a *known size*
 /// (e.g. to check a normalized box scales to the right pixels) without taking a
 /// direct dependency on the `image` crate.
+#[cfg(feature = "png")]
 #[must_use]
 pub fn png(width: u32, height: u32) -> Bytes {
     Bytes::from(solid(width, height, image::ImageFormat::Png))
@@ -57,12 +82,14 @@ pub fn png(width: u32, height: u32) -> Bytes {
 /// The smallest fixture that exercises the full metadata path: a real JPEG a
 /// codec decodes, with one privacy-relevant tag a recognizer surfaces and a
 /// strip removes.
+#[cfg(all(feature = "jpeg", feature = "exif"))]
 #[must_use]
 pub fn jpeg_with_gps() -> Bytes {
     jpeg_with_tags(true, &[])
 }
 
 /// A tiny solid-colour JPEG whose EXIF `ImageDescription` is `description`.
+#[cfg(all(feature = "jpeg", feature = "exif"))]
 #[must_use]
 pub fn jpeg_with_description(description: &str) -> Bytes {
     jpeg_with_tags(false, &[("ImageDescription", description)])
@@ -76,6 +103,7 @@ pub fn jpeg_with_description(description: &str) -> Bytes {
 /// # Panics
 ///
 /// Panics on a tag name other than those four.
+#[cfg(all(feature = "jpeg", feature = "exif"))]
 #[must_use]
 pub fn jpeg_with_tags(gps: bool, tags: &[(&str, &str)]) -> Bytes {
     let bytes = solid(4, 4, image::ImageFormat::Jpeg);
@@ -91,6 +119,7 @@ pub fn jpeg_with_tags(gps: bool, tags: &[(&str, &str)]) -> Bytes {
 }
 
 /// A small JPEG whose EXIF carries an artist and a JPEG thumbnail.
+#[cfg(all(feature = "jpeg", feature = "exif"))]
 #[must_use]
 pub fn jpeg_with_thumbnail() -> Bytes {
     let bytes = solid(4, 4, image::ImageFormat::Jpeg);
@@ -102,6 +131,7 @@ pub fn jpeg_with_thumbnail() -> Bytes {
 }
 
 /// The EXIF `ImageDescription` that `jpeg` carries, if any, for assertions.
+#[cfg(feature = "exif")]
 #[must_use]
 pub fn description(jpeg: &[u8]) -> Option<String> {
     text_tag(jpeg, "ImageDescription")
@@ -114,6 +144,7 @@ pub fn description(jpeg: &[u8]) -> Option<String> {
 /// # Panics
 ///
 /// Panics on a tag name [`jpeg_with_tags`] does not take.
+#[cfg(feature = "exif")]
 #[must_use]
 pub fn text_tag(jpeg: &[u8], name: &str) -> Option<String> {
     let tag = text_tag_named(name);
@@ -132,6 +163,10 @@ pub fn pixel(bytes: &[u8], x: u32, y: u32) -> Option<[u8; 4]> {
 }
 
 /// A `width`x`height` solid-colour image encoded as `format`, no metadata.
+#[cfg(any(
+    feature = "png",
+    all(feature = "exif", any(feature = "jpeg", feature = "tiff"))
+))]
 fn solid(width: u32, height: u32, format: image::ImageFormat) -> Vec<u8> {
     let mut bytes = Vec::new();
     let image = image::RgbImage::from_pixel(width, height, image::Rgb([200, 30, 30]));
@@ -142,6 +177,10 @@ fn solid(width: u32, height: u32, format: image::ImageFormat) -> Vec<u8> {
 }
 
 /// Set the GPS latitude the GPS fixtures carry: 51° 0' 0".
+#[cfg(all(
+    feature = "exif",
+    any(feature = "jpeg", feature = "png", feature = "tiff")
+))]
 fn set_gps_latitude(exif: &mut Exif) {
     let degrees = [
         Rational::new(51, 1),
@@ -153,6 +192,7 @@ fn set_gps_latitude(exif: &mut Exif) {
 }
 
 /// The EXIF text tag named `name`.
+#[cfg(feature = "exif")]
 fn text_tag_named(name: &str) -> Tag {
     match name {
         "Artist" => Tag::ARTIST,
@@ -164,6 +204,10 @@ fn text_tag_named(name: &str) -> Tag {
 }
 
 /// `container` with `exif` written into it.
+#[cfg(all(
+    feature = "exif",
+    any(feature = "jpeg", feature = "png", feature = "tiff")
+))]
 fn write(exif: &Exif, container: &[u8]) -> Vec<u8> {
     ExifWriter::new()
         .write(exif, container)
@@ -175,6 +219,7 @@ fn write(exif: &Exif, container: &[u8]) -> Vec<u8> {
 /// The TIFF counterpart of [`jpeg_with_gps`]: TIFF is EXIF's native container
 /// (the metadata is the file's own IFD structure), so this exercises the
 /// EXIF-as-IFD path rather than JPEG's embedded APP1 segment.
+#[cfg(all(feature = "tiff", feature = "exif"))]
 #[must_use]
 pub fn tiff_with_gps() -> Bytes {
     let bytes = solid(4, 4, image::ImageFormat::Tiff);
@@ -191,6 +236,7 @@ pub fn tiff_with_gps() -> Bytes {
 ///
 /// The PNG counterpart of [`jpeg_with_gps`]: PNG stores EXIF in a separate
 /// `eXIf` chunk, so, like JPEG, the metadata layers onto the encoded pixels.
+#[cfg(all(feature = "png", feature = "exif"))]
 #[must_use]
 pub fn png_with_gps() -> Bytes {
     let bytes = solid(4, 4, image::ImageFormat::Png);
@@ -200,24 +246,28 @@ pub fn png_with_gps() -> Bytes {
 }
 
 /// Whether `jpeg` bytes still carry a GPS latitude tag, to assert a strip.
+#[cfg(feature = "exif")]
 #[must_use]
 pub fn has_gps(jpeg: &[u8]) -> bool {
     has_gps_latitude(jpeg)
 }
 
 /// Whether `png` bytes still carry a GPS latitude tag, to assert a strip.
+#[cfg(feature = "exif")]
 #[must_use]
 pub fn has_gps_png(png: &[u8]) -> bool {
     has_gps_latitude(png)
 }
 
 /// Whether `tiff` bytes still carry a GPS latitude tag, to assert a strip.
+#[cfg(feature = "exif")]
 #[must_use]
 pub fn has_gps_tiff(tiff: &[u8]) -> bool {
     has_gps_latitude(tiff)
 }
 
 /// Whether the image `bytes` carry a GPS latitude tag.
+#[cfg(feature = "exif")]
 fn has_gps_latitude(bytes: &[u8]) -> bool {
     ExifReader::new()
         .read(bytes)
