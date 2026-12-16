@@ -19,7 +19,7 @@
 
 use std::collections::BTreeMap;
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::{Error, Result};
 use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Object, ObjectId};
@@ -403,7 +403,7 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
             other => Some(other),
         };
         if is_sequence && tag == b"OC" && properties.is_some_and(|p| builder.layers.is_hidden(p)) {
-            builder.record(ContentClass::Undisplayed);
+            builder.record(ContentKind::Undisplayed);
             self.push(Marked::Hiding);
             return;
         }
@@ -411,7 +411,7 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
             .and_then(|p| builder.source.resolve_dict(p))
             .is_some_and(|p| ALTERNATE_TEXT_KEYS.iter().any(|k| p.get(k).is_ok()))
         {
-            builder.record(ContentClass::AltText);
+            builder.record(ContentKind::AltText);
         }
         let tag = Object::Name(tag.clone());
         if is_sequence {
@@ -426,7 +426,7 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
     /// unreadable; a line move or spacing it carries is kept, so the text after
     /// it stays where it was.
     fn unreadable_text(&mut self, operation: &Operation) {
-        self.builder.record(ContentClass::Unreadable);
+        self.builder.record(ContentKind::Unreadable);
         self.text_state(operation);
     }
 
@@ -531,7 +531,7 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
         };
         let id = value.as_reference().ok();
         if builder.layers.hides(&xobject.dict) {
-            builder.record(ContentClass::Undisplayed);
+            builder.record(ContentKind::Undisplayed);
             builder.cut.extend(id);
             return Ok(());
         }
@@ -539,7 +539,7 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
             Some(b"Form") => Kind::Form,
             Some(b"Image") => Kind::Image,
             Some(b"PS") => {
-                builder.record(ContentClass::Script);
+                builder.record(ContentKind::Script);
                 builder.cut.extend(id);
                 return Ok(());
             }

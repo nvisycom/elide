@@ -2,7 +2,7 @@
 //!
 //! [`Report`]: super::Report
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::entity::Entity;
 use elide_core::modality::Modality;
 use uuid::Uuid;
@@ -14,20 +14,20 @@ use uuid::Uuid;
 /// [`Parts::get`]: super::Parts::get
 #[derive(Debug, Clone, Copy)]
 pub struct Part<'r, M: Modality> {
-    class: ContentClass,
+    kind: ContentKind,
     entities: &'r [Entity<M>],
 }
 
 impl<'r, M: Modality> Part<'r, M> {
-    pub(crate) fn new(class: ContentClass, entities: &'r [Entity<M>]) -> Self {
-        Self { class, entities }
+    pub(crate) fn new(kind: ContentKind, entities: &'r [Entity<M>]) -> Self {
+        Self { kind, entities }
     }
 
     /// What the part holds: the body, or hidden content its format kept (a
     /// document's properties, its comments).
     #[must_use]
-    pub fn class(&self) -> ContentClass {
-        self.class
+    pub fn kind(&self) -> ContentKind {
+        self.kind
     }
 
     /// Every entity of the part, suppressed or not.

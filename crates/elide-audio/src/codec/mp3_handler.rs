@@ -14,7 +14,7 @@ impl_audio_handler! {
 #[cfg(test)]
 mod tests {
     use elide_codec::conformance;
-    use elide_core::content::{ContentClass, HiddenContentPolicy};
+    use elide_core::content::{ContentKind, HiddenContentPolicy};
     use elide_core::entity::{LabelRef, builtins};
     use elide_core::modality::text::TextReplacement;
     use elide_core::modality::{ChunkReader as _, DataWriter as _};
@@ -81,7 +81,7 @@ mod tests {
         let mut doc = decode(&format(), tagged(), &HiddenContentPolicy::default())
             .await
             .expect("decode");
-        assert_eq!(stripped(&doc), [(ContentClass::Properties, 3)]);
+        assert_eq!(stripped(&doc), [(ContentKind::Properties, 3)]);
         assert!(tags(&mut doc).is_none());
         let out = doc.encode().expect("encode");
         assert!(!contains(out.as_bytes(), b"Jane R"));
@@ -92,8 +92,8 @@ mod tests {
     async fn text_frames_are_surfaced_when_properties_are_kept() {
         let mut doc = decode(&format(), tagged(), &keep()).await.expect("decode");
         // The picture cannot be surfaced, so it is stripped.
-        assert_eq!(stripped(&doc), [(ContentClass::Properties, 1)]);
-        assert_eq!(tags(&mut doc), Some((ContentClass::Properties, segments())));
+        assert_eq!(stripped(&doc), [(ContentKind::Properties, 1)]);
+        assert_eq!(tags(&mut doc), Some((ContentKind::Properties, segments())));
 
         let out = doc.encode().expect("encode");
         assert!(!contains(out.as_bytes(), b"image/png"));
@@ -101,7 +101,7 @@ mod tests {
         assert!(stripped(&again).is_empty());
         assert_eq!(
             tags(&mut again),
-            Some((ContentClass::Properties, segments()))
+            Some((ContentKind::Properties, segments()))
         );
     }
 
@@ -199,7 +199,7 @@ mod tests {
             .await
             .expect("decode");
         // The size has no place in v2.4, so it is stripped at decode.
-        assert_eq!(stripped(&doc), [(ContentClass::Properties, 1)]);
+        assert_eq!(stripped(&doc), [(ContentKind::Properties, 1)]);
         let date = Some(LabelRef::from(&*builtins::DATE_TIME));
         let expected = vec![
             (
@@ -263,7 +263,7 @@ mod tests {
         ];
         let bytes = behind_tag(2, &frames.concat(), &test_util::mp3_tone(1));
         let mut doc = decode(&format(), bytes, &keep()).await.expect("decode");
-        assert_eq!(stripped(&doc), [(ContentClass::Properties, 1)]);
+        assert_eq!(stripped(&doc), [(ContentKind::Properties, 1)]);
         let content = Some(LabelRef::from(&*builtins::COMMUNICATIONS_CONTENT));
         let expected = vec![
             (

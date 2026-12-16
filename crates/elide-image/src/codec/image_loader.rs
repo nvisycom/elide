@@ -3,7 +3,7 @@
 use elide_codec::content::ContentData;
 use elide_codec::{Decoded, DocumentLoader, FormatId, StrippedContent};
 use elide_core::Result;
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 
 use super::JPEG_FORMAT_ID;
 use super::image_document::ImageDocument;
@@ -21,12 +21,12 @@ use crate::{ImageBuffer, StrippedMetadata};
 /// The policy is applied here, before any part exists: the source container
 /// is reduced to what renders the image and what the kept streams surface.
 /// Everything else (the EXIF tags no field reads, XMP, IPTC, comments, text
-/// chunks, every other preview) is removed and recorded, under the class it
+/// chunks, every other preview) is removed and recorded, under the kind it
 /// is. A kept thumbnail's own metadata is removed whatever the policy keeps,
 /// and recorded the same way.
 ///
-/// [`Properties`]: ContentClass::Properties
-/// [`Thumbnail`]: ContentClass::Thumbnail
+/// [`Properties`]: ContentKind::Properties
+/// [`Thumbnail`]: ContentKind::Thumbnail
 pub struct ImageDocumentLoader {
     format_id: FormatId,
     format: ImageFormat,
@@ -48,8 +48,8 @@ impl ImageDocumentLoader {
         // The registry routed to this loader for its one format; decode the
         // bytes as exactly that, no re-detection.
         let mut buffer = ImageBuffer::from_bytes(content.into_bytes(), self.format)?;
-        let fields = policy.keeps(ContentClass::Properties);
-        let keeps_thumbnail = policy.keeps(ContentClass::Thumbnail);
+        let fields = policy.keeps(ContentKind::Properties);
+        let keeps_thumbnail = policy.keeps(ContentKind::Thumbnail);
         // A kept thumbnail is surfaced only when it opens as a JPEG of its own
         // whose metadata strips; one that does not goes with the other
         // previews, and never fails the image. Stripped, it is the thumbnail
@@ -73,12 +73,12 @@ impl ImageDocumentLoader {
             PixelStream::new(
                 thumbnail,
                 FormatId::new(JPEG_FORMAT_ID),
-                ContentClass::Thumbnail,
+                ContentKind::Thumbnail,
             )
         });
         let properties = fields.then(|| PropertiesStream::new(exif.as_ref(), self.format_id));
         let document = ImageDocument {
-            pixels: PixelStream::new(buffer, self.format_id, ContentClass::Body),
+            pixels: PixelStream::new(buffer, self.format_id, ContentKind::Body),
             properties,
             thumbnail,
         };
@@ -108,8 +108,8 @@ fn open_thumbnail(jpeg: &[u8]) -> Option<(ImageBuffer, StrippedMetadata)> {
 
 /// Record what a metadata strip `removed` in `stripped`.
 fn record(stripped: &mut StrippedContent, removed: StrippedMetadata) {
-    stripped.record(ContentClass::Properties, None, removed.properties);
-    stripped.record(ContentClass::Thumbnail, None, removed.thumbnails);
+    stripped.record(ContentKind::Properties, None, removed.properties);
+    stripped.record(ContentKind::Thumbnail, None, removed.thumbnails);
 }
 
 // `test-util` provides the sample data below and implies `exif`, `jpeg`, and `png`,
@@ -144,7 +144,7 @@ mod tests {
         ))
     }
 
-    /// The default policy: every hidden class stripped.
+    /// The default policy: every hidden kind stripped.
     fn strip_all() -> HiddenContentPolicy {
         HiddenContentPolicy::default()
     }
@@ -189,11 +189,11 @@ mod tests {
             .collect()
     }
 
-    /// How many items of `class` the decode recorded as stripped.
-    fn stripped(doc: &Document, class: ContentClass) -> usize {
+    /// How many items of `kind` the decode recorded as stripped.
+    fn stripped(doc: &Document, kind: ContentKind) -> usize {
         doc.stripped()
             .iter()
-            .filter(|entry| entry.class == class)
+            .filter(|entry| entry.kind == kind)
             .map(|entry| entry.count)
             .sum()
     }
@@ -250,30 +250,30 @@ mod tests {
     /// `keep`, for the output check alone.
     fn checking(keep: Keep) -> ImageDocument {
         let format_id = jpeg_format().id();
-        let pixels = |class| {
+        let pixels = |kind| {
             let buffer = ImageBuffer::open(&bare_jpeg(), ImageFormat::Jpeg).unwrap();
-            PixelStream::new(buffer, format_id, class)
+            PixelStream::new(buffer, format_id, kind)
         };
         ImageDocument {
-            pixels: pixels(ContentClass::Body),
+            pixels: pixels(ContentKind::Body),
             properties: keep.fields.then(|| PropertiesStream::new(None, format_id)),
-            thumbnail: keep.thumbnail.then(|| pixels(ContentClass::Thumbnail)),
+            thumbnail: keep.thumbnail.then(|| pixels(ContentKind::Thumbnail)),
         }
     }
 
     #[test]
     fn every_format_declares_what_it_surfaces() {
         let both = [
-            ContentClass::Body,
-            ContentClass::Properties,
-            ContentClass::Thumbnail,
+            ContentKind::Body,
+            ContentKind::Properties,
+            ContentKind::Thumbnail,
         ];
         assert_eq!(jpeg_format().surfaces(), both);
         assert_eq!(png_format().surfaces(), both);
         #[cfg(feature = "tiff")]
         assert_eq!(
             crate::codec::tiff_format().surfaces(),
-            [ContentClass::Body, ContentClass::Properties]
+            [ContentKind::Body, ContentKind::Properties]
         );
     }
 
@@ -288,7 +288,7 @@ mod tests {
         assert_eq!(chunks.len(), 1);
         let dims = chunks[0].data.dimensions();
         assert_eq!((dims.width, dims.height), (4, 4));
-        assert_eq!(stream.class(), ContentClass::Body);
+        assert_eq!(stream.kind(), ContentKind::Body);
     }
 
     #[tokio::test]
@@ -320,24 +320,24 @@ mod tests {
         let mut doc = decode(&strip_all(), test_util::png_with_gps()).await;
         assert_eq!(stream_ids(&mut doc), ["pixels"]);
         assert!(doc.changed_at_decode());
-        assert!(stripped(&doc, ContentClass::Properties) > 0);
+        assert!(stripped(&doc, ContentKind::Properties) > 0);
         let out = doc.encode().unwrap();
         assert!(!test_util::has_gps_png(out.as_bytes()), "GPS survived");
     }
 
-    /// Kept, the properties are a stream of their class, a segment per field
+    /// Kept, the properties are a stream of their kind, a segment per field
     /// named by its key and labelled with what it is.
     #[tokio::test]
     async fn kept_properties_are_a_segment_per_labelled_field() {
         let jpeg = test_util::jpeg_with_tags(true, &[("Artist", "Jane Roe")]);
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Properties]),
+            &HiddenContentPolicy::scanning([ContentKind::Properties]),
             jpeg,
         )
         .await;
         assert_eq!(stream_ids(&mut doc), ["pixels", EXIF_PART_ID]);
-        assert_eq!(stripped(&doc, ContentClass::Properties), 0);
-        assert_eq!(properties(&mut doc).class(), ContentClass::Properties);
+        assert_eq!(stripped(&doc, ContentKind::Properties), 0);
+        assert_eq!(properties(&mut doc).kind(), ContentKind::Properties);
 
         let gps = segment(&mut doc, "GPSLatitude");
         assert_eq!(
@@ -347,8 +347,8 @@ mod tests {
         let artist = segment(&mut doc, "Artist");
         assert_eq!(artist.data.text, "Jane Roe");
         assert_eq!(artist.label, Some(LabelRef::from(&*builtins::PERSON_NAME)));
-        // The class is the stream's: no segment says otherwise.
-        assert_eq!(artist.class, None);
+        // The kind is the stream's: no segment says otherwise.
+        assert_eq!(artist.kind, None);
     }
 
     /// The pixel and properties streams encode as one image carrying both
@@ -356,7 +356,7 @@ mod tests {
     #[tokio::test]
     async fn a_pixel_redaction_and_a_field_removal_land_in_one_image() {
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Properties]),
+            &HiddenContentPolicy::scanning([ContentKind::Properties]),
             test_util::jpeg_with_gps(),
         )
         .await;
@@ -384,7 +384,7 @@ mod tests {
             ],
         );
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Properties]),
+            &HiddenContentPolicy::scanning([ContentKind::Properties]),
             jpeg,
         )
         .await;
@@ -406,7 +406,7 @@ mod tests {
         // Decoded again, the removed fields have no segment, and the others
         // keep their ids.
         let mut again = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Properties]),
+            &HiddenContentPolicy::scanning([ContentKind::Properties]),
             out.to_bytes(),
         )
         .await;
@@ -423,7 +423,7 @@ mod tests {
     #[tokio::test]
     async fn a_kept_field_nothing_redacts_stays() {
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Properties]),
+            &HiddenContentPolicy::scanning([ContentKind::Properties]),
             test_util::png_with_gps(),
         )
         .await;
@@ -455,25 +455,25 @@ mod tests {
     async fn the_default_policy_strips_and_records_the_thumbnail() {
         let mut doc = decode(&strip_all(), test_util::jpeg_with_thumbnail()).await;
         assert_eq!(stream_ids(&mut doc), ["pixels"]);
-        assert_eq!(stripped(&doc, ContentClass::Thumbnail), 1);
+        assert_eq!(stripped(&doc, ContentKind::Thumbnail), 1);
         let out = doc.encode().unwrap();
         assert_eq!(thumbnail_of(out.as_bytes()), None);
     }
 
-    /// Kept, the thumbnail is an image stream of its class, and the output
+    /// Kept, the thumbnail is an image stream of its kind, and the output
     /// carries it, with the properties stripped.
     #[tokio::test]
     async fn a_kept_thumbnail_is_an_image_stream() {
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Thumbnail]),
+            &HiddenContentPolicy::scanning([ContentKind::Thumbnail]),
             thumbnailed(bare_jpeg()),
         )
         .await;
         assert_eq!(stream_ids(&mut doc), ["pixels", THUMBNAIL_PART_ID]);
-        assert_eq!(stripped(&doc, ContentClass::Thumbnail), 0);
-        assert!(stripped(&doc, ContentClass::Properties) > 0);
+        assert_eq!(stripped(&doc, ContentKind::Thumbnail), 0);
+        assert!(stripped(&doc, ContentKind::Properties) > 0);
         let stream = thumbnail(&mut doc);
-        assert_eq!(stream.class(), ContentClass::Thumbnail);
+        assert_eq!(stream.kind(), ContentKind::Thumbnail);
         let chunks = stream.chunks().unwrap();
         let dims = chunks[0].data.dimensions();
         assert_eq!((dims.width, dims.height), (2, 2));
@@ -522,7 +522,7 @@ mod tests {
         exif.set_thumbnail(Some(red_corner(8)));
         let jpeg = ExifWriter::new().write(&exif, &red_corner(32)).unwrap();
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Thumbnail]),
+            &HiddenContentPolicy::scanning([ContentKind::Thumbnail]),
             jpeg,
         )
         .await;
@@ -556,7 +556,7 @@ mod tests {
         exif.set_thumbnail(Some(red_corner(8)));
         let jpeg = ExifWriter::new().write(&exif, &red_corner(32)).unwrap();
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Thumbnail]),
+            &HiddenContentPolicy::scanning([ContentKind::Thumbnail]),
             jpeg,
         )
         .await;
@@ -582,7 +582,7 @@ mod tests {
     #[tokio::test]
     async fn a_thumbnail_redaction_lands_in_the_image() {
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Thumbnail]),
+            &HiddenContentPolicy::scanning([ContentKind::Thumbnail]),
             test_util::jpeg_with_thumbnail(),
         )
         .await;
@@ -610,7 +610,7 @@ mod tests {
         exif.set_thumbnail(Some(preview));
         let jpeg = ExifWriter::new().write(&exif, &red_corner(32)).unwrap();
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Thumbnail]),
+            &HiddenContentPolicy::scanning([ContentKind::Thumbnail]),
             jpeg,
         )
         .await;
@@ -637,7 +637,7 @@ mod tests {
     #[tokio::test]
     async fn an_unredacted_image_with_a_kept_thumbnail_is_not_rewritten() {
         let policy =
-            jpeg_format().resolve(&HiddenContentPolicy::scanning([ContentClass::Thumbnail]));
+            jpeg_format().resolve(&HiddenContentPolicy::scanning([ContentKind::Thumbnail]));
         let loader = ImageDocumentLoader::new(jpeg_format().id(), ImageFormat::Jpeg);
         let content = ContentData::new(Bytes::from(thumbnailed(jpeg_with(set_gps))));
         let (doc, _) = loader.document(content, &policy).unwrap();
@@ -662,7 +662,7 @@ mod tests {
     async fn a_kept_thumbnail_loses_its_own_metadata() {
         let jpeg = thumbnailed(jpeg_with(set_gps));
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Thumbnail]),
+            &HiddenContentPolicy::scanning([ContentKind::Thumbnail]),
             jpeg,
         )
         .await;
@@ -681,12 +681,12 @@ mod tests {
     async fn an_undecodable_thumbnail_is_stripped_when_kept() {
         let jpeg = thumbnailed(b"\xFF\xD8 not a picture of Jane \xFF\xD9".to_vec());
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Thumbnail]),
+            &HiddenContentPolicy::scanning([ContentKind::Thumbnail]),
             jpeg,
         )
         .await;
         assert_eq!(stream_ids(&mut doc), ["pixels"]);
-        assert_eq!(stripped(&doc, ContentClass::Thumbnail), 1);
+        assert_eq!(stripped(&doc, ContentKind::Thumbnail), 1);
         let out = doc.encode().unwrap();
         assert_eq!(thumbnail_of(out.as_bytes()), None);
     }
@@ -710,12 +710,12 @@ mod tests {
         );
 
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Thumbnail]),
+            &HiddenContentPolicy::scanning([ContentKind::Thumbnail]),
             thumbnailed(preview),
         )
         .await;
         assert_eq!(stream_ids(&mut doc), ["pixels"]);
-        assert_eq!(stripped(&doc, ContentClass::Thumbnail), 1);
+        assert_eq!(stripped(&doc, ContentKind::Thumbnail), 1);
         let out = doc.encode().unwrap();
         assert_eq!(thumbnail_of(out.as_bytes()), None);
     }
@@ -727,7 +727,7 @@ mod tests {
     async fn a_kept_thumbnails_metadata_goes_with_the_properties_kept() {
         let jpeg = thumbnailed(jpeg_with(set_gps));
         let policy =
-            HiddenContentPolicy::scanning([ContentClass::Properties, ContentClass::Thumbnail]);
+            HiddenContentPolicy::scanning([ContentKind::Properties, ContentKind::Thumbnail]);
         let mut doc = decode(&policy, jpeg).await;
         assert_eq!(
             stream_ids(&mut doc),
@@ -735,7 +735,7 @@ mod tests {
         );
         // The image's own fields are all kept: only the thumbnail's went.
         assert_eq!(segment(&mut doc, "Artist").data.text, "Jane Roe");
-        assert!(stripped(&doc, ContentClass::Properties) > 0);
+        assert!(stripped(&doc, ContentKind::Properties) > 0);
         let out = doc.encode().unwrap();
         let preview = thumbnail_of(out.as_bytes()).expect("a thumbnail");
         assert!(
@@ -753,7 +753,7 @@ mod tests {
             .write(&exif, &test_util::png(4, 4))
             .unwrap();
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Thumbnail]),
+            &HiddenContentPolicy::scanning([ContentKind::Thumbnail]),
             png,
         )
         .await;
@@ -774,7 +774,7 @@ mod tests {
             ],
         );
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Properties]),
+            &HiddenContentPolicy::scanning([ContentKind::Properties]),
             jpeg,
         )
         .await;
@@ -801,7 +801,7 @@ mod tests {
     #[tokio::test]
     async fn a_replaced_coordinate_reads_as_removed() {
         let mut doc = decode(
-            &HiddenContentPolicy::scanning([ContentClass::Properties]),
+            &HiddenContentPolicy::scanning([ContentKind::Properties]),
             test_util::jpeg_with_tags(true, &[("Artist", "Jane Roe")]),
         )
         .await;

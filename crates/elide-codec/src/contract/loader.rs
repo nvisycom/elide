@@ -66,13 +66,13 @@ pub trait Loader: Send + Sync + 'static {
 /// [`Document`], tied to the bytes it was decoded from.
 ///
 /// Decoding is where a format applies the [`EffectiveContentPolicy`]: the caller's
-/// policy, already settled against the classes the [`Format`] says it surfaces
-/// ([`with_surfaces`]). Content of a class it strips is gone before any part is
+/// policy, already settled against the kinds the [`Format`] says it surfaces
+/// ([`with_surfaces`]). Content of a kind it strips is gone before any part is
 /// built, so detection only sees what the encoded document will carry; content
-/// of a class it keeps is surfaced as a stream, or a stream's chunks, of that
-/// class. A format reads only the resolved policy, so it never decides policy
+/// of a kind it keeps is surfaced as a stream, or a stream's chunks, of that
+/// kind. A format reads only the resolved policy, so it never decides policy
 /// itself. It records what it stripped on the document ([`with_stripped`]),
-/// naming each item by its [`ContentClass`], so the strip is reported and the
+/// naming each item by its [`ContentKind`], so the strip is reported and the
 /// document is re-encoded even when detection finds nothing.
 ///
 /// [`Native`]: super::Native
@@ -80,7 +80,7 @@ pub trait Loader: Send + Sync + 'static {
 /// [`Document`]: super::Document
 /// [`with_stripped`]: Decoded::with_stripped
 /// [`with_surfaces`]: super::Format::with_surfaces
-/// [`ContentClass`]: elide_core::content::ContentClass
+/// [`ContentKind`]: elide_core::content::ContentKind
 pub trait DocumentLoader: Send + Sync + 'static {
     /// Validate, sanitize under `policy`, and parse the content into a
     /// [`Decoded`] document.

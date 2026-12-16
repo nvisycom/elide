@@ -14,7 +14,7 @@ use hipstr::HipStr;
 use serde::{Deserialize, Serialize};
 
 use super::AuditHash;
-use crate::content::ContentClass;
+use crate::content::ContentKind;
 use crate::entity::LabelRef;
 use crate::modality::Modality;
 use crate::primitive::ComponentId;
@@ -169,7 +169,7 @@ impl<M: Modality> Model<M> {
 ///
 /// An item of hidden content (a document property, a comment, an author, a
 /// tracked deletion) was made a redaction subject of `label` at `location` by
-/// the stream that decoded it, with its `class`, and the `segment` its format
+/// the stream that decoded it, with its `kind`, and the `segment` its format
 /// names it by when it has one.
 ///
 /// Distinct from [`Pattern`]/[`Model`] because a flagged item is not *matched*
@@ -197,11 +197,11 @@ pub struct Flagged<M: Modality> {
     pub label: LabelRef,
     /// The item's location.
     pub location: M::Location,
-    /// The class of hidden content the item is, whose [`ContentDisposition`]
+    /// The kind of hidden content the item is, whose [`ContentDisposition`]
     /// flagged it.
     ///
     /// [`ContentDisposition`]: crate::content::ContentDisposition
-    pub class: ContentClass,
+    pub kind: ContentKind,
     /// The id its format names the segment by (`dc:creator`, `GPSLatitude`),
     /// when it has one, so a rule or a reviewer can address it by name.
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
@@ -209,19 +209,19 @@ pub struct Flagged<M: Modality> {
 }
 
 impl<M: Modality> Flagged<M> {
-    /// An item of hidden content of `class`, flagged as `label` at
+    /// An item of hidden content of `kind`, flagged as `label` at
     /// `location` by the stream `flagged_by`.
     pub fn new(
         flagged_by: ComponentId,
         label: impl Into<LabelRef>,
         location: M::Location,
-        class: ContentClass,
+        kind: ContentKind,
     ) -> Self {
         Self {
             flagged_by,
             label: label.into(),
             location,
-            class,
+            kind,
             segment: None,
         }
     }

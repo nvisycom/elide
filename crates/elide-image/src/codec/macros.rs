@@ -7,7 +7,7 @@ macro_rules! impl_image_handler {
         image_format = $image_format:expr,
         extensions = [$($ext:literal),* $(,)?],
         content_types = [$($mime:literal),* $(,)?],
-        surfaces = [$($class:ident),* $(,)?] $(,)?
+        surfaces = [$($kind:ident),* $(,)?] $(,)?
     ) => {
         /// Stable [`FormatId`] for this image codec.
         ///
@@ -18,7 +18,7 @@ macro_rules! impl_image_handler {
         /// metadata.
         ///
         /// Decodes into a [`Document`] of the pixel stream, plus a stream of
-        /// each hidden class it surfaces that the resolved hidden-content
+        /// each hidden kind it surfaces that the resolved hidden-content
         /// policy keeps.
         ///
         /// [`Format`]: elide_codec::Format
@@ -33,10 +33,10 @@ macro_rules! impl_image_handler {
             // An EXIF thumbnail is a JPEG: without the JPEG decoder it never
             // opens, so no format surfaces it.
             .with_surfaces(
-                [$(::elide_core::content::ContentClass::$class),*]
+                [$(::elide_core::content::ContentKind::$kind),*]
                     .into_iter()
-                    .filter(|&class| {
-                        cfg!(feature = "jpeg") || class != ::elide_core::content::ContentClass::Thumbnail
+                    .filter(|&kind| {
+                        cfg!(feature = "jpeg") || kind != ::elide_core::content::ContentKind::Thumbnail
                     }),
             )
         }

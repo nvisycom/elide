@@ -1,4 +1,4 @@
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 
 use super::*;
 use crate::docx::WordFormat;
@@ -18,9 +18,9 @@ fn sanitizes_to_a_clean_package(document: &[u8], sanitizer: &dyn Sanitizer) {
     for policy in [
         EffectiveContentPolicy::strip_all(),
         keeping(&[
-            ContentClass::Properties,
-            ContentClass::Comment,
-            ContentClass::Revision,
+            ContentKind::Properties,
+            ContentKind::Comment,
+            ContentKind::Revision,
         ]),
     ] {
         let sanitized = sanitize(document, policy, sanitizer).unwrap().bytes;
@@ -43,7 +43,7 @@ fn fixtures_sanitize_to_clean_packages() {
 /// nothing could have detected what it holds.
 #[test]
 fn an_unsurfaced_property_fails_the_check() {
-    let policy = keeping(&[ContentClass::Properties]);
+    let policy = keeping(&[ContentKind::Properties]);
     let sanitized = sanitize(SAMPLE_DOCX, policy, &WordFormat).unwrap().bytes;
     let sanitized = edit_part(&sanitized.unwrap(), "docProps/core.xml", |core| {
         core.replace(
@@ -98,16 +98,16 @@ fn package_parts_are_cut_to_their_vocabulary() {
     }
     let recorded = |content, part: &str| {
         stripped.iter().any(|entry| {
-            entry.class == content && entry.at.as_ref().is_some_and(|at| at.as_str() == part)
+            entry.kind == content && entry.at.as_ref().is_some_and(|at| at.as_str() == part)
         })
     };
     assert!(recorded(
-        ContentClass::ApplicationData,
+        ContentKind::ApplicationData,
         "[Content_Types].xml"
     ));
-    assert!(recorded(ContentClass::Undisplayed, "[Content_Types].xml"));
+    assert!(recorded(ContentKind::Undisplayed, "[Content_Types].xml"));
     assert!(recorded(
-        ContentClass::ApplicationData,
+        ContentKind::ApplicationData,
         "word/_rels/document.xml.rels"
     ));
     check(&sanitized, policy, &WordFormat).unwrap();
@@ -195,7 +195,7 @@ fn a_dangling_reference_names_the_first_relationships_part() {
 
 #[test]
 fn a_property_part_keeps_only_what_its_fields_read() {
-    let policy = keeping(&[ContentClass::Properties]);
+    let policy = keeping(&[ContentKind::Properties]);
     let document = edit_part(SAMPLE_DOCX, "docProps/app.xml", |_| {
         r#"<?xml version="1.0"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">Stray Roe<Company>Acme</Company><TitlesOfParts><vt:lpstr>Jane Roe salary</vt:lpstr><Company>Secret</Company></TitlesOfParts><HeadingPairs><vt:vector size="2" baseType="variant"><vt:variant><vt:lpstr>Pages</vt:lpstr></vt:variant><vt:variant><vt:i4>Jane Roe</vt:i4></vt:variant></vt:vector></HeadingPairs></Properties>"#.to_owned()
     });
@@ -227,7 +227,7 @@ fn a_property_part_keeps_only_what_its_fields_read() {
 /// changes nothing.
 #[test]
 fn a_property_part_keeps_only_the_attributes_it_needs() {
-    let policy = keeping(&[ContentClass::Properties]);
+    let policy = keeping(&[ContentKind::Properties]);
     let document = edit_part(SAMPLE_DOCX, "docProps/core.xml", |core| {
         core.replace("<lastModifiedBy>", r#"<lastModifiedBy note="Jane Roe">"#)
             .replace(
@@ -251,7 +251,7 @@ fn a_property_part_keeps_only_the_attributes_it_needs() {
 /// metadata is scanned, and then passes the check.
 #[test]
 fn a_strict_property_part_is_redacted_and_checked() {
-    let policy = keeping(&[ContentClass::Properties]);
+    let policy = keeping(&[ContentKind::Properties]);
     let document = edit_part(SAMPLE_DOCX, "docProps/app.xml", |_| {
         r#"<?xml version="1.0"?><Properties xmlns="http://purl.oclc.org/ooxml/officeDocument/extendedProperties" xmlns:vt="http://purl.oclc.org/ooxml/officeDocument/docPropsVTypes"><Company>Acme</Company><Application>Vendor Writer</Application></Properties>"#.to_owned()
     });
@@ -302,14 +302,14 @@ fn a_target_differing_only_in_case_reaches_its_part() {
     });
     let package = add_part(&package, "docProps/thumbnail.jpeg", b"\xff\xd8\xff");
 
-    let scanned = keeping(&[ContentClass::Properties]);
+    let scanned = keeping(&[ContentKind::Properties]);
     for policy in [EffectiveContentPolicy::strip_all(), scanned] {
         let Sanitized { bytes, stripped } = sanitize(&package, policy, &WordFormat).unwrap();
         let sanitized = bytes.unwrap();
         assert!(
             stripped
                 .iter()
-                .any(|entry| entry.class == ContentClass::Thumbnail),
+                .any(|entry| entry.kind == ContentKind::Thumbnail),
             "the thumbnail is classified by the relationship that reaches it"
         );
         let names = part_names(&sanitized);

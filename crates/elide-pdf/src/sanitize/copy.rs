@@ -4,7 +4,7 @@
 
 use std::mem;
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::{Error, ErrorKind, Result};
 use lopdf::{Dictionary, Object, ObjectId, Stream};
 
@@ -123,7 +123,7 @@ impl<'a> Builder<'a> {
             // A file specification given as a string is a path to a file
             // elsewhere, not a file the document embeds.
             Object::String(..) if kind == Kind::FileSpec => {
-                self.record(ContentClass::FilePath);
+                self.record(ContentKind::FilePath);
                 Ok(None)
             }
             _ => {
@@ -339,7 +339,7 @@ impl<'a> Builder<'a> {
 
     /// Record an image no codec reads as removed.
     pub(super) fn unreadable(&mut self, id: Option<ObjectId>) {
-        self.record(ContentClass::Unreadable);
+        self.record(ContentKind::Unreadable);
         if let Some(id) = id {
             self.cut.insert(id);
         }
@@ -366,7 +366,7 @@ impl<'a> Builder<'a> {
                     Ok(data) => data,
                     Err(e) if e.kind() == ErrorKind::ResourceLimit => return Err(e),
                     Err(_) => {
-                        self.record(ContentClass::Unreadable);
+                        self.record(ContentKind::Unreadable);
                         return Ok(None);
                     }
                 };
@@ -494,7 +494,7 @@ impl<'a> Builder<'a> {
         'a: 's,
     {
         let Some(map) = UnicodeMap::read(self.source, stream)? else {
-            self.record(ContentClass::Unreadable);
+            self.record(ContentKind::Unreadable);
             return Ok(None);
         };
         let content = map.readable(symbol)?.write();

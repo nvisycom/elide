@@ -1,7 +1,7 @@
 //! [`DocProps`]: an OOXML package's document-property parts.
 //!
 //! The parts (`docProps/core.xml`, `docProps/app.xml`, `docProps/custom.xml`)
-//! are each a text stream of class [`Properties`], shared by docx, pptx, and
+//! are each a text stream of kind [`Properties`], shared by docx, pptx, and
 //! xlsx.
 //!
 //! When the properties are kept, every OOXML package surfaces each property
@@ -12,12 +12,12 @@
 //! redacted to nothing removed, which the owning package's document writes
 //! back.
 //!
-//! [`Properties`]: ContentClass::Properties
+//! [`Properties`]: ContentKind::Properties
 
 use bytes::Bytes;
 use elide_codec::extract::{Field, FieldStream};
 use elide_codec::{FormatId, LocalId, StreamMut};
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::modality::text::Text;
 use hipstr::HipStr;
 
@@ -92,7 +92,7 @@ impl PropertyPart {
             value: field.value,
             label: Some(field.label),
         });
-        let fields = FieldStream::new(format_id, ContentClass::Properties, fields);
+        let fields = FieldStream::new(format_id, ContentKind::Properties, fields);
         Self { path, xml, fields }
     }
 
@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn each_field_is_a_segment_named_and_labelled_by_what_it_is() {
         let part = part(CORE);
-        assert_eq!(part.fields.class(), ContentClass::Properties);
+        assert_eq!(part.fields.kind(), ContentKind::Properties);
         let segments: Vec<(Option<String>, String, Option<LabelRef>)> = part
             .fields
             .chunks()

@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use elide_core::Result;
 use elide_core::audit::{AuditDigest, AuditHasher};
-use elide_core::content::{ContentClass, EffectiveContentPolicy, HiddenContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy, HiddenContentPolicy};
 use hipstr::HipStr;
 
 use super::{Document, DocumentLoader, DynDocumentLoader, LeafLoader, Loader};
@@ -76,7 +76,7 @@ pub struct Format {
     pub(crate) id: FormatId,
     pub(crate) extensions: Vec<Cow<'static, str>>,
     pub(crate) content_types: Vec<Cow<'static, str>>,
-    pub(crate) surfaces: Vec<ContentClass>,
+    pub(crate) surfaces: Vec<ContentKind>,
     pub(crate) loader: Arc<dyn DynDocumentLoader>,
 }
 
@@ -96,7 +96,7 @@ impl Format {
             id,
             extensions: Vec::new(),
             content_types: Vec::new(),
-            surfaces: vec![ContentClass::Body],
+            surfaces: vec![ContentKind::Body],
             loader: Arc::new(LeafLoader(loader)),
         }
     }
@@ -112,7 +112,7 @@ impl Format {
             id,
             extensions: Vec::new(),
             content_types: Vec::new(),
-            surfaces: vec![ContentClass::Body],
+            surfaces: vec![ContentKind::Body],
             loader: Arc::new(loader),
         }
     }
@@ -151,30 +151,30 @@ impl Format {
         self.id
     }
 
-    /// Declare the classes of content this format can surface: keep in a
+    /// Declare the kinds of content this format can surface: keep in a
     /// stream and redact in place. Every format surfaces its
-    /// [`Body`](ContentClass::Body); a class it does not declare is stripped
+    /// [`Body`](ContentKind::Body); a kind it does not declare is stripped
     /// whatever a policy asks, and reported as stripped by the format.
     ///
-    /// A class that can never be kept ([`ContentClass::is_never_kept`]) is
+    /// A kind that can never be kept ([`ContentKind::is_never_kept`]) is
     /// stripped even if declared, and declaring one is a bug.
     #[must_use]
-    pub fn with_surfaces(mut self, classes: impl IntoIterator<Item = ContentClass>) -> Self {
-        for class in classes {
+    pub fn with_surfaces(mut self, kinds: impl IntoIterator<Item = ContentKind>) -> Self {
+        for kind in kinds {
             debug_assert!(
-                !class.is_never_kept(),
-                "{} declares it surfaces {class}, which is never kept",
+                !kind.is_never_kept(),
+                "{} declares it surfaces {kind}, which is never kept",
                 self.id
             );
-            if !self.surfaces.contains(&class) {
-                self.surfaces.push(class);
+            if !self.surfaces.contains(&kind) {
+                self.surfaces.push(kind);
             }
         }
         self
     }
 
-    /// The classes of content this format surfaces.
-    pub fn surfaces(&self) -> &[ContentClass] {
+    /// The kinds of content this format surfaces.
+    pub fn surfaces(&self) -> &[ContentKind] {
         &self.surfaces
     }
 
@@ -182,7 +182,7 @@ impl Format {
     /// decodes under.
     #[must_use]
     pub fn resolve(&self, policy: &HiddenContentPolicy) -> EffectiveContentPolicy {
-        policy.resolve(|class| self.surfaces.contains(&class))
+        policy.resolve(|kind| self.surfaces.contains(&kind))
     }
 
     /// File extensions (lowercased, no leading dot) that resolve to this
@@ -232,7 +232,7 @@ impl Format {
 /// The policy as asked, not as this format resolved it: the documents embedded
 /// in this one decode under it too, each resolving it against its own format,
 /// so two policies this format treats alike can still decode another tree. It
-/// counts by what it asks of each class, so two policies written apart that
+/// counts by what it asks of each kind, so two policies written apart that
 /// ask the same digest alike.
 fn source(bytes: &[u8], policy: &HiddenContentPolicy, charset: Option<&Charset>) -> AuditDigest {
     let mut hasher = AuditHasher::new();
@@ -255,7 +255,7 @@ impl fmt::Debug for Format {
 
 #[cfg(test)]
 mod tests {
-    use elide_core::content::{ContentCategory, ContentDisposition};
+    use elide_core::content::{ContentDisposition, ContentKind};
 
     use super::*;
 
@@ -265,14 +265,13 @@ mod tests {
     fn the_charset_and_policy_count_toward_the_source() {
         let policy = HiddenContentPolicy::default();
         let other = HiddenContentPolicy::default()
-            .with_category(ContentCategory::Metadata, ContentDisposition::Flag);
+            .with_kind(ContentKind::Properties, ContentDisposition::Flag);
         let plain = source(b"x", &policy, None);
         assert_ne!(source(b"x", &policy, Some(Charset::utf8())), plain);
         assert_ne!(source(b"x", &other, None), plain);
         let same = HiddenContentPolicy::default()
-            .with_class(ContentClass::Properties, ContentDisposition::Flag)
-            .with_class(ContentClass::CustomData, ContentDisposition::Flag)
-            .with_class(ContentClass::Transport, ContentDisposition::Flag);
+            .with_kind(ContentKind::Properties, ContentDisposition::Flag)
+            .with_kind(ContentKind::Comment, ContentDisposition::Strip);
         assert_eq!(source(b"x", &same, None), source(b"x", &other, None));
     }
 }

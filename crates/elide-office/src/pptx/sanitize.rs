@@ -10,7 +10,7 @@
 //! dates are optional, so they go; a modern comment's creation date is
 //! required, so it is set to one neutral date.
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 
 use super::SlideFormat;
 use crate::opc::sanitize::{Gate, Gated, Sanitizer};
@@ -20,12 +20,12 @@ use crate::opc::{HiddenAttributes, Holds, NEUTRAL_DATE, Ns, PartKind, TextAttrib
 
 /// The creation id each slide carries.
 const EDITING_SESSION_IDS: Declared =
-    Declared::removing(ContentClass::Identifier, &[(P14, "creationId")]);
+    Declared::removing(ContentKind::Identifier, &[(P14, "creationId")]);
 
 /// The creation ids a modern comment's anchor repeats: its slide's, on the
 /// slide monikers, and its shape's, on the shape monikers.
 const ANCHOR_CREATION_IDS: HiddenAttributes = HiddenAttributes::strip(
-    ContentClass::Identifier,
+    ContentKind::Identifier,
     &[
         TextAttribute::new((Ns::In(PC), Local::Any), (Ns::Unqualified, "cId")),
         TextAttribute::new((Ns::In(AC), Local::Any), (Ns::Unqualified, "creationId")),
@@ -35,7 +35,7 @@ const ANCHOR_CREATION_IDS: HiddenAttributes = HiddenAttributes::strip(
 /// When a legacy comment was written, and a modern comment's start and due
 /// dates.
 const COMMENT_DATES: HiddenAttributes = HiddenAttributes::strip(
-    ContentClass::Comment,
+    ContentKind::Comment,
     &[
         TextAttribute::unqualified("cm", "dt"),
         TextAttribute::unqualified("cm", "startDate"),
@@ -45,7 +45,7 @@ const COMMENT_DATES: HiddenAttributes = HiddenAttributes::strip(
 
 /// When a modern comment or reply was written, a date the format requires.
 const CREATION_DATES: HiddenAttributes = HiddenAttributes::neutralize(
-    ContentClass::Comment,
+    ContentKind::Comment,
     &[
         TextAttribute::unqualified("cm", "created"),
         TextAttribute::unqualified("reply", "created"),
@@ -83,7 +83,7 @@ impl Sanitizer for SlideFormat {
 
 #[cfg(test)]
 mod tests {
-    use elide_core::content::{ContentClass, EffectiveContentPolicy};
+    use elide_core::content::{ContentKind, EffectiveContentPolicy};
 
     use super::*;
     use crate::opc::keeping;
@@ -138,7 +138,7 @@ mod tests {
                 authors.as_bytes(),
             ),
         ]);
-        let policy = keeping(&[ContentClass::Comment]);
+        let policy = keeping(&[ContentKind::Comment]);
         let Sanitized { bytes: out, .. } = sanitize(&package, policy, &SlideFormat).unwrap();
         let out = out.unwrap();
         let comments = read_text_part(&out, "ppt/comments/modernComment1.xml");
@@ -192,7 +192,7 @@ mod tests {
         assert!(
             stripped
                 .iter()
-                .all(|entry| entry.class != ContentClass::ApplicationData)
+                .all(|entry| entry.kind != ContentKind::ApplicationData)
         );
         crate::opc::check::check(&out, policy, &SlideFormat).unwrap();
     }
@@ -223,7 +223,7 @@ mod tests {
                 comments.as_bytes(),
             ),
         ]);
-        let policy = keeping(&[ContentClass::Comment]);
+        let policy = keeping(&[ContentKind::Comment]);
         let Sanitized { bytes: out, .. } = sanitize(&package, policy, &SlideFormat).unwrap();
         let out = out.unwrap();
         let comments = read_text_part(&out, "ppt/comments/comment1.xml");

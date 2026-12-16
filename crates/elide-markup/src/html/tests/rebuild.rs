@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use elide_codec::content::{Charset, ContentData};
 use elide_core::ErrorKind;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::modality::text::TextReplacement;
 
 use super::super::scan::MAX_ATTRIBUTES;
@@ -121,7 +121,7 @@ fn meta_fields_go_unless_the_policy_keeps_properties_but_render_tags_stay() {
         r#"<head><meta charset="utf-8"><meta name="viewport" content="w"><meta http-equiv="content-type" content="text/html"></head>"#
     );
     assert_eq!(
-        rebuilt_under::<Html>(raw, &keeping([ContentClass::Properties])),
+        rebuilt_under::<Html>(raw, &keeping([ContentKind::Properties])),
         raw
     );
 }
@@ -131,7 +131,7 @@ fn meta_fields_go_unless_the_policy_keeps_properties_but_render_tags_stay() {
 #[test]
 fn acting_meta_directives_go_under_every_policy() {
     let raw = r#"<head><meta http-equiv="refresh" content="0;url=javascript:steal()"><meta http-equiv="Set-Cookie" content="id=1"></head>"#;
-    let keep = keeping([ContentClass::Properties]);
+    let keep = keeping([ContentKind::Properties]);
     assert_eq!(rebuilt_under::<Html>(raw, &keep), "<head></head>");
 }
 
@@ -141,7 +141,7 @@ fn acting_meta_directives_go_under_every_policy() {
 fn an_encoded_acting_directive_is_still_caught() {
     let raw =
         r#"<head><meta http-equiv="re&#102;resh" content="0;url=https://example.com/"></head>"#;
-    let keep = keeping([ContentClass::Properties]);
+    let keep = keeping([ContentKind::Properties]);
     assert_eq!(rebuilt_under::<Html>(raw, &keep), "<head></head>");
 }
 
@@ -222,14 +222,14 @@ fn what_the_allowlist_does_not_name_goes() {
     assert_eq!(sanitized.text, r#"<p class="c">a</p><p>b</p>"#);
     assert_eq!(
         stripped(&sanitized.stripped),
-        [(ContentClass::ApplicationData, 4)]
+        [(ContentKind::ApplicationData, 4)]
     );
 }
 
 #[test]
 fn a_meta_tag_repeating_an_attribute_goes_under_every_policy() {
     let raw = r#"<head><meta name="viewport" name="author" content="Jane Roe"></head>"#;
-    let keep = keeping([ContentClass::Properties]);
+    let keep = keeping([ContentKind::Properties]);
     assert_eq!(rebuilt_under::<Html>(raw, &keep), "<head></head>");
 }
 
@@ -241,10 +241,7 @@ fn a_repeated_attribute_is_written_once() {
     for policy in [strip(), keep_undisplayed()] {
         let rebuilt = rebuild::<Html>(raw, &policy).expect(raw);
         assert_eq!(rebuilt.text, r#"<p title="a">x</p>"#);
-        assert_eq!(
-            stripped(&rebuilt.stripped),
-            [(ContentClass::Undisplayed, 1)]
-        );
+        assert_eq!(stripped(&rebuilt.stripped), [(ContentKind::Undisplayed, 1)]);
     }
 }
 
@@ -305,10 +302,10 @@ fn the_record_names_each_removal_by_what_it_is() {
     assert_eq!(
         stripped(&rebuilt.stripped),
         [
-            (ContentClass::Properties, 1),
-            (ContentClass::Comment, 1),
-            (ContentClass::Script, 2),
-            (ContentClass::Control, 1),
+            (ContentKind::Properties, 1),
+            (ContentKind::Comment, 1),
+            (ContentKind::Script, 2),
+            (ContentKind::Control, 1),
         ]
     );
 }
@@ -325,7 +322,7 @@ fn check_refuses_what_a_rebuild_would_change() {
     assert_eq!(error.kind(), ErrorKind::Sanitization);
 }
 
-/// Content of a class the policy strips is refused in an output, wherever a
+/// Content of a kind the policy strips is refused in an output, wherever a
 /// policy that keeps it let it through.
 #[test]
 fn check_refuses_what_the_policy_strips() {
@@ -360,7 +357,7 @@ fn kept_undisplayed_content_is_rebuilt_and_located() {
     );
     assert_eq!(
         stripped(&rebuilt.stripped),
-        [(ContentClass::Undisplayed, 2), (ContentClass::Script, 1)]
+        [(ContentKind::Undisplayed, 2), (ContentKind::Script, 1)]
     );
     assert_eq!(undisplayed(&rebuilt), ["Jane", "b", "1", "x"]);
     assert!(check::<Html>(&rebuilt.text, &keep_undisplayed()).is_ok());
@@ -475,7 +472,7 @@ fn a_breakout_closes_an_svg_style_sheet() {
     let raw = "<svg><style>@import url(https://t/a.css);<p>Roe</p>";
     let rebuilt = rebuild::<Html>(raw, &strip()).expect(raw);
     assert_eq!(rebuilt.text, "<svg/><p>Roe</p>");
-    assert_eq!(stripped(&rebuilt.stripped), [(ContentClass::Link, 1)]);
+    assert_eq!(stripped(&rebuilt.stripped), [(ContentKind::Link, 1)]);
 }
 
 /// HTML inside an SVG `desc` stays in SVG, which resumes after it.
@@ -699,7 +696,7 @@ fn a_nested_svg_style_sheet_is_read_with_its_sheet() {
     ] {
         let rebuilt = rebuild::<Html>(raw, &strip()).expect(raw);
         assert_eq!(rebuilt.text, "<svg/>", "{raw}");
-        assert_eq!(stripped(&rebuilt.stripped), [(ContentClass::Link, 1)]);
+        assert_eq!(stripped(&rebuilt.stripped), [(ContentKind::Link, 1)]);
     }
     let raw = "<svg><style>rect { fill: red }</style></svg>";
     assert_eq!(rebuilt(raw), raw);
@@ -733,7 +730,7 @@ fn a_noscript_goes_under_every_policy() {
             assert_eq!(rebuilt.text, out, "{raw}");
             assert_eq!(
                 stripped(&rebuilt.stripped)[0],
-                (ContentClass::Undisplayed, 1)
+                (ContentKind::Undisplayed, 1)
             );
         }
     }
@@ -1106,7 +1103,7 @@ fn hidden_attributes_kept_across_many_cuts_stay_linear() {
     assert!(started.elapsed() < Duration::from_secs(10));
     assert_eq!(
         stripped(&rebuilt.stripped),
-        [(ContentClass::Comment, n), (ContentClass::Undisplayed, n)]
+        [(ContentKind::Comment, n), (ContentKind::Undisplayed, n)]
     );
     assert!(rebuilt.text.ends_with(r#"title="a">x</b>&amp;abcd</p>"#));
 }
@@ -1226,10 +1223,7 @@ fn hidden_siblings_with_stray_end_tags_stay_linear() {
     let started = Instant::now();
     let rebuilt = rebuild::<Html>(&raw, &strip()).expect("sanitize");
     assert_eq!(rebuilt.text, "<p>Visible</p>");
-    assert_eq!(
-        stripped(&rebuilt.stripped),
-        [(ContentClass::Undisplayed, n)]
-    );
+    assert_eq!(stripped(&rebuilt.stripped), [(ContentKind::Undisplayed, n)]);
     assert!(started.elapsed() < Duration::from_secs(10));
 }
 
@@ -1274,7 +1268,7 @@ fn a_reopened_hidden_formatting_element_stays_hidden() {
         assert!(
             recorded(&rebuilt)
                 .iter()
-                .all(|(_, class)| *class == Some(ContentClass::Undisplayed)),
+                .all(|(_, kind)| *kind == Some(ContentKind::Undisplayed)),
             "{raw}"
         );
     }
@@ -1313,7 +1307,7 @@ fn visibility_controls_are_never_values() {
         r#"<dialog open title="t">c</dialog>"#,
     );
     let rebuilt = rebuild::<Html>(raw, &keep_undisplayed()).expect(raw);
-    let hidden = Some(ContentClass::Undisplayed);
+    let hidden = Some(ContentKind::Undisplayed);
     assert_eq!(
         recorded(&rebuilt),
         [
@@ -1445,9 +1439,9 @@ fn a_browser_reads_the_output_as_the_rebuild_classified_it() {
         keep_comments(),
         keep_undisplayed(),
         keeping([
-            ContentClass::Comment,
-            ContentClass::Undisplayed,
-            ContentClass::Properties,
+            ContentKind::Comment,
+            ContentKind::Undisplayed,
+            ContentKind::Properties,
         ]),
     ];
     for policy in policies {

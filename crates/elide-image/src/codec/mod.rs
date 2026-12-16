@@ -7,7 +7,7 @@
 //! stream (the EXIF thumbnail's pixels). The native document encodes the
 //! pixels once, with the redacted fields and thumbnail written into their
 //! metadata. The three formats differ only in their id, lookup keys, and the
-//! classes they surface (the `impl_image_handler!` macro); the shared
+//! kinds they surface (the `impl_image_handler!` macro); the shared
 //! decode-redact-recompose body is `ImageDocumentLoader`, split across
 //! `image_loader` (decode into parts), `image_stream` (a pixel part),
 //! `properties` (the properties part), and `image_document` (encoding the
@@ -52,7 +52,7 @@ pub use self::tiff_handler::format as tiff_format;
 
 #[cfg(all(test, feature = "png", not(feature = "jpeg")))]
 mod tests {
-    use elide_core::content::ContentClass;
+    use elide_core::content::ContentKind;
 
     /// Without the JPEG decoder an EXIF thumbnail never opens, so a PNG does
     /// not declare it.
@@ -60,7 +60,7 @@ mod tests {
     fn without_the_jpeg_decoder_no_thumbnail_is_surfaced() {
         assert_eq!(
             super::png_format().surfaces(),
-            [ContentClass::Body, ContentClass::Properties]
+            [ContentKind::Body, ContentKind::Properties]
         );
     }
 }

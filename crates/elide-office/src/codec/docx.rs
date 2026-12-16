@@ -10,7 +10,7 @@
 //! [`OoxmlPackage::extract`]: crate::text_package::OoxmlPackage::extract
 
 use elide_codec::{Format, FormatId};
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 
 use super::CodecIdentity;
 use super::ooxml::{self, OoxmlCodec};
@@ -25,12 +25,12 @@ impl CodecIdentity for DocxCodec {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     const EXTENSION: &'static str = "docx";
     const FORMAT_ID: FormatId = FormatId::new("elide.document.docx");
-    const SURFACES: &'static [ContentClass] = &[
-        ContentClass::Properties,
-        ContentClass::Comment,
-        ContentClass::Revision,
-        ContentClass::AltText,
-        ContentClass::FormField,
+    const SURFACES: &'static [ContentKind] = &[
+        ContentKind::Properties,
+        ContentKind::Comment,
+        ContentKind::Revision,
+        ContentKind::AltText,
+        ContentKind::FormField,
     ];
 }
 
@@ -241,12 +241,12 @@ mod tests {
             ContentData::new(package.into())
         }
 
-        /// The policy keeping `classes`, flagged.
-        fn flagging(classes: &[ContentClass]) -> HiddenContentPolicy {
-            classes
+        /// The policy keeping `kinds`, flagged.
+        fn flagging(kinds: &[ContentKind]) -> HiddenContentPolicy {
+            kinds
                 .iter()
-                .fold(HiddenContentPolicy::default(), |policy, &class| {
-                    policy.with_class(class, ContentDisposition::Flag)
+                .fold(HiddenContentPolicy::default(), |policy, &kind| {
+                    policy.with_kind(kind, ContentDisposition::Flag)
                 })
         }
 
@@ -254,17 +254,17 @@ mod tests {
             format().decode(document(), policy).await.unwrap()
         }
 
-        /// How many items of `class` decode stripped from `doc`.
-        fn stripped(doc: &Document, class: ContentClass) -> usize {
+        /// How many items of `kind` decode stripped from `doc`.
+        fn stripped(doc: &Document, kind: ContentKind) -> usize {
             doc.stripped()
                 .iter()
-                .filter(|entry| entry.class == class)
+                .filter(|entry| entry.kind == kind)
                 .map(|entry| entry.count)
                 .sum()
         }
 
-        /// A segment as a test reads it: its id, text, label, and class.
-        type Segment = (Option<String>, String, Option<String>, Option<ContentClass>);
+        /// A segment as a test reads it: its id, text, label, and kind.
+        type Segment = (Option<String>, String, Option<String>, Option<ContentKind>);
 
         /// Each chunk of the text stream `id`.
         fn segments(doc: &mut Document, id: &str) -> Vec<Segment> {
@@ -278,7 +278,7 @@ mod tests {
                         chunk.id.as_deref().map(str::to_owned),
                         chunk.data.as_str().to_owned(),
                         chunk.label.map(|label| label.as_str().to_owned()),
-                        chunk.class,
+                        chunk.kind,
                     )
                 })
                 .collect()
@@ -293,12 +293,12 @@ mod tests {
             assert_eq!(
                 format().surfaces(),
                 [
-                    ContentClass::Body,
-                    ContentClass::Properties,
-                    ContentClass::Comment,
-                    ContentClass::Revision,
-                    ContentClass::AltText,
-                    ContentClass::FormField,
+                    ContentKind::Body,
+                    ContentKind::Properties,
+                    ContentKind::Comment,
+                    ContentKind::Revision,
+                    ContentKind::AltText,
+                    ContentKind::FormField,
                 ]
             );
         }
@@ -306,9 +306,9 @@ mod tests {
         #[tokio::test]
         async fn hidden_content_is_stripped_and_recorded_by_default() {
             let mut doc = decode(&HiddenContentPolicy::default()).await;
-            assert_eq!(stripped(&doc, ContentClass::Properties), 1);
-            assert_eq!(stripped(&doc, ContentClass::Comment), 1);
-            assert!(stripped(&doc, ContentClass::Revision) > 0);
+            assert_eq!(stripped(&doc, ContentKind::Properties), 1);
+            assert_eq!(stripped(&doc, ContentKind::Comment), 1);
+            assert!(stripped(&doc, ContentKind::Revision) > 0);
             assert!(doc.stream_mut::<Text>(CORE_PART).is_none());
             let body = segments(&mut doc, "body");
             assert_eq!(body, [(None, "kept".to_owned(), None, None)]);
@@ -316,11 +316,11 @@ mod tests {
 
         #[tokio::test]
         async fn kept_properties_are_a_stream_of_named_fields() {
-            let policy = flagging(&[ContentClass::Properties]);
+            let policy = flagging(&[ContentKind::Properties]);
             let mut doc = decode(&policy).await;
-            assert_eq!(stripped(&doc, ContentClass::Properties), 0);
+            assert_eq!(stripped(&doc, ContentKind::Properties), 0);
             let stream = doc.stream_mut::<Text>(CORE_PART).unwrap();
-            assert_eq!(stream.class(), ContentClass::Properties);
+            assert_eq!(stream.kind(), ContentKind::Properties);
             let person = label(&builtins::PERSON_NAME.to_ref());
             assert_eq!(
                 segments(&mut doc, CORE_PART),
@@ -342,29 +342,26 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn kept_comments_and_revisions_are_segments_of_their_class() {
-            let policy = flagging(&[ContentClass::Comment, ContentClass::Revision]);
+        async fn kept_comments_and_revisions_are_segments_of_their_kind() {
+            let policy = flagging(&[ContentKind::Comment, ContentKind::Revision]);
             let mut doc = decode(&policy).await;
             let body = segments(&mut doc, "body");
             let segment = |text: &str| {
                 body.iter()
                     .find(|(_, read, ..)| read == text)
-                    .map(|(_, _, label, class)| (label.clone(), *class))
+                    .map(|(_, _, label, kind)| (label.clone(), *kind))
                     .unwrap_or_else(|| panic!("{text} not in {body:?}"))
             };
             let person = label(&builtins::PERSON_NAME.to_ref());
             let says = label(&builtins::COMMUNICATIONS_CONTENT.to_ref());
             assert_eq!(segment("kept"), (None, None));
-            assert_eq!(
-                segment("gone"),
-                (says.clone(), Some(ContentClass::Revision))
-            );
+            assert_eq!(segment("gone"), (says.clone(), Some(ContentKind::Revision)));
             assert_eq!(
                 segment("Jane Roe"),
-                (person.clone(), Some(ContentClass::Revision))
+                (person.clone(), Some(ContentKind::Revision))
             );
-            assert_eq!(segment("check this"), (says, Some(ContentClass::Comment)));
-            assert_eq!(segment("John Doe"), (person, Some(ContentClass::Comment)));
+            assert_eq!(segment("check this"), (says, Some(ContentKind::Comment)));
+            assert_eq!(segment("John Doe"), (person, Some(ContentKind::Comment)));
             // Unredacted, the output is what decode read.
             doc.encode().unwrap();
         }
@@ -372,20 +369,14 @@ mod tests {
         /// Kept revisions do not keep comments, nor the other way round.
         #[tokio::test]
         async fn each_class_is_kept_on_its_own() {
-            let mut doc = decode(&flagging(&[ContentClass::Revision])).await;
-            assert_eq!(stripped(&doc, ContentClass::Comment), 1);
-            let classes: Vec<Option<ContentClass>> = segments(&mut doc, "body")
+            let mut doc = decode(&flagging(&[ContentKind::Revision])).await;
+            assert_eq!(stripped(&doc, ContentKind::Comment), 1);
+            let kinds: Vec<Option<ContentKind>> = segments(&mut doc, "body")
                 .into_iter()
-                .map(|(.., class)| class)
+                .map(|(.., kind)| kind)
                 .collect();
-            assert!(
-                !classes.contains(&Some(ContentClass::Comment)),
-                "{classes:?}"
-            );
-            assert!(
-                classes.contains(&Some(ContentClass::Revision)),
-                "{classes:?}"
-            );
+            assert!(!kinds.contains(&Some(ContentKind::Comment)), "{kinds:?}");
+            assert!(kinds.contains(&Some(ContentKind::Revision)), "{kinds:?}");
             doc.encode().unwrap();
         }
 

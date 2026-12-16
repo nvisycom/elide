@@ -1,10 +1,10 @@
-use elide_core::content::{ContentClass, HiddenContentPolicy};
+use elide_core::content::{ContentKind, HiddenContentPolicy};
 use elide_core::entity::builtins;
 use elide_core::modality::text::TextReplacement;
 
 use super::{Xml, format};
 use crate::engine::test_util::{
-    Doc, assert_classes, body, check, chunk_where, encoded, hint_texts, load_keeping, load_with,
+    Doc, assert_kinds, body, check, chunk_where, encoded, hint_texts, load_keeping, load_with,
     rebuild, rebuilt, remove, replace, strip, stripped, surfaced, values,
 };
 
@@ -18,7 +18,7 @@ fn drops_instructions_doctype_and_includes() {
     );
     assert_eq!(
         stripped(&sanitized.stripped),
-        [(ContentClass::Link, 2), (ContentClass::ApplicationData, 2)]
+        [(ContentKind::Link, 2), (ContentKind::ApplicationData, 2)]
     );
     let external = r#"<!DOCTYPE doc SYSTEM "https://t/doc.dtd"><doc/>"#;
     assert!(rebuild::<Xml>(external, &strip()).is_err());
@@ -32,7 +32,7 @@ fn a_style_sheet_instruction_is_named_by_its_whole_target() {
     let sanitized = rebuild::<Xml>(raw, &strip()).expect("sanitize");
     assert_eq!(
         stripped(&sanitized.stripped),
-        [(ContentClass::ApplicationData, 1)]
+        [(ContentKind::ApplicationData, 1)]
     );
 }
 
@@ -152,17 +152,17 @@ const RAW: &str = "<r><!-- ask Jane --><n>Roe</n></r>";
 #[tokio::test]
 async fn a_comment_goes_and_is_recorded_unless_kept() {
     let doc = load_with(&format(), RAW, HiddenContentPolicy::default()).await;
-    assert_eq!(stripped(doc.stripped()), [(ContentClass::Comment, 1)]);
+    assert_eq!(stripped(doc.stripped()), [(ContentKind::Comment, 1)]);
     assert_eq!(encoded(&doc), "<r><n>Roe</n></r>");
 }
 
 #[tokio::test]
 async fn a_kept_comment_is_a_comment_segment_and_goes_whole() {
-    let mut doc = load_keeping(&format(), RAW, ContentClass::Comment).await;
+    let mut doc = load_keeping(&format(), RAW, ContentKind::Comment).await;
     assert!(!doc.changed_at_decode());
-    assert_classes(
+    assert_kinds(
         &mut doc,
-        &[(" ask Jane ", Some(ContentClass::Comment)), ("Roe", None)],
+        &[(" ask Jane ", Some(ContentKind::Comment)), ("Roe", None)],
     );
     let comment = chunk_where(&body(&mut doc), |text| text == " ask Jane ");
     assert_eq!(
@@ -177,7 +177,7 @@ async fn a_kept_comment_is_a_comment_segment_and_goes_whole() {
 async fn surfaces_its_body_and_comments() {
     assert_eq!(
         format().surfaces(),
-        [ContentClass::Body, ContentClass::Comment]
+        [ContentKind::Body, ContentKind::Comment]
     );
     assert_eq!(surfaced(&format(), RAW).await, format().surfaces());
 }

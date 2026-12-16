@@ -5,7 +5,7 @@ use bytes::Bytes;
 use elide_codec::Document;
 use elide_codec::content::ContentData;
 use elide_core::ErrorKind;
-use elide_core::content::{ContentClass, HiddenContentPolicy};
+use elide_core::content::{ContentKind, HiddenContentPolicy};
 use elide_core::entity::builtins::{PERSON_NAME, PRODUCT};
 use elide_core::modality::text::{Text, TextReplacement};
 use elide_core::modality::{ChunkReader, DataWriter};
@@ -51,7 +51,7 @@ fn described() -> Bytes {
 
 /// The policy that scans the document properties.
 fn scanned() -> HiddenContentPolicy {
-    HiddenContentPolicy::scanning([ContentClass::Properties])
+    HiddenContentPolicy::scanning([ContentKind::Properties])
 }
 
 async fn decoded(bytes: Bytes, policy: &HiddenContentPolicy) -> Document {
@@ -61,10 +61,10 @@ async fn decoded(bytes: Bytes, policy: &HiddenContentPolicy) -> Document {
         .unwrap()
 }
 
-fn stripped(doc: &Document, class: ContentClass) -> usize {
+fn stripped(doc: &Document, kind: ContentKind) -> usize {
     doc.stripped()
         .iter()
-        .filter(|entry| entry.class == class)
+        .filter(|entry| entry.kind == kind)
         .map(|entry| entry.count)
         .sum()
 }
@@ -98,8 +98,8 @@ async fn properties_are_stripped_by_default() {
     let mut doc = decoded(described(), &HiddenContentPolicy::default()).await;
     assert!(doc.stream_mut::<Text>(PROPERTIES_PART_ID).is_none());
     // The information dictionary, and `dc:creator`.
-    assert_eq!(stripped(&doc, ContentClass::Properties), 2);
-    assert_eq!(stripped(&doc, ContentClass::Identifier), 1);
+    assert_eq!(stripped(&doc, ContentKind::Properties), 2);
+    assert_eq!(stripped(&doc, ContentKind::Identifier), 1);
     let out = doc.encode().unwrap();
     let text = String::from_utf8_lossy(out.as_bytes());
     for leaked in ["Jane Roe", "Writer", "uuid", "dc:creator"] {
@@ -149,7 +149,7 @@ async fn an_info_entry_is_classed_as_its_xmp_mirror() {
         fields(&mut doc, PROPERTIES_PART_ID),
         pairs(&[("Info/Title", "Q3 report")])
     );
-    assert_eq!(stripped(&doc, ContentClass::Identifier), 1);
+    assert_eq!(stripped(&doc, ContentKind::Identifier), 1);
     let out = doc.encode().unwrap();
     assert!(!String::from_utf8_lossy(out.as_bytes()).contains("uuid"));
     Pdf::open(out.as_bytes())
@@ -180,7 +180,7 @@ async fn a_language_that_is_no_tag_is_a_property() {
             fields(&mut doc, PROPERTIES_PART_ID),
             pairs(&[("Lang", "Jane Roe")])
         );
-        assert_eq!(stripped(&doc, ContentClass::Properties), 0);
+        assert_eq!(stripped(&doc, ContentKind::Properties), 0);
         let mut stream = doc.stream_mut::<Text>(PROPERTIES_PART_ID).unwrap();
         let chunks = stream.chunks().unwrap();
         let redactions = Redactions::from([(chunks[0].location.clone(), replacement)]);
@@ -193,14 +193,14 @@ async fn a_language_that_is_no_tag_is_a_property() {
     }
 }
 
-/// Kept properties are a stream of their class, a segment per field named
+/// Kept properties are a stream of their kind, a segment per field named
 /// by its key and labelled by what it holds; what is no property is
 /// stripped and recorded as what it is.
 #[tokio::test]
 async fn kept_properties_are_surfaced_by_field() {
     let mut doc = decoded(described(), &scanned()).await;
     let stream = doc.stream_mut::<Text>(PROPERTIES_PART_ID).unwrap();
-    assert_eq!(stream.class(), ContentClass::Properties);
+    assert_eq!(stream.kind(), ContentKind::Properties);
     let chunks = stream.chunks().unwrap();
     let labels: Vec<_> = chunks.iter().map(|chunk| chunk.label.clone()).collect();
     assert_eq!(
@@ -220,8 +220,8 @@ async fn kept_properties_are_surfaced_by_field() {
         ])
     );
     // `/Trapped` is no text, and the document id no property.
-    assert_eq!(stripped(&doc, ContentClass::Properties), 1);
-    assert_eq!(stripped(&doc, ContentClass::Identifier), 1);
+    assert_eq!(stripped(&doc, ContentKind::Properties), 1);
+    assert_eq!(stripped(&doc, ContentKind::Identifier), 1);
 
     let out = doc.encode().unwrap();
     let text = String::from_utf8_lossy(out.as_bytes());
@@ -279,7 +279,7 @@ async fn an_unreadable_packet_is_stripped() {
     pdf.page(Page::new().font("F1", font).ops(shown("Hello")))
         .catalog("Metadata", xmp);
     let mut doc = decoded(Bytes::from(pdf.bytes()), &scanned()).await;
-    assert_eq!(stripped(&doc, ContentClass::Properties), 1);
+    assert_eq!(stripped(&doc, ContentKind::Properties), 1);
     assert!(fields(&mut doc, PROPERTIES_PART_ID).is_empty());
     let out = doc.encode().unwrap();
     assert!(!String::from_utf8_lossy(out.as_bytes()).contains("xmpmeta"));
@@ -348,12 +348,12 @@ async fn packet_ids_paths_and_thumbnails_are_stripped() {
     );
     // The document's two ids, `dc:identifier`, `xmp:Identifier`, the two
     // ancestors, and one for each of `DerivedFrom` and the ingredient.
-    assert_eq!(stripped(&doc, ContentClass::Identifier), 8);
+    assert_eq!(stripped(&doc, ContentKind::Identifier), 8);
     // `lastURL`, `ManagedFrom`'s path and the ingredient's.
-    assert_eq!(stripped(&doc, ContentClass::FilePath), 3);
+    assert_eq!(stripped(&doc, ContentKind::FilePath), 3);
     // `BaseURL`, and the manifest's reference.
-    assert_eq!(stripped(&doc, ContentClass::Link), 2);
-    assert_eq!(stripped(&doc, ContentClass::Thumbnail), 1);
+    assert_eq!(stripped(&doc, ContentKind::Link), 2);
+    assert_eq!(stripped(&doc, ContentKind::Thumbnail), 1);
 
     let out = doc.encode().unwrap();
     let text = String::from_utf8_lossy(out.as_bytes());
@@ -432,7 +432,7 @@ fn outlined() -> Bytes {
 async fn outline_titles_are_surfaced_by_item() {
     let mut doc = decoded(outlined(), &HiddenContentPolicy::default()).await;
     let stream = doc.stream_mut::<Text>(OUTLINE_PART_ID).unwrap();
-    assert_eq!(stream.class(), ContentClass::Navigation);
+    assert_eq!(stream.kind(), ContentKind::Navigation);
     assert_eq!(
         fields(&mut doc, OUTLINE_PART_ID),
         pairs(&[
@@ -441,8 +441,8 @@ async fn outline_titles_are_surfaced_by_item() {
             ("Outline/2", "Summary"),
         ])
     );
-    assert_eq!(stripped(&doc, ContentClass::Action), 1);
-    assert_eq!(stripped(&doc, ContentClass::Navigation), 0);
+    assert_eq!(stripped(&doc, ContentKind::Action), 1);
+    assert_eq!(stripped(&doc, ContentKind::Navigation), 0);
     let out = doc.encode().unwrap();
     let reread = lopdf::Document::load_mem(out.as_bytes()).unwrap();
     let text = String::from_utf8_lossy(out.as_bytes());
@@ -520,7 +520,7 @@ async fn a_conformance_property_holding_a_structure_is_no_structure() {
 </rdf:Description>"#,
     );
     let doc = decoded(bytes, &HiddenContentPolicy::default()).await;
-    assert_eq!(stripped(&doc, ContentClass::FilePath), 1);
+    assert_eq!(stripped(&doc, ContentKind::FilePath), 1);
     let out = doc.encode().unwrap();
     let text = String::from_utf8_lossy(out.as_bytes());
     assert!(!text.contains("jane"), "{text}");
@@ -543,7 +543,7 @@ async fn a_conformance_property_holding_text_is_a_property() {
   pdfaid:part="Jane Roe" pdfaid:conformance="B"/>"#,
     );
     let doc = decoded(bytes.clone(), &HiddenContentPolicy::default()).await;
-    assert_eq!(stripped(&doc, ContentClass::Properties), 1);
+    assert_eq!(stripped(&doc, ContentKind::Properties), 1);
     let out = doc.encode().unwrap();
     let text = String::from_utf8_lossy(out.as_bytes());
     assert!(!text.contains("Jane"), "{text}");
@@ -576,7 +576,7 @@ async fn an_extension_schema_goes_with_the_properties() {
 </rdf:Description>"#,
     );
     let doc = decoded(bytes.clone(), &HiddenContentPolicy::default()).await;
-    assert_eq!(stripped(&doc, ContentClass::Properties), 1);
+    assert_eq!(stripped(&doc, ContentKind::Properties), 1);
     let out = doc.encode().unwrap();
     let text = String::from_utf8_lossy(out.as_bytes());
     assert!(!text.contains("jane") && !text.contains("Client"), "{text}");
@@ -587,7 +587,7 @@ async fn an_extension_schema_goes_with_the_properties() {
         .unwrap();
 
     let mut doc = decoded(bytes, &scanned()).await;
-    assert_eq!(stripped(&doc, ContentClass::Properties), 0);
+    assert_eq!(stripped(&doc, ContentKind::Properties), 0);
     assert_eq!(fields(&mut doc, PROPERTIES_PART_ID).len(), 3);
     let out = doc.encode().unwrap();
     assert!(String::from_utf8_lossy(out.as_bytes()).contains("Client"));
@@ -613,7 +613,7 @@ async fn a_field_after_a_stripped_item_is_redacted_where_it_is() {
 </rdf:Description>"#,
     );
     let mut doc = decoded(bytes, &scanned()).await;
-    assert_eq!(stripped(&doc, ContentClass::Identifier), 1);
+    assert_eq!(stripped(&doc, ContentKind::Identifier), 1);
     assert_eq!(
         fields(&mut doc, PROPERTIES_PART_ID),
         pairs(&[("xmp:xmpMM:History[1]/stEvt:softwareAgent", "Jane's Writer")])
@@ -657,7 +657,7 @@ fn ampersands(ampersands: usize) -> Bytes {
 #[tokio::test]
 async fn a_packet_written_past_the_bound_is_stripped() {
     let mut doc = decoded(ampersands(1 << 20), &scanned()).await;
-    assert_eq!(stripped(&doc, ContentClass::Properties), 1);
+    assert_eq!(stripped(&doc, ContentKind::Properties), 1);
     assert!(fields(&mut doc, PROPERTIES_PART_ID).is_empty());
     let out = doc.encode().unwrap();
     assert!(!String::from_utf8_lossy(out.as_bytes()).contains("xmpmeta"));

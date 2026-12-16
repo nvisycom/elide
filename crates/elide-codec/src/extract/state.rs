@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::modality::text::TextReplacement;
 use elide_core::{Error, Result};
 
@@ -78,11 +78,11 @@ impl<A> SpliceState<A> {
     }
 
     /// The item index range of each passage, in order.
-    pub(super) fn passages(&self, stream: ContentClass) -> Vec<Range<usize>> {
+    pub(super) fn passages(&self, stream: ContentKind) -> Vec<Range<usize>> {
         let mut passages = Vec::new();
         let mut start = 0;
         // A passage ends where an item does not join it: a new passage, a
-        // segment of its own, or an item of another label or class. A
+        // segment of its own, or an item of another label or kind. A
         // separator joins whatever is before it, so the last item that is not
         // one decides; separators leading the stream belong to the first
         // passage.

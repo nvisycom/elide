@@ -17,8 +17,7 @@ export type {
   LeakProfile,
   Report,
   Stripped,
-  ContentClass,
-  ContentCategory,
+  ContentKind,
   StrippedBy,
 } from "./dist/elide_wasm.js";
 

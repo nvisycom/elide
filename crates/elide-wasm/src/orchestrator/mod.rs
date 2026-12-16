@@ -15,8 +15,8 @@ use wasm_bindgen::prelude::*;
 
 use self::entities::{read_matched, to_entities};
 pub use self::report::{
-    CharsetRead, CharsetSource, ContentCategory, ContentClass, Entity, LeakProfile, Location,
-    Modality, Rect, Redaction, Rendered, Report, Source, Span, Stripped, StrippedBy,
+    CharsetRead, CharsetSource, ContentKind, Entity, LeakProfile, Location, Modality, Rect,
+    Redaction, Rendered, Report, Source, Span, Stripped, StrippedBy,
 };
 use crate::analyzer::{Analyzer, StageModality};
 use crate::anonymizer::Anonymizer;
@@ -213,8 +213,7 @@ async fn run(pipeline: &Orchestrator, bytes: Vec<u8>, hint: Option<String>) -> R
         .stripped()
         .map(|item| Stripped {
             part: item.part.segments().map(str::to_owned).collect(),
-            category: item.class.category().into(),
-            class: item.class.into(),
+            kind: item.kind.into(),
             count: item.count,
             stripped_by: item.stripped_by.into(),
         })

@@ -17,7 +17,7 @@
 //!
 //! [`PartClassifier::text_attributes`]: crate::opc::PartClassifier::text_attributes
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::entity::{LabelRef, builtins};
 
 use crate::opc::xml::edit::{Attribute, Local, Name, Rules};
@@ -91,10 +91,10 @@ impl TextAttribute {
 }
 
 /// What a span of a part holds, when its format knows it is more than the
-/// document's body: its [`class`] and, when the whole span is one thing, its
+/// document's body: its [`kind`] and, when the whole span is one thing, its
 /// [`label`].
 ///
-/// [`class`]: Self::class
+/// [`kind`]: Self::kind
 /// [`label`]: Self::label
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Holds {
@@ -115,14 +115,14 @@ pub(crate) enum Holds {
 }
 
 impl Holds {
-    /// The class of content the span is, `None` for the body.
-    pub(crate) fn class(self) -> Option<ContentClass> {
+    /// The kind of content the span is, `None` for the body.
+    pub(crate) fn kind(self) -> Option<ContentKind> {
         match self {
-            Self::CommentText | Self::CommentAuthor => Some(ContentClass::Comment),
-            Self::DeletedText | Self::ChangeAuthor => Some(ContentClass::Revision),
+            Self::CommentText | Self::CommentAuthor => Some(ContentKind::Comment),
+            Self::DeletedText | Self::ChangeAuthor => Some(ContentKind::Revision),
             Self::PersonName => None,
-            Self::AltText => Some(ContentClass::AltText),
-            Self::FormField => Some(ContentClass::FormField),
+            Self::AltText => Some(ContentKind::AltText),
+            Self::FormField => Some(ContentKind::FormField),
         }
     }
 
@@ -208,7 +208,7 @@ const HOLDING_ELEMENTS: &[HoldingElement] = &[
 /// `value`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct HiddenAttributes {
-    content: ContentClass,
+    content: ContentKind,
     attributes: &'static [TextAttribute],
     treatment: Treatment,
 }
@@ -224,7 +224,7 @@ enum Treatment {
 
 impl HiddenAttributes {
     /// Rules removing `attributes`, the hidden content `content`.
-    pub(crate) const fn strip(content: ContentClass, attributes: &'static [TextAttribute]) -> Self {
+    pub(crate) const fn strip(content: ContentKind, attributes: &'static [TextAttribute]) -> Self {
         Self {
             content,
             attributes,
@@ -235,7 +235,7 @@ impl HiddenAttributes {
     /// Rules giving `attributes` the neutral `value`, the hidden content
     /// `content`.
     pub(crate) const fn neutralize(
-        content: ContentClass,
+        content: ContentKind,
         attributes: &'static [TextAttribute],
         value: &'static str,
     ) -> Self {
@@ -255,7 +255,7 @@ impl HiddenAttributes {
 }
 
 impl Rules for HiddenAttributes {
-    fn content(&self) -> Option<ContentClass> {
+    fn content(&self) -> Option<ContentKind> {
         Some(self.content)
     }
 
@@ -312,7 +312,7 @@ mod tests {
     fn strips_a_named_attribute_from_any_namespace() {
         let raw =
             r#"<p:cNvPr xmlns:p="urn:p" id="2" name="Picture 1" descr="C:\Users\jane\photo.jpg"/>"#;
-        let rules = HiddenAttributes::strip(ContentClass::AltText, DESCRIPTION);
+        let rules = HiddenAttributes::strip(ContentKind::AltText, DESCRIPTION);
         let edited = expect_edit(raw, &rules);
         assert_eq!(edited.count, 1);
         assert_eq!(
@@ -324,7 +324,7 @@ mod tests {
     #[test]
     fn a_neutralized_attribute_edits_once() {
         const CREATED: &[TextAttribute] = &[TextAttribute::unqualified("cm", "created")];
-        let rules = HiddenAttributes::neutralize(ContentClass::Comment, CREATED, NEUTRAL_DATE);
+        let rules = HiddenAttributes::neutralize(ContentKind::Comment, CREATED, NEUTRAL_DATE);
         let raw = r#"<cm id="1" created="2024-05-06T07:08:09.123"/>"#;
         let edited = expect_edit(raw, &rules);
         assert_eq!(

@@ -7,7 +7,7 @@
 use std::iter;
 
 use elide_core::Result;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use lopdf::{Dictionary, Object, dictionary};
 
 use super::copy::At;
@@ -103,7 +103,7 @@ impl<'a> Builder<'a> {
                 continue;
             };
             if self.external(&glyph.dict) {
-                self.record(ContentClass::Unreadable);
+                self.record(ContentKind::Unreadable);
                 continue;
             }
             let content = self.content(

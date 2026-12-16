@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use elide_codec::extract::ExtractedItem;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 
 use super::OoxmlAddress;
 use crate::docx::CommentAnchors;
@@ -198,8 +198,8 @@ impl<'a> Threads<'a> {
 }
 
 impl Rules for Threads<'_> {
-    fn content(&self) -> Option<ContentClass> {
-        Some(ContentClass::Comment)
+    fn content(&self) -> Option<ContentKind> {
+        Some(ContentKind::Comment)
     }
 
     fn element(&self, name: Name<'_>, attributes: &[Attribute<'_>]) -> Action {
@@ -223,8 +223,8 @@ impl Rules for Threads<'_> {
 struct SheetComments<'a>(&'a HashSet<CellCoord>);
 
 impl Rules for SheetComments<'_> {
-    fn content(&self) -> Option<ContentClass> {
-        Some(ContentClass::Comment)
+    fn content(&self) -> Option<ContentKind> {
+        Some(ContentKind::Comment)
     }
 
     fn element(&self, name: Name<'_>, attributes: &[Attribute<'_>]) -> Action {

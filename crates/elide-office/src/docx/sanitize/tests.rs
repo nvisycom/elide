@@ -1,4 +1,4 @@
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 
 use super::*;
 use crate::opc::check::check;
@@ -64,7 +64,7 @@ fn pictures_and_svg_images_are_kept() {
     assert!(
         stripped
             .iter()
-            .all(|entry| entry.class != ContentClass::ApplicationData),
+            .all(|entry| entry.kind != ContentKind::ApplicationData),
         "{stripped:?}"
     );
     check(&out, EffectiveContentPolicy::strip_all(), &WordFormat).unwrap();
@@ -96,7 +96,7 @@ fn a_redacted_bookmark_is_fitted_and_its_hyperlinks_follow() {
 }
 
 /// Alternative text and form-field labels are visible content: kept under a
-/// policy that strips every hidden class, and read as what they are.
+/// policy that strips every hidden kind, and read as what they are.
 #[test]
 fn alternative_text_and_form_labels_are_kept_and_read_as_what_they_are() {
     let Sanitized {
@@ -110,7 +110,7 @@ fn alternative_text_and_form_labels_are_kept_and_read_as_what_they_are() {
     .unwrap();
     let out = out.unwrap();
     assert!(
-        stripped.iter().all(|entry| !entry.class.is_visible()),
+        stripped.iter().all(|entry| !entry.kind.is_visible()),
         "{stripped:?}"
     );
     check(&out, EffectiveContentPolicy::strip_all(), &WordFormat).unwrap();
@@ -137,7 +137,7 @@ fn alternative_text_and_form_labels_are_kept_and_read_as_what_they_are() {
 
 #[test]
 fn kept_collaboration_surfaces_its_authors_and_drops_its_dates() {
-    let policy = keeping(&[ContentClass::Comment, ContentClass::Revision]);
+    let policy = keeping(&[ContentKind::Comment, ContentKind::Revision]);
     let Sanitized { bytes: out, .. } = sanitize(&document(), policy, &WordFormat).unwrap();
     let out = out.unwrap();
     for name in ["word/document.xml", "word/comments.xml"] {
@@ -223,7 +223,7 @@ fn a_property_part_off_its_usual_path_goes() {
         ("docProps/core.xml", core_type, core),
         ("metadata/core.xml", core_type, core),
     ]);
-    let policy = keeping(&[ContentClass::Properties]);
+    let policy = keeping(&[ContentKind::Properties]);
     let Sanitized {
         bytes: out,
         stripped,
@@ -233,7 +233,7 @@ fn a_property_part_off_its_usual_path_goes() {
     assert!(!names.iter().any(|n| n == "metadata/core.xml"), "{names:?}");
     assert!(names.iter().any(|n| n == "docProps/core.xml"), "{names:?}");
     assert!(
-        stripped.iter().any(|e| e.class == ContentClass::Properties),
+        stripped.iter().any(|e| e.kind == ContentKind::Properties),
         "{stripped:?}"
     );
     check(&out, policy, &WordFormat).unwrap();
@@ -286,9 +286,7 @@ fn a_strict_external_hyperlink_is_kept() {
         "the hyperlink's relationship is kept"
     );
     assert!(
-        stripped
-            .iter()
-            .all(|entry| entry.class != ContentClass::Link),
+        stripped.iter().all(|entry| entry.kind != ContentKind::Link),
         "{stripped:?}"
     );
     check(&out, policy, &WordFormat).unwrap();

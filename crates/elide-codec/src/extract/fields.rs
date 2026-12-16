@@ -9,7 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::entity::LabelRef;
 use elide_core::modality::text::{Text, TextData, TextLocation};
 use elide_core::modality::{Chunk, DataReader, DataWriter};
@@ -35,7 +35,7 @@ pub struct Field<K> {
     pub label: Option<LabelRef>,
 }
 
-/// A format's named fields as one text stream of a class.
+/// A format's named fields as one text stream of a kind.
 ///
 /// Each field's text is kept as read, so encode writes back only what a
 /// redaction changed.
@@ -49,11 +49,11 @@ pub struct FieldStream<K> {
 }
 
 impl<K: Clone + Send + Sync + 'static> FieldStream<K> {
-    /// The stream of `fields`, content of `class`, named after the format
+    /// The stream of `fields`, content of `kind`, named after the format
     /// `format_id`.
     pub fn new(
         format_id: FormatId,
-        class: ContentClass,
+        kind: ContentKind,
         fields: impl IntoIterator<Item = Field<K>>,
     ) -> Self {
         let (items, read) = fields
@@ -68,7 +68,7 @@ impl<K: Clone + Send + Sync + 'static> FieldStream<K> {
             })
             .unzip();
         Self {
-            stream: ExtractStream::new(format_id, items, Unaddressed).with_class(class),
+            stream: ExtractStream::new(format_id, items, Unaddressed).with_kind(kind),
             read,
         }
     }
@@ -96,8 +96,8 @@ impl<K: Clone + Send + Sync + 'static> Stream<Text> for FieldStream<K> {
         self.stream.chunks()
     }
 
-    fn class(&self) -> ContentClass {
-        Stream::class(&self.stream)
+    fn kind(&self) -> ContentKind {
+        Stream::kind(&self.stream)
     }
 
     fn lift(&self, chunk: &Chunk<Text>, local: TextLocation) -> Option<TextLocation> {
@@ -170,10 +170,10 @@ mod tests {
     async fn only_fields_a_redaction_changed_are_edits() {
         let mut stream = FieldStream::new(
             FormatId::new("test"),
-            ContentClass::Properties,
+            ContentKind::Properties,
             [field("author", "Jane Roe"), field("title", "Plan")],
         );
-        assert_eq!(Stream::class(&stream), ContentClass::Properties);
+        assert_eq!(Stream::kind(&stream), ContentKind::Properties);
         assert!(stream.edits().is_empty());
         let author = stream.chunks().unwrap().remove(0);
         assert_eq!(author.id.as_deref(), Some("author"));

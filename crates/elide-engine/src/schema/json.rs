@@ -45,7 +45,7 @@ use std::borrow::Cow;
 use std::marker::PhantomData;
 
 use elide_core::audit::AuditDigest;
-use elide_core::content::{ContentCategory, ContentClass, HiddenContentPolicy, StrippedBy};
+use elide_core::content::{ContentKind, HiddenContentPolicy, StrippedBy};
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::NoArtifact;
 use schemars::{JsonSchema, Schema as Json, SchemaGenerator, json_schema};
@@ -91,9 +91,9 @@ trait Carries<M: SerdeModality> {
     const FORM: &'static str;
     /// The field the entry carries.
     const FIELD: &'static str;
-    /// Whether the entry says what its part's content is, as `class`, left
+    /// Whether the entry says what its part's content is, as `kind`, left
     /// out for the body.
-    const CLASSED: bool = false;
+    const HAS_KIND: bool = false;
 
     /// The schema of [`FIELD`].
     ///
@@ -105,9 +105,9 @@ trait Carries<M: SerdeModality> {
 enum ReportPart {}
 
 impl<M: SerdeModality> Carries<M> for ReportPart {
-    const CLASSED: bool = true;
     const FIELD: &'static str = "entities";
     const FORM: &'static str = "Report";
+    const HAS_KIND: bool = true;
 
     fn field(generator: &mut SchemaGenerator) -> Json {
         let entity = generator.subschema_for::<Entity<M>>();
@@ -177,13 +177,13 @@ impl<F: Carries<M>, M: SerdeModality> JsonSchema for Arm<F, M> {
             },
             "required": ["id", "modality", F::FIELD],
         });
-        if F::CLASSED {
-            let class = generator.subschema_for::<ContentClass>().to_value();
+        if F::HAS_KIND {
+            let kind = generator.subschema_for::<ContentKind>().to_value();
             if let Some(properties) = schema
                 .get_mut("properties")
                 .and_then(serde_json::Value::as_object_mut)
             {
-                properties.insert("class".to_owned(), class);
+                properties.insert("kind".to_owned(), kind);
             }
         }
         schema
@@ -337,12 +337,11 @@ impl JsonSchema for StrippedItem {
             "type": "object",
             "properties": {
                 "id": generator.subschema_for::<PartId>(),
-                "category": generator.subschema_for::<ContentCategory>(),
-                "class": generator.subschema_for::<ContentClass>(),
+                "kind": generator.subschema_for::<ContentKind>(),
                 "count": { "type": "integer", "minimum": 1 },
                 "stripped_by": generator.subschema_for::<StrippedBy>(),
             },
-            "required": ["id", "category", "class", "count", "stripped_by"],
+            "required": ["id", "kind", "count", "stripped_by"],
         })
     }
 }

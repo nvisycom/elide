@@ -43,8 +43,8 @@
 //! A strict part is read against the transitional schema, its namespaces mapped
 //! onto the transitional ones.
 //!
-//! [`ApplicationData`]: ContentClass::ApplicationData
-//! [`Undisplayed`]: ContentClass::Undisplayed
+//! [`ApplicationData`]: ContentKind::ApplicationData
+//! [`Undisplayed`]: ContentKind::Undisplayed
 
 /// A schema [`Type`] as the generated [`table`] writes it: its flags, `text`
 /// and `wildcard`, named when set, then its attributes as `(namespace, local)`
@@ -78,7 +78,7 @@ use std::ops::Range;
 use std::sync::OnceLock;
 
 use elide_core::Result;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use quick_xml::NsReader;
 use quick_xml::escape::partial_escape;
 use quick_xml::events::{BytesStart, Event};
@@ -352,7 +352,7 @@ pub(crate) fn root(content_type: &ContentType) -> Option<Root> {
 #[derive(Debug)]
 pub(crate) struct Rebuilt {
     pub(crate) text: String,
-    pub(crate) removed: BTreeMap<ContentClass, usize>,
+    pub(crate) removed: BTreeMap<ContentKind, usize>,
 }
 
 /// Where the reader is: inside an element of a schema type, at the top of a VML
@@ -454,7 +454,7 @@ fn rebuild_within(raw: &str, root: Root, limit: u64) -> Result<Option<Rebuilt>> 
             Event::DocType(_) => {}
             // Comments are cut by their own edit.
             Event::Comment(_) => {}
-            Event::PI(_) => rebuild.cut(resolved.span, ContentClass::ApplicationData),
+            Event::PI(_) => rebuild.cut(resolved.span, ContentKind::ApplicationData),
             // CDATA is text written another way: where text shows, it is
             // written as the text it stands for, which extraction reads.
             Event::CData(ref text) if holds_text(scope) => {
@@ -463,17 +463,17 @@ fn rebuild_within(raw: &str, root: Root, limit: u64) -> Result<Option<Rebuilt>> 
                     .cuts
                     .push(Cut::new(resolved.span, partial_escape(text).into_owned()));
             }
-            Event::CData(_) => rebuild.cut(resolved.span, ContentClass::Undisplayed),
+            Event::CData(_) => rebuild.cut(resolved.span, ContentKind::Undisplayed),
             Event::Text(ref text) => {
                 let text: &str = text.as_ref();
                 let blank = text.bytes().all(|byte| byte.is_ascii_whitespace());
                 if !blank && !holds_text(scope) {
-                    rebuild.cut(resolved.span, ContentClass::Undisplayed);
+                    rebuild.cut(resolved.span, ContentKind::Undisplayed);
                 }
             }
             Event::GeneralRef(_) => {
                 if !holds_text(scope) {
-                    rebuild.cut(resolved.span, ContentClass::Undisplayed);
+                    rebuild.cut(resolved.span, ContentKind::Undisplayed);
                 }
             }
             Event::End(_) => rebuild.close(resolved.span),
@@ -548,7 +548,7 @@ struct Rebuild<'a> {
     /// nothing for what it leaves out.
     cuts: Vec<Cut>,
     /// What was left out, by kind.
-    removed: BTreeMap<ContentClass, usize>,
+    removed: BTreeMap<ContentKind, usize>,
     /// The open frames, innermost last.
     open: Vec<Open>,
     /// The namespace declarations the unwrapped tags of the open frames
@@ -579,18 +579,18 @@ impl<'a> Rebuild<'a> {
     }
 
     /// Record one removal of `content`.
-    fn record(&mut self, content: ContentClass) {
+    fn record(&mut self, content: ContentKind) {
         *self.removed.entry(content).or_insert(0) += 1;
     }
 
     /// Cut `span`, a removal of `content`.
-    fn cut(&mut self, span: Range<usize>, content: ContentClass) {
+    fn cut(&mut self, span: Range<usize>, content: ContentKind) {
         self.cuts.push(Cut::remove(span));
         self.record(content);
     }
 
     /// Leave out the element whose tag spans `span`, as `content`.
-    fn drop(&mut self, span: Range<usize>, is_start: bool, content: ContentClass) {
+    fn drop(&mut self, span: Range<usize>, is_start: bool, content: ContentKind) {
         self.record(content);
         self.removing = Skipped::begin(span, is_start, &mut self.cuts);
     }
@@ -643,7 +643,7 @@ impl<'a> Rebuild<'a> {
                 for attr in tag.e.attributes() {
                     let attr = attr.map_err(malformed_xml)?;
                     if attr.key.as_namespace_binding().is_none() {
-                        self.record(ContentClass::ApplicationData);
+                        self.record(ContentKind::ApplicationData);
                     }
                 }
                 if tag.opens {
@@ -711,7 +711,7 @@ impl<'a> Rebuild<'a> {
             });
             if !declared {
                 let extent = attribute_extent(self.raw, &attr)?;
-                self.cut(extent.whole, ContentClass::ApplicationData);
+                self.cut(extent.whole, ContentKind::ApplicationData);
             }
         }
         Ok(())
@@ -858,7 +858,7 @@ enum Decision {
     /// Copy it, reading its content in this frame.
     Keep(Frame),
     /// Leave it out with everything inside it, as this hidden content.
-    Drop(ContentClass),
+    Drop(ContentKind),
 }
 
 /// The type of the global element `local` in the namespace indexed `namespace`,
@@ -907,15 +907,15 @@ fn decide(
             ("AlternateContent", _) => Decision::Keep(Frame::Alternate(scope)),
             ("Fallback", Some(Frame::Alternate(_))) => Decision::Keep(Frame::Fallback(scope)),
             // Every Choice needs an extension this rebuild does not keep.
-            _ => Decision::Drop(ContentClass::ApplicationData),
+            _ => Decision::Drop(ContentKind::ApplicationData),
         };
     }
     // An AlternateContent holds its choices and fallback alone.
     if matches!(parent, Some(Frame::Alternate(_))) {
-        return Decision::Drop(ContentClass::ApplicationData);
+        return Decision::Drop(ContentKind::ApplicationData);
     }
     let Some(index) = namespace_index(namespace) else {
-        return Decision::Drop(ContentClass::ApplicationData);
+        return Decision::Drop(ContentKind::ApplicationData);
     };
     let ty = match scope {
         Scope::Typed(parent) => ty(parent).child(index, local),
@@ -942,7 +942,7 @@ fn decide(
         (Some(index), Some(payload)) if local == "ext" => {
             Decision::Keep(Frame::Extension(index, payload))
         }
-        _ => Decision::Drop(ContentClass::ApplicationData),
+        _ => Decision::Drop(ContentKind::ApplicationData),
     }
 }
 

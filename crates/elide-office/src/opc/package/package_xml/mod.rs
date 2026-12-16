@@ -12,7 +12,7 @@
 
 use std::ops::Range;
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::{Error, Result};
 use quick_xml::events::{BytesStart, Event};
 
@@ -251,8 +251,8 @@ enum Kept {
 pub(crate) struct PackageMarkup(pub(crate) &'static Vocabulary);
 
 impl Edit for PackageMarkup {
-    fn content(&self) -> Option<ContentClass> {
-        Some(ContentClass::ApplicationData)
+    fn content(&self) -> Option<ContentKind> {
+        Some(ContentKind::ApplicationData)
     }
 
     fn apply(&self, raw: &str) -> Result<Option<Edited>> {
@@ -359,8 +359,8 @@ fn attribute_cuts<'r>(
 pub(crate) struct PackageText;
 
 impl Edit for PackageText {
-    fn content(&self) -> Option<ContentClass> {
-        Some(ContentClass::Undisplayed)
+    fn content(&self) -> Option<ContentKind> {
+        Some(ContentKind::Undisplayed)
     }
 
     fn apply(&self, raw: &str) -> Result<Option<Edited>> {

@@ -2,7 +2,7 @@
 
 use elide_codec::FormatId;
 use elide_core::Result;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 
 use super::rebuild::written;
 use crate::engine::charset::{Declaration, xml_declaration};
@@ -24,7 +24,7 @@ impl Dialect for Xml {
         blocks: &[],
         bounds: &[],
         line_break: None,
-        surfaces: &[ContentClass::Comment],
+        surfaces: &[ContentKind::Comment],
     };
     const REFERENCES: CharacterReferences = CharacterReferences::Xml;
 

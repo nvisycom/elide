@@ -82,7 +82,7 @@ pub(crate) struct OoxmlAddress {
 
 /// The extracted items of an OOXML text stream: one per block, its value the
 /// block's decoded text, addressed by its part, raw span, and offset map, and
-/// of the class and label of what it holds when that is not the body (a
+/// of the kind and label of what it holds when that is not the body (a
 /// comment and its author, a tracked deletion, alternative text).
 pub(crate) fn items(blocks: Vec<Block>) -> Vec<ExtractedItem<OoxmlAddress>> {
     blocks
@@ -96,7 +96,7 @@ pub(crate) fn items(blocks: Vec<Block>) -> Vec<ExtractedItem<OoxmlAddress>> {
             };
             let mut item = ExtractedItem::new(address, block.text.as_str());
             item.passage = block.passage;
-            item.class = block.holds.and_then(Holds::class);
+            item.kind = block.holds.and_then(Holds::kind);
             item.label = block.holds.and_then(Holds::label);
             item
         })

@@ -94,7 +94,7 @@ impl<M: Modality> AuditLog<M> {
     }
 
     /// The [`Flagged`] event on this entity's [line], if its format flagged
-    /// it: the segment it covers, its class, and the stream that flagged it.
+    /// it: the segment it covers, its kind, and the stream that flagged it.
     ///
     /// [`Flagged`]: super::recognition::Flagged
     /// [line]: Self::line

@@ -2,7 +2,7 @@
 //! engine.
 
 use elide_codec::FormatId;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::{Error, Result};
 
 use super::scan::{self, MAX_ATTRIBUTES};
@@ -30,11 +30,11 @@ impl Dialect for Html {
         bounds: PASSAGE_BOUNDS,
         line_break: Some("br"),
         surfaces: &[
-            ContentClass::FormField,
-            ContentClass::AltText,
-            ContentClass::Properties,
-            ContentClass::Comment,
-            ContentClass::Undisplayed,
+            ContentKind::FormField,
+            ContentKind::AltText,
+            ContentKind::Properties,
+            ContentKind::Comment,
+            ContentKind::Undisplayed,
         ],
     };
     const REFERENCES: CharacterReferences = CharacterReferences::Html;

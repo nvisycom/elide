@@ -48,8 +48,8 @@ use self::traversal::{Analyze, Read, Redact, Walk};
 /// erased pipeline per modality, keyed by the modality's [`TypeId`].
 ///
 /// Hidden content a document's policy keeps is a stream, or segments, of its
-/// class: a document's properties, its comments, a message's transport trace.
-/// Under [`ContentDisposition::Flag`] every segment of the class is an entity; under
+/// kind: a document's properties, its comments, a message's transport trace.
+/// Under [`ContentDisposition::Flag`] every segment of the kind is an entity; under
 /// [`ContentDisposition::Scan`] each segment whose label (an author field is a
 /// person) the scope's catalog declares is one. Such content is mostly text,
 /// so every orchestrator drives text without being configured, with no

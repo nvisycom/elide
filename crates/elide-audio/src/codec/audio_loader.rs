@@ -4,7 +4,7 @@ use elide_codec::content::ContentData;
 use elide_codec::extract::{Field, FieldIds, FieldStream};
 use elide_codec::{Decoded, DocumentLoader, FormatId, StrippedContent};
 use elide_core::Result;
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 use elide_core::entity::{LabelRef, builtins};
 
 use super::audio_document::{AudioDocument, TagPart, Tags};
@@ -27,8 +27,8 @@ pub(super) const TAGS_PART_ID: &str = "tags";
 /// recorded as [`Properties`] whatever the policy, and a WAV's padding chunks
 /// as [`PriorVersion`]. The engine's `tags` module lists which are which.
 ///
-/// [`Properties`]: ContentClass::Properties
-/// [`PriorVersion`]: ContentClass::PriorVersion
+/// [`Properties`]: ContentKind::Properties
+/// [`PriorVersion`]: ContentKind::PriorVersion
 pub(crate) struct AudioDocumentLoader {
     format_id: FormatId,
     format: AudioFormat,
@@ -50,11 +50,11 @@ impl DocumentLoader for AudioDocumentLoader {
         // The registry routed to this loader for its one format; read the bytes
         // as exactly that, no re-detection.
         let bytes = content.into_bytes();
-        let keeps = policy.keeps(ContentClass::Properties);
+        let keeps = policy.keeps(ContentKind::Properties);
         let untagged = tags::untag(&bytes, self.format, keeps)?;
         let mut stripped = StrippedContent::new();
-        stripped.record(ContentClass::PriorVersion, None, untagged.padding);
-        stripped.record(ContentClass::Properties, None, untagged.unread);
+        stripped.record(ContentKind::PriorVersion, None, untagged.padding);
+        stripped.record(ContentKind::Properties, None, untagged.unread);
         let body = untagged.body(bytes, self.format)?;
         let tags =
             (!untagged.fields.is_empty()).then(|| tag_stream(self.format_id, untagged.fields));
@@ -69,7 +69,7 @@ impl DocumentLoader for AudioDocumentLoader {
 }
 
 /// The tags of a clip's `fields`: a segment for each value and each non-empty
-/// description, of class [`Properties`], labelled by what it holds.
+/// description, of kind [`Properties`], labelled by what it holds.
 ///
 /// A segment is named by its field's id, never by what the field reads, as
 /// segment ids are reported: the id alone the first time (`TPE1`), numbered
@@ -77,7 +77,7 @@ impl DocumentLoader for AudioDocumentLoader {
 /// (`TPE1/2`), and its description is a segment of its own
 /// (`TXXX/description`) labelled as words written about the recording.
 ///
-/// [`Properties`]: ContentClass::Properties
+/// [`Properties`]: ContentKind::Properties
 fn tag_stream(format_id: FormatId, fields: Vec<TagField>) -> Tags {
     let mut ids = FieldIds::default();
     let mut items = Vec::with_capacity(fields.len());
@@ -105,6 +105,6 @@ fn tag_stream(format_id: FormatId, fields: Vec<TagField>) -> Tags {
     }
     Tags {
         fields,
-        stream: FieldStream::new(format_id, ContentClass::Properties, items),
+        stream: FieldStream::new(format_id, ContentKind::Properties, items),
     }
 }

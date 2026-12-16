@@ -6,10 +6,10 @@
 //! container. The codec *contracts* come from [`elide_codec`]; the
 //! [`FormatRegistry`] that assembles the handlers comes from [`elide_format`].
 //!
-//! Every decode takes a [`HiddenContentPolicy`]: what to do with each class of
+//! Every decode takes a [`HiddenContentPolicy`]: what to do with each kind of
 //! hidden content (document properties, comments and revisions, previews,
-//! scripts, external references). Each format resolves it against the classes
-//! it can surface: a class it strips is gone before detection runs, a class it
+//! scripts, external references). Each format resolves it against the kinds
+//! it can surface: a kind it strips is gone before detection runs, a kind it
 //! keeps is surfaced to detection and redacted, and anything it cannot keep is
 //! stripped and reported as such. Every document embedded in the decoded one is
 //! handled under the same policy, and every encode checks the output carries

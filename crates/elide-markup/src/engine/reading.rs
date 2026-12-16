@@ -1,6 +1,6 @@
 //! [`Reading`]: how the markup engine groups a dialect's text into passages.
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 
 /// How the markup engine reads a dialect: which elements bound a passage, and
 /// what a document surfaces besides its body.
@@ -21,7 +21,7 @@ pub(crate) struct Reading {
     /// The element read as a line break inside its passage, if any.
     pub(crate) line_break: Option<&'static str>,
     /// What a document surfaces besides its body.
-    pub(crate) surfaces: &'static [ContentClass],
+    pub(crate) surfaces: &'static [ContentKind],
 }
 
 impl Reading {

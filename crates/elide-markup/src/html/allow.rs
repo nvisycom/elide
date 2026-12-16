@@ -10,7 +10,7 @@
 
 use std::borrow::Cow;
 
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 use html5ever::{Namespace, ns};
 
 use super::dom::{Attr, Element as Read};
@@ -87,7 +87,7 @@ pub(super) enum Visibility {
     Shown,
     /// Never displayed: kept when the policy keeps [`Undisplayed`] content.
     ///
-    /// [`Undisplayed`]: ContentClass::Undisplayed
+    /// [`Undisplayed`]: ContentKind::Undisplayed
     Hidden,
     /// Never displayed, and never kept: what is inside it is read otherwise
     /// by another reader than a browser running script (a `<noscript>`), or
@@ -100,7 +100,7 @@ impl Visibility {
     pub(super) fn kept(self, policy: EffectiveContentPolicy) -> bool {
         match self {
             Self::Shown => true,
-            Self::Hidden => policy.keeps(ContentClass::Undisplayed),
+            Self::Hidden => policy.keeps(ContentKind::Undisplayed),
             Self::HiddenNeverKept => false,
         }
     }
@@ -921,16 +921,16 @@ pub(super) enum Element {
     /// Copy it, with the attributes [`attribute`] keeps; a `<meta>` whose
     /// `content` is a field of the document's properties with that field.
     Keep(Option<PropertyField>),
-    /// Leave it out with everything inside it, as the content of the class it
+    /// Leave it out with everything inside it, as the content of the kind it
     /// is.
-    Drop(ContentClass),
+    Drop(ContentKind),
 }
 
 /// What the rebuild writes of an attribute.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Attribute {
-    /// Leave it out, as the content of the class it is.
-    Drop(ContentClass),
+    /// Leave it out, as the content of the kind it is.
+    Drop(ContentKind),
     /// Write it, its value an `item` unless it decides whether the element
     /// displays.
     Keep { item: bool },
@@ -1005,14 +1005,14 @@ pub(super) fn element(tag: &Tag<'_>, policy: EffectiveContentPolicy) -> Element 
     match tag.space {
         Space::Html => html_element(tag, policy),
         Space::Svg => match name {
-            "script" => Element::Drop(ContentClass::Script),
-            _ if listed(SVG_ANIMATIONS, name) => Element::Drop(ContentClass::Action),
-            "metadata" => Element::Drop(ContentClass::Properties),
+            "script" => Element::Drop(ContentKind::Script),
+            _ if listed(SVG_ANIMATIONS, name) => Element::Drop(ContentKind::Action),
+            "metadata" => Element::Drop(ContentKind::Properties),
             _ if listed(SVG_ELEMENTS, name) => Element::Keep(None),
-            _ => Element::Drop(ContentClass::ApplicationData),
+            _ => Element::Drop(ContentKind::ApplicationData),
         },
         Space::Math if listed(MATH_ELEMENTS, name) => Element::Keep(None),
-        Space::Math => Element::Drop(ContentClass::ApplicationData),
+        Space::Math => Element::Drop(ContentKind::ApplicationData),
     }
 }
 
@@ -1020,19 +1020,19 @@ pub(super) fn element(tag: &Tag<'_>, policy: EffectiveContentPolicy) -> Element 
 fn html_element(tag: &Tag<'_>, policy: EffectiveContentPolicy) -> Element {
     let name = &*tag.name;
     match name {
-        "script" => Element::Drop(ContentClass::Script),
-        _ if listed(ACTIVE_ELEMENTS, name) => Element::Drop(ContentClass::Control),
-        "base" => Element::Drop(ContentClass::Link),
+        "script" => Element::Drop(ContentKind::Script),
+        _ if listed(ACTIVE_ELEMENTS, name) => Element::Drop(ContentKind::Control),
+        "base" => Element::Drop(ContentKind::Link),
         "link" if tag.attribute("href").is_some_and(reaches_server) => {
-            Element::Drop(ContentClass::Link)
+            Element::Drop(ContentKind::Link)
         }
         // The copy of a repeated attribute a browser ignores still decides,
         // for a reader of the source, what the tag is, so such a tag goes
         // whole.
-        "meta" if tag.element.repeats => Element::Drop(ContentClass::Properties),
+        "meta" if tag.element.repeats => Element::Drop(ContentKind::Properties),
         "meta" => meta(&MetaTag::of(tag.element), policy),
         _ if listed(HTML_ELEMENTS, name) => Element::Keep(None),
-        _ => Element::Drop(ContentClass::ApplicationData),
+        _ => Element::Drop(ContentKind::ApplicationData),
     }
 }
 
@@ -1047,10 +1047,10 @@ fn meta(tag: &MetaTag<'_>, policy: EffectiveContentPolicy) -> Element {
             .any(|acting| directive.eq_ignore_ascii_case(acting))
     });
     if acts {
-        return Element::Drop(ContentClass::Action);
+        return Element::Drop(ContentKind::Action);
     }
-    if !tag.renders() && !policy.keeps(ContentClass::Properties) {
-        return Element::Drop(ContentClass::Properties);
+    if !tag.renders() && !policy.keeps(ContentKind::Properties) {
+        return Element::Drop(ContentKind::Properties);
     }
     Element::Keep(tag.field())
 }
@@ -1071,7 +1071,7 @@ pub(super) fn attribute(tag: &Tag<'_>, attr: &Attr) -> Attribute {
         };
     }
     match removal(tag, key, value) {
-        Some(class) => Attribute::Drop(class),
+        Some(kind) => Attribute::Drop(kind),
         None => Attribute::Keep {
             item: !decides_display(tag, key),
         },
@@ -1087,11 +1087,11 @@ pub(super) fn attribute(tag: &Tag<'_>, attr: &Attr) -> Attribute {
 ///
 /// The value is read as a browser reads it, its character references decoded;
 /// CSS reads its line breaks, which a URL parser drops.
-fn removal(tag: &Tag<'_>, key: &str, value: &str) -> Option<ContentClass> {
+fn removal(tag: &Tag<'_>, key: &str, value: &str) -> Option<ContentKind> {
     let element = &*tag.name;
     let local = local_name(key);
     if key.starts_with("on") || runs_script(value) {
-        return Some(ContentClass::Script);
+        return Some(ContentKind::Script);
     }
     let hyperlink = element == "a" || element == "area";
     let loads = listed(LOADING_ATTRIBUTES, local)
@@ -1106,7 +1106,7 @@ fn removal(tag: &Tag<'_>, key: &str, value: &str) -> Option<ContentClass> {
         || ((local == "style" || (tag.space == Space::Svg && listed(SVG_CSS_ATTRIBUTES, local)))
             && css_loads_remote(value))
     {
-        return Some(ContentClass::Link);
+        return Some(ContentKind::Link);
     }
     let allowed = match tag.space {
         Space::Html => listed(HTML_GLOBAL, key) || listed(html_attributes(element), key),
@@ -1117,7 +1117,7 @@ fn removal(tag: &Tag<'_>, key: &str, value: &str) -> Option<ContentClass> {
     };
     // Accessible names and descriptions are read to the reader by assistive
     // technology, and extracted like any other attribute value.
-    (!allowed && !key.starts_with("aria-")).then_some(ContentClass::ApplicationData)
+    (!allowed && !key.starts_with("aria-")).then_some(ContentKind::ApplicationData)
 }
 
 /// Whether `name` is in `table`, which is sorted.

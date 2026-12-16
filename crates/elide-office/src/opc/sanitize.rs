@@ -4,7 +4,7 @@
 //!
 //! Every part is classified by its content type ([`PartKind`]) and handled by
 //! kind, each kind of hidden content stripped unless the resolved policy keeps
-//! its [`ContentClass`]:
+//! its [`ContentKind`]:
 //!
 //! - **Properties**: the document properties are stripped unless kept, and
 //!   then keep only what their fields read ([`UnsurfacedProperties`]); custom
@@ -37,12 +37,12 @@
 //! the schema does not name ships.
 //!
 //! [`check`]: super::check
-//! [`ApplicationData`]: ContentClass::ApplicationData
+//! [`ApplicationData`]: ContentKind::ApplicationData
 
 use std::collections::{HashMap, HashSet};
 
 use elide_codec::{LocalId, StrippedContent};
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 use elide_core::{Error, Result};
 
 use crate::opc::PartClassifier;
@@ -79,7 +79,7 @@ pub(crate) enum Gate {
 
 impl Gate {
     /// Whether a removal of `content` under this gate happens under `policy`.
-    fn applies(self, content: Option<ContentClass>, policy: EffectiveContentPolicy) -> bool {
+    fn applies(self, content: Option<ContentKind>, policy: EffectiveContentPolicy) -> bool {
         self == Self::Always || content.is_none_or(|content| !policy.keeps(content))
     }
 }
@@ -152,7 +152,7 @@ pub(crate) fn sanitize(
                 roots.insert(path.clone(), root);
             }
             None => {
-                stripped.record(ContentClass::ApplicationData, Some(local_id(path)), 1);
+                stripped.record(ContentKind::ApplicationData, Some(local_id(path)), 1);
                 gone.insert(path.clone());
             }
         }
@@ -308,7 +308,7 @@ impl<'a> Repack<'a> {
                     None => {
                         let hidden = rel.rel_type != HYPERLINK;
                         if hidden {
-                            stripped.record(ContentClass::Link, source.map(local_id), 1);
+                            stripped.record(ContentKind::Link, source.map(local_id), 1);
                         }
                         hidden
                     }
@@ -390,7 +390,7 @@ enum Fate {
     /// The part stays.
     Keep,
     /// The part is removed under its gate, as the hidden content it is.
-    Remove(ContentClass, Gate),
+    Remove(ContentKind, Gate),
     /// The document is refused, for this reason.
     Refuse(&'static str),
 }
@@ -398,16 +398,16 @@ enum Fate {
 /// What happens to a part of `kind`.
 fn fate(kind: PartKind) -> Fate {
     match kind {
-        PartKind::Properties => Fate::Remove(ContentClass::Properties, Gate::UnlessKept),
+        PartKind::Properties => Fate::Remove(ContentKind::Properties, Gate::UnlessKept),
         // Custom XML is any schema at all, whose attribute values the text
         // reader does not read, so it is stripped whatever the policy.
-        PartKind::CustomXml => Fate::Remove(ContentClass::CustomData, Gate::Always),
+        PartKind::CustomXml => Fate::Remove(ContentKind::CustomData, Gate::Always),
         PartKind::Comments | PartKind::CommentAuthors => {
-            Fate::Remove(ContentClass::Comment, Gate::UnlessKept)
+            Fate::Remove(ContentKind::Comment, Gate::UnlessKept)
         }
         // A workbook's revision log is never extracted, so it is stripped
         // whatever the policy.
-        PartKind::Revisions => Fate::Remove(ContentClass::Revision, Gate::Always),
+        PartKind::Revisions => Fate::Remove(ContentKind::Revision, Gate::Always),
         PartKind::Hidden(content) => Fate::Remove(content, Gate::Always),
         PartKind::Unsupported => Fate::Refuse("is not supported for redaction"),
         PartKind::Unknown => Fate::Refuse("has a content type this crate does not recognize"),
@@ -473,11 +473,11 @@ pub(crate) fn rebuilt(kind: PartKind) -> bool {
     )
 }
 
-/// Every class `sanitizer` removes only unless the policy keeps it: of a part
+/// Every kind `sanitizer` removes only unless the policy keeps it: of a part
 /// of a kind it keeps, and of its element edits.
 #[cfg(test)]
-pub(crate) fn kept_classes(sanitizer: &dyn Sanitizer) -> HashSet<ContentClass> {
-    let kinds = [
+pub(crate) fn kept_kinds(sanitizer: &dyn Sanitizer) -> HashSet<ContentKind> {
+    let parts = [
         PartKind::Main,
         PartKind::Story,
         PartKind::Chart,
@@ -492,16 +492,16 @@ pub(crate) fn kept_classes(sanitizer: &dyn Sanitizer) -> HashSet<ContentClass> {
         PartKind::Font,
         PartKind::Structure,
     ];
-    let mut classes = HashSet::new();
-    for kind in kinds {
-        if let Fate::Remove(content, Gate::UnlessKept) = fate(kind) {
-            classes.insert(content);
+    let mut kinds = HashSet::new();
+    for part in parts {
+        if let Fate::Remove(content, Gate::UnlessKept) = fate(part) {
+            kinds.insert(content);
         }
-        let edits = sanitizer.edits(kind).iter();
+        let edits = sanitizer.edits(part).iter();
         let gated = edits.filter(|(gate, _)| *gate == Gate::UnlessKept);
-        classes.extend(gated.filter_map(|(_, edit)| edit.content()));
+        kinds.extend(gated.filter_map(|(_, edit)| edit.content()));
     }
-    classes
+    kinds
 }
 
 /// The container-local id of the package part `path`, the place a record entry
@@ -512,7 +512,7 @@ fn local_id(path: &PartPath) -> LocalId {
 
 #[cfg(test)]
 mod tests {
-    use elide_core::content::{ContentCategory, ContentDisposition, HiddenContentPolicy};
+    use elide_core::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
 
     use super::*;
     use crate::docx::WordFormat;
@@ -578,8 +578,8 @@ mod tests {
     #[test]
     fn every_kept_xml_kind_has_a_schema_root() {
         let policy = HiddenContentPolicy::default()
-            .with_category(ContentCategory::Metadata, ContentDisposition::Scan)
-            .with_category(ContentCategory::Collaboration, ContentDisposition::Scan)
+            .with_kinds(ContentKind::METADATA, ContentDisposition::Scan)
+            .with_kinds(ContentKind::COLLABORATION, ContentDisposition::Scan)
             .resolve(|_| true);
         let part = PartPath::from("word/part.xml");
         let mut rootless = Vec::new();

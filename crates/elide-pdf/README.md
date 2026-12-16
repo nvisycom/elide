@@ -14,9 +14,9 @@ its internal links, its outline, its attached files, and the hidden content
 the policy keeps, each object with only the keys the PDF specification defines
 for it; whatever it leaves behind (annotations, scripts, hidden layers, prior
 revisions, private application data, and the document properties unless kept)
-is recorded by its content class, so detection reads only what will ship. It
-then yields each page's text, decoded glyph by glyph, the outline titles (class
-`navigation`), the document properties when the policy keeps them (class
+is recorded by its content kind, so detection reads only what will ship. It
+then yields each page's text, decoded glyph by glyph, the outline titles (kind
+`navigation`), the document properties when the policy keeps them (kind
 `properties`: each `/Info` entry and XMP value a segment of its own, named by
 its key, `Info/Author` or `xmp:dc:creator[1]`), (with `render`) each scanned
 page's render as an image for OCR, and surfaces every embedded image and

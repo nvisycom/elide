@@ -56,7 +56,7 @@ when there is neither.
 
 A document is a set of *streams*, plus the files embedded in it. A text or
 tabular format such as TXT or CSV has one stream, in one modality. An image has
-its pixels, plus its EXIF fields as a `Text` stream of class `properties` when
+its pixels, plus its EXIF fields as a `Text` stream of kind `properties` when
 the hidden-content policy keeps them (see [Properties](metadata.md)). A
 container can have several streams: an XLSX workbook has its cells as a
 `Tabular` stream and its other text (comments, drawings) as a `Text` stream,

@@ -42,7 +42,7 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use elide_core::audit::AuditDigest;
-use elide_core::content::{ContentClass, HiddenContentPolicy};
+use elide_core::content::{ContentKind, HiddenContentPolicy};
 use elide_core::entity::LabelRef;
 use serde::de::{
     DeserializeSeed, Deserializer, Error as DeError, IgnoredAny, IntoDeserializer, MapAccess,
@@ -72,14 +72,14 @@ impl<T: erased_serde::Serialize + ?Sized> Serialize for Erased<'_, T> {
 }
 
 /// One part of a report on the wire. `modality` tags which `Vec<Entity<M>>` the
-/// entities parse back as; `class`, left out for the body, says what the
+/// entities parse back as; `kind`, left out for the body, says what the
 /// part's content is.
 #[derive(serde::Serialize)]
 struct PartEntry<'a> {
     id: &'a PartId,
     modality: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    class: Option<ContentClass>,
+    kind: Option<ContentKind>,
     entities: Erased<'a, dyn EntityGroup>,
 }
 
@@ -157,8 +157,8 @@ impl Serialize for AppliedReport {
 
 impl Serialize for Report {
     /// Serialize to
-    /// `{ id, source, policy, format, engine, in_scope, analyzed, parts: [ { id: [seg..], modality, class, entities } ], stripped, charsets, unanalyzed }`,
-    /// a part's `class` left out when it holds the document's body, and
+    /// `{ id, source, policy, format, engine, in_scope, analyzed, parts: [ { id: [seg..], modality, kind, entities } ], stripped, charsets, unanalyzed }`,
+    /// a part's `kind` left out when it holds the document's body, and
     /// `charsets` when every text part was read in UTF-8. Every part,
     /// the document's own content (an empty path) and every nested container
     /// part, is one entry, keyed by its full path so no two collide, and in
@@ -170,7 +170,7 @@ impl Serialize for Report {
             .map(|(id, part)| PartEntry {
                 id,
                 modality: part.entities.modality_name(),
-                class: (part.class != ContentClass::Body).then_some(part.class),
+                kind: (part.kind != ContentKind::Body).then_some(part.kind),
                 entities: Erased(part.entities.as_ref()),
             })
             .collect();
@@ -308,8 +308,8 @@ pub(super) trait Leaf {
     ) -> Result<Option<Self::Parsed>, E>;
 
     /// Store a reconstructed part group, keyed by `id`, into the parts, with
-    /// the `class` its entry names, if any.
-    fn set_part(set: &mut Self::Set, id: PartId, class: Option<ContentClass>, parsed: Self::Parsed);
+    /// the `kind` its entry names, if any.
+    fn set_part(set: &mut Self::Set, id: PartId, kind: Option<ContentKind>, parsed: Self::Parsed);
 }
 
 /// The report leaf: a group's `entities` reconstruct as a boxed
@@ -356,11 +356,11 @@ impl Leaf for EntityLeaf {
     fn set_part(
         parts: &mut ReportParts,
         id: PartId,
-        class: Option<ContentClass>,
+        kind: Option<ContentKind>,
         entities: Box<dyn EntityGroup>,
     ) {
-        let class = class.unwrap_or(ContentClass::Body);
-        parts.0.insert(id, ReportPart { class, entities });
+        let kind = kind.unwrap_or(ContentKind::Body);
+        parts.0.insert(id, ReportPart { kind, entities });
     }
 }
 
@@ -460,7 +460,7 @@ impl Leaf for ArtifactLeaf {
     fn set_part(
         parts: &mut ArtifactParts,
         id: PartId,
-        _class: Option<ContentClass>,
+        _class: Option<ContentKind>,
         parsed: ParsedArtifact,
     ) {
         let modality = ModalityTag {
@@ -503,7 +503,7 @@ impl Leaf for EditLeaf {
     fn set_part(
         parts: &mut ReviewParts,
         id: PartId,
-        _class: Option<ContentClass>,
+        _class: Option<ContentKind>,
         edits: Box<dyn EditGroup>,
     ) {
         parts.0.push((id, edits));
@@ -531,14 +531,14 @@ impl<'a, L> PartEntrySeed<'a, L> {
     }
 }
 
-/// A part entry as read: its path, the class it names, and its parsed group.
-type ReadEntry<P> = (PartId, Option<ContentClass>, Option<P>);
+/// A part entry as read: its path, the kind it names, and its parsed group.
+type ReadEntry<P> = (PartId, Option<ContentKind>, Option<P>);
 
 impl<'de, L: Leaf> DeserializeSeed<'de> for PartEntrySeed<'_, L> {
     type Value = ReadEntry<L::Parsed>;
 
     fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
-        deserializer.deserialize_struct(L::GROUP_NAME, &["id", "modality", "class", L::FIELD], self)
+        deserializer.deserialize_struct(L::GROUP_NAME, &["id", "modality", "kind", L::FIELD], self)
     }
 }
 
@@ -556,15 +556,15 @@ impl<'de, L: Leaf> Visitor<'de> for PartEntrySeed<'_, L> {
         // fields are ignored (as at the set level) so the format can grow.
         let mut id: Option<PartId> = None;
         let mut modality: Option<String> = None;
-        let mut class: Option<ContentClass> = None;
+        let mut kind: Option<ContentKind> = None;
         let mut payload: Option<Value> = None;
         while let Some(key) = map.next_key::<String>()? {
             if key == "id" {
                 once(&mut map, &mut id, "id", PhantomData)?;
             } else if key == "modality" {
                 once(&mut map, &mut modality, "modality", PhantomData)?;
-            } else if key == "class" {
-                once(&mut map, &mut class, "class", PhantomData)?;
+            } else if key == "kind" {
+                once(&mut map, &mut kind, "kind", PhantomData)?;
             } else if key == L::FIELD {
                 // Buffered, not parsed yet: the modality (hence the parser) may
                 // not have been seen. A `Value` round-trips into a deserializer
@@ -581,7 +581,7 @@ impl<'de, L: Leaf> Visitor<'de> for PartEntrySeed<'_, L> {
         // side, entities require one, an artifact treats it as "not enriched".
         let payload = payload.unwrap_or(Value::Unit);
         let parsed = L::parse(self.registry.entry(&name), &name, payload)?;
-        Ok((part_id, class, parsed))
+        Ok((part_id, kind, parsed))
     }
 }
 
@@ -623,14 +623,14 @@ impl<'de, L: Leaf> Visitor<'de> for PartsSeed<'_, L> {
         // (unregistered-and-empty) entry still records its path so a later
         // duplicate is caught.
         let mut seen = HashSet::new();
-        while let Some((id, class, parsed)) =
+        while let Some((id, kind, parsed)) =
             seq.next_element_seed(PartEntrySeed::<L>::new(self.registry))?
         {
             if !seen.insert(id.clone()) {
                 return Err(DeError::custom(format!("duplicate part id `{id}`")));
             }
             if let Some(parsed) = parsed {
-                L::set_part(&mut set, id, class, parsed);
+                L::set_part(&mut set, id, kind, parsed);
             }
         }
         Ok(set)
@@ -890,9 +890,7 @@ mod tests {
     #[cfg(feature = "schema")]
     use elide_core::audit::detection::Dropped;
     use elide_core::audit::review::{Manual, ManualIntent};
-    use elide_core::content::{
-        ContentCategory, ContentClass, ContentDisposition, HiddenContentPolicy, StrippedBy,
-    };
+    use elide_core::content::{ContentDisposition, ContentKind, HiddenContentPolicy, StrippedBy};
     use elide_core::entity::{Entity, LabelRef};
     use elide_core::modality::text::{Text, TextLocation};
     use elide_core::modality::{Modality, ModalityArtifact};
@@ -1042,11 +1040,11 @@ mod tests {
     }
 
     #[test]
-    fn the_stripped_section_is_written_by_category_and_class_and_read_back() {
+    fn the_stripped_section_is_written_by_class_and_read_back() {
         let mut record = StrippedRecord::default();
         record.record(
             PartId::leaf("report.docx").child("word/comments.xml"),
-            ContentClass::Comment,
+            ContentKind::Comment,
             3,
             StrippedBy::Policy,
         );
@@ -1061,8 +1059,7 @@ mod tests {
             value["stripped"],
             serde_json::json!([{
                 "id": ["report.docx", "word/comments.xml"],
-                "category": "collaboration",
-                "class": "comment",
+                "kind": "comment",
                 "count": 3,
                 "stripped_by": "policy",
             }])
@@ -1085,7 +1082,7 @@ mod tests {
         let mut report = Report::new(SOURCE);
         report.walk = WalkRecord {
             policy: HiddenContentPolicy::default()
-                .with_category(ContentCategory::Metadata, ContentDisposition::Scan),
+                .with_kinds(ContentKind::METADATA, ContentDisposition::Scan),
             format: "elide.document.docx".to_owned(),
             ..WalkRecord::default()
         };
@@ -1204,7 +1201,7 @@ mod tests {
         assert!(refused.contains("no-such-charset"), "{refused}");
     }
 
-    /// A part's class is written on its entry, left out for the body, and read
+    /// A part's kind is written on its entry, left out for the body, and read
     /// back under the digest, which it counts toward.
     #[test]
     fn a_part_class_is_read_back_under_its_digest() {
@@ -1212,29 +1209,29 @@ mod tests {
         let mut report = Report::new(SOURCE)
             .insert_part::<Text>(doc(), vec![Entity::stub("EMAIL_ADDRESS", 0..4)])
             .insert_part::<Text>(part.clone(), vec![Entity::stub("PERSON", 0..4)]);
-        report.parts.get_mut(&part).unwrap().class = ContentClass::Properties;
+        report.parts.get_mut(&part).unwrap().kind = ContentKind::Properties;
         let registry = text_registry();
         let json = serde_json::to_string(&report).unwrap();
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
-        assert!(value["parts"][0].get("class").is_none());
-        assert_eq!(value["parts"][1]["class"], "properties");
+        assert!(value["parts"][0].get("kind").is_none());
+        assert_eq!(value["parts"][1]["kind"], "properties");
         let back: Report = registry
             .read(
                 &report.digest(),
                 &mut serde_json::Deserializer::from_str(&json),
             )
             .unwrap();
-        assert_eq!(back.parts().class(&part), Some(ContentClass::Properties));
-        assert_eq!(back.parts().class(&doc()), Some(ContentClass::Body));
+        assert_eq!(back.parts().kind(&part), Some(ContentKind::Properties));
+        assert_eq!(back.parts().kind(&doc()), Some(ContentKind::Body));
         assert_eq!(
-            back.parts().get::<Text>(&part).unwrap().class(),
-            ContentClass::Properties
+            back.parts().get::<Text>(&part).unwrap().kind(),
+            ContentKind::Properties
         );
 
         let mut edited = value;
-        edited["parts"][1]["class"] = "comment".into();
+        edited["parts"][1]["kind"] = "comment".into();
         let refused = registry.read::<Report, _>(&report.digest(), edited);
-        assert!(refused.is_err(), "a class edited after the digest");
+        assert!(refused.is_err(), "a kind edited after the digest");
     }
 
     /// A report whose text was all read in UTF-8 has no charsets section, and
@@ -1251,7 +1248,7 @@ mod tests {
         let mut record = StrippedRecord::default();
         record.record(
             PartId::leaf("report.docx").child("word/comments.xml"),
-            ContentClass::Comment,
+            ContentKind::Comment,
             3,
             StrippedBy::Policy,
         );

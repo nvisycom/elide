@@ -19,7 +19,7 @@ use std::collections::HashSet;
 use std::fmt::Display;
 use std::ops::Range;
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::{Error, Result};
 use quick_xml::events::attributes::Attribute as XmlAttribute;
 use quick_xml::events::{BytesStart, Event};
@@ -93,7 +93,7 @@ pub(crate) trait Rules {
     /// The hidden content every removal these rules make is, or `None` for
     /// rules whose removals are not hidden content of their own (a cascade that
     /// follows another removal, or a check that removes nothing).
-    fn content(&self) -> Option<ContentClass>;
+    fn content(&self) -> Option<ContentKind>;
 
     /// What to do with the element `name` carrying `attributes`: by default,
     /// keep it.
@@ -142,7 +142,7 @@ impl FirstSeen {
 pub(crate) trait Edit {
     /// The hidden content every removal this edit makes is, or `None` (as
     /// [`Rules::content`]).
-    fn content(&self) -> Option<ContentClass>;
+    fn content(&self) -> Option<ContentKind>;
 
     /// `raw` edited, or `None` when the edit changes nothing.
     ///
@@ -159,8 +159,8 @@ pub(crate) trait Edit {
 pub(crate) struct XmlComments;
 
 impl Edit for XmlComments {
-    fn content(&self) -> Option<ContentClass> {
-        Some(ContentClass::Undisplayed)
+    fn content(&self) -> Option<ContentKind> {
+        Some(ContentKind::Undisplayed)
     }
 
     fn apply(&self, raw: &str) -> Result<Option<Edited>> {
@@ -195,7 +195,7 @@ pub(crate) fn cut_events(raw: &str, cuts: impl Fn(&Event<'_>) -> bool) -> Result
 }
 
 impl<R: Rules> Edit for R {
-    fn content(&self) -> Option<ContentClass> {
+    fn content(&self) -> Option<ContentKind> {
         Rules::content(self)
     }
 
@@ -234,7 +234,7 @@ impl Local {
 /// element kept, all of them the one item of hidden content `content`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Declared {
-    pub(crate) content: ContentClass,
+    pub(crate) content: ContentKind,
     pub(crate) remove: &'static [QName],
     pub(crate) unwrap: &'static [QName],
     pub(crate) attributes: &'static [(&'static str, Local)],
@@ -242,7 +242,7 @@ pub(crate) struct Declared {
 
 impl Declared {
     /// Rules removing the elements `remove`, the hidden content `content`.
-    pub(crate) const fn removing(content: ContentClass, remove: &'static [QName]) -> Self {
+    pub(crate) const fn removing(content: ContentKind, remove: &'static [QName]) -> Self {
         Self {
             content,
             remove,
@@ -263,7 +263,7 @@ impl Declared {
 }
 
 impl Rules for Declared {
-    fn content(&self) -> Option<ContentClass> {
+    fn content(&self) -> Option<ContentKind> {
         Some(self.content)
     }
 
@@ -307,7 +307,7 @@ pub(crate) fn check(raw: &str) -> Result<()> {
 struct Unchanged;
 
 impl Rules for Unchanged {
-    fn content(&self) -> Option<ContentClass> {
+    fn content(&self) -> Option<ContentKind> {
         None
     }
 }
@@ -1034,8 +1034,8 @@ mod tests {
     struct Revisions;
 
     impl Rules for Revisions {
-        fn content(&self) -> Option<ContentClass> {
-            Some(ContentClass::Revision)
+        fn content(&self) -> Option<ContentKind> {
+            Some(ContentKind::Revision)
         }
 
         fn element(&self, name: Name<'_>, _attributes: &[Attribute<'_>]) -> Action {

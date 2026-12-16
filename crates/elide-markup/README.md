@@ -26,7 +26,7 @@ closed). An XML document is copied as parsed without processing instructions,
 its document type, or XInclude. Whatever is left out (scripts and other active
 content, event handlers, remote loads, and anything the allowlist does not
 name, and, unless the policy keeps them, comments, `<meta>` fields, and content
-never displayed) is recorded by its content class, and an encoded document must
+never displayed) is recorded by its content kind, and an encoded document must
 be a fixed point of the rebuild: an HTML one parses back to the tree that was
 decided on.
 
@@ -34,7 +34,7 @@ What is kept is read as segments that say what they are: a comment, a form
 field's value (`<input value>`, `<textarea>`, `<option>`), alternative text
 (`alt`, `aria-label`, `aria-description`), or content never displayed (an
 element marked `hidden`, a `<template>`, a closed `<dialog>`, a hidden
-`<input>`) are segments of the body stream of their class, and an HTML
+`<input>`) are segments of the body stream of their kind, and an HTML
 document's `<meta>` fields are a stream of its properties, one segment per
 field named by it (`author`, `og:title`). A comment or a field redacted whole
 goes with its markup.

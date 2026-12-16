@@ -4,7 +4,7 @@
 use std::fmt::Display;
 use std::ops::Range;
 
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 use elide_core::{Error, Result};
 use quick_xml::NsReader;
 use quick_xml::events::{BytesStart, Event};
@@ -127,21 +127,21 @@ impl Rebuild<'_> {
             Event::PI(instruction) => {
                 self.out
                     .record(if instruction.target() == "xml-stylesheet" {
-                        ContentClass::Link
+                        ContentKind::Link
                     } else {
-                        ContentClass::ApplicationData
+                        ContentKind::ApplicationData
                     })
             }
             Event::DocType(doctype) => {
                 check_doctype(doctype.as_ref())?;
-                self.out.record(ContentClass::ApplicationData);
+                self.out.record(ContentKind::ApplicationData);
             }
-            Event::Comment(_) if self.policy.keeps(ContentClass::Comment) => {
+            Event::Comment(_) if self.policy.keeps(ContentKind::Comment) => {
                 let unit = self.copy_markup(span);
                 let inner = unit.start + COMMENT_OPEN.len()..unit.end - COMMENT_CLOSE.len();
                 self.out.mark(Markup::Comment { inner, unit });
             }
-            Event::Comment(_) => self.out.record(ContentClass::Comment),
+            Event::Comment(_) => self.out.record(ContentKind::Comment),
             Event::Start(_) | Event::Empty(_) if xinclude => {
                 self.leave_out_xinclude(matches!(event, Event::Start(_)))?;
             }
@@ -174,7 +174,7 @@ impl Rebuild<'_> {
                 "the XML document element is an XInclude, which leaves no document",
             ));
         }
-        self.out.record(ContentClass::Link);
+        self.out.record(ContentKind::Link);
         if holds {
             self.dropping = Some(1);
         }
@@ -196,7 +196,7 @@ impl Rebuild<'_> {
     /// Record the text run written since anything else was.
     fn end_run(&mut self) {
         if let Some(range) = self.run.take() {
-            self.out.mark(Markup::Text { range, class: None });
+            self.out.mark(Markup::Text { range, kind: None });
         }
     }
 
@@ -228,7 +228,7 @@ impl Rebuild<'_> {
             self.out.mark(Markup::Attribute {
                 name: moved(attribute.name),
                 value: moved(attribute.value),
-                class: None,
+                kind: None,
             });
         }
         Ok(())

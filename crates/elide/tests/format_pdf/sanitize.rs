@@ -3,7 +3,7 @@
 use bytes::Bytes;
 use elide::Orchestrator;
 use elide::codec::Document;
-use elide::content::{ContentCategory, ContentDisposition, HiddenContentPolicy};
+use elide::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
 use elide::detection::Analyzer;
 use elide::entity::LabelCatalog;
 use elide::modality::text::Text;
@@ -53,8 +53,8 @@ async fn scanned_metadata_is_redacted_in_place() {
         contains(&source, b"(Jane Roe)"),
         "fixture should name the author"
     );
-    let policy = HiddenContentPolicy::default()
-        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Scan);
     let kept = decode(source.clone(), policy.clone()).await;
     let out = kept.encode().expect("encode");
     assert!(contains(out.as_bytes(), b"(Jane Roe)"), "Info was dropped");

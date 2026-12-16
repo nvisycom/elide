@@ -5,19 +5,19 @@
 //! value that identifies the document or names a path or link, a thumbnail, a
 //! packet value in a shape the packet model does not hold (as a property), and
 //! a property the policy strips. A top-level packet item is recorded once for
-//! each such class it holds.
+//! each such kind it holds.
 
 use std::collections::HashSet;
 
 use elide_core::Result;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::primitive::LanguageTag;
 use lopdf::{Dictionary, Document, Object, ObjectId, decode_text_string, text_string};
 
 use super::Builder;
 use crate::content::properties::xmp::{Leaf, MAX_PACKET_BYTES, Packet};
 use crate::content::properties::{
-    Property, PropertyKey, info_name, packet_stream, xmp_class, xmp_label,
+    Property, PropertyKey, info_name, packet_stream, xmp_kind, xmp_label,
 };
 use crate::pdf::reader::{DictionaryExt, DocumentExt, StreamExt};
 
@@ -34,14 +34,14 @@ impl Builder<'_> {
         let source = self.source;
         let Some(info) = source.trailer.resolved_dict(source, b"Info") else {
             if source.trailer.has(b"Info") {
-                self.record(ContentClass::Properties);
+                self.record(ContentKind::Properties);
             }
             return Ok(());
         };
         let mut copy = Dictionary::new();
         for (key, value) in info {
             let Some((name, object, text)) = info_entry(source, key, value) else {
-                self.record(ContentClass::Properties);
+                self.record(ContentKind::Properties);
                 continue;
             };
             let mirror = info_name(name);
@@ -51,10 +51,10 @@ impl Builder<'_> {
                 item: name,
                 name: &mirror,
             };
-            match xmp_class(&leaf, &text) {
-                Some(ContentClass::Properties) | None => {}
-                Some(class) => {
-                    self.record(class);
+            match xmp_kind(&leaf, &text) {
+                Some(ContentKind::Properties) | None => {}
+                Some(kind) => {
+                    self.record(kind);
                     continue;
                 }
             }
@@ -92,22 +92,22 @@ impl Builder<'_> {
             return Ok(None);
         };
         let Some((mut packet, left_out)) = read_packet(source, value) else {
-            self.record(ContentClass::Properties);
+            self.record(ContentKind::Properties);
             return Ok(None);
         };
         self.stripped
-            .record(ContentClass::Properties, None, left_out);
-        // Each top-level item is recorded once for each class it held: one
+            .record(ContentKind::Properties, None, left_out);
+        // Each top-level item is recorded once for each kind it held: one
         // thumbnail, not one for each of its fields.
         let mut recorded = HashSet::new();
         let keeps_properties = self.kept.properties.is_some();
         let stripped = &mut self.stripped;
-        packet.retain(|leaf, value| match xmp_class(leaf, value) {
+        packet.retain(|leaf, value| match xmp_kind(leaf, value) {
             None => true,
-            Some(ContentClass::Properties) if keeps_properties => true,
-            Some(class) => {
-                if recorded.insert((class, leaf.item.to_owned())) {
-                    stripped.record(class, None, 1);
+            Some(ContentKind::Properties) if keeps_properties => true,
+            Some(kind) => {
+                if recorded.insert((kind, leaf.item.to_owned())) {
+                    stripped.record(kind, None, 1);
                 }
                 false
             }
@@ -116,7 +116,7 @@ impl Builder<'_> {
             return Ok(None);
         }
         let Some(bytes) = packet.write() else {
-            self.record(ContentClass::Properties);
+            self.record(ContentKind::Properties);
             return Ok(None);
         };
         self.charge(bytes.len())?;
@@ -124,7 +124,7 @@ impl Builder<'_> {
         // the items left, not the items read.
         if let Some(properties) = &mut self.kept.properties {
             packet.retain(|leaf, value| {
-                if xmp_class(leaf, value) == Some(ContentClass::Properties) {
+                if xmp_kind(leaf, value) == Some(ContentKind::Properties) {
                     properties.push(Property {
                         key: PropertyKey::Xmp(leaf.path.to_owned()),
                         value: value.clone(),
@@ -169,7 +169,7 @@ impl Builder<'_> {
                 Ok(Some(copy))
             }
             _ => {
-                self.record(ContentClass::Properties);
+                self.record(ContentKind::Properties);
                 Ok(None)
             }
         }

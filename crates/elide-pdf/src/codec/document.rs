@@ -13,7 +13,7 @@ use elide_codec::content::ContentData;
 use elide_codec::extract::{Field, FieldStream};
 use elide_codec::{Blob, Decoded, EncodeContext, LocalId, Native, StreamMut};
 use elide_core::Result;
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 use elide_core::entity::LabelRef;
 use elide_core::modality::text::Text;
 #[cfg(feature = "render")]
@@ -99,13 +99,13 @@ impl PdfDocument {
             let fields = properties
                 .into_iter()
                 .map(|Property { key, value, label }| (key, value, label));
-            field_stream(ContentClass::Properties, fields, PropertyKey::id)
+            field_stream(ContentKind::Properties, fields, PropertyKey::id)
         });
         self.outline = outline.as_deref().map(|items| {
             let fields = outline::titles(items)
                 .into_iter()
                 .map(|(path, title)| (path, title, None));
-            field_stream(ContentClass::Navigation, fields, OutlinePath::id)
+            field_stream(ContentKind::Navigation, fields, OutlinePath::id)
         });
         self.packet = packet;
         self.items = outline.unwrap_or_default();
@@ -123,9 +123,9 @@ impl PdfDocument {
 }
 
 /// The stream of `fields` (each a key, its text, and its label), content of
-/// `class`, each field named by its key's `id`.
+/// `kind`, each field named by its key's `id`.
 fn field_stream<K: Clone + Send + Sync + 'static>(
-    class: ContentClass,
+    kind: ContentKind,
     fields: impl IntoIterator<Item = (K, String, Option<LabelRef>)>,
     id: impl Fn(&K) -> String,
 ) -> FieldStream<K> {
@@ -135,7 +135,7 @@ fn field_stream<K: Clone + Send + Sync + 'static>(
         value,
         label,
     });
-    FieldStream::new(FORMAT_ID, class, fields)
+    FieldStream::new(FORMAT_ID, kind, fields)
 }
 
 impl Native for PdfDocument {

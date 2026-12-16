@@ -32,7 +32,7 @@ crate::loaded::decode_loaded!(TxtLoader);
 mod tests {
     use bytes::Bytes;
     use elide_codec::Stream;
-    use elide_core::content::ContentClass;
+    use elide_core::content::ContentKind;
     use elide_core::modality::DataReader;
     use elide_core::modality::text::{SourceRef, TextLocation};
     use elide_core::{Component, ErrorKind};
@@ -83,9 +83,9 @@ mod tests {
         assert_eq!(doc.text(), "call Jane Roe\n");
         let stripped: Vec<_> = stripped
             .iter()
-            .map(|entry| (entry.class, entry.count))
+            .map(|entry| (entry.kind, entry.count))
             .collect();
-        assert_eq!(stripped, [(ContentClass::Undisplayed, 2)]);
+        assert_eq!(stripped, [(ContentKind::Undisplayed, 2)]);
         Ok(())
     }
 

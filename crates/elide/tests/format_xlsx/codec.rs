@@ -5,7 +5,7 @@
 use bytes::Bytes;
 use elide::codec::office::xlsx_format;
 use elide::codec::{ContentData, Document, LocalId, TypedStream};
-use elide::content::{ContentCategory, ContentClass, ContentDisposition, HiddenContentPolicy};
+use elide::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
 use elide::modality::tabular::{Tabular, TabularLocation, TabularReplacement};
 use elide::modality::text::{Text, TextReplacement};
 use elide::modality::{ChunkReader as _, DataReader as _, DataWriter as _};
@@ -39,7 +39,7 @@ async fn decode_with(bytes: &'static [u8], policy: HiddenContentPolicy) -> Docum
 /// Decode `bytes` keeping its comments for redaction.
 async fn decode_redacting_comments(bytes: &'static [u8]) -> Document {
     let policy = HiddenContentPolicy::default()
-        .with_category(ContentCategory::Collaboration, ContentDisposition::Scan);
+        .with_kinds(ContentKind::COLLABORATION, ContentDisposition::Scan);
     decode_with(bytes, policy).await
 }
 
@@ -266,7 +266,7 @@ async fn streams_non_cell_text_beside_the_cells() {
 async fn comments_are_removed_by_default() {
     let doc = decode(SAMPLE2).await;
     assert!(doc.stripped().iter().any(|entry| {
-        entry.class == ContentClass::Comment
+        entry.kind == ContentKind::Comment
             && entry.at.as_ref().map(LocalId::as_str) == Some("xl/comments1.xml")
     }));
     let out = doc.encode().unwrap();

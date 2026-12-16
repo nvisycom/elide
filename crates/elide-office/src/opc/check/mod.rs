@@ -67,7 +67,7 @@ fn check_sanitized(
         let place = entry.at.as_ref().map_or("the package", |at| at.as_str());
         return Err(Error::sanitization(format!(
             "encoded package still carries hidden content: {:?} in {place}",
-            entry.class
+            entry.kind
         )));
     }
     // A rewrite that removes nothing still changes the package, which is then

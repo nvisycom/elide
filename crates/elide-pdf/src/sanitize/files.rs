@@ -12,7 +12,7 @@
 use std::collections::{HashMap, HashSet};
 
 use elide_core::Result;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use lopdf::{Dictionary, Object, ObjectId, dictionary};
 
 use super::Builder;
@@ -62,7 +62,7 @@ impl Builder<'_> {
         // A value embedding no file is a path to one elsewhere, not a file
         // the document carries.
         self.stripped
-            .record(ContentClass::FilePath, None, tree.unembedded);
+            .record(ContentKind::FilePath, None, tree.unembedded);
         let mut pairs = Vec::new();
         for entry in &tree.entries {
             if let Some(spec) =
@@ -96,7 +96,7 @@ impl Builder<'_> {
             // A file specification given as a string is a path to a file
             // elsewhere, not a file the document embeds.
             if source.resolve_dict(spec).is_none() {
-                self.record(ContentClass::FilePath);
+                self.record(ContentKind::FilePath);
                 continue;
             }
             match self.copy(Kind::FileSpec, spec, At::top(&Scope::default()))? {
@@ -192,7 +192,7 @@ impl Builder<'_> {
         let neutral = if is_neutral(name) && !self.files.names.contains(name) {
             name.to_owned()
         } else {
-            self.record(ContentClass::Properties);
+            self.record(ContentKind::Properties);
             let suffix =
                 extension(name).map_or_else(String::new, |extension| format!(".{extension}"));
             let Files { names, fresh, .. } = &mut self.files;

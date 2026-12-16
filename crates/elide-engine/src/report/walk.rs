@@ -8,9 +8,8 @@ use std::collections::btree_map::Entry;
 
 use elide_codec::content::{Charset, CharsetSource};
 use elide_core::audit::AuditHash;
-use elide_core::content::{ContentCategory, ContentClass, HiddenContentPolicy, StrippedBy};
-use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use elide_core::content::{ContentKind, HiddenContentPolicy, StrippedBy};
+use serde::{Deserialize, Serialize};
 
 use crate::PartId;
 
@@ -60,57 +59,57 @@ impl WalkRecord {
     }
 }
 
-/// The content a walk saw stripped, keyed by part, class, and who stripped
+/// The content a walk saw stripped, keyed by part, kind, and who stripped
 /// it, with how many items. Each walk builds its own and hands it to the
 /// report whole.
 #[derive(Debug, Default, AuditHash)]
-pub(crate) struct StrippedRecord(BTreeMap<(PartId, ContentClass, StrippedBy), usize>);
+pub(crate) struct StrippedRecord(BTreeMap<(PartId, ContentKind, StrippedBy), usize>);
 
 impl StrippedRecord {
-    /// Record `count` items of `class` stripped from `part` by `stripped_by`.
+    /// Record `count` items of `kind` stripped from `part` by `stripped_by`.
     pub(crate) fn record(
         &mut self,
         part: PartId,
-        class: ContentClass,
+        kind: ContentKind,
         count: usize,
         stripped_by: StrippedBy,
     ) {
         if count > 0 {
-            *self.0.entry((part, class, stripped_by)).or_default() += count;
+            *self.0.entry((part, kind, stripped_by)).or_default() += count;
         }
     }
 
     /// The record a stripped section lists, as it was written: one entry per
-    /// part, class, and who stripped it, each with a count of at least one,
+    /// part, kind, and who stripped it, each with a count of at least one,
     /// so none is added to another.
     ///
     /// # Errors
     ///
-    /// A message naming a class listed with no count, or twice for one part
+    /// A message naming a kind listed with no count, or twice for one part
     /// and one stripper.
     pub(crate) fn from_items(items: Vec<StrippedItem>) -> Result<Self, String> {
         let entry = |item: StrippedItem| {
             if item.count == 0 {
                 return Err(format!(
-                    "stripped class `{}` of part `{}` has no count",
-                    item.class, item.part
+                    "stripped kind `{}` of part `{}` has no count",
+                    item.kind, item.part
                 ));
             }
-            Ok(((item.part, item.class, item.stripped_by), item.count))
+            Ok(((item.part, item.kind, item.stripped_by), item.count))
         };
-        let twice = |(part, class, _): &(PartId, ContentClass, StrippedBy)| {
-            format!("stripped class `{class}` of part `{part}` is listed twice")
+        let twice = |(part, kind, _): &(PartId, ContentKind, StrippedBy)| {
+            format!("stripped kind `{kind}` of part `{part}` is listed twice")
         };
         collect_unique(items, entry, twice).map(Self)
     }
 
-    /// Every record, ordered by part, class, then who stripped it.
+    /// Every record, ordered by part, kind, then who stripped it.
     pub(crate) fn iter(&self) -> impl Iterator<Item = StrippedItem> + '_ {
         self.0
             .iter()
-            .map(|((part, class, stripped_by), &count)| StrippedItem {
+            .map(|((part, kind, stripped_by), &count)| StrippedItem {
                 part: part.clone(),
-                class: *class,
+                kind: *kind,
                 count,
                 stripped_by: *stripped_by,
             })
@@ -142,67 +141,23 @@ fn collect_unique<I, K: Ord, V>(
 ///
 /// As a [`Report`] records it. Never the stripped value itself, so the report
 /// can be shared without shipping what was removed. It serializes as
-/// `{ id, category, class, count, stripped_by }`, its part's path as `id` and the
-/// class's [category] beside it, so a consumer can group entries without its
-/// own table.
+/// `{ id, kind, count, stripped_by }`, its part's path as `id`.
 ///
 /// [`Report`]: super::Report
-/// [category]: ContentClass::category
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StrippedItem {
     /// The part it was stripped from: a document's own path, or a part within
     /// it (a removed or edited package part, an embedded file).
+    #[serde(rename = "id")]
     pub part: PartId,
-    /// The class of what was stripped.
-    pub class: ContentClass,
+    /// The kind of what was stripped.
+    pub kind: ContentKind,
     /// How many items were stripped: elements, parts, blocks, or objects, as
     /// the format counts them.
     pub count: usize,
     /// Who stripped it: the policy, which asked for it, or the format, which
     /// could not keep what the policy asked.
     pub stripped_by: StrippedBy,
-}
-
-impl Serialize for StrippedItem {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        #[derive(Serialize)]
-        struct Wire<'a> {
-            id: &'a PartId,
-            #[serde(flatten)]
-            class: Classed,
-            count: usize,
-            stripped_by: StrippedBy,
-        }
-        Wire {
-            id: &self.part,
-            class: Classed(self.class),
-            count: self.count,
-            stripped_by: self.stripped_by,
-        }
-        .serialize(serializer)
-    }
-}
-
-impl<'de> Deserialize<'de> for StrippedItem {
-    /// Deserialize from `{ id, category, class, count, stripped_by }`, refusing a
-    /// `category` that is not the class's.
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        struct Wire {
-            id: PartId,
-            #[serde(flatten)]
-            class: Classed,
-            count: usize,
-            stripped_by: StrippedBy,
-        }
-        let wire = Wire::deserialize(deserializer)?;
-        Ok(Self {
-            part: wire.id,
-            class: wire.class.0,
-            count: wire.count,
-            stripped_by: wire.stripped_by,
-        })
-    }
 }
 
 /// The charsets a walk read text parts in, keyed by part: each part whose text
@@ -287,60 +242,19 @@ pub struct CharsetItem {
     pub source: CharsetSource,
 }
 
-/// A [`ContentClass`] written beside its [category], as
-/// `{ category, class }`, so a consumer can group entries without its own
-/// table. Read back, a `category` that is not the class's is refused.
-///
-/// [category]: ContentClass::category
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Classed(pub(crate) ContentClass);
-
-impl Serialize for Classed {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        #[derive(Serialize)]
-        struct Wire {
-            category: ContentCategory,
-            class: ContentClass,
-        }
-        Wire {
-            category: self.0.category(),
-            class: self.0,
-        }
-        .serialize(serializer)
-    }
-}
-
-impl<'de> Deserialize<'de> for Classed {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        struct Wire {
-            category: ContentCategory,
-            class: ContentClass,
-        }
-        let wire = Wire::deserialize(deserializer)?;
-        if wire.category != wire.class.category() {
-            return Err(D::Error::custom(format!(
-                "category `{}` is not the category of class `{}`",
-                wire.category, wire.class
-            )));
-        }
-        Ok(Self(wire.class))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::test_support::doc;
     use super::*;
 
-    /// What the policy and the format strip of one class at one part are
+    /// What the policy and the format strip of one kind at one part are
     /// counted apart, each with who stripped it.
     #[test]
     fn a_class_stripped_by_policy_and_by_format_keeps_both() {
         let mut record = StrippedRecord::default();
-        record.record(doc(), ContentClass::Comment, 2, StrippedBy::Policy);
-        record.record(doc(), ContentClass::Comment, 1, StrippedBy::Format);
-        record.record(doc(), ContentClass::Comment, 1, StrippedBy::Policy);
+        record.record(doc(), ContentKind::Comment, 2, StrippedBy::Policy);
+        record.record(doc(), ContentKind::Comment, 1, StrippedBy::Format);
+        record.record(doc(), ContentKind::Comment, 1, StrippedBy::Policy);
         let counts: Vec<(StrippedBy, usize)> = record
             .iter()
             .map(|item| (item.stripped_by, item.count))
@@ -349,21 +263,14 @@ mod tests {
     }
 
     #[test]
-    fn a_stripped_item_reads_back_only_with_its_own_category() {
+    fn a_stripped_item_reads_back_as_it_was() {
         let item = StrippedItem {
             part: doc(),
-            class: ContentClass::Comment,
+            kind: ContentKind::Comment,
             count: 2,
             stripped_by: StrippedBy::Format,
         };
         let json = serde_json::to_value(&item).unwrap();
-        assert_eq!(
-            serde_json::from_value::<StrippedItem>(json.clone()).unwrap(),
-            item
-        );
-
-        let mut other = json;
-        other["category"] = serde_json::to_value(ContentClass::Properties.category()).unwrap();
-        assert!(serde_json::from_value::<StrippedItem>(other).is_err());
+        assert_eq!(serde_json::from_value::<StrippedItem>(json).unwrap(), item);
     }
 }

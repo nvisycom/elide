@@ -15,7 +15,7 @@
 
 use elide_codec::extract::FieldStream;
 use elide_codec::{FormatId, Stream};
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::modality::text::{Text, TextData, TextLocation, TextReplacement};
 use elide_core::modality::{Chunk, DataReader, DataWriter};
 use elide_core::redaction::Redactions;
@@ -42,7 +42,7 @@ impl PropertiesStream {
         let (fields, groups) =
             exif.map_or_else(Default::default, |exif| (stream_fields(exif), groups(exif)));
         Self {
-            fields: FieldStream::new(format_id, ContentClass::Properties, fields),
+            fields: FieldStream::new(format_id, ContentKind::Properties, fields),
             groups,
         }
     }
@@ -59,8 +59,8 @@ impl Stream<Text> for PropertiesStream {
         self.fields.chunks()
     }
 
-    fn class(&self) -> ContentClass {
-        Stream::class(&self.fields)
+    fn kind(&self) -> ContentKind {
+        Stream::kind(&self.fields)
     }
 
     fn lift(&self, chunk: &Chunk<Text>, local: TextLocation) -> Option<TextLocation> {

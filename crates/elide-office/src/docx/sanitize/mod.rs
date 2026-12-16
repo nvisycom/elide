@@ -30,7 +30,7 @@
 use std::ops::Range;
 
 use elide_core::Result;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use quick_xml::events::Event;
 
 use super::{CommentAnchors, WordFormat};
@@ -42,7 +42,7 @@ use crate::opc::{HiddenAttributes, Holds, Names, Ns, PartKind, TextAttribute, ma
 
 /// The editing-session ids: the `rsid` table and attributes, and the paragraph
 /// and text ids.
-const EDITING_SESSION_IDS: Declared = Declared::removing(ContentClass::Identifier, &[(W, "rsids")])
+const EDITING_SESSION_IDS: Declared = Declared::removing(ContentKind::Identifier, &[(W, "rsids")])
     .with_attributes(&[
         (W, Local::Prefix("rsid")),
         (W14, Local::Exact("paraId")),
@@ -51,12 +51,12 @@ const EDITING_SESSION_IDS: Declared = Declared::removing(ContentClass::Identifie
 
 /// The document ids.
 const DOCUMENT_IDS: Declared =
-    Declared::removing(ContentClass::Identifier, &[(W14, "docId"), (W15, "docId")]);
+    Declared::removing(ContentKind::Identifier, &[(W14, "docId"), (W15, "docId")]);
 
 /// Range permissions, which name the users allowed to edit, and document and
 /// write protection, which carry a password hash.
 const CREDENTIALS: Declared = Declared::removing(
-    ContentClass::Credential,
+    ContentKind::Credential,
     &[
         (W, "permStart"),
         (W, "permEnd"),
@@ -70,17 +70,17 @@ const CREDENTIALS: Declared = Declared::removing(
 /// would drop them too; naming them keeps a setting with no relationship from
 /// surviving.
 const LINKS: Declared = Declared::removing(
-    ContentClass::Link,
+    ContentKind::Link,
     &[(W, "attachedTemplate"), (W, "saveThroughXslt")],
 );
 
 /// The mail-merge data source, inline or linked.
 const DATA_CONNECTIONS: Declared =
-    Declared::removing(ContentClass::DataConnection, &[(W, "mailMerge")]);
+    Declared::removing(ContentKind::DataConnection, &[(W, "mailMerge")]);
 
 /// The elements that accept every tracked revision.
 const REVISIONS: Declared = Declared {
-    content: ContentClass::Revision,
+    content: ContentKind::Revision,
     remove: &[
         (W, "del"),
         (W, "moveFrom"),
@@ -121,8 +121,8 @@ const REVISIONS: Declared = Declared {
 struct DeletedTableParts;
 
 impl Edit for DeletedTableParts {
-    fn content(&self) -> Option<ContentClass> {
-        Some(ContentClass::Revision)
+    fn content(&self) -> Option<ContentKind> {
+        Some(ContentKind::Revision)
     }
 
     fn apply(&self, raw: &str) -> Result<Option<Edited>> {
@@ -200,20 +200,20 @@ fn cut_deleted_table_parts(raw: &str) -> Result<Option<Edited>> {
 }
 
 /// Document variables: name-value data no field surfaces.
-const VARIABLES: Declared = Declared::removing(ContentClass::CustomData, &[(W, "docVars")]);
+const VARIABLES: Declared = Declared::removing(ContentKind::CustomData, &[(W, "docVars")]);
 
 /// Content-control bindings into the custom XML data store.
-const BINDINGS: Declared = Declared::removing(ContentClass::CustomData, &[(W, "dataBinding")]);
+const BINDINGS: Declared = Declared::removing(ContentKind::CustomData, &[(W, "dataBinding")]);
 
 /// When a comment was written.
 const COMMENT_DATES: HiddenAttributes = HiddenAttributes::strip(
-    ContentClass::Comment,
+    ContentKind::Comment,
     &[word("comment", "date"), any("commentExtensible", "dateUtc")],
 );
 
 /// When a tracked change was made.
 const CHANGE_DATES: HiddenAttributes = HiddenAttributes::strip(
-    ContentClass::Revision,
+    ContentKind::Revision,
     &[TextAttribute::new(
         (Ns::In(W), Local::Any),
         (Ns::In(W), "date"),

@@ -68,11 +68,11 @@ writes no redaction, so an earlier one stays on its trail without hiding
 anything.
 
 The rest of what a record of the redaction needs is on the report too: each
-finding's part, its page (`location().page()`), its label, and its class when
-its format flagged it (`class()`); every reviewer decision on the entity's
-line, with who made it, the reason given, and when; the [hidden
+finding's part, its page (`location().page()`), its label, and its kind when
+its format flagged it (`content_kind()`); every reviewer decision on the
+entity's line, with who made it, the reason given, and when; the [hidden
 content](hidden-content.md) stripped (`parts().stripped()`), by part and
-class; and when each finding was redacted.
+kind; and when each finding was redacted.
 
 How far the redaction reached is there as well: the labels the request put in
 scope (`in_scope`), the recognizers and enrichers that analyzed each modality

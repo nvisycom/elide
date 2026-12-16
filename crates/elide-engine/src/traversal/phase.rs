@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use elide_codec::StreamMut;
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 use elide_core::modality::{DataReader, Modality};
 use elide_core::recognition::Scope;
 use elide_core::{Error, Result};
@@ -67,7 +67,7 @@ impl PartVisitor for Analyze<'_> {
                 }
                 self.coverage.record(analyzed);
                 let (ids, handles): (Vec<PartId>, Vec<StreamMut<'_>>) = mine.into_iter().unzip();
-                let classes: Vec<ContentClass> = handles.iter().map(StreamMut::class).collect();
+                let kinds: Vec<ContentKind> = handles.iter().map(StreamMut::kind).collect();
                 let mut parts: Vec<Seeded<'_, '_>> = ids
                     .iter()
                     .zip(handles)
@@ -82,13 +82,13 @@ impl PartVisitor for Analyze<'_> {
                 let analyses = pipeline
                     .analyze_streams(&mut parts, self.scope, policy)
                     .await?;
-                for ((id, class), PartAnalysis { entities, artifact }) in
-                    ids.into_iter().zip(classes).zip(analyses)
+                for ((id, kind), PartAnalysis { entities, artifact }) in
+                    ids.into_iter().zip(kinds).zip(analyses)
                 {
                     let tag = ModalityTag::of_group(entities.as_ref());
                     self.report
                         .parts
-                        .insert(id.clone(), ReportPart { class, entities });
+                        .insert(id.clone(), ReportPart { kind, entities });
                     if let Some(artifact) = artifact {
                         self.artifacts.set_part(id, tag, artifact);
                     }

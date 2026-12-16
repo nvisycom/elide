@@ -9,7 +9,7 @@ use elide_codec::content::{Charset, ContentData};
 use elide_codec::extract::ExtractStream;
 use elide_codec::{Document, Format, FormatId, Stream, StrippedContent, TypedStream};
 use elide_core::Result;
-use elide_core::content::{ContentClass, EffectiveContentPolicy, HiddenContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy, HiddenContentPolicy};
 use elide_core::modality::text::{Text, TextLocation, TextReplacement};
 use elide_core::modality::{Chunk, ChunkReader, DataWriter};
 use elide_core::redaction::Redactions;
@@ -38,7 +38,7 @@ impl Dialect for TestDialect {
         blocks: &[],
         bounds: &[],
         line_break: None,
-        surfaces: &[ContentClass::Comment],
+        surfaces: &[ContentKind::Comment],
     };
     const REFERENCES: CharacterReferences = CharacterReferences::Xml;
 
@@ -54,7 +54,7 @@ impl Dialect for TestDialect {
             if at < open {
                 out.mark(Markup::Text {
                     range: at..open,
-                    class: None,
+                    kind: None,
                 });
             }
             at = match text[open..].strip_prefix("<!--") {
@@ -76,7 +76,7 @@ impl Dialect for TestDialect {
         if at < text.len() {
             out.mark(Markup::Text {
                 range: at..text.len(),
-                class: None,
+                kind: None,
             });
         }
         Ok(out)
@@ -110,20 +110,20 @@ fn mark_tag(out: &mut Output, text: &str, tag: std::ops::Range<usize>) {
         out.mark(Markup::Attribute {
             name,
             value,
-            class: None,
+            kind: None,
         });
     }
 }
 
-/// The default policy, for a format that reads every class.
+/// The default policy, for a format that reads every kind.
 pub(crate) fn strip() -> EffectiveContentPolicy {
     HiddenContentPolicy::default().resolve(|_| true)
 }
 
-/// The default policy, but keeping content of `classes`, for a format that
-/// reads every class.
-pub(crate) fn keeping(classes: impl IntoIterator<Item = ContentClass>) -> EffectiveContentPolicy {
-    HiddenContentPolicy::scanning(classes).resolve(|_| true)
+/// The default policy, but keeping content of `kinds`, for a format that
+/// reads every kind.
+pub(crate) fn keeping(kinds: impl IntoIterator<Item = ContentKind>) -> EffectiveContentPolicy {
+    HiddenContentPolicy::scanning(kinds).resolve(|_| true)
 }
 
 /// `raw` rebuilt as `D` under `policy`, written in UTF-8.
@@ -153,11 +153,11 @@ pub(crate) fn rebuilt<D: Dialect>(raw: &str, policy: &EffectiveContentPolicy) ->
     out
 }
 
-/// What `stripped` records, as `(class, count)` in order.
-pub(crate) fn stripped(stripped: &StrippedContent) -> Vec<(ContentClass, usize)> {
+/// What `stripped` records, as `(kind, count)` in order.
+pub(crate) fn stripped(stripped: &StrippedContent) -> Vec<(ContentKind, usize)> {
     stripped
         .iter()
-        .map(|entry| (entry.class, entry.count))
+        .map(|entry| (entry.kind, entry.count))
         .collect()
 }
 
@@ -229,9 +229,9 @@ pub(crate) async fn load_with(format: &Format, raw: &str, policy: HiddenContentP
 }
 
 /// `raw` decoded by `format` under the default policy, but keeping content of
-/// `class`.
-pub(crate) async fn load_keeping(format: &Format, raw: &str, class: ContentClass) -> Document {
-    load_with(format, raw, HiddenContentPolicy::scanning([class])).await
+/// `kind`.
+pub(crate) async fn load_keeping(format: &Format, raw: &str, kind: ContentKind) -> Document {
+    load_with(format, raw, HiddenContentPolicy::scanning([kind])).await
 }
 
 /// The body stream of a decoded markup document.
@@ -247,34 +247,34 @@ pub(crate) fn encoded(doc: &Document) -> String {
 /// Assert that the body chunks of `doc` read and are, when not the body, as
 /// `want` says, in order.
 #[track_caller]
-pub(crate) fn assert_classes(doc: &mut Document, want: &[(&str, Option<ContentClass>)]) {
+pub(crate) fn assert_kinds(doc: &mut Document, want: &[(&str, Option<ContentKind>)]) {
     let chunks = body(doc).chunks().unwrap();
     let got: Vec<_> = chunks
         .iter()
-        .map(|chunk| (chunk.data.as_str(), chunk.class))
+        .map(|chunk| (chunk.data.as_str(), chunk.kind))
         .collect();
     assert_eq!(got, want);
 }
 
-/// The classes of `format`'s surfaces that `raw`, decoded keeping each, shows
+/// The kinds of `format`'s surfaces that `raw`, decoded keeping each, shows
 /// a segment of, in the order `format` declares them.
-pub(crate) async fn surfaced(format: &Format, raw: &str) -> Vec<ContentClass> {
+pub(crate) async fn surfaced(format: &Format, raw: &str) -> Vec<ContentKind> {
     let declared = format.surfaces();
-    let hidden = declared.iter().copied().filter(|class| !class.is_visible());
+    let hidden = declared.iter().copied().filter(|kind| !kind.is_visible());
     let policy = HiddenContentPolicy::scanning(hidden);
     let mut doc = load_with(format, raw, policy).await;
     let mut seen = HashSet::new();
     for id in ["body", "properties"] {
         if let Some(stream) = doc.stream_mut::<Text>(id) {
-            let class = stream.class();
+            let kind = stream.kind();
             let chunks = stream.chunks().unwrap();
-            seen.extend(chunks.iter().map(|chunk| chunk.class.unwrap_or(class)));
+            seen.extend(chunks.iter().map(|chunk| chunk.kind.unwrap_or(kind)));
         }
     }
     declared
         .iter()
         .copied()
-        .filter(|class| seen.contains(class))
+        .filter(|kind| seen.contains(kind))
         .collect()
 }
 
@@ -290,7 +290,7 @@ pub(crate) struct Doc {
 impl Doc {
     /// `raw` as `D` reads it.
     pub(crate) fn new<D: Dialect>(raw: &str) -> Self {
-        let policy = keeping([ContentClass::Comment]);
+        let policy = keeping([ContentKind::Comment]);
         let rebuilt = rebuild::<D>(raw, &policy).expect("markup decode succeeds");
         let items = items::<D>(&rebuilt.text, rebuilt.markup);
         Self {

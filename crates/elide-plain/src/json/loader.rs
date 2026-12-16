@@ -32,7 +32,7 @@ crate::loaded::decode_loaded!(JsonLoader);
 mod tests {
     use bytes::Bytes;
     use elide_codec::{Encode, EncodeContext, Stream};
-    use elide_core::content::ContentClass;
+    use elide_core::content::ContentKind;
     use elide_core::modality::text::{SourceRef, TextLocation, TextReplacement};
     use elide_core::modality::{DataReader, DataWriter};
     use elide_core::redaction::Redactions;
@@ -101,9 +101,9 @@ mod tests {
         );
         let stripped: Vec<_> = stripped
             .iter()
-            .map(|entry| (entry.class, entry.count))
+            .map(|entry| (entry.kind, entry.count))
             .collect();
-        assert_eq!(stripped, [(ContentClass::Undisplayed, 3)]);
+        assert_eq!(stripped, [(ContentKind::Undisplayed, 3)]);
         Ok(())
     }
 

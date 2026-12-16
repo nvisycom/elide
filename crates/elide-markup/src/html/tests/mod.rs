@@ -3,7 +3,7 @@
 mod format;
 mod rebuild;
 
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 
 use super::Html;
 use crate::engine::markup::Markup;
@@ -11,41 +11,39 @@ use crate::engine::output::Output;
 use crate::engine::test_util::{keeping, rebuilt as rebuilt_under, strip};
 
 /// What `rebuilt` records of each text and attribute value, in order: the
-/// value, its class, and whether it is text.
-fn walk(rebuilt: &Output) -> impl Iterator<Item = (&str, Option<ContentClass>, bool)> {
+/// value, its kind, and whether it is text.
+fn walk(rebuilt: &Output) -> impl Iterator<Item = (&str, Option<ContentKind>, bool)> {
     rebuilt.markup.iter().filter_map(|record| match record {
-        Markup::Text { range, class } => Some((&rebuilt.text[range.clone()], *class, true)),
-        Markup::Attribute { value, class, .. } => {
-            Some((&rebuilt.text[value.clone()], *class, false))
-        }
+        Markup::Text { range, kind } => Some((&rebuilt.text[range.clone()], *kind, true)),
+        Markup::Attribute { value, kind, .. } => Some((&rebuilt.text[value.clone()], *kind, false)),
         _ => None,
     })
 }
 
-/// The text and attribute values `rebuilt` records, each with its class, in
+/// The text and attribute values `rebuilt` records, each with its kind, in
 /// order.
-fn recorded(rebuilt: &Output) -> Vec<(&str, Option<ContentClass>)> {
+fn recorded(rebuilt: &Output) -> Vec<(&str, Option<ContentKind>)> {
     walk(rebuilt)
-        .map(|(value, class, _)| (value, class))
+        .map(|(value, kind, _)| (value, kind))
         .collect()
 }
 
 /// The text and attribute values `rebuilt` records as never displayed.
 fn undisplayed(rebuilt: &Output) -> Vec<&str> {
     walk(rebuilt)
-        .filter(|(_, class, _)| *class == Some(ContentClass::Undisplayed))
+        .filter(|(_, kind, _)| *kind == Some(ContentKind::Undisplayed))
         .map(|(value, ..)| value)
         .collect()
 }
 
-/// The text `rebuilt` records, each run of one class read on as one, with its
-/// class.
-fn texts(rebuilt: &Output) -> Vec<(String, Option<ContentClass>)> {
-    let mut texts: Vec<(String, Option<ContentClass>)> = Vec::new();
-    for (text, class, _) in walk(rebuilt).filter(|(.., text)| *text) {
+/// The text `rebuilt` records, each run of one kind read on as one, with its
+/// kind.
+fn texts(rebuilt: &Output) -> Vec<(String, Option<ContentKind>)> {
+    let mut texts: Vec<(String, Option<ContentKind>)> = Vec::new();
+    for (text, kind, _) in walk(rebuilt).filter(|(.., text)| *text) {
         match texts.last_mut() {
-            Some((last, last_class)) if *last_class == class => last.push_str(text),
-            _ => texts.push((text.to_owned(), class)),
+            Some((last, last_kind)) if *last_kind == kind => last.push_str(text),
+            _ => texts.push((text.to_owned(), kind)),
         }
     }
     texts
@@ -53,12 +51,12 @@ fn texts(rebuilt: &Output) -> Vec<(String, Option<ContentClass>)> {
 
 /// The default policy, but keeping comments.
 fn keep_comments() -> EffectiveContentPolicy {
-    keeping([ContentClass::Comment])
+    keeping([ContentKind::Comment])
 }
 
 /// The default policy, but keeping content never displayed.
 fn keep_undisplayed() -> EffectiveContentPolicy {
-    keeping([ContentClass::Undisplayed])
+    keeping([ContentKind::Undisplayed])
 }
 
 /// `raw` rebuilt under the default policy, checked to be a fixed point.

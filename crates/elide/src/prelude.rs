@@ -3,7 +3,7 @@
 //! A `use elide::prelude::*;` brings the engines ([`Analyzer`], [`Anonymizer`],
 //! [`Deanonymizer`], [`Orchestrator`], and the [`FormatRegistry`] that decodes
 //! a [`Document`] under a [`HiddenContentPolicy`], its [`ContentDisposition`]s, and
-//! the [`ContentClass`]es and [`ContentCategory`]s they apply to),
+//! the [`ContentKind`]es they apply to),
 //! the error types, the [`Recognizer`]/[`Operator`]/[`Modality`] contracts and
 //! the [`Scope`] they run against, the reconciliation [`Layer`]s with their
 //! usual strategies, and the common vocabulary, the modality markers (`Text`,
@@ -24,8 +24,7 @@
 //! [`Operator`]: crate::redaction::Operator
 //! [`HiddenContentPolicy`]: crate::content::HiddenContentPolicy
 //! [`ContentDisposition`]: crate::content::ContentDisposition
-//! [`ContentClass`]: crate::content::ContentClass
-//! [`ContentCategory`]: crate::content::ContentCategory
+//! [`ContentKind`]: crate::content::ContentKind
 //! [`Modality`]: crate::modality::Modality
 //! [`Scope`]: crate::recognition::Scope
 //! [`Layer`]: crate::detection::Layer
@@ -39,9 +38,7 @@ pub use elide_audio::modality::Audio;
 #[doc(no_inline)]
 pub use elide_codec::Document;
 #[doc(no_inline)]
-pub use elide_core::content::{
-    ContentCategory, ContentClass, ContentDisposition, HiddenContentPolicy,
-};
+pub use elide_core::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
 #[doc(no_inline)]
 pub use elide_core::entity::{Entity, LabelCatalog, LabelRef, builtins};
 #[doc(no_inline)]

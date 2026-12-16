@@ -1,5 +1,5 @@
 //! End-to-end: a JPEG's EXIF properties are detected and redacted through the
-//! real [`Orchestrator`], surfaced as the image's `#exif` text stream of class
+//! real [`Orchestrator`], surfaced as the image's `#exif` text stream of kind
 //! `properties`, one segment per field.
 //!
 //! Under a policy that keeps metadata, the image is the root part and its
@@ -12,7 +12,7 @@
 
 use bytes::Bytes;
 use elide_core::audit::recognition::{Model, ModelId};
-use elide_core::content::{ContentCategory, ContentClass, ContentDisposition, HiddenContentPolicy};
+use elide_core::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
 use elide_core::entity::{Entity, LabelCatalog, builtins};
 use elide_core::modality::text::Text;
 use elide_core::primitive::{ComponentId, Confidence};
@@ -53,7 +53,7 @@ async fn redact_under(
     metadata: ContentDisposition,
 ) -> Bytes {
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default().with_category(ContentCategory::Metadata, metadata);
+    let policy = HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, metadata);
     let mut document = registry
         .decode(bytes, "jpg", &policy)
         .await
@@ -79,20 +79,20 @@ async fn labelled_fields_are_detected_and_erased_with_nothing_configured() {
 
     let orchestrator = orchestrator();
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default()
-        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Scan);
     let mut document = registry
         .decode(original, "jpg", &policy)
         .await
         .expect("decode jpeg");
     let analyzed = orchestrator.analyze(&mut document).await.expect("analyze");
 
-    // The `#exif` stream was reached: a depth-1 part of class properties.
+    // The `#exif` stream was reached: a depth-1 part of kind properties.
     let parts = analyzed.report.parts();
     assert!(
         parts
             .ids()
-            .any(|(id, _)| id.depth() == 1 && parts.class(id) == Some(ContentClass::Properties)),
+            .any(|(id, _)| id.depth() == 1 && parts.kind(id) == Some(ContentKind::Properties)),
         "the #exif stream should be analyzed; parts: {:?}",
         parts.ids().collect::<Vec<_>>()
     );
@@ -188,8 +188,8 @@ async fn a_kept_field_goes_with_its_group() {
                 .with(Rule::fallback(Remove)),
         )
         .with_registry(registry.clone());
-    let policy = HiddenContentPolicy::default()
-        .with_category(ContentCategory::Metadata, ContentDisposition::Flag);
+    let policy =
+        HiddenContentPolicy::default().with_kinds(ContentKind::METADATA, ContentDisposition::Flag);
     let mut document = registry
         .decode(bytes, "jpg", &policy)
         .await
@@ -300,8 +300,8 @@ async fn pixel_redaction_and_gps_erasure_compose_end_to_end() {
 #[tokio::test]
 async fn kept_hidden_content_no_pipeline_claims_is_refused() {
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default()
-        .with_category(ContentCategory::Preview, ContentDisposition::Flag);
+    let policy =
+        HiddenContentPolicy::default().with_kind(ContentKind::Thumbnail, ContentDisposition::Flag);
     let mut document = registry
         .decode(jpeg_with_thumbnail(), "jpg", &policy)
         .await

@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 
 use elide_codec::Document;
 use elide_core::audit::AuditDigest;
-use elide_core::content::{ContentClass, HiddenContentPolicy};
+use elide_core::content::{ContentKind, HiddenContentPolicy};
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::Modality;
 use serde::Serialize;
@@ -138,7 +138,7 @@ impl Report {
     }
 
     /// The policy asked for the document's hidden content. What each format
-    /// made of it shows in the [stripped] section, as each class's reason.
+    /// made of it shows in the [stripped] section, as each kind's reason.
     ///
     /// [stripped]: Parts::stripped
     #[must_use]
@@ -234,7 +234,7 @@ impl Report {
 
     /// Set the entities of the part `id` as modality `P`, replacing any.
     ///
-    /// A part already in the report keeps its class; a new one is the body.
+    /// A part already in the report keeps its kind; a new one is the body.
     ///
     /// For rebuilding a report from out-of-band entities. [`anonymize_with`]
     /// re-decodes the part `id` from the container and applies these through
@@ -245,12 +245,12 @@ impl Report {
     where
         P::Location: Serialize + DeserializeOwned,
     {
-        let class = self
+        let kind = self
             .parts
             .get(&id)
-            .map_or(ContentClass::Body, |part| part.class);
+            .map_or(ContentKind::Body, |part| part.kind);
         let entities = Box::new(entities);
-        self.parts.insert(id, ReportPart { class, entities });
+        self.parts.insert(id, ReportPart { kind, entities });
         self
     }
 }
@@ -258,7 +258,7 @@ impl Report {
 /// One part of a report: what its content is, and its entities.
 pub(crate) struct ReportPart {
     /// What the part's content is: the body, or hidden content a format kept.
-    pub(crate) class: ContentClass,
+    pub(crate) kind: ContentKind,
     /// Its entities, a `Vec<Entity<M>>` of the part's modality.
     pub(crate) entities: Box<dyn EntityGroup>,
 }
@@ -278,15 +278,15 @@ mod tests {
 
     /// Setting a part's entities again keeps what the part is.
     #[test]
-    fn a_part_set_again_keeps_its_class() {
+    fn a_part_set_again_keeps_its_kind() {
         let mut report = Report::new(SOURCE).insert_part::<Text>(doc(), Vec::new());
-        report.parts.get_mut(&doc()).unwrap().class = ContentClass::Properties;
+        report.parts.get_mut(&doc()).unwrap().kind = ContentKind::Properties;
         let report = report
             .insert_part::<Text>(doc(), vec![Entity::stub("PERSON_NAME", 0..4)])
             .insert_part::<Text>(doc().child("new"), Vec::new());
-        assert_eq!(report.parts[&doc()].class, ContentClass::Properties);
+        assert_eq!(report.parts[&doc()].kind, ContentKind::Properties);
         assert_eq!(report.parts[&doc()].entities.ids().len(), 1);
-        assert_eq!(report.parts[&doc().child("new")].class, ContentClass::Body);
+        assert_eq!(report.parts[&doc().child("new")].kind, ContentKind::Body);
     }
 
     /// The digest moves with an entity dropped, and does not move with the

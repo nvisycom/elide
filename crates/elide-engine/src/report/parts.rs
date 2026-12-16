@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::entity::{Entity, EntityView};
 use elide_core::modality::Modality;
 use elide_core::{Error, Result};
@@ -57,7 +57,7 @@ impl<'r> Parts<'r> {
             .get(id)
             .ok_or_else(|| Error::not_found(format!("the report holds no part `{id}`")))?;
         Ok(Part::new(
-            part.class,
+            part.kind,
             typed::<M>(id, part.entities.as_ref())?,
         ))
     }
@@ -138,8 +138,8 @@ impl<'r> Parts<'r> {
         reviewers
     }
 
-    /// Everything stripped from the document, by part and class, ordered by
-    /// part then class, each with why.
+    /// Everything stripped from the document, by part and kind, ordered by
+    /// part then kind, each with why.
     ///
     /// The section is a record of what a walk over the document saw, never a
     /// decision a reviewer edits. [`analyze`] fills it, so the removals can be
@@ -165,8 +165,8 @@ impl<'r> Parts<'r> {
     /// (a document's properties, its comments); `None` when the report holds
     /// no part `id`.
     #[must_use]
-    pub fn class(self, id: &PartId) -> Option<ContentClass> {
-        self.report.parts.get(id).map(|part| part.class)
+    pub fn kind(self, id: &PartId) -> Option<ContentKind> {
+        self.report.parts.get(id).map(|part| part.kind)
     }
 
     /// The charset each text part was read in when it was not UTF-8, with how

@@ -1,4 +1,4 @@
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 
 use super::*;
 use crate::opc::keeping;
@@ -42,10 +42,10 @@ fn workbook() -> Vec<u8> {
     ])
 }
 
-fn count(stripped: &elide_codec::StrippedContent, content: ContentClass) -> usize {
+fn count(stripped: &elide_codec::StrippedContent, content: ContentKind) -> usize {
     stripped
         .iter()
-        .filter(|entry| entry.class == content)
+        .filter(|entry| entry.kind == content)
         .map(|entry| entry.count)
         .sum()
 }
@@ -79,7 +79,7 @@ fn threaded_comments_are_read_when_scanned() {
             persons.as_bytes(),
         ),
     ]);
-    let policy = keeping(&[ContentClass::Comment]);
+    let policy = keeping(&[ContentKind::Comment]);
     let Sanitized { bytes: out, .. } = sanitize(&package, policy, &SheetFormat).unwrap();
     let out = out.unwrap();
     let comments = read_text_part(&out, "xl/threadedComments/threadedComment1.xml");
@@ -100,13 +100,13 @@ fn threaded_comments_are_read_when_scanned() {
     } = sanitize(&package, policy, &SheetFormat).unwrap();
     let out = out.unwrap();
     assert_eq!(part_names(&out), ["[Content_Types].xml", "xl/workbook.xml"]);
-    assert_eq!(count(&stripped, ContentClass::ApplicationData), 0);
+    assert_eq!(count(&stripped, ContentKind::ApplicationData), 0);
     crate::opc::check::check(&out, policy, &SheetFormat).unwrap();
 }
 
 #[test]
 fn the_revision_log_is_stripped_even_when_revisions_are_kept() {
-    let policy = keeping(&[ContentClass::Revision]);
+    let policy = keeping(&[ContentKind::Revision]);
     let Sanitized {
         bytes: out,
         stripped,
@@ -116,7 +116,7 @@ fn the_revision_log_is_stripped_even_when_revisions_are_kept() {
         !names.iter().any(|name| name.contains("revisions")),
         "{names:?}"
     );
-    assert_eq!(count(&stripped, ContentClass::Revision), 1);
+    assert_eq!(count(&stripped, ContentKind::Revision), 1);
 }
 
 #[test]
@@ -132,10 +132,10 @@ fn comment_notes_go_with_stripped_comments() {
     .unwrap();
     let vml = read_text_part(&out.unwrap(), "xl/drawings/vmlDrawing1.vml");
     assert!(!vml.contains("Note") && vml.contains("Button"), "{vml}");
-    assert_eq!(count(&stripped, ContentClass::Comment), 1);
+    assert_eq!(count(&stripped, ContentKind::Comment), 1);
 
     // Kept comments keep their notes.
-    let policy = keeping(&[ContentClass::Comment]);
+    let policy = keeping(&[ContentKind::Comment]);
     let Sanitized { bytes: out, .. } = sanitize(&workbook(), policy, &SheetFormat).unwrap();
     let vml = read_text_part(&out.unwrap(), "xl/drawings/vmlDrawing1.vml");
     assert!(vml.contains("Note"), "{vml}");
@@ -247,7 +247,7 @@ fn a_malformed_note_kind_is_refused() {
 /// out by the rebuild.
 #[test]
 fn a_kept_comment_keeps_its_note() {
-    let policy = keeping(&[ContentClass::Comment]);
+    let policy = keeping(&[ContentKind::Comment]);
     let Sanitized {
         bytes: out,
         stripped,
@@ -257,6 +257,6 @@ fn a_kept_comment_keeps_its_note() {
     assert!(vml.contains(r#"ObjectType="Note""#), "{vml}");
     assert!(vml.contains("<x:Row>0</x:Row>"), "{vml}");
     assert!(!vml.contains("<div>"), "{vml}");
-    assert_eq!(count(&stripped, ContentClass::Comment), 0);
+    assert_eq!(count(&stripped, ContentKind::Comment), 0);
     crate::opc::check::check(&out, policy, &SheetFormat).unwrap();
 }
