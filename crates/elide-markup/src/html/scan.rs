@@ -194,7 +194,6 @@ pub(super) struct Located {
 /// Where an attribute of a located tag is in the source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct LocatedAttribute {
-    /// Its name.
     pub(super) name: Range<usize>,
     /// Its value, `None` for a bare attribute.
     pub(super) value: Option<Range<usize>>,

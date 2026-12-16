@@ -492,7 +492,7 @@ fn deletions(
             Error::redaction(format!(
                 "the glyphs at operation {} operand {} of {:?} decode differently on the \
                  pages drawing them, so they cannot be deleted",
-                address.op, address.operand, address.stream
+                address.at.op, address.at.operand, address.stream
             ))
         })?;
         let cuts = cuts
@@ -568,7 +568,7 @@ fn check_boundaries(
                 return Err(Error::redaction(format!(
                     "page {} decodes the glyphs at operation {} operand {} of {:?} unlike \
                      another drawing of them, so they cannot be deleted",
-                    block.page, address.op, address.operand, address.stream
+                    block.page, address.at.op, address.at.operand, address.stream
                 )));
             }
         }
@@ -624,7 +624,7 @@ fn cover_number(numbers: &Numbers, glyph: Located) -> Result<f64> {
             "the covered glyph at operation {} operand {} of {:?} is spaced by no `TJ` number \
              as it is drawn (at font size 0, or drawn more than once with different \
              spacings); it can't be covered in place",
-            address.op, address.operand, address.stream
+            address.at.op, address.at.operand, address.stream
         ))
     })
 }
@@ -892,7 +892,7 @@ fn ordered(codes: HashSet<Code>) -> Codes {
 fn missing_glyph(address: &Address) -> Error {
     Error::redaction(format!(
         "no glyph at operation {} operand {} of {:?}; its text cannot be deleted",
-        address.op, address.operand, address.stream
+        address.at.op, address.at.operand, address.stream
     ))
 }
 
@@ -919,7 +919,7 @@ fn apply_deletions(
     // Each `TJ` array's strings that lose their first or last glyph, by
     // index, for each array: its kerns are zeroed once every string is
     // drained, in one pass however many lost glyphs.
-    let mut edges: BTreeMap<OperandAt, Edges> = BTreeMap::new();
+    let mut edges: BTreeMap<(StreamTarget, OperandAt), Edges> = BTreeMap::new();
     let mut covers: Vec<StringCovers> = Vec::new();
     for (address, cuts) in sites {
         let bytes = string_at(content, address).ok_or_else(|| missing_glyph(address))?;
@@ -928,7 +928,7 @@ fn apply_deletions(
             // Recorded even for a string that lost no end, so one emptied by
             // covers still counts as having drawn a glyph.
             let edge = edges
-                .entry(address.operand_at())
+                .entry((address.stream, address.at))
                 .or_default()
                 .entry(k)
                 .or_default();
@@ -943,12 +943,11 @@ fn apply_deletions(
         }
     }
     let mut zeroed = BTreeSet::new();
-    for (&at, edges) in &edges {
+    for (&(stream, at), edges) in &edges {
         if let Some(Object::Array(items)) = content.operations[at.op].operands.get_mut(at.operand) {
             zeroed.extend(zero_kerns(items, edges).into_iter().map(|item| Address {
-                stream: at.stream,
-                op: at.op,
-                operand: at.operand,
+                stream,
+                at,
                 item: Some(item),
             }));
         }
@@ -982,8 +981,8 @@ fn put_covers(
     for StringCovers { address, covers } in strings {
         let operand = content
             .operations
-            .get_mut(address.op)
-            .and_then(|op| op.operands.get_mut(address.operand))
+            .get_mut(address.at.op)
+            .and_then(|op| op.operands.get_mut(address.at.operand))
             .ok_or_else(|| missing_glyph(&address))?;
         match (operand, address.item) {
             (Object::Array(items), Some(k)) => {
@@ -991,13 +990,13 @@ fn put_covers(
                     return Err(missing_glyph(&address));
                 };
                 arrays
-                    .entry(address.operand_at())
+                    .entry(address.at)
                     .or_default()
                     .insert(k, split(bytes, *format, &covers));
             }
             (Object::String(bytes, format), None) => {
                 shown.push(ShownString {
-                    op: address.op,
+                    op: address.at.op,
                     pieces: split(bytes, *format, &covers),
                 });
             }
@@ -1086,9 +1085,9 @@ fn split(bytes: &[u8], format: StringFormat, covers: &[Cover]) -> Vec<Object> {
 fn string_at<'c>(content: &'c mut Content, address: &Address) -> Option<&'c mut Vec<u8>> {
     let operand = content
         .operations
-        .get_mut(address.op)?
+        .get_mut(address.at.op)?
         .operands
-        .get_mut(address.operand)?;
+        .get_mut(address.at.operand)?;
     match (operand, address.item) {
         (Object::String(bytes, _), None) => Some(bytes),
         (Object::Array(items), Some(k)) => match items.get_mut(k)? {
@@ -1277,8 +1276,7 @@ mod tests {
             .map(|(item, ranges)| {
                 let address = Address {
                     stream: StreamTarget::PageContent,
-                    op: 0,
-                    operand: 0,
+                    at: OperandAt { op: 0, operand: 0 },
                     item: Some(item),
                 };
                 let cuts = ranges
@@ -1378,13 +1376,58 @@ mod tests {
         };
         let address = |item| Address {
             stream: StreamTarget::PageContent,
-            op: 0,
-            operand: 0,
+            at: OperandAt { op: 0, operand: 0 },
             item: Some(item),
         };
         let sites = BTreeMap::from([
             (address(0), vec![cover(1, 2, -500.0)]),
             (address(2), vec![cover(0, 1, -700.0)]),
+        ]);
+        apply_deletions(&mut content, &sites, &BTreeSet::new()).unwrap();
+        assert_eq!(
+            tj_array(&content),
+            [
+                Object::string_literal("J"),
+                Object::Real(-500.0),
+                Object::string_literal("ne"),
+                Object::Integer(-40),
+                Object::Real(-700.0),
+                Object::string_literal("oe"),
+            ]
+        );
+    }
+
+    /// Covers in one `TJ` array reached as two streams (a page's content, and
+    /// a form drawing that same stream) rebuild the array once, each string
+    /// covered at its own index.
+    #[test]
+    fn covers_in_one_array_reached_as_two_streams_rebuild_it_once() {
+        let mut content = tj(vec![
+            Object::string_literal("Jane"),
+            (-40).into(),
+            Object::string_literal("Roe"),
+        ]);
+        let cover = |start, end, number| Cut {
+            bytes: start..end,
+            cover: Some(Covering {
+                number,
+                color: Color::BLACK,
+            }),
+        };
+        let address = |stream, item| Address {
+            stream,
+            at: OperandAt { op: 0, operand: 0 },
+            item: Some(item),
+        };
+        let sites = BTreeMap::from([
+            (
+                address(StreamTarget::PageContent, 0),
+                vec![cover(1, 2, -500.0)],
+            ),
+            (
+                address(StreamTarget::XObject((7, 0)), 2),
+                vec![cover(0, 1, -700.0)],
+            ),
         ]);
         apply_deletions(&mut content, &sites, &BTreeSet::new()).unwrap();
         assert_eq!(

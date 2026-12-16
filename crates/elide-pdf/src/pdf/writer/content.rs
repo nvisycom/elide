@@ -25,9 +25,7 @@ pub(super) enum Target {
 
 /// A content stream rewritten, to write back.
 pub(super) struct StreamEdit<C> {
-    /// Where it is written back.
     target: Target,
-    /// Its new content.
     content: Vec<u8>,
     /// What the rewrite reports cutting.
     cut: C,

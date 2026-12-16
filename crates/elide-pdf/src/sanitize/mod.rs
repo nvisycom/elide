@@ -188,9 +188,7 @@ const COPIED: [CopiedPart; 4] = [
 
 /// A part the rebuild copies itself.
 struct CopiedPart {
-    /// Where it is held.
     holder: Holder,
-    /// Its key there.
     key: &'static [u8],
     /// The kind the policy must keep for it to be copied: none for one that
     /// may hold structure, which its copy reads and records what it leaves

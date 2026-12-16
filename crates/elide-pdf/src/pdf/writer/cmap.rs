@@ -53,7 +53,6 @@ struct CodeRange {
 
 /// A run of codes whose destinations step one by one from the first's.
 struct Run<'a> {
-    /// The codes.
     codes: CodeRange,
     /// The first code's destination.
     first: &'a [u16],

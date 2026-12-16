@@ -113,20 +113,18 @@ pub(crate) struct Type {
 /// An attribute a type declares.
 #[derive(Debug)]
 pub(crate) struct Attribute {
-    /// The index of its namespace.
+    /// The index of its namespace in [`NAMESPACES`].
     namespace: u8,
-    /// Its local name.
     local: &'static str,
 }
 
 /// An element a type allows.
 #[derive(Debug)]
 pub(crate) struct Child {
-    /// The index of its namespace.
+    /// The index of its namespace in [`NAMESPACES`].
     namespace: u8,
-    /// Its local name.
     local: &'static str,
-    /// The index of its type.
+    /// The index of its type in [`TYPES`].
     ty: u16,
 }
 
@@ -772,9 +770,8 @@ impl<'a> Rebuild<'a> {
 /// A payload of `a:graphicData` or of an extension, as the schemas index it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Payload {
-    /// The index of the payload element's namespace.
+    /// The index of the payload element's namespace in [`NAMESPACES`].
     namespace: u8,
-    /// The payload element's local name.
     local: &'static str,
 }
 
@@ -789,9 +786,7 @@ impl Payload {
 /// A payload element, by its namespace and local name.
 #[derive(Debug, Clone, Copy)]
 struct PayloadElement {
-    /// Its namespace.
     namespace: &'static str,
-    /// Its local name.
     local: &'static str,
 }
 
@@ -801,7 +796,6 @@ struct PayloadUri {
     area: &'static str,
     /// The payload's name in the URI.
     name: &'static str,
-    /// The payload element.
     element: PayloadElement,
 }
 
@@ -856,9 +850,7 @@ const EXTENSIONS: &[ExtensionUri] = &[
 
 /// A payload an extension may hold, by the `uri` naming it.
 struct ExtensionUri {
-    /// The URI.
     uri: &'static str,
-    /// The payload element.
     element: PayloadElement,
 }
 

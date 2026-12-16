@@ -106,9 +106,7 @@ pub(super) struct Attr {
 /// Where an attribute's name and value were read in the source.
 #[derive(Debug)]
 pub(super) struct AttributeSource {
-    /// Its name.
     pub(super) name: Range<usize>,
-    /// Its value.
     pub(super) value: Range<usize>,
 }
 

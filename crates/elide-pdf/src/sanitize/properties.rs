@@ -189,7 +189,7 @@ struct InfoEntry<'a> {
     name: &'a str,
     /// Its value, resolved.
     object: &'a Object,
-    /// Its value's text.
+    /// The value's text.
     text: String,
 }
 
