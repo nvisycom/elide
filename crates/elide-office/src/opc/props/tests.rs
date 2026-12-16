@@ -4,7 +4,7 @@ use super::*;
 use crate::opc::props::strip::UnsurfacedProperties;
 use crate::opc::props::vocabulary::UnreviewedNamespaces;
 use crate::opc::props::walk::Walk;
-use crate::opc::xml::edit::{Edit, edit, expect_edit};
+use crate::opc::xml::edit::{Edit, expect_edit};
 use crate::test_util::property_fields as pairs;
 
 const CORE: &[u8] = br#"<?xml version="1.0" encoding="utf-8"?>
@@ -30,24 +30,25 @@ fn redacting_keeps_only_the_surfaced_fields() {
     let edited = expect_edit(core, &UnsurfacedProperties);
     assert_eq!(edited.count, 2);
     for kept in ["Jane Roe", "Plan", "acquisition"] {
-        assert!(edited.text.contains(kept), "{kept} was stripped");
+        assert!(edited.spliced.text.contains(kept), "{kept} was stripped");
     }
-    assert!(!edited.text.contains("revision") && !edited.text.contains("Draft"));
+    assert!(!edited.spliced.text.contains("revision") && !edited.spliced.text.contains("Draft"));
 
     let app = r#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Template>C:\Users\jroe\Normal.dotm</Template><Company>Acme</Company><HyperlinkBase>https://intranet</HyperlinkBase><HeadingPairs><vt:vector size="2" baseType="variant"><vt:variant><vt:lpstr>Worksheets</vt:lpstr></vt:variant><vt:variant><vt:i4>1</vt:i4></vt:variant></vt:vector></HeadingPairs><TitlesOfParts><vt:vector size="1" baseType="lpstr"><vt:lpstr>Secret sheet</vt:lpstr></vt:vector></TitlesOfParts><Application>Microsoft Excel</Application></Properties>"#;
     let edited = expect_edit(app, &UnsurfacedProperties);
     // The application; the heading keeps its count of the one title.
     assert_eq!(edited.count, 1);
     for kept in ["jroe", "Acme", "intranet", "Worksheets", "Secret sheet"] {
-        assert!(edited.text.contains(kept), "{kept} was stripped");
+        assert!(edited.spliced.text.contains(kept), "{kept} was stripped");
     }
-    assert!(!edited.text.contains("Excel"));
+    assert!(!edited.spliced.text.contains("Excel"));
     assert!(
         edited
+            .spliced
             .text
             .contains(r#"<vt:vector size="2" baseType="variant">"#)
     );
-    assert!(edited.text.contains("<vt:i4>1</vt:i4>"));
+    assert!(edited.spliced.text.contains("<vt:i4>1</vt:i4>"));
 
     let custom = r#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="Client"><vt:lpwstr>Jane Roe</vt:lpwstr></property></Properties>"#;
     assert!(UnsurfacedProperties.apply(custom).unwrap().is_none());
@@ -57,7 +58,7 @@ fn redacting_keeps_only_the_surfaced_fields() {
     assert!(fields(unnamed.as_bytes()).is_empty());
     let edited = expect_edit(unnamed, &UnsurfacedProperties);
     assert_eq!(edited.count, 1);
-    assert!(!edited.text.contains("Jane Roe"));
+    assert!(!edited.spliced.text.contains("Jane Roe"));
 }
 
 /// A document type declaration is refused before the root and inside an element
@@ -80,14 +81,14 @@ fn strict_property_parts_keep_only_the_surfaced_fields() {
     let app = r#"<Properties xmlns="http://purl.oclc.org/ooxml/officeDocument/extendedProperties" xmlns:vt="http://purl.oclc.org/ooxml/officeDocument/docPropsVTypes"><Company>Acme</Company><TitlesOfParts><vt:vector size="1" baseType="lpstr"><vt:lpstr>Secret sheet</vt:lpstr></vt:vector></TitlesOfParts><Application>Microsoft Excel</Application></Properties>"#;
     let edited = expect_edit(app, &UnsurfacedProperties);
     assert_eq!(edited.count, 1);
-    assert!(edited.text.contains("Acme") && edited.text.contains("Secret sheet"));
-    assert!(!edited.text.contains("Excel"));
+    assert!(edited.spliced.text.contains("Acme") && edited.spliced.text.contains("Secret sheet"));
+    assert!(!edited.spliced.text.contains("Excel"));
 
     let custom = r#"<Properties xmlns="http://purl.oclc.org/ooxml/officeDocument/customProperties" xmlns:vt="http://purl.oclc.org/ooxml/officeDocument/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="Client"><vt:lpwstr>Jane Roe</vt:lpwstr></property><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="3"><vt:lpwstr>Unnamed</vt:lpwstr></property></Properties>"#;
     let edited = expect_edit(custom, &UnsurfacedProperties);
     assert_eq!(edited.count, 1);
-    assert!(edited.text.contains("Jane Roe"));
-    assert!(!edited.text.contains("Unnamed"));
+    assert!(edited.spliced.text.contains("Jane Roe"));
+    assert!(!edited.spliced.text.contains("Unnamed"));
 }
 
 /// Every piece of text `xml` carries that no field of it reads: text, CDATA, an
@@ -155,10 +156,10 @@ fn surfaced_only(raw: &str) -> String {
     let text = UnsurfacedProperties
         .apply(raw)
         .unwrap()
-        .map_or_else(|| raw.to_owned(), |edited| edited.text);
+        .map_or_else(|| raw.to_owned(), |edited| edited.spliced.text);
     assert_eq!(unread(&text), Vec::<String>::new(), "{text}");
     let vocabulary = UnreviewedNamespaces::default();
-    edit(&text, &vocabulary).unwrap();
+    vocabulary.apply(&text).unwrap();
     assert_eq!(vocabulary.unknown(), None, "{text}");
     assert!(
         UnsurfacedProperties.apply(&text).unwrap().is_none(),
@@ -785,7 +786,12 @@ fn a_custom_array_property_goes_whole() {
             "{CUSTOM_ROOT}>{}{kept}</Properties>",
             property(2, "Arr", value)
         );
-        let out = UnsurfacedProperties.apply(&xml).unwrap().unwrap().text;
+        let out = UnsurfacedProperties
+            .apply(&xml)
+            .unwrap()
+            .unwrap()
+            .spliced
+            .text;
         assert!(!out.contains("Arr"), "{out}");
         assert!(!out.contains("array"), "{out}");
         assert!(

@@ -41,21 +41,21 @@
 
 use std::collections::{HashMap, HashSet};
 
+use elide_codec::extract::OffsetMap;
 use elide_codec::{LocalId, StrippedContent};
 use elide_core::content::{ContentKind, EffectiveContentPolicy};
 use elide_core::{Error, Result};
 
 use crate::opc::PartClassifier;
 use crate::opc::package::archive::{self, Entry, RawPart};
-use crate::opc::package::content_types;
 use crate::opc::package::index::{Index, text};
 use crate::opc::package::kind::PartKind;
-use crate::opc::package::package_xml::{self, PackageMarkup, PackageText, Vocabulary};
+use crate::opc::package::package_xml::{self, DropEntries, PackageMarkup, PackageText, Vocabulary};
 use crate::opc::package::part::PartPath;
 use crate::opc::package::relationships::{self, HYPERLINK};
 use crate::opc::props::strip::UnsurfacedProperties;
 use crate::opc::schema::{self, Root};
-use crate::opc::xml::edit::{self, Edit, XmlComments};
+use crate::opc::xml::edit::{self, Edit, Spliced, XmlComments};
 use crate::opc::xml::references::References;
 
 /// A list of element edits, each naming the hidden content it removes through
@@ -92,6 +92,24 @@ pub(crate) trait Sanitizer: PartClassifier {
     fn edits(&self, kind: PartKind) -> Gated;
 }
 
+/// Where the bytes of each part a sanitizing changed came from: the map from
+/// the part as it ships back onto the part as given. A part not here is as
+/// given.
+#[derive(Debug, Default)]
+pub(crate) struct Origins(HashMap<PartPath, OffsetMap>);
+
+impl Origins {
+    /// Record that `part` ships as `map` maps it onto the part as given.
+    fn insert(&mut self, part: PartPath, map: OffsetMap) {
+        self.0.insert(part, map);
+    }
+
+    /// The map of `part`, when the sanitizing changed it.
+    pub(crate) fn of(&self, part: &str) -> Option<&OffsetMap> {
+        self.0.get(&PartPath::from(part))
+    }
+}
+
 /// A package with its hidden content removed.
 #[derive(Debug)]
 pub(crate) struct Sanitized {
@@ -100,80 +118,88 @@ pub(crate) struct Sanitized {
     /// The record of what was removed, each item at the part it was removed
     /// from or with.
     pub(crate) stripped: StrippedContent,
+    /// Where the bytes of each changed part came from.
+    pub(crate) origins: Origins,
 }
 
-/// The package `document` with its hidden content removed under `policy` and
-/// `sanitizer`'s edits, and the record of what was removed.
-///
-/// # Errors
-///
-/// [`ErrorKind::MalformedInput`] if the package cannot be read, or holds a part
-/// this crate does not recognize or cannot redact.
-///
-/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-pub(crate) fn sanitize(
-    document: &[u8],
-    policy: EffectiveContentPolicy,
-    sanitizer: &dyn Sanitizer,
-) -> Result<Sanitized> {
-    let index = Index::read(document)?;
-    let mut stripped = StrippedContent::new();
+impl Sanitized {
+    /// The package `document` with its hidden content removed under `policy`
+    /// and `sanitizer`'s edits, and the record of what was removed.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::MalformedInput`] if the package cannot be read, or holds a
+    /// part this crate does not recognize or cannot redact.
+    ///
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    pub(crate) fn new(
+        document: &[u8],
+        policy: EffectiveContentPolicy,
+        sanitizer: &dyn Sanitizer,
+    ) -> Result<Self> {
+        let index = Index::read(document)?;
+        let mut stripped = StrippedContent::new();
 
-    // Decide each part's fate by its kind, in package order, so a refusal
-    // names the same part every time.
-    let classified: Vec<(&PartPath, PartKind)> = index
-        .parts
-        .iter()
-        .map(|part| &part.path)
-        .filter(|path| !path.is_content_types() && !path.is_relationships())
-        .map(|path| (path, index.kind(path)))
-        .collect();
-    let kinds: HashMap<&PartPath, PartKind> = classified.iter().copied().collect();
-    let mut gone: HashSet<PartPath> = HashSet::new();
-    let mut roots: HashMap<PartPath, Root> = HashMap::new();
-    for &(path, kind) in &classified {
-        match fate(kind) {
-            Fate::Remove(content, gate) if gate.applies(Some(content), policy) => {
-                stripped.record(content, Some(local_id(path)), 1);
-                gone.insert(path.clone());
+        // Decide each part's fate by its kind, in package order, so a refusal
+        // names the same part every time.
+        let classified: Vec<(&PartPath, PartKind)> = index
+            .parts
+            .iter()
+            .map(|part| &part.path)
+            .filter(|path| !path.is_content_types() && !path.is_relationships())
+            .map(|path| (path, index.kind(path)))
+            .collect();
+        let kinds: HashMap<&PartPath, PartKind> = classified.iter().copied().collect();
+        let mut gone: HashSet<PartPath> = HashSet::new();
+        let mut roots: HashMap<PartPath, Root> = HashMap::new();
+        for &(path, kind) in &classified {
+            match fate(kind) {
+                Fate::Remove(content, gate) if gate.applies(Some(content), policy) => {
+                    stripped.record(content, Some(local_id(path)), 1);
+                    gone.insert(path.clone());
+                    continue;
+                }
+                Fate::Refuse(reason) => {
+                    return Err(Error::malformed(format!("part `{path}` {reason}")));
+                }
+                Fate::Keep | Fate::Remove(..) => {}
+            }
+            if !index.is_xml(path) || !rebuilt(kind) {
                 continue;
             }
-            Fate::Refuse(reason) => {
-                return Err(Error::malformed(format!("part `{path}` {reason}")));
-            }
-            Fate::Keep | Fate::Remove(..) => {}
-        }
-        if !index.is_xml(path) || !rebuilt(kind) {
-            continue;
-        }
-        // A part no schema here describes cannot be rebuilt, so it goes.
-        match index.content_type(path).and_then(schema::root) {
-            Some(root) => {
-                roots.insert(path.clone(), root);
-            }
-            None => {
-                stripped.record(ContentKind::ApplicationData, Some(local_id(path)), 1);
-                gone.insert(path.clone());
+            // A part no schema here describes cannot be rebuilt, so it goes.
+            match index.content_type(path).and_then(schema::root) {
+                Some(root) => {
+                    roots.insert(path.clone(), root);
+                }
+                None => {
+                    stripped.record(ContentKind::ApplicationData, Some(local_id(path)), 1);
+                    gone.insert(path.clone());
+                }
             }
         }
-    }
 
-    let edits = |path: &PartPath| -> Edits<'_> {
-        let kind = kinds[path];
-        let edits = sanitizer.edits(kind).iter();
-        let edits = edits.filter(|(gate, edit)| gate.applies(edit.content(), policy));
-        // A kept property part keeps only the fields detection sees.
-        let properties =
-            (kind == PartKind::Properties).then_some(&UnsurfacedProperties as &dyn Edit);
-        edits.map(|&(_, edit)| edit).chain(properties).collect()
-    };
-    let plan = Plan {
-        gone,
-        roots,
-        edits: &edits,
-    };
-    let bytes = Repack::new(document, &index, plan).run(&mut stripped)?;
-    Ok(Sanitized { bytes, stripped })
+        let edits = |path: &PartPath| -> Edits<'_> {
+            let kind = kinds[path];
+            let edits = sanitizer.edits(kind).iter();
+            let edits = edits.filter(|(gate, edit)| gate.applies(edit.content(), policy));
+            // A kept property part keeps only the fields detection sees.
+            let properties =
+                (kind == PartKind::Properties).then_some(&UnsurfacedProperties as &dyn Edit);
+            edits.map(|&(_, edit)| edit).chain(properties).collect()
+        };
+        let plan = Plan {
+            gone,
+            roots,
+            edits: &edits,
+        };
+        let (bytes, origins) = Repack::new(document, &index, plan).run(&mut stripped)?;
+        Ok(Self {
+            bytes,
+            stripped,
+            origins,
+        })
+    }
 }
 
 /// The package `document`, read as `index`, with `parts` removed, along with
@@ -206,7 +232,8 @@ pub(crate) fn remove_parts(
         roots: HashMap::new(),
         edits: &edits,
     };
-    Repack::new(document, index, plan).run(&mut StrippedContent::new())
+    let (bytes, _) = Repack::new(document, index, plan).run(&mut StrippedContent::new())?;
+    Ok(bytes)
 }
 
 /// What a [`Repack`] does to the package.
@@ -250,10 +277,11 @@ impl<'a> Repack<'a> {
         }
     }
 
-    /// The repacked package, or `None` when nothing changes. Each external
-    /// relationship dropped, each element edit, and each removal of the rebuild
-    /// is recorded in `stripped`.
-    fn run(mut self, stripped: &mut StrippedContent) -> Result<Option<Vec<u8>>> {
+    /// The repacked package, or `None` when nothing changes, and where the
+    /// bytes of each changed part came from. Each external relationship
+    /// dropped, each element edit, and each removal of the rebuild is recorded
+    /// in `stripped`.
+    fn run(mut self, stripped: &mut StrippedContent) -> Result<(Option<Vec<u8>>, Origins)> {
         self.dropped = self.drop_relationships(stripped);
 
         // Rewrite every kept part that changes: the manifest and the
@@ -261,6 +289,7 @@ impl<'a> Repack<'a> {
         // vocabulary, and the XML parts with element edits or references to
         // dropped relationships.
         let mut changed: HashMap<PartPath, Vec<u8>> = HashMap::new();
+        let mut origins = Origins::default();
         for part in &self.index.parts {
             if self.plan.gone.contains(&part.path) {
                 continue;
@@ -269,13 +298,14 @@ impl<'a> Repack<'a> {
                 Some(vocabulary) => self.edit_package_part(part, vocabulary, stripped)?,
                 None => self.edit_kept_part(part, stripped)?,
             };
-            if let Some(edited) = edited {
-                changed.insert(part.path.clone(), edited.into_bytes());
+            if let Some(Spliced { text, map }) = edited.changed {
+                changed.insert(part.path.clone(), text.into_bytes());
+                origins.insert(part.path.clone(), map);
             }
         }
 
         if self.plan.gone.is_empty() && changed.is_empty() {
-            return Ok(None);
+            return Ok((None, origins));
         }
         let entries = self
             .index
@@ -287,7 +317,8 @@ impl<'a> Repack<'a> {
                 Some(bytes) => Entry::Changed(path, bytes),
                 None => Entry::Unchanged(path),
             });
-        archive::write(self.document, entries).map(Some)
+        let bytes = archive::write(self.document, entries)?;
+        Ok((Some(bytes), origins))
     }
 
     /// The relationships dropped from each relationships part: every one that
@@ -325,38 +356,37 @@ impl<'a> Repack<'a> {
     }
 
     /// The kept manifest or relationships `part` without its removed entries,
-    /// cut to its `vocabulary`, or `None` when nothing changes.
-    fn edit_package_part(
+    /// cut to its `vocabulary`.
+    fn edit_package_part<'p>(
         &self,
-        part: &RawPart,
+        part: &'p RawPart,
         vocabulary: &'static Vocabulary,
         stripped: &mut StrippedContent,
-    ) -> Result<Option<String>> {
-        let RawPart { path, bytes } = part;
-        let edited = if path.is_content_types() {
-            (!self.plan.gone.is_empty())
-                .then(|| content_types::without_parts(text(path, bytes)?, &self.plan.gone))
-                .transpose()?
-        } else {
-            self.dropped
-                .get(path)
-                .map(|ids| relationships::without(text(path, bytes)?, ids))
-                .transpose()?
-        };
+    ) -> Result<EditedPart<'p>> {
+        let path = &part.path;
+        let overrides = (path.is_content_types() && !self.plan.gone.is_empty())
+            .then_some(DropEntries::Overrides(&self.plan.gone));
+        let relationships = self.dropped.get(path).map(DropEntries::Relationships);
         let allowlist = PackageMarkup(vocabulary);
-        let part = EditedPart { part, text: edited }
-            .apply(vec![&XmlComments, &allowlist, &PackageText], stripped)?;
-        Ok(part.text)
+        let mut edits: Edits<'_> = Vec::new();
+        if let Some(overrides) = &overrides {
+            edits.push(overrides);
+        }
+        if let Some(relationships) = &relationships {
+            edits.push(relationships);
+        }
+        edits.extend([&XmlComments as &dyn Edit, &allowlist, &PackageText]);
+        EditedPart::new(part).apply(edits, stripped)
     }
 
     /// The kept `part` with its element edits and the removal of the elements
     /// naming a dropped relationship applied, then rebuilt from its schema when
-    /// the plan names its root, or `None` when nothing changes.
-    fn edit_kept_part(
+    /// the plan names its root.
+    fn edit_kept_part<'p>(
         &self,
-        part: &RawPart,
+        part: &'p RawPart,
         stripped: &mut StrippedContent,
-    ) -> Result<Option<String>> {
+    ) -> Result<EditedPart<'p>> {
         let RawPart { path, bytes } = part;
         let xml = self.index.is_xml(path);
         if xml {
@@ -377,11 +407,11 @@ impl<'a> Repack<'a> {
         if xml {
             part_edits.push(&XmlComments);
         }
-        let mut edited = EditedPart { part, text: None }.apply(part_edits, stripped)?;
+        let mut edited = EditedPart::new(part).apply(part_edits, stripped)?;
         if let Some(&root) = self.plan.roots.get(path) {
             edited = edited.rebuild(root, stripped)?;
         }
-        Ok(edited.text)
+        Ok(edited)
     }
 }
 
@@ -415,19 +445,36 @@ fn fate(kind: PartKind) -> Fate {
     }
 }
 
-/// A kept XML part being edited: the part, and what it reads as once edited,
-/// `None` while nothing has changed it.
+/// A kept XML part being edited: the part, and, once something has changed
+/// it, what it reads as and the map from that onto the part as given.
 struct EditedPart<'a> {
     part: &'a RawPart,
-    text: Option<String>,
+    changed: Option<Spliced>,
 }
 
-impl EditedPart<'_> {
+impl<'a> EditedPart<'a> {
+    fn new(part: &'a RawPart) -> Self {
+        Self {
+            part,
+            changed: None,
+        }
+    }
+
     /// What the part reads as now.
     fn source(&self) -> Result<&str> {
-        self.text
-            .as_deref()
-            .map_or_else(|| text(&self.part.path, &self.part.bytes), Ok)
+        match &self.changed {
+            Some(changed) => Ok(&changed.text),
+            None => text(&self.part.path, &self.part.bytes),
+        }
+    }
+
+    /// The part as `spliced` changed it, its map carried on onto the part as
+    /// given.
+    fn change(&mut self, mut spliced: Spliced) {
+        if let Some(before) = self.changed.take() {
+            spliced.map = before.map.compose(&spliced.map);
+        }
+        self.changed = Some(spliced);
     }
 
     /// The part with `edits` applied in turn, each recording in `stripped` what
@@ -438,7 +485,7 @@ impl EditedPart<'_> {
                 if let Some(content) = edit.content() {
                     stripped.record(content, Some(local_id(&self.part.path)), edited.count);
                 }
-                self.text = Some(edited.text);
+                self.change(edited.spliced);
             }
         }
         Ok(self)
@@ -453,7 +500,7 @@ impl EditedPart<'_> {
         for (content, count) in rebuilt.removed {
             stripped.record(content, Some(local_id(&self.part.path)), count);
         }
-        self.text = Some(rebuilt.text);
+        self.change(rebuilt.spliced);
         Ok(self)
     }
 }
@@ -516,7 +563,7 @@ mod tests {
 
     use super::*;
     use crate::docx::WordFormat;
-    use crate::opc::package::content_types::{ContentType, PML, SML, WML};
+    use crate::opc::package::content_types::{ContentType, PML, SML, THREADED_COMMENTS, WML};
     use crate::opc::package::kind::Reached;
     use crate::test_util::pack_typed;
 
@@ -537,7 +584,7 @@ mod tests {
             ),
         ]);
         for _ in 0..32 {
-            let error = sanitize(&package, EffectiveContentPolicy::strip_all(), &WordFormat)
+            let error = Sanitized::new(&package, EffectiveContentPolicy::strip_all(), &WordFormat)
                 .expect_err("an unrecognized part is refused");
             assert!(error.to_string().contains("first.xml"), "{error}");
         }
@@ -569,7 +616,7 @@ mod tests {
             }
         }
         // The content types it names by constant.
-        found.push(content_types::THREADED_COMMENTS.to_owned());
+        found.push(THREADED_COMMENTS.to_owned());
         found
     }
 

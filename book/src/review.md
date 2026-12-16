@@ -72,9 +72,9 @@ which can:
   a location. The location can be a span, or a mark naming text by where it
   sits: raw bytes in a part (`TextLocation::marked_source`, for office,
   markup, JSON and plain text) or a region of a rendered PDF page
-  (`marked_rendered`). Source references address a part as decoded, with its
-  hidden content already handled, so take them from the report rather than
-  from the original file.
+  (`marked_rendered`). Source references address a file as given, its
+  original bytes, so a reviewer can name text in what they hold; a reference
+  to bytes decode stripped as hidden content names nothing, and is refused.
 - **Suppress** an entity: `suppress` keeps it in the report, marked
   suppressed, so it is not redacted.
 - **Suppress a region**: `suppress_within` suppresses every entity the region

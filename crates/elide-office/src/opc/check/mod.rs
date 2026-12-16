@@ -20,8 +20,8 @@ use crate::opc::package::archive::RawPart;
 use crate::opc::package::index::{Index, text};
 use crate::opc::package::package_xml;
 use crate::opc::props::vocabulary::UnreviewedNamespaces;
-use crate::opc::sanitize::{Sanitized, Sanitizer, rebuilt, sanitize};
-use crate::opc::xml::edit;
+use crate::opc::sanitize::{Sanitized, Sanitizer, rebuilt};
+use crate::opc::xml::edit::Edit;
 use crate::opc::xml::references::References;
 use crate::opc::{PartKind, PartRole, malformed_xml};
 
@@ -33,7 +33,7 @@ use crate::opc::{PartKind, PartRole, malformed_xml};
 /// # Errors
 ///
 /// [`ErrorKind::Sanitization`] naming what survived or what dangles, or the
-/// errors of [`sanitize`].
+/// errors of [`Sanitized::new`].
 ///
 /// [`ErrorKind::Sanitization`]: elide_core::ErrorKind::Sanitization
 pub(crate) fn check(
@@ -62,7 +62,9 @@ fn check_sanitized(
     policy: EffectiveContentPolicy,
     sanitizer: &dyn Sanitizer,
 ) -> Result<()> {
-    let Sanitized { bytes, stripped } = sanitize(document, policy, sanitizer)?;
+    let Sanitized {
+        bytes, stripped, ..
+    } = Sanitized::new(document, policy, sanitizer)?;
     if let Some(entry) = stripped.iter().next() {
         let place = entry.at.as_ref().map_or("the package", |at| at.as_str());
         return Err(Error::sanitization(format!(
@@ -116,7 +118,7 @@ fn check_xml_part(index: &Index, part: &RawPart, sanitizer: &dyn Sanitizer) -> R
         .map(|rel| rel.id.as_str())
         .collect();
     let references = References::checking(&ids);
-    edit::edit(raw, &references)?;
+    references.apply(raw)?;
     if let Some(id) = references.dangling() {
         return Err(Error::sanitization(format!(
             "encoded package has a dangling reference: `{path}` names missing \
@@ -144,7 +146,7 @@ fn check_xml_part(index: &Index, part: &RawPart, sanitizer: &dyn Sanitizer) -> R
         return Ok(());
     }
     let vocabulary = UnreviewedNamespaces::default();
-    edit::edit(raw, &vocabulary)?;
+    vocabulary.apply(raw)?;
     if let Some(namespace) = vocabulary.unknown() {
         return Err(Error::sanitization(format!(
             "`{path}` uses the unreviewed XML namespace `{namespace}`"

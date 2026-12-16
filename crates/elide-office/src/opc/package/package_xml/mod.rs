@@ -10,6 +10,7 @@
 //! their own attributes, and namespace declarations. Like every edit, both cut
 //! only what they remove, so a clean part is kept byte for byte.
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 use elide_core::content::ContentKind;
@@ -19,8 +20,7 @@ use quick_xml::events::{BytesStart, Event};
 use crate::opc::package::content_types::CONTENT_TYPES_PART;
 use crate::opc::package::part::PartPath;
 use crate::opc::xml::edit::{
-    Cut, Edit, Edited, Skipped, SpannedReader, attribute_extent, attribute_source, cut_events,
-    refuse_doctype, splice,
+    Cut, Edit, Edited, Skipped, SpannedReader, attribute_extent, attribute_source, refuse_doctype,
 };
 use crate::opc::xml::ns;
 use crate::opc::{attribute_value, malformed_xml};
@@ -111,29 +111,53 @@ pub(crate) struct EntryAttribute {
     pub(crate) range: Range<usize>,
 }
 
-/// The package part `xml` without each entry whose `attribute`, read as
-/// [`entries`] reads it, `drops`; byte for byte otherwise.
-///
-/// # Errors
-///
-/// As [`entries`].
-pub(crate) fn without_entries(
-    xml: &str,
-    vocabulary: &Vocabulary,
-    attribute: &str,
-    drops: impl Fn(&str) -> bool,
-) -> Result<String> {
-    let cuts = entries(xml, vocabulary)?
-        .into_iter()
-        .filter(|entry| {
-            entry
-                .attributes
-                .iter()
-                .any(|attr| attr.key == attribute && drops(&attr.value))
-        })
-        .map(|entry| Cut::remove(entry.span))
-        .collect::<Vec<Cut<&str>>>();
-    Ok(splice(xml, cuts))
+/// The entries of a package part that follow another removal, cut; the part
+/// byte for byte otherwise. No hidden content of their own.
+pub(crate) enum DropEntries<'a> {
+    /// The relationships whose id is one of these, of a relationships part.
+    Relationships(&'a HashSet<String>),
+    /// The overrides of these parts, of the manifest.
+    Overrides(&'a HashSet<PartPath>),
+}
+
+impl DropEntries<'_> {
+    /// The vocabulary of the part the entries are in, and the attribute that
+    /// names one.
+    fn named_by(&self) -> (&'static Vocabulary, &'static str) {
+        match self {
+            Self::Relationships(_) => (&RELATIONSHIPS, "Id"),
+            Self::Overrides(_) => (&CONTENT_TYPES, "PartName"),
+        }
+    }
+
+    /// Whether the entry the attribute value `name` names goes.
+    fn drops(&self, name: &str) -> bool {
+        match self {
+            Self::Relationships(ids) => ids.contains(name),
+            Self::Overrides(parts) => parts.contains(&PartPath::from(name.trim_start_matches('/'))),
+        }
+    }
+}
+
+impl Edit for DropEntries<'_> {
+    fn content(&self) -> Option<ContentKind> {
+        None
+    }
+
+    fn apply(&self, raw: &str) -> Result<Option<Edited>> {
+        let (vocabulary, attribute) = self.named_by();
+        let spans = entries(raw, vocabulary)?
+            .into_iter()
+            .filter(|entry| {
+                entry
+                    .attributes
+                    .iter()
+                    .any(|attr| attr.key == attribute && self.drops(&attr.value))
+            })
+            .map(|entry| entry.span)
+            .collect();
+        Ok(Edited::removing(raw, spans))
+    }
 }
 
 /// The entries of the package part `xml` as [`PackageMarkup`] keeps them: the
@@ -364,7 +388,7 @@ impl Edit for PackageText {
     }
 
     fn apply(&self, raw: &str) -> Result<Option<Edited>> {
-        cut_events(raw, |event| match event {
+        Edited::cutting_events(raw, |event| match event {
             Event::Text(text) => !text.bytes().all(|byte| byte.is_ascii_whitespace()),
             Event::CData(_) | Event::GeneralRef(_) => true,
             _ => false,

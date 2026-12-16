@@ -12,7 +12,9 @@ use super::state::XlsxState;
 use super::stream::XlsxStream;
 use crate::codec::CodecIdentity;
 use crate::codec::ooxml::props::DocProps;
-use crate::codec::ooxml::{OoxmlAddresser, Retained, blobs, items, refuse_issues, sanitized};
+use crate::codec::ooxml::{
+    OoxmlAddresser, Retained, SanitizedPackage, blobs, items, refuse_issues,
+};
 use crate::xlsx::{SheetFormat, Xlsx};
 
 /// A [`DocumentLoader`] that decodes an XLSX workbook into a document: an
@@ -35,8 +37,8 @@ impl DocumentLoader for XlsxDocumentLoader {
         content: ContentData,
         policy: EffectiveContentPolicy,
     ) -> Result<Decoded> {
-        let (archive, stripped) = sanitized(&content, policy, &SheetFormat)?;
-        let workbook = Xlsx::open(&archive)?;
+        let package = SanitizedPackage::new(&content, policy, &SheetFormat)?;
+        let workbook = Xlsx::open(&package.archive)?;
         let state = XlsxState::new(workbook.cells()?);
 
         let markup = workbook.extract();
@@ -47,14 +49,18 @@ impl DocumentLoader for XlsxDocumentLoader {
         let properties = DocProps::read(XlsxCodec::FORMAT_ID, |path| workbook.part_bytes(path));
         let native = XlsxDocument {
             cells: XlsxStream { state },
-            text: ExtractStream::new(XlsxCodec::FORMAT_ID, items(markup.blocks), OoxmlAddresser),
+            text: ExtractStream::new(
+                XlsxCodec::FORMAT_ID,
+                items(markup.blocks),
+                OoxmlAddresser::new(package.origins),
+            ),
             retained: Retained {
                 units: markup.units,
                 properties,
             },
-            archive,
+            archive: package.archive,
             policy,
         };
-        Ok(Decoded::new(native, blobs).with_stripped(stripped))
+        Ok(Decoded::new(native, blobs).with_stripped(package.stripped))
     }
 }

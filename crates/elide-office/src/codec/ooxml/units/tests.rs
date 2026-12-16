@@ -447,6 +447,14 @@ fn a_reply_naming_its_thread_with_a_reference_goes_with_it() {
         r#"<ThreadedComments xmlns="{THREADED}"><threadedComment id="{{2}}" parentId="&#123;1}}"/><threadedComment id="{{3}}" parentId="{{4}}"/></ThreadedComments>"#
     );
     let edited = expect_edit(&raw, &threads);
-    assert!(!edited.text.contains("{2}"), "{}", edited.text);
-    assert!(edited.text.contains("{3}"), "{}", edited.text);
+    assert!(
+        !edited.spliced.text.contains("{2}"),
+        "{}",
+        edited.spliced.text
+    );
+    assert!(
+        edited.spliced.text.contains("{3}"),
+        "{}",
+        edited.spliced.text
+    );
 }

@@ -10,13 +10,11 @@
 //!
 //! [`package_xml`]: super::package_xml
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use elide_core::Result;
 
-use crate::opc::package::package_xml::{
-    CONTENT_TYPES, Entry, EntryAttribute, entries, without_entries,
-};
+use crate::opc::package::package_xml::{CONTENT_TYPES, Entry, EntryAttribute, entries};
 use crate::opc::package::part::PartPath;
 
 /// The manifest's own part path.
@@ -138,23 +136,13 @@ impl ContentTypes {
     }
 }
 
-/// The manifest `xml` with the overrides of every part in `removed` dropped,
-/// byte-for-byte otherwise.
-///
-/// # Errors
-///
-/// [`ErrorKind::MalformedInput`] if the manifest is not well-formed.
-///
-/// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-pub(crate) fn without_parts(xml: &str, removed: &HashSet<PartPath>) -> Result<String> {
-    without_entries(xml, &CONTENT_TYPES, "PartName", |name| {
-        removed.contains(&PartPath::from(name.trim_start_matches('/')))
-    })
-}
-
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::*;
+    use crate::opc::package::package_xml::DropEntries;
+    use crate::opc::xml::edit::expect_edit;
 
     const MANIFEST: &str = r#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="PNG" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="main"/><Override PartName="/word/comments.xml" ContentType="comments"/></Types>"#;
 
@@ -166,7 +154,9 @@ mod tests {
             "\u{feff}<?xml version=\"1.0\"?><Types><Override PartName=\"/word/document.xml\" ContentType=\"main\" />{removed_override}</Types>"
         );
         let removed: HashSet<PartPath> = [PartPath::from("docProps/custom.xml")].into();
-        let out = without_parts(&manifest, &removed).unwrap();
+        let out = expect_edit(&manifest, &DropEntries::Overrides(&removed))
+            .spliced
+            .text;
         assert_eq!(out, manifest.replace(removed_override, ""));
     }
 
@@ -197,7 +187,9 @@ mod tests {
     fn without_parts_drops_only_the_removed_overrides() {
         let removed: HashSet<PartPath> =
             [PartPath::from("word/comments.xml")].into_iter().collect();
-        let out = without_parts(MANIFEST, &removed).unwrap();
+        let out = expect_edit(MANIFEST, &DropEntries::Overrides(&removed))
+            .spliced
+            .text;
         assert!(!out.contains("comments"));
         assert!(out.contains(r#"PartName="/word/document.xml""#));
         assert_eq!(

@@ -7,7 +7,10 @@ const DOCUMENT: Root = Root::Element {
 
 /// `raw` rebuilt as a `root` part, checked to be a fixed point.
 fn rebuilt(raw: &str, root: Root) -> (String, Vec<(ContentKind, usize)>) {
-    let Rebuilt { text, removed } = rebuild(raw, root)
+    let Rebuilt {
+        spliced: Spliced { text, .. },
+        removed,
+    } = rebuild(raw, root)
         .expect("rebuild")
         .expect("the rebuild changes the part");
     assert!(
@@ -361,7 +364,11 @@ fn the_size_limit_holds_the_net_growth() {
         r#"<w:p><mc:AlternateContent><mc:Fallback xmlns:x="urn:x"><w:r/></mc:Fallback></mc:AlternateContent></w:p>"#,
     );
     let limit = raw.len() as u64;
-    let Rebuilt { text, .. } = rebuild_within(&raw, DOCUMENT, limit).unwrap().unwrap();
+    let text = rebuild_within(&raw, DOCUMENT, limit)
+        .unwrap()
+        .unwrap()
+        .spliced
+        .text;
     assert_eq!(text, word(r#"<w:p><w:r xmlns:x="urn:x"/></w:p>"#));
     // Declaring more than the cuts free outgrows the part.
     let raw = word(&format!(

@@ -12,7 +12,7 @@ use elide_core::content::EffectiveContentPolicy;
 
 use super::addresser::OoxmlAddresser;
 use super::document::OoxmlDocument;
-use super::{OoxmlCodec, Retained, blobs, items, refuse_issues, sanitized};
+use super::{OoxmlCodec, Retained, SanitizedPackage, blobs, items, refuse_issues};
 use crate::codec::ooxml::props::DocProps;
 use crate::text_package::{OoxmlFormat, OoxmlPackage};
 
@@ -42,13 +42,17 @@ fn decode_package<C: OoxmlCodec>(
     content: ContentData,
     policy: EffectiveContentPolicy,
 ) -> Result<DecodedPackage<C>> {
-    let (archive, stripped) = sanitized(&content, policy, &C::Format::classifier())?;
-    let pkg = OoxmlPackage::<C::Format>::open(&archive)?;
+    let package = SanitizedPackage::new(&content, policy, &C::Format::classifier())?;
+    let pkg = OoxmlPackage::<C::Format>::open(&package.archive)?;
     let properties = DocProps::read(C::FORMAT_ID, |path| pkg.part_bytes(path));
     let extraction = pkg.extract();
     refuse_issues(C::EXTENSION, &extraction.issues)?;
 
-    let body = ExtractStream::new(C::FORMAT_ID, items(extraction.blocks), OoxmlAddresser);
+    let body = ExtractStream::new(
+        C::FORMAT_ID,
+        items(extraction.blocks),
+        OoxmlAddresser::new(package.origins),
+    );
     let blobs = blobs(extraction.embeddings);
 
     Ok(DecodedPackage {
@@ -58,12 +62,12 @@ fn decode_package<C: OoxmlCodec>(
                 units: extraction.units,
                 properties,
             },
-            archive,
+            archive: package.archive,
             policy,
             _codec: PhantomData,
         },
         blobs,
-        stripped,
+        stripped: package.stripped,
     })
 }
 

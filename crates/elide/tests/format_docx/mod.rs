@@ -15,6 +15,7 @@ mod docprops;
 mod marked;
 mod rebuilt_report;
 mod redaction;
+mod source_refs;
 mod split_runs;
 
 use crate::support::fixture::Fixture;

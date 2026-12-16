@@ -87,7 +87,7 @@ mod tests {
 
     use super::*;
     use crate::opc::keeping;
-    use crate::opc::sanitize::{Sanitized, sanitize};
+    use crate::opc::sanitize::Sanitized;
     use crate::opc::xml::ns::{A, P, P188, R};
     use crate::test_util::{pack_typed, part_names, read_text_part};
     use crate::text_package::OoxmlPackage;
@@ -139,7 +139,7 @@ mod tests {
             ),
         ]);
         let policy = keeping(&[ContentKind::Comment]);
-        let Sanitized { bytes: out, .. } = sanitize(&package, policy, &SlideFormat).unwrap();
+        let Sanitized { bytes: out, .. } = Sanitized::new(&package, policy, &SlideFormat).unwrap();
         let out = out.unwrap();
         let comments = read_text_part(&out, "ppt/comments/modernComment1.xml");
         // The anchor stays, but for the creation ids it repeats.
@@ -174,7 +174,8 @@ mod tests {
         let Sanitized {
             bytes: out,
             stripped,
-        } = sanitize(&package, policy, &SlideFormat).unwrap();
+            ..
+        } = Sanitized::new(&package, policy, &SlideFormat).unwrap();
         let out = out.unwrap();
         let names = part_names(&out);
         assert_eq!(
@@ -224,7 +225,7 @@ mod tests {
             ),
         ]);
         let policy = keeping(&[ContentKind::Comment]);
-        let Sanitized { bytes: out, .. } = sanitize(&package, policy, &SlideFormat).unwrap();
+        let Sanitized { bytes: out, .. } = Sanitized::new(&package, policy, &SlideFormat).unwrap();
         let out = out.unwrap();
         let comments = read_text_part(&out, "ppt/comments/comment1.xml");
         assert!(!comments.contains("dt="), "{comments}");

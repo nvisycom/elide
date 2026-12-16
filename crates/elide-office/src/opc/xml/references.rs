@@ -119,7 +119,7 @@ fn dropped(ids: &HashSet<String>, attribute: &Attribute<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::opc::xml::edit::{edit, expect_edit};
+    use crate::opc::xml::edit::{Edit, expect_edit};
 
     const STRICT: &str = r#"<w:document xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/main" xmlns:r="http://purl.oclc.org/ooxml/officeDocument/relationships"><w:body><w:p><w:hyperlink r:id="rId1"/><w:hyperlink r:id="rId2"/></w:p></w:body></w:document>"#;
 
@@ -130,16 +130,20 @@ mod tests {
     fn a_vml_relid_names_a_relationship() {
         let dropped: HashSet<String> = ["rId1".to_owned()].into_iter().collect();
         let edited = expect_edit(VML_RELID, &References::dropping(&dropped));
-        assert!(!edited.text.contains("imagedata"), "{}", edited.text);
         assert!(
-            edited.text.contains(r#"<v:fill o:relid="rId2"/>"#),
+            !edited.spliced.text.contains("imagedata"),
             "{}",
-            edited.text
+            edited.spliced.text
+        );
+        assert!(
+            edited.spliced.text.contains(r#"<v:fill o:relid="rId2"/>"#),
+            "{}",
+            edited.spliced.text
         );
 
         let present: HashSet<&str> = ["rId2"].into_iter().collect();
         let references = References::checking(&present);
-        edit(VML_RELID, &references).unwrap();
+        references.apply(VML_RELID).unwrap();
         assert_eq!(references.dangling().as_deref(), Some("rId1"));
     }
 
@@ -147,7 +151,7 @@ mod tests {
     fn a_strict_reference_to_a_missing_relationship_dangles() {
         let ids: HashSet<&str> = ["rId1"].into_iter().collect();
         let references = References::checking(&ids);
-        edit(STRICT, &references).unwrap();
+        references.apply(STRICT).unwrap();
         assert_eq!(references.dangling().as_deref(), Some("rId2"));
     }
 
@@ -155,8 +159,8 @@ mod tests {
     fn a_strict_reference_to_a_dropped_relationship_goes() {
         let ids: HashSet<String> = ["rId2".to_owned()].into_iter().collect();
         let edited = expect_edit(STRICT, &References::dropping(&ids));
-        assert!(edited.text.contains(r#"r:id="rId1""#));
-        assert!(!edited.text.contains("rId2"));
+        assert!(edited.spliced.text.contains(r#"r:id="rId1""#));
+        assert!(!edited.spliced.text.contains("rId2"));
     }
 
     /// An id spelled with a character reference names the same relationship.
@@ -165,13 +169,13 @@ mod tests {
         let raw = r#"<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:hyperlink r:id="rId&#50;"/><w:hyperlink r:id="rId1"/></w:p>"#;
         let present: HashSet<&str> = ["rId1", "rId2"].into();
         let references = References::checking(&present);
-        edit(raw, &references).unwrap();
+        references.apply(raw).unwrap();
         assert_eq!(references.dangling(), None);
 
         let dropped: HashSet<String> = ["rId2".to_owned()].into_iter().collect();
         let edited = expect_edit(raw, &References::dropping(&dropped));
-        assert!(!edited.text.contains("rId&#50;"));
-        assert!(edited.text.contains(r#"r:id="rId1""#));
+        assert!(!edited.spliced.text.contains("rId&#50;"));
+        assert!(edited.spliced.text.contains(r#"r:id="rId1""#));
     }
 
     /// A relationship attribute its element's type does not declare goes alone,
@@ -182,12 +186,16 @@ mod tests {
         let dropped: HashSet<String> = ["rId2".to_owned()].into_iter().collect();
         let edited = expect_edit(raw, &References::dropping(&dropped));
         assert!(
-            edited.text.contains("<w:p><w:r><w:t>kept"),
+            edited.spliced.text.contains("<w:p><w:r><w:t>kept"),
             "{}",
-            edited.text
+            edited.spliced.text
         );
         for gone in ["rId2", "link", "a:blip"] {
-            assert!(!edited.text.contains(gone), "{gone} in {}", edited.text);
+            assert!(
+                !edited.spliced.text.contains(gone),
+                "{gone} in {}",
+                edited.spliced.text
+            );
         }
     }
 
@@ -198,13 +206,21 @@ mod tests {
         let raw = r#"<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:unused="rId2"><w:r><w:t>kept</w:t></w:r></w:p>"#;
         let dropped: HashSet<String> = ["rId2".to_owned()].into_iter().collect();
         let edited = expect_edit(raw, &References::dropping(&dropped));
-        assert!(edited.text.contains("kept"), "{}", edited.text);
-        assert!(!edited.text.contains("rId2"), "{}", edited.text);
+        assert!(
+            edited.spliced.text.contains("kept"),
+            "{}",
+            edited.spliced.text
+        );
+        assert!(
+            !edited.spliced.text.contains("rId2"),
+            "{}",
+            edited.spliced.text
+        );
 
         // It still dangles when checking.
         let present = HashSet::new();
         let references = References::checking(&present);
-        edit(raw, &references).unwrap();
+        references.apply(raw).unwrap();
         assert_eq!(references.dangling().as_deref(), Some("rId2"));
     }
 
@@ -213,7 +229,7 @@ mod tests {
         let raw = r#"<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:hyperlink r:id="rId7"/></w:p>"#;
         let ids = HashSet::new();
         let references = References::checking(&ids);
-        edit(raw, &references).unwrap();
+        references.apply(raw).unwrap();
         assert_eq!(references.dangling().as_deref(), Some("rId7"));
     }
 }

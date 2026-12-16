@@ -90,24 +90,22 @@ impl Rules for UnreviewedNamespaces {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::opc::xml::edit::edit;
+    use crate::opc::xml::edit::Edit;
 
     #[test]
     fn records_the_first_unreviewed_namespace() {
         let vocabulary = UnreviewedNamespaces::default();
         let raw = r#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:v="urn:vendor:secret"><v:note>hidden</v:note></cp:coreProperties>"#;
-        edit(raw, &vocabulary).unwrap();
+        vocabulary.apply(raw).unwrap();
         assert_eq!(vocabulary.unknown().as_deref(), Some("urn:vendor:secret"));
     }
 
     #[test]
     fn an_element_in_no_namespace_is_unreviewed() {
         let vocabulary = UnreviewedNamespaces::default();
-        edit(
-            "<cp:coreProperties><cp:revision/></cp:coreProperties>",
-            &vocabulary,
-        )
-        .unwrap();
+        vocabulary
+            .apply("<cp:coreProperties><cp:revision/></cp:coreProperties>")
+            .unwrap();
         assert_eq!(vocabulary.unknown().as_deref(), Some("(no namespace)"));
     }
 
@@ -116,7 +114,7 @@ mod tests {
         let vocabulary = UnreviewedNamespaces::default();
         let raw =
             r#"<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>"#;
-        edit(raw, &vocabulary).unwrap();
+        vocabulary.apply(raw).unwrap();
         assert_eq!(
             vocabulary.unknown().as_deref(),
             Some("http://schemas.openxmlformats.org/wordprocessingml/2006/main")
@@ -127,7 +125,7 @@ mod tests {
     fn a_reviewed_part_passes() {
         let vocabulary = UnreviewedNamespaces::default();
         let raw = r#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:creator xml:lang="en">x</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">2024-01-01T00:00:00Z</dcterms:created></cp:coreProperties>"#;
-        edit(raw, &vocabulary).unwrap();
+        vocabulary.apply(raw).unwrap();
         assert_eq!(vocabulary.unknown(), None);
     }
 
@@ -135,7 +133,7 @@ mod tests {
     fn a_strict_property_part_passes() {
         let vocabulary = UnreviewedNamespaces::default();
         let raw = r#"<Properties xmlns="http://purl.oclc.org/ooxml/officeDocument/extendedProperties" xmlns:vt="http://purl.oclc.org/ooxml/officeDocument/docPropsVTypes"><TitlesOfParts><vt:vector size="1" baseType="lpstr"><vt:lpstr>x</vt:lpstr></vt:vector></TitlesOfParts></Properties>"#;
-        edit(raw, &vocabulary).unwrap();
+        vocabulary.apply(raw).unwrap();
         assert_eq!(vocabulary.unknown(), None);
     }
 
@@ -143,7 +141,7 @@ mod tests {
     fn a_strict_custom_property_part_passes() {
         let vocabulary = UnreviewedNamespaces::default();
         let raw = r#"<Properties xmlns="http://purl.oclc.org/ooxml/officeDocument/customProperties" xmlns:vt="http://purl.oclc.org/ooxml/officeDocument/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="Client"><vt:lpwstr>x</vt:lpwstr></property></Properties>"#;
-        edit(raw, &vocabulary).unwrap();
+        vocabulary.apply(raw).unwrap();
         assert_eq!(vocabulary.unknown(), None);
     }
 }
