@@ -120,7 +120,7 @@ impl Document {
     }
 
     /// The policy as this document's format resolved it: what was done with
-    /// each class of its content, and why what was stripped was.
+    /// each kind of its content, and why what was stripped was.
     pub fn effective_policy(&self) -> EffectiveContentPolicy {
         self.resolved
     }

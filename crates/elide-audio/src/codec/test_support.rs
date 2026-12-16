@@ -3,7 +3,7 @@
 use elide_codec::content::ContentData;
 use elide_codec::{Document, Format, Stripped};
 use elide_core::Result;
-use elide_core::content::{ContentClass, HiddenContentPolicy};
+use elide_core::content::{ContentKind, HiddenContentPolicy};
 use elide_core::entity::LabelRef;
 use elide_core::modality::text::{Text, TextReplacement};
 use elide_core::modality::{ChunkReader as _, DataWriter as _};
@@ -14,7 +14,7 @@ pub(super) type Segment = (String, Option<LabelRef>, String);
 
 /// The policy that keeps properties.
 pub(super) fn keep() -> HiddenContentPolicy {
-    HiddenContentPolicy::scanning([ContentClass::Properties])
+    HiddenContentPolicy::scanning([ContentKind::Properties])
 }
 
 /// Decode `bytes` as `format` under `policy`.
@@ -41,17 +41,17 @@ pub(super) fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)
 }
 
-/// The class and count of each item `doc` stripped at decode.
-pub(super) fn stripped(doc: &Document) -> Vec<(ContentClass, usize)> {
+/// The kind and count of each item `doc` stripped at decode.
+pub(super) fn stripped(doc: &Document) -> Vec<(ContentKind, usize)> {
     doc.stripped()
         .iter()
-        .map(|Stripped { class, count, .. }| (class, count))
+        .map(|Stripped { kind, count, .. }| (kind, count))
         .collect()
 }
 
 /// The id, label, and text of each segment of `doc`'s tags stream, and
-/// the stream's class; `None` when it has none.
-pub(super) fn tags(doc: &mut Document) -> Option<(ContentClass, Vec<Segment>)> {
+/// the stream's kind; `None` when it has none.
+pub(super) fn tags(doc: &mut Document) -> Option<(ContentKind, Vec<Segment>)> {
     let stream = doc.stream_mut::<Text>("tags")?;
     let segments = stream
         .chunks()
@@ -62,7 +62,7 @@ pub(super) fn tags(doc: &mut Document) -> Option<(ContentClass, Vec<Segment>)> {
             (id, chunk.label, chunk.data.as_str().to_owned())
         })
         .collect();
-    Some((stream.class(), segments))
+    Some((stream.kind(), segments))
 }
 
 /// Redact the whole tag segment `id` of `doc` with `replacement`.
@@ -112,7 +112,7 @@ fn every_format_surfaces_properties() {
     for format in formats {
         assert_eq!(
             format.surfaces(),
-            [ContentClass::Body, ContentClass::Properties]
+            [ContentKind::Body, ContentKind::Properties]
         );
     }
 }

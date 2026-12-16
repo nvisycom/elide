@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::{Error, Result};
 use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Object, ObjectId, dictionary};
@@ -152,7 +152,7 @@ impl<'a> Builder<'a> {
         for (key, print) in PRINT_BOXES.into_iter().zip(boxes.print) {
             match print {
                 Some(print) => page.set(key, rect(print)),
-                None if dict.get(key).is_ok() => self.record(ContentClass::Properties),
+                None if dict.get(key).is_ok() => self.record(ContentKind::Properties),
                 None => {}
             }
         }

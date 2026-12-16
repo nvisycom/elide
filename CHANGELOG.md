@@ -174,9 +174,10 @@ and this project adheres to
   naming their modality, each a `PartEntity` (its part, its modality, and the
   entity, serialized as `{ id, modality, entity }` with the entity as the report
   writes it and described by `Schema::part_entity_schema`; the entity read as an
-  `EntityView`: id, label, the class of hidden content it is when flagged (as
-  `Entity::class` reads it), confidence, coreference, whether detection dropped
-  it and whether it is suppressed, and each audit event's `AuditKindTag`, actor,
+  `EntityView`: id, label, the kind of hidden content it is when flagged (as
+  `Entity::content_kind` reads it), confidence, coreference, whether detection
+  dropped it and whether it is suppressed, and each audit event's
+  `AuditKindTag`, actor,
   the label it names, the pattern or model that matched, a reviewer's decision,
   confidence, timestamp, and attribution, read as walked, over the whole trail,
   along the entity's line, or as its detections: each recognition, flagged item,
@@ -336,14 +337,15 @@ and this project adheres to
 
 #### Hidden content
 
-- Every piece of content has a `ContentClass` (`body`, `properties`,
+- Every piece of content has a `ContentKind` (`body`, `properties`,
   `comment`, `revision`, `script`, `thumbnail`, ...), named by what it is
-  rather than the format that carries it, in a `ContentCategory` (`visible`,
-  `metadata`, `collaboration`, `remnant`, `preview`, `reference`, `active`,
-  `trace`, `embedded`), all in `elide::content`. Visible content is always
-  scanned; a per-document `HiddenContentPolicy` sets each hidden category or
-  class to a `ContentDisposition`: `Strip` (the default), `Scan`, or `Flag`
-- Each format declares the classes it can surface (`Format::with_surfaces`),
+  rather than the format that carries it, visible or hidden, all in
+  `elide::content`. Visible content is always scanned; a per-document
+  `HiddenContentPolicy` sets each hidden kind (`with_kind`, `with_kinds`),
+  and every other through its default, to a `ContentDisposition`: `Strip`
+  (the default), `Scan`, or `Flag`. Its JSON Schema names only the hidden
+  kinds, and a policy naming a visible one is refused
+- Each format declares the kinds it can surface (`Format::with_surfaces`),
   every format surfacing its body, and the policy is resolved against them
   at decode into an
   `EffectiveContentPolicy`, the only policy a format reads: what it cannot
@@ -351,30 +353,30 @@ and this project adheres to
   whatever was asked. Every encode checks the output carries nothing the
   effective policy strips, and a document with structure its codec does not
   recognize is refused
-- Kept hidden content is a stream of its class, or segments (chunks) of
-  their own class, each optionally named by an id (`dc:creator`,
+- Kept hidden content is a stream of its kind, or segments (chunks) of
+  their own kind, each optionally named by an id (`dc:creator`,
   `GPSLatitude`) and labelled by what it holds. Under `Scan` it is detected
   like visible content, and a labelled segment whose label the catalog
   declares is an entity too; under `Flag` every segment is an entity whatever
-  the catalog declares, labelled by its label or its class's reserved
-  `hidden:<class>` label, recorded as a `Flagged` audit event naming its
-  class and segment, which `Entity::class` reads. A segment redacted whole
+  the catalog declares, labelled by its label or its kind's reserved
+  `hidden:<kind>` label, recorded as a `Flagged` audit event naming its
+  kind and segment, which `Entity::content_kind` reads. A segment redacted whole
   removes the unit it stands for: the property, tag, header, comment, or
   tracked deletion
 - A document's properties are text: an image's EXIF fields, an office
   document's core, app, and custom properties, a PDF's document information
   and XMP, an audio file's ID3 and RIFF INFO tags, and an HTML page's
-  `<meta>` fields are a text stream of class `properties`, one segment per
+  `<meta>` fields are a text stream of kind `properties`, one segment per
   field, redacted by the text pipeline
 - Every stripped item is recorded on the `Report` (`parts().stripped()`) by
-  part, class, count, and who stripped it (`StrippedBy::Policy` or
-  `StrippedBy::Format`), and each part by its class (`parts().class(id)`,
-  `Part::class`), written on the part's entry as `class`, left out for the
+  part, kind, count, and who stripped it (`StrippedBy::Policy` or
+  `StrippedBy::Format`), and each part by its kind (`parts().kind(id)`,
+  `Part::kind`), written on the part's entry as `kind`, left out for the
   body
 - Hidden content the policy keeps in a stream no registered pipeline
   analyzes is refused rather than passed through
 - A document's source digest counts its policy by what it asks of each
-  class, so two policies written apart that ask the same digest alike
+  kind, so two policies written apart that ask the same digest alike
 - A modality says whether its chunks are segments (`Modality::SEGMENTED`)
   and where a whole segment is (`Modality::segment_location`); a modality an
   orchestrator registers says how flagged content in it is erased

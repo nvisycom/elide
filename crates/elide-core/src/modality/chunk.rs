@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use hipstr::HipStr;
 
 use super::{Modality, ResolvedHint};
-use crate::content::ContentClass;
+use crate::content::ContentKind;
 use crate::entity::LabelRef;
 
 /// One decoded unit a [`ChunkReader`] yields: a segment of its stream.
@@ -16,7 +16,7 @@ use crate::entity::LabelRef;
 /// Beside its data, it may carry an [`id`](Self::id) its format names it by
 /// (`dc:creator`, `GPSLatitude`), a [`label`](Self::label) saying what the
 /// whole segment is (the author field is a person), and a
-/// [`class`](Self::class) saying what kind of content it is, over its stream's.
+/// [`kind`](Self::kind) saying what kind of content it is, over its stream's.
 ///
 /// `data` is the per-modality wire payload; `location` is the coordinate the
 /// source accepts in [`read_at`] / [`write_at`] to address the same chunk
@@ -49,7 +49,7 @@ pub struct Chunk<M: Modality> {
     pub label: Option<LabelRef>,
     /// What kind of content the segment is, when it differs from its
     /// stream's: a hidden header in a stream of visible ones.
-    pub class: Option<ContentClass>,
+    pub kind: Option<ContentKind>,
 }
 
 impl<M: Modality> Chunk<M> {
@@ -61,7 +61,7 @@ impl<M: Modality> Chunk<M> {
             hints: Vec::new(),
             id: None,
             label: None,
-            class: None,
+            kind: None,
         }
     }
 
@@ -79,18 +79,18 @@ impl<M: Modality> Chunk<M> {
         self
     }
 
-    /// This chunk, of `class` over its stream's.
+    /// This chunk, of `kind` over its stream's.
     #[must_use]
-    pub fn with_class(mut self, class: ContentClass) -> Self {
-        self.class = Some(class);
+    pub fn with_kind(mut self, kind: ContentKind) -> Self {
+        self.kind = Some(kind);
         self
     }
 
-    /// The class of this chunk in a stream of class `stream`: its own, else
+    /// The kind of this chunk in a stream of kind `stream`: its own, else
     /// its stream's.
     #[must_use]
-    pub fn class_in(&self, stream: ContentClass) -> ContentClass {
-        self.class.unwrap_or(stream)
+    pub fn kind_in(&self, stream: ContentKind) -> ContentKind {
+        self.kind.unwrap_or(stream)
     }
 
     /// Attach out-of-band context hints.

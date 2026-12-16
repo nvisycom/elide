@@ -20,7 +20,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use elide_core::Result;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use quick_xml::events::Event;
 
 use super::SheetFormat;
@@ -37,7 +37,7 @@ use crate::xlsx::CellCoord;
 
 /// The revision ids Excel stamps on the workbook, sheets, and tables.
 const EDITING_SESSION_IDS: Declared =
-    Declared::removing(ContentClass::Identifier, &[(XR, "revisionPtr")]).with_attributes(&[
+    Declared::removing(ContentKind::Identifier, &[(XR, "revisionPtr")]).with_attributes(&[
         (XR, Local::Any),
         (XR2, Local::Any),
         (XR3, Local::Any),
@@ -46,18 +46,18 @@ const EDITING_SESSION_IDS: Declared =
     ]);
 
 /// The absolute path the workbook was last saved to.
-const FILE_PATH: Declared = Declared::removing(ContentClass::FilePath, &[(X15AC, "absPath")]);
+const FILE_PATH: Declared = Declared::removing(ContentKind::FilePath, &[(X15AC, "absPath")]);
 
 /// The file-sharing reservation: a user name and a password hash.
-const CREDENTIALS: Declared = Declared::removing(ContentClass::Credential, &[(X, "fileSharing")]);
+const CREDENTIALS: Declared = Declared::removing(ContentKind::Credential, &[(X, "fileSharing")]);
 
 /// The workbook's list of linked external workbooks.
 const EXTERNAL_WORKBOOKS: Declared =
-    Declared::removing(ContentClass::Link, &[(X, "externalReferences")]);
+    Declared::removing(ContentKind::Link, &[(X, "externalReferences")]);
 
 /// When a threaded comment was written.
 const COMMENT_DATES: HiddenAttributes = HiddenAttributes::strip(
-    ContentClass::Comment,
+    ContentKind::Comment,
     &[TextAttribute::new(
         (Ns::In(THREADED), Local::Exact("threadedComment")),
         (Ns::Unqualified, "dT"),
@@ -65,7 +65,7 @@ const COMMENT_DATES: HiddenAttributes = HiddenAttributes::strip(
 );
 
 /// A threaded comment's mentions.
-const MENTIONS: Declared = Declared::removing(ContentClass::Comment, &[(THREADED, "mentions")]);
+const MENTIONS: Declared = Declared::removing(ContentKind::Comment, &[(THREADED, "mentions")]);
 
 /// The VML shapes that draw comment notes, all of them or those on some cells:
 /// a `v:shape` whose `x:ClientData` has `ObjectType="Note"`. A shape's kind is
@@ -85,8 +85,8 @@ impl<'a> CommentNotes<'a> {
 }
 
 impl Edit for CommentNotes<'_> {
-    fn content(&self) -> Option<ContentClass> {
-        Some(ContentClass::Comment)
+    fn content(&self) -> Option<ContentKind> {
+        Some(ContentKind::Comment)
     }
 
     fn apply(&self, raw: &str) -> Result<Option<Edited>> {

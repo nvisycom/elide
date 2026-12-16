@@ -5,14 +5,20 @@
 //! when the hidden-content policy redacts them, removed whole by default.
 
 use elide::Result;
-use elide::content::{ContentCategory, ContentDisposition, HiddenContentPolicy};
+use elide::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
 
 use super::{FIXTURE_NON_CELL, NON_CELL_PII};
 
 #[tokio::test]
 async fn xlsx_redacts_non_cell_text() -> Result<()> {
-    let policy = HiddenContentPolicy::default()
-        .with_category(ContentCategory::Collaboration, ContentDisposition::Scan);
+    let policy = HiddenContentPolicy::default().with_kinds(
+        [
+            ContentKind::Comment,
+            ContentKind::Revision,
+            ContentKind::Annotation,
+        ],
+        ContentDisposition::Scan,
+    );
     let outcome = FIXTURE_NON_CELL.run_tabular_with_policy(policy).await?;
 
     outcome.assert_no_pii(NON_CELL_PII);

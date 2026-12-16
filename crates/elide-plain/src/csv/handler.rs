@@ -425,7 +425,7 @@ fn no_cell(location: &TabularLocation) -> Error {
 #[cfg(test)]
 mod tests {
     use elide_core::ErrorKind;
-    use elide_core::content::ContentClass;
+    use elide_core::content::ContentKind;
     use elide_core::primitive::Color;
 
     use super::super::loader::CsvLoader;
@@ -655,9 +655,9 @@ mod tests {
         );
         let stripped: Vec<_> = stripped
             .iter()
-            .map(|entry| (entry.class, entry.count))
+            .map(|entry| (entry.kind, entry.count))
             .collect();
-        assert_eq!(stripped, [(ContentClass::Undisplayed, 1)]);
+        assert_eq!(stripped, [(ContentKind::Undisplayed, 1)]);
         Ok(())
     }
 

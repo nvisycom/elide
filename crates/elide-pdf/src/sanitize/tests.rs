@@ -77,10 +77,10 @@ fn deleted(pdf: &Pdf, blocks: &[TextBlock], detections: &[Detection]) -> Pdf {
     edit.finish().unwrap()
 }
 
-fn count(stripped: &StrippedContent, class: ContentClass) -> usize {
+fn count(stripped: &StrippedContent, kind: ContentKind) -> usize {
     stripped
         .iter()
-        .filter(|entry| entry.class == class)
+        .filter(|entry| entry.kind == kind)
         .map(|entry| entry.count)
         .sum()
 }
@@ -145,14 +145,14 @@ fn hidden_structures_are_left_behind_and_recorded() {
 
     let (out, stripped) = rebuilt(&doc);
     for content in [
-        ContentClass::Properties,
-        ContentClass::Action,
-        ContentClass::Navigation,
-        ContentClass::Identifier,
-        ContentClass::Thumbnail,
-        ContentClass::ApplicationData,
-        ContentClass::Annotation,
-        ContentClass::PriorVersion,
+        ContentKind::Properties,
+        ContentKind::Action,
+        ContentKind::Navigation,
+        ContentKind::Identifier,
+        ContentKind::Thumbnail,
+        ContentKind::ApplicationData,
+        ContentKind::Annotation,
+        ContentKind::PriorVersion,
     ] {
         assert!(count(&stripped, content) > 0, "{content:?} unrecorded");
     }
@@ -554,7 +554,7 @@ fn scalars_are_kept_only_where_their_kind_can_be_one() {
     let doc = pdf.finish().0;
     let (bytes, stripped) = saved(&doc);
     assert!(!contains(&bytes, b"settlement"));
-    assert_eq!(count(&stripped, ContentClass::FilePath), 1);
+    assert_eq!(count(&stripped, ContentKind::FilePath), 1);
 }
 
 /// A resource keeps only the keys its kind defines; one the specification does
@@ -563,7 +563,7 @@ fn scalars_are_kept_only_where_their_kind_can_be_one() {
 fn a_font_keeps_only_its_keys() {
     let (doc, _) = document(shown("Hello"), Dictionary::new(), Dictionary::new());
     let (out, stripped) = rebuilt(&doc);
-    assert_eq!(count(&stripped, ContentClass::ApplicationData), 1);
+    assert_eq!(count(&stripped, ContentKind::ApplicationData), 1);
     assert!(!text_of(&out).contains("Jane Roe"));
     assert!(text_of(&out).contains("Helvetica"));
 }
@@ -590,7 +590,7 @@ fn an_undrawn_form_is_left_behind() {
     );
     let (out, stripped) = rebuilt(&doc);
     assert!(!text_of(&out).contains("Jane Roe"));
-    assert_eq!(count(&stripped, ContentClass::Undisplayed), 1);
+    assert_eq!(count(&stripped, ContentKind::Undisplayed), 1);
 }
 
 /// The content of a layer hidden by default is cut, a visible layer's kept, and
@@ -639,8 +639,8 @@ fn hidden_layers_and_alternate_text_are_cut() {
     assert!(content.contains("shown") && content.contains("J. R."));
     assert!(!content.contains("secret") && !text_of(&out).contains("Jane Roe"));
     assert!(!content.contains("BDC"));
-    assert_eq!(count(&stripped, ContentClass::AltText), 1);
-    assert!(count(&stripped, ContentClass::Undisplayed) >= 2);
+    assert_eq!(count(&stripped, ContentKind::AltText), 1);
+    assert!(count(&stripped, ContentKind::Undisplayed) >= 2);
 }
 
 /// An operator the specification does not define is cut.
@@ -714,8 +714,8 @@ fn an_internal_link_is_resolved_to_its_page() {
     let dest = link.get(b"Dest").and_then(Object::as_array).unwrap();
     assert_eq!(dest[0], Object::Reference(new_page));
     assert!(!text_of(&out).contains("Jane") && !text_of(&out).contains("jane@"));
-    assert_eq!(count(&stripped, ContentClass::Link), 1);
-    assert_eq!(count(&stripped, ContentClass::Annotation), 1);
+    assert_eq!(count(&stripped, ContentKind::Link), 1);
+    assert_eq!(count(&stripped, ContentKind::Annotation), 1);
 }
 
 /// A file named under two extensions is a file of each: each name keeps a copy
@@ -820,7 +820,7 @@ fn links_resolve_in_their_own_namespace_and_hidden_ones_are_dropped() {
     );
     let (out, stripped) = rebuilt(&doc);
     assert!(page_dict(&out).get(b"Annots").is_err());
-    assert!(count(&stripped, ContentClass::Undisplayed) >= 1);
+    assert!(count(&stripped, ContentKind::Undisplayed) >= 1);
 }
 
 /// A named destination is found in the `/Names` tree past a kid that does not
@@ -867,7 +867,7 @@ fn attached_files_get_neutral_names() {
     ]))
     .unwrap();
     let (out, stripped) = rebuilt(&source);
-    assert_eq!(count(&stripped, ContentClass::Properties), 2);
+    assert_eq!(count(&stripped, ContentKind::Properties), 2);
     let mut names: Vec<String> = Tree::read(&out)
         .unwrap()
         .entries
@@ -890,7 +890,7 @@ fn a_name_past_its_neutral_number_is_renamed() {
     ]))
     .unwrap();
     let (out, stripped) = rebuilt(&source);
-    assert_eq!(count(&stripped, ContentClass::Properties), 1);
+    assert_eq!(count(&stripped, ContentKind::Properties), 1);
     let names: Vec<String> = Tree::read(&out)
         .unwrap()
         .entries
@@ -1600,7 +1600,7 @@ fn an_unreadable_to_unicode_is_dropped() {
         panic!("font");
     };
     assert!(font.get(b"ToUnicode").is_err());
-    assert_eq!(count(&stripped, ContentClass::Unreadable), 1);
+    assert_eq!(count(&stripped, ContentKind::Unreadable), 1);
 }
 
 /// A font a graphics state selects becomes a `Tf`, so its text is located like
@@ -1698,7 +1698,7 @@ fn a_forms_text_follows_its_callers_font() {
         .unwrap()
         .set("XObject", dictionary! { "Fm" => form });
     let (bytes, stripped) = saved(&doc);
-    assert!(count(&stripped, ContentClass::Unreadable) >= 2);
+    assert!(count(&stripped, ContentKind::Unreadable) >= 2);
     let blocks = Pdf::open(&bytes).unwrap().read(Text).unwrap();
     let text = &blocks[0].text;
     assert_eq!(text.matches("Inherited").count(), 1, "{text}");
@@ -1715,7 +1715,7 @@ fn a_print_box_dropped_is_recorded() {
     );
     let (out, stripped) = rebuilt(&doc);
     assert!(page_dict(&out).get(b"TrimBox").is_err());
-    assert_eq!(count(&stripped, ContentClass::Properties), 1);
+    assert_eq!(count(&stripped, ContentKind::Properties), 1);
 }
 
 /// A page transition the rebuild does not copy is recorded, so the check
@@ -1728,7 +1728,7 @@ fn a_page_transition_is_recorded() {
         dictionary! { "Dur" => 5, "Trans" => dictionary! { "S" => "Dissolve" } },
     );
     let (mut out, stripped) = rebuilt(&doc);
-    assert_eq!(count(&stripped, ContentClass::Properties), 2);
+    assert_eq!(count(&stripped, ContentKind::Properties), 2);
     let page = out.get_pages().into_values().next().unwrap();
     out.get_dictionary_mut(page)
         .unwrap()
@@ -1793,12 +1793,12 @@ fn default_spaces_travel_and_postscript_is_cut() {
         resource(&out, b"ColorSpace", b"DefaultGray"),
         Object::Array(_)
     ));
-    assert_eq!(count(&stripped, ContentClass::Script), 1);
+    assert_eq!(count(&stripped, ContentKind::Script), 1);
     assert!(!text_of(&out).contains("Jane Roe"));
 }
 
 /// A DeviceN space keeps its attributes, a soft mask its matte, a CID font
-/// descriptor its per-class descriptors.
+/// descriptor its per-kind descriptors.
 #[test]
 fn nested_dictionaries_keep_their_keys() {
     let tint = Object::Dictionary(dictionary! {
@@ -1880,7 +1880,7 @@ fn an_attachment_path_is_recorded() {
     );
     let (bytes, stripped) = saved(&pdf.finish().0);
     assert!(!contains(&bytes, b"jdoe"));
-    assert_eq!(count(&stripped, ContentClass::FilePath), 1);
+    assert_eq!(count(&stripped, ContentKind::FilePath), 1);
 }
 
 /// A stream whose data is in another file is not carried, and is recorded once,
@@ -1906,9 +1906,9 @@ fn an_external_stream_is_cut() {
     );
     let (out, stripped) = rebuilt(&doc);
     assert!(resources_of(&out).get(b"XObject").is_err());
-    assert_eq!(count(&stripped, ContentClass::Unreadable), 1);
+    assert_eq!(count(&stripped, ContentKind::Unreadable), 1);
     assert_eq!(
-        count(&stripped, ContentClass::Undisplayed),
+        count(&stripped, ContentKind::Undisplayed),
         1,
         "only the font nothing draws"
     );
@@ -1984,7 +1984,7 @@ fn layout_and_colour_targets_are_kept() {
     );
     assert!(intent.get(b"DestOutputProfile").is_ok());
     assert!(intent.get(b"Info").is_err() && intent.get(b"OutputCondition").is_err());
-    assert!(count(&stripped, ContentClass::Properties) >= 2);
+    assert!(count(&stripped, ContentKind::Properties) >= 2);
     let links = page.get(b"Annots").and_then(Object::as_array).unwrap();
     let link = out
         .get_dictionary(links[0].as_reference().unwrap())
@@ -2055,7 +2055,7 @@ fn specifications_of_one_file_stay_apart() {
     );
 
     let (out, stripped) = rebuilt(&source);
-    assert_eq!(count(&stripped, ContentClass::FilePath), 1);
+    assert_eq!(count(&stripped, ContentKind::FilePath), 1);
     let catalog = out.catalog().unwrap();
     assert_eq!(
         out.resolve_array(catalog.get(b"AF").unwrap())
@@ -2125,7 +2125,7 @@ fn a_form_without_resources_is_copied_once_per_scope() {
         })
         .count();
     assert_eq!(forms, 2);
-    assert_eq!(count(&stripped, ContentClass::Undisplayed), 0);
+    assert_eq!(count(&stripped, ContentKind::Undisplayed), 0);
 }
 
 /// A form with no resources of its own is copied for each scope it is drawn in,
@@ -2502,7 +2502,7 @@ fn form_fields_are_flattened_into_the_page() {
     doc.get_dictionary_mut(page).unwrap().set("Annots", widgets);
 
     let (rebuilt, stripped) = saved(&doc);
-    assert_eq!(count(&stripped, ContentClass::FormField), 1);
+    assert_eq!(count(&stripped, ContentKind::FormField), 1);
     let out = Document::load_mem(&rebuilt).unwrap();
     assert!(page_dict(&out).get(b"Annots").is_err());
     check(&out, EffectiveContentPolicy::strip_all()).unwrap();
@@ -2728,7 +2728,7 @@ fn text_in_a_font_found_nowhere_is_cut_and_reported() {
         })],
     );
     let (bytes, stripped) = saved(&doc);
-    assert!(count(&stripped, ContentClass::Unreadable) >= 1);
+    assert!(count(&stripped, ContentKind::Unreadable) >= 1);
     let out = Document::load_mem(&bytes).unwrap();
     assert!(!text_of(&out).contains("Jane Roe"));
     let blocks = Pdf::open(&bytes).unwrap().read(Text).unwrap();
@@ -2796,8 +2796,8 @@ fn a_widget_in_a_hidden_layer_stays_hidden() {
     );
     let (out, stripped) = rebuilt(&doc);
     assert!(resources_of(&out).get(b"XObject").is_err());
-    assert_eq!(count(&stripped, ContentClass::FormField), 0);
-    assert!(count(&stripped, ContentClass::Undisplayed) >= 1);
+    assert_eq!(count(&stripped, ContentKind::FormField), 0);
+    assert!(count(&stripped, ContentKind::Undisplayed) >= 1);
 }
 
 /// A visible widget whose appearance alone is in a layer hidden by default is
@@ -2827,8 +2827,8 @@ fn an_appearance_in_a_hidden_layer_stays_hidden() {
     );
     let (out, stripped) = rebuilt(&doc);
     assert!(resources_of(&out).get(b"XObject").is_err());
-    assert!(count(&stripped, ContentClass::Undisplayed) >= 1);
-    assert_eq!(count(&stripped, ContentClass::FormField), 0);
+    assert!(count(&stripped, ContentKind::Undisplayed) >= 1);
+    assert_eq!(count(&stripped, ContentKind::FormField), 0);
     check(&out, EffectiveContentPolicy::strip_all()).unwrap();
 }
 
@@ -3140,13 +3140,13 @@ fn the_outline_is_copied_only_when_navigation_is_kept() {
     doc.catalog_mut().unwrap().set("Outlines", root);
 
     let (kept, stripped) = rebuilt(&doc);
-    assert_eq!(count(&stripped, ContentClass::Navigation), 0);
+    assert_eq!(count(&stripped, ContentKind::Navigation), 0);
     assert!(text_of(&kept).contains("Jane Roe"));
     check(&kept, EffectiveContentPolicy::strip_all()).unwrap();
 
     let policy = HiddenContentPolicy::default().resolve(|_| false);
     let Builder { out, stripped, .. } = rebuild(&doc, policy).unwrap();
-    assert_eq!(count(&stripped, ContentClass::Navigation), 1);
+    assert_eq!(count(&stripped, ContentKind::Navigation), 1);
     assert!(!text_of(&out).contains("Jane Roe"));
 }
 
@@ -3180,8 +3180,8 @@ fn an_outline_items_dropped_destination_and_style_are_recorded() {
     outlined(&mut doc, item, jump);
 
     let (bytes, stripped) = saved(&doc);
-    assert_eq!(count(&stripped, ContentClass::Link), 2);
-    assert_eq!(count(&stripped, ContentClass::Navigation), 2);
+    assert_eq!(count(&stripped, ContentKind::Link), 2);
+    assert_eq!(count(&stripped, ContentKind::Navigation), 2);
     let out = Document::load_mem(&bytes).unwrap();
     assert_eq!(outline_items(&out), 2);
     let text = text_of(&out);
@@ -3216,7 +3216,7 @@ fn an_untitled_outline_items_action_is_recorded() {
     let (bytes, stripped) = saved(&doc);
     // The action, and `/SE`; the item titled nothing that only goes
     // somewhere records nothing.
-    assert_eq!(count(&stripped, ContentClass::Action), 1);
+    assert_eq!(count(&stripped, ContentKind::Action), 1);
     assert_eq!(total(&stripped), before + 2);
     let out = Document::load_mem(&bytes).unwrap();
     assert_eq!(outline_items(&out), 0);
@@ -3251,7 +3251,7 @@ fn an_outline_of_items_held_in_place_is_bounded_alike() {
     outlined(&mut doc, ids[0], ids[parents - 1]);
 
     let (bytes, stripped) = saved(&doc);
-    assert_eq!(count(&stripped, ContentClass::Navigation), 1);
+    assert_eq!(count(&stripped, ContentKind::Navigation), 1);
     let out = Document::load_mem(&bytes).unwrap();
     assert_eq!(outline_items(&out), MAX_ITEMS);
 }
@@ -3274,7 +3274,7 @@ fn the_language_is_copied_when_it_is_a_tag() {
             .map(|lang| lopdf::decode_text_string(lang).unwrap());
         assert_eq!(written.as_deref(), copied.then_some(lang), "{lang}");
         assert_eq!(
-            count(&stripped, ContentClass::Properties),
+            count(&stripped, ContentKind::Properties),
             usize::from(!copied),
             "{lang}"
         );

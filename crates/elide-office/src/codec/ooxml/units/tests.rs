@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use elide_codec::Document;
 use elide_codec::content::ContentData;
-use elide_core::content::{ContentClass, ContentDisposition, HiddenContentPolicy};
+use elide_core::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
 use elide_core::modality::text::{Text, TextReplacement};
 use elide_core::modality::{ChunkReader, DataWriter};
 use elide_core::redaction::Redactions;
@@ -20,8 +20,8 @@ use crate::test_util::{pack_typed, read_text_part};
 /// The policy keeping comments and revisions, flagged.
 fn flagging() -> HiddenContentPolicy {
     HiddenContentPolicy::default()
-        .with_class(ContentClass::Comment, ContentDisposition::Flag)
-        .with_class(ContentClass::Revision, ContentDisposition::Flag)
+        .with_kind(ContentKind::Comment, ContentDisposition::Flag)
+        .with_kind(ContentKind::Revision, ContentDisposition::Flag)
 }
 
 /// The text of every segment of the text stream `id`.

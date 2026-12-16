@@ -12,7 +12,7 @@
 //! serialization and logging.
 //!
 //! A modality is a shape, never a meaning: what a piece of content *is* (a
-//! document property, a comment) is its [`ContentClass`], carried by its
+//! document property, a comment) is its [`ContentKind`], carried by its
 //! stream and its chunks, so the same shape serves visible and hidden content
 //! alike.
 //!
@@ -27,7 +27,7 @@
 //!
 //! [`Data`]: Modality::Data
 //! [`Location`]: Modality::Location
-//! [`ContentClass`]: crate::content::ContentClass
+//! [`ContentKind`]: crate::content::ContentKind
 
 use std::cmp::Ordering;
 use std::fmt;
@@ -279,9 +279,9 @@ pub trait Modality: Copy + fmt::Debug + Eq + Send + Sync + 'static {
     /// Whether each chunk of a stream of this modality is a segment that can
     /// say what it is.
     ///
-    /// Such a segment names, labels, and classes itself ([`Chunk::id`],
-    /// [`Chunk::label`], [`Chunk::class`]): a passage of text, a cell. An image
-    /// or a recording is one piece of its stream's class.
+    /// Such a segment carries its own id, label, and kind ([`Chunk::id`],
+    /// [`Chunk::label`], [`Chunk::kind`]): a passage of text, a cell. An image
+    /// or a recording is one piece of its stream's kind.
     const SEGMENTED: bool = false;
 
     /// The location covering the whole of `chunk`, in the chunk's own

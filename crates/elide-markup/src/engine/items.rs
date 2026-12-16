@@ -17,7 +17,7 @@ use elide_codec::extract::Passage;
 #[cfg(feature = "html")]
 use elide_codec::extract::{ExtractedItem, FieldIds};
 use elide_codec::string::ContextWords;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 #[cfg(feature = "html")]
 use elide_core::entity::LabelRef;
 use elide_core::entity::builtins;
@@ -51,7 +51,7 @@ pub(super) fn items<D: Dialect>(raw: &str, markup: Vec<Markup>) -> MarkupItems {
         match record {
             Markup::Open { name, tag, void } => {
                 let mut attributes = Vec::new();
-                while let Some(Markup::Attribute { name, value, class }) =
+                while let Some(Markup::Attribute { name, value, kind }) =
                     records.next_if(|record| matches!(record, Markup::Attribute { .. }))
                 {
                     // The hint keys on the local name, as the element path
@@ -61,7 +61,7 @@ pub(super) fn items<D: Dialect>(raw: &str, markup: Vec<Markup>) -> MarkupItems {
                         value: escaped(value, SpanKind::Attribute),
                         name,
                         hint,
-                        class,
+                        kind,
                     });
                 }
                 builder.start(&name, tag.clone(), attributes);
@@ -70,7 +70,7 @@ pub(super) fn items<D: Dialect>(raw: &str, markup: Vec<Markup>) -> MarkupItems {
                 }
             }
             Markup::Close => builder.end(),
-            Markup::Text { range, class } => builder.text(escaped(range, SpanKind::Text), class),
+            Markup::Text { range, kind } => builder.text(escaped(range, SpanKind::Text), kind),
             Markup::Comment { inner, unit } => {
                 builder.comment(MarkupSpan::comment(raw, inner).with_unit(unit));
             }
@@ -99,7 +99,7 @@ struct AttributeItem {
     value: MarkupSpan,
     name: Range<usize>,
     hint: String,
-    class: Option<ContentClass>,
+    kind: Option<ContentKind>,
 }
 
 /// The item stream a document's markup, fed in order, reads as. Owns the
@@ -124,7 +124,7 @@ struct ItemBuilder {
     /// Whether the last text pushed opened a passage that is still open.
     in_passage: bool,
     /// What the open passage's text is, when it is not the body.
-    passage_class: Option<ContentClass>,
+    passage_kind: Option<ContentKind>,
     /// How many passages text has started, numbering each text record's.
     passages: usize,
     /// The attribute values and comments met inside the open passage, pushed
@@ -143,7 +143,7 @@ impl ItemBuilder {
             text_items: Vec::new(),
             stack: Vec::new(),
             in_passage: false,
-            passage_class: None,
+            passage_kind: None,
             passages: 0,
             deferred: Vec::new(),
         }
@@ -196,7 +196,7 @@ impl ItemBuilder {
                 self.items.push(
                     MarkupSpan::separator(span, "\n"),
                     Passage::Separator,
-                    self.passage_class,
+                    self.passage_kind,
                 );
             }
         } else if self.reading.bounds_passage(name) {
@@ -228,7 +228,7 @@ impl ItemBuilder {
             Deferred::Comment(span) => {
                 let index = self
                     .items
-                    .push(span, Passage::Start, Some(ContentClass::Comment));
+                    .push(span, Passage::Start, Some(ContentKind::Comment));
                 self.items
                     .label(index, builtins::COMMUNICATIONS_CONTENT.to_ref());
             }
@@ -252,7 +252,7 @@ impl ItemBuilder {
         self.properties.push(item);
     }
 
-    /// Push a redactable attribute value, of its class when it is not the
+    /// Push a redactable attribute value, of its kind when it is not the
     /// body, as an item hinted by its attribute name (`ssn="123-45-6789"` →
     /// the value is boosted by `ssn`). A blank value has nothing to redact.
     fn attribute(&mut self, attribute: AttributeItem) {
@@ -261,7 +261,7 @@ impl ItemBuilder {
         }
         let idx = self
             .items
-            .push(attribute.value, Passage::Start, attribute.class);
+            .push(attribute.value, Passage::Start, attribute.kind);
         self.items
             .hint(idx, source_hint(attribute.name, attribute.hint));
     }
@@ -282,7 +282,7 @@ impl ItemBuilder {
         });
     }
 
-    /// Record a text node of `class` when it is not the body, hinted by its
+    /// Record a text node of `kind` when it is not the body, hinted by its
     /// enclosing element's name (the markup counterpart of a JSON key or CSV
     /// header vouching for its value: `<paymentCard>4111…</paymentCard>` lets
     /// `paymentCard` boost the number).
@@ -291,28 +291,28 @@ impl ItemBuilder {
     /// whitespace-only node too (the space between two inline elements);
     /// whitespace-only text opens a passage only where the open one is of
     /// something else.
-    fn text(&mut self, span: MarkupSpan, class: Option<ContentClass>) {
+    fn text(&mut self, span: MarkupSpan, kind: Option<ContentKind>) {
         let blank = span.read.trim().is_empty();
         if blank && !self.in_passage {
             return;
         }
         // Text reads on only in a passage of what it is.
-        let passage = if self.in_passage && class == self.passage_class {
+        let passage = if self.in_passage && kind == self.passage_kind {
             Passage::Continue
         } else {
             self.passages += 1;
             Passage::Start
         };
-        self.passage_class = class;
+        self.passage_kind = kind;
         if blank {
-            self.items.push(span, passage, class);
+            self.items.push(span, passage, kind);
             return;
         }
         self.in_passage = self.reading.inline;
         let engine = self.items.offset()..self.items.offset() + span.read.len();
         // Only HTML's block elements group text for sibling hints.
         let text = self.reading.inline.then(|| span.read.trim().to_owned());
-        let item_index = self.items.push(span, passage, class);
+        let item_index = self.items.push(span, passage, kind);
         if let Some(hint) = self.enclosing_hint() {
             self.items.hint(item_index, hint);
         }

@@ -3,7 +3,7 @@
 //! It reads the frame as one chunk and redacts regions in place.
 
 use elide_codec::{FormatId, Stream};
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::modality::{Chunk, DataReader, DataWriter};
 use elide_core::redaction::Redactions;
 use elide_core::{Component, Result};
@@ -21,16 +21,16 @@ pub(super) struct PixelStream {
     #[component(name)]
     format_id: FormatId,
     /// What the pixels are.
-    class: ContentClass,
+    kind: ContentKind,
 }
 
 impl PixelStream {
-    /// The stream over `buffer`, the pixels of `class`.
-    pub(super) fn new(buffer: ImageBuffer, format_id: FormatId, class: ContentClass) -> Self {
+    /// The stream over `buffer`, the pixels of `kind`.
+    pub(super) fn new(buffer: ImageBuffer, format_id: FormatId, kind: ContentKind) -> Self {
         Self {
             buffer,
             format_id,
-            class,
+            kind,
         }
     }
 }
@@ -40,8 +40,8 @@ impl Stream<Image> for PixelStream {
         Ok(vec![Chunk::new(self.buffer.frame(), self.buffer.data()?)])
     }
 
-    fn class(&self) -> ContentClass {
-        self.class
+    fn kind(&self) -> ContentKind {
+        self.kind
     }
 }
 

@@ -17,7 +17,7 @@
 use std::collections::HashSet;
 
 use elide_core::Result;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use lopdf::{Dictionary, Object, ObjectId};
 
 use super::links::go_to;
@@ -104,7 +104,7 @@ impl Builder<'_> {
                 fresh,
                 depth <= MAX_NESTING && walk.visited <= MAX_ITEMS,
             ) else {
-                self.record(ContentClass::Navigation);
+                self.record(ContentKind::Navigation);
                 break;
             };
             let children = match dict.get(b"First") {
@@ -131,7 +131,7 @@ impl Builder<'_> {
     fn outline_item(&mut self, dict: &Dictionary) -> Result<Option<Outline>> {
         let source = self.source;
         let Some(title) = dict.text(source, b"Title") else {
-            self.record(ContentClass::Navigation);
+            self.record(ContentKind::Navigation);
             return Ok(None);
         };
         // An entry the rebuild does not write is left behind, and an item
@@ -162,7 +162,7 @@ impl Builder<'_> {
         // recorded as the link it was.
         let dest = target.and_then(|target| self.destination(target, 0));
         if target.is_some() && dest.is_none() {
-            self.record(ContentClass::Link);
+            self.record(ContentKind::Link);
         }
         let color = dict.resolved(source, b"C").map(|color| {
             let rgb = source
@@ -177,7 +177,7 @@ impl Builder<'_> {
         // part of the item it was.
         for invalid in [matches!(color, Some(None)), matches!(flags, Some(None))] {
             if invalid {
-                self.record(ContentClass::Navigation);
+                self.record(ContentKind::Navigation);
             }
         }
         let open = dict

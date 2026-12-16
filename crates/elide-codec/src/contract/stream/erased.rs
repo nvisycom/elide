@@ -12,7 +12,7 @@
 use std::any::Any;
 use std::fmt;
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::entity::Entity;
 use elide_core::modality::{Chunk, ChunkReader, DataReader, DataWriter, Modality};
 use elide_core::primitive::ComponentId;
@@ -35,7 +35,7 @@ type SegmentIds = fn(&(dyn Any + Send + Sync)) -> Result<Vec<HipStr<'static>>>;
 trait DynStream<M: Modality>: Send + Sync {
     fn id(&self) -> ComponentId;
     fn chunks(&self) -> Result<Vec<Chunk<M>>>;
-    fn class(&self) -> ContentClass;
+    fn kind(&self) -> ContentKind;
     fn lift(&self, chunk: &Chunk<M>, local: M::Location) -> Option<M::Location>;
     fn resolve(&self, location: M::Location) -> Result<M::Location>;
     fn read_at<'a>(&'a self, location: &'a M::Location) -> BoxFuture<'a, Result<M::Data>>;
@@ -51,8 +51,8 @@ impl<M: Modality, S: Stream<M>> DynStream<M> for S {
         Stream::chunks(self)
     }
 
-    fn class(&self) -> ContentClass {
-        Stream::class(self)
+    fn kind(&self) -> ContentKind {
+        Stream::kind(self)
     }
 
     fn lift(&self, chunk: &Chunk<M>, local: M::Location) -> Option<M::Location> {
@@ -91,26 +91,26 @@ pub struct StreamMut<'a> {
     /// [name]: Modality::NAME
     modality: &'static str,
     /// What the stream's content is.
-    class: ContentClass,
+    kind: ContentKind,
 }
 
 impl<'a> StreamMut<'a> {
     /// Lend `stream`, a [`Stream`] of modality `M`.
     pub fn new<M: Modality, S: Stream<M>>(stream: &'a mut S) -> Self {
-        let class = Stream::class(stream);
+        let kind = Stream::kind(stream);
         Self {
             stream,
             cast: Box::new(cast::<M, S> as Cast<M>),
             segment_ids: segment_ids::<M, S>,
             modality: M::NAME,
-            class,
+            kind,
         }
     }
 
-    /// What the stream's content is; see [`Stream::class`].
+    /// What the stream's content is; see [`Stream::kind`].
     #[must_use]
-    pub fn class(&self) -> ContentClass {
-        self.class
+    pub fn kind(&self) -> ContentKind {
+        self.kind
     }
 
     /// The [name] of the stream's modality (`text`, `image`).
@@ -202,9 +202,9 @@ impl<M: Modality> TypedStream<'_, M> {
         self.stream.id()
     }
 
-    /// What the stream's content is; see [`Stream::class`].
-    pub fn class(&self) -> ContentClass {
-        self.stream.class()
+    /// What the stream's content is; see [`Stream::kind`].
+    pub fn kind(&self) -> ContentKind {
+        self.stream.kind()
     }
 
     /// `local`, a location in `chunk`'s own coordinates, where it is in the

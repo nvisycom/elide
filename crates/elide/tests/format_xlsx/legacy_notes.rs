@@ -3,7 +3,7 @@
 
 use elide::Orchestrator;
 use elide::codec::FormatRegistry;
-use elide::content::{ContentCategory, ContentDisposition, HiddenContentPolicy};
+use elide::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
 use elide::detection::Analyzer;
 use elide::modality::text::Text;
 use elide::redaction::Anonymizer;
@@ -27,8 +27,14 @@ fn workbook() -> bytes::Bytes {
 /// The drawing of the workbook redacted, with no rules, under `collaboration`.
 async fn drawing(collaboration: ContentDisposition) -> String {
     let registry = FormatRegistry::with_builtin();
-    let policy =
-        HiddenContentPolicy::default().with_category(ContentCategory::Collaboration, collaboration);
+    let policy = HiddenContentPolicy::default().with_kinds(
+        [
+            ContentKind::Comment,
+            ContentKind::Revision,
+            ContentKind::Annotation,
+        ],
+        collaboration,
+    );
     let orchestrator = Orchestrator::new()
         .with_registry(registry.clone())
         .with_modality::<Text>(Analyzer::new(), Anonymizer::new());

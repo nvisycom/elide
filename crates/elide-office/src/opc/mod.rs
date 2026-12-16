@@ -22,7 +22,7 @@ use std::collections::HashMap;
 
 use bytes::Bytes;
 #[cfg(test)]
-use elide_core::content::{ContentClass, EffectiveContentPolicy, HiddenContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy, HiddenContentPolicy};
 use elide_core::{Error, Result};
 use quick_xml::escape::{EscapeError, resolve_xml_entity, unescape_with};
 
@@ -40,11 +40,11 @@ pub(crate) use self::xml::attributes::{
     HiddenAttributes, Holds, NEUTRAL_DATE, Ns, TextAttribute, UnitKind,
 };
 
-/// The resolved policy that keeps `classes`, scanned, and strips every other
-/// hidden class.
+/// The resolved policy that keeps `kinds`, scanned, and strips every other
+/// hidden kind.
 #[cfg(test)]
-pub(crate) fn keeping(classes: &[ContentClass]) -> EffectiveContentPolicy {
-    HiddenContentPolicy::scanning(classes.iter().copied()).resolve(|_| true)
+pub(crate) fn keeping(kinds: &[ContentKind]) -> EffectiveContentPolicy {
+    HiddenContentPolicy::scanning(kinds.iter().copied()).resolve(|_| true)
 }
 
 /// A part's XML failing to read, as `e` says.

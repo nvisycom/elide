@@ -109,7 +109,7 @@ mod tests {
     use elide_codec::extract::{Field, FieldStream};
     use elide_codec::{FormatId, Native};
     use elide_core::ErrorKind;
-    use elide_core::content::ContentClass;
+    use elide_core::content::ContentKind;
 
     use super::{AudioDocument, TagPart, Tags};
     use crate::codec::audio_stream::AudioStream;
@@ -174,7 +174,7 @@ mod tests {
         AudioDocument {
             tags: Some(Tags {
                 fields: vec![field.clone()],
-                stream: FieldStream::new(format_id, ContentClass::Properties, [item]),
+                stream: FieldStream::new(format_id, ContentKind::Properties, [item]),
             }),
             written: vec![field].into(),
             ..document()

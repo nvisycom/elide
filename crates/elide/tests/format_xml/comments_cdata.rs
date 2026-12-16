@@ -4,7 +4,7 @@
 //! policy redacts them. Non-sensitive structure survives either way.
 
 use elide::Result;
-use elide::content::{ContentCategory, ContentDisposition, HiddenContentPolicy};
+use elide::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
 use elide::entity::builtins;
 use elide_core::assert_label_present;
 
@@ -46,8 +46,14 @@ async fn comments_are_removed_and_cdata_pii_is_redacted() -> Result<()> {
 
 #[tokio::test]
 async fn redacted_comments_keep_their_delimiters() -> Result<()> {
-    let policy = HiddenContentPolicy::default()
-        .with_category(ContentCategory::Collaboration, ContentDisposition::Scan);
+    let policy = HiddenContentPolicy::default().with_kinds(
+        [
+            ContentKind::Comment,
+            ContentKind::Revision,
+            ContentKind::Annotation,
+        ],
+        ContentDisposition::Scan,
+    );
     let outcome = FIXTURE.run_with_policy(policy).await?;
 
     assert_label_present!(outcome.entities, builtins::PHONE_NUMBER.to_ref());

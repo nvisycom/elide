@@ -24,7 +24,7 @@ mod state;
 mod stream;
 
 use elide_codec::{Format, FormatId};
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 
 use self::loader::XlsxDocumentLoader;
 use super::{CodecIdentity, format_of};
@@ -38,10 +38,10 @@ impl CodecIdentity for XlsxCodec {
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     const EXTENSION: &'static str = "xlsx";
     const FORMAT_ID: FormatId = FormatId::new("elide.tabular.xlsx");
-    const SURFACES: &'static [ContentClass] = &[
-        ContentClass::Properties,
-        ContentClass::Comment,
-        ContentClass::AltText,
+    const SURFACES: &'static [ContentKind] = &[
+        ContentKind::Properties,
+        ContentKind::Comment,
+        ContentKind::AltText,
     ];
 }
 

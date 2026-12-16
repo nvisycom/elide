@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 
 use crate::opc::xml::edit::{Action, Attribute, FirstSeen, Name, Rules};
 use crate::opc::xml::ns::{R, VML_OFFICE};
@@ -61,7 +61,7 @@ impl<'a> References<'a> {
 impl Rules for References<'_> {
     /// An element naming a dropped relationship goes with it, counted once with
     /// the relationship rather than again per element.
-    fn content(&self) -> Option<ContentClass> {
+    fn content(&self) -> Option<ContentKind> {
         None
     }
 

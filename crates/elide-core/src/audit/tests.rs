@@ -6,7 +6,7 @@ use super::recognition::{Flagged, Model, ModelId, Pattern, PatternRule};
 use super::redaction::{Redacted, RuleMatch, Selected};
 use super::review::{Included, Manual, ManualIntent};
 use super::*;
-use crate::content::ContentClass;
+use crate::content::ContentKind;
 use crate::entity::{Entity, EntityCoRef, LabelRef};
 use crate::modality::Hint;
 use crate::modality::text::{Text, TextLocation};
@@ -70,7 +70,7 @@ fn every_kind() -> AuditLog<Text> {
                 ComponentId::new("t", "1"),
                 "author",
                 at.clone(),
-                ContentClass::Comment,
+                ContentKind::Comment,
             ),
         ),
         AuditEvent::new(conf, Fused::new(ComponentId::new("union", "1"), at.clone())),

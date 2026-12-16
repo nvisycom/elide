@@ -151,8 +151,7 @@ async fn a_docx_image_reaches_the_image_stage() {
 /// nothing more is stripped from them.
 #[wasm_bindgen_test]
 async fn docx_properties_are_stripped() {
-    let is_properties =
-        |item: &&Value| item["category"] == "metadata" && item["class"] == "properties";
+    let is_properties = |item: &&Value| item["kind"] == "properties";
     let (redacted, _, stripped) = run_stripping(&pipeline(), DOCX, Some("docx")).await;
     assert!(
         stripped.iter().any(|item| is_properties(&item)),

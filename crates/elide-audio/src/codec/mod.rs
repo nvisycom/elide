@@ -2,7 +2,7 @@
 //!
 //! Each format decodes a clip into a [`Document`] of the clip itself, streamed
 //! as one chunk and redacted by editing decoded samples, and, when the
-//! resolved policy keeps properties, its tags: a text part of class
+//! resolved policy keeps properties, its tags: a text part of kind
 //! [`Properties`], a segment per tag value. What cannot be surfaced is
 //! stripped at decode.
 //!
@@ -12,7 +12,7 @@
 //!
 //! [`AudioBuffer`]: crate::AudioBuffer
 //! [`Document`]: elide_codec::Document
-//! [`Properties`]: elide_core::content::ContentClass::Properties
+//! [`Properties`]: elide_core::content::ContentKind::Properties
 
 #[cfg(feature = "_internal")]
 mod macros;

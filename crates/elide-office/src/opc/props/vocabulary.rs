@@ -10,7 +10,7 @@
 //! crate has not reviewed may hold text that extraction never reads, so a part
 //! using one is refused rather than shipped.
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 
 use crate::opc::xml::edit::{Action, Attribute, FirstSeen, Name, Rules};
 use crate::opc::xml::ns::{
@@ -63,7 +63,7 @@ impl UnreviewedNamespaces {
 }
 
 impl Rules for UnreviewedNamespaces {
-    fn content(&self) -> Option<ContentClass> {
+    fn content(&self) -> Option<ContentKind> {
         None
     }
 

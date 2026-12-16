@@ -3,7 +3,7 @@
 
 use elide_codec::Document;
 use elide_codec::mocks::{MOCK_EXT, encode_mock, mock_format};
-use elide_core::content::{ContentCategory, ContentClass, ContentDisposition, HiddenContentPolicy};
+use elide_core::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
 use elide_core::entity::Entity;
 use elide_core::entity::builtins::EMAIL_ADDRESS;
 use elide_core::modality::text::{Text, TextLocation};
@@ -89,7 +89,7 @@ async fn an_empty_part_that_cannot_be_applied_loses_nothing() -> Result<()> {
 /// cannot keep.
 #[tokio::test]
 async fn a_report_is_tied_to_the_policy_its_document_was_decoded_under() -> Result<()> {
-    let format = mock_format().with_surfaces([ContentClass::Properties]);
+    let format = mock_format().with_surfaces([ContentKind::Properties]);
     let registry = FormatRegistry::new().with_format(format);
     let bytes = encode_mock("body text", &[]);
     let decode = |policy: HiddenContentPolicy| {
@@ -101,11 +101,17 @@ async fn a_report_is_tied_to_the_policy_its_document_was_decoded_under() -> Resu
     let again = decode(HiddenContentPolicy::default()).await?;
     // The mock keeps no comments, but a document it embeds may.
     let comments = decode(
-        HiddenContentPolicy::default().with_class(ContentClass::Comment, ContentDisposition::Scan),
+        HiddenContentPolicy::default().with_kind(ContentKind::Comment, ContentDisposition::Scan),
     )
     .await?;
-    let scanned = HiddenContentPolicy::default()
-        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
+    let scanned = HiddenContentPolicy::default().with_kinds(
+        [
+            ContentKind::Properties,
+            ContentKind::CustomData,
+            ContentKind::Transport,
+        ],
+        ContentDisposition::Scan,
+    );
     let mut kept = decode(scanned).await?;
     assert_eq!(stripped.source(), again.source());
     assert_ne!(stripped.source(), comments.source());

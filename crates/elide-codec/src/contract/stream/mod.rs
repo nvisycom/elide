@@ -19,7 +19,7 @@ mod erased;
 
 use std::any::Any;
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::modality::{Chunk, DataReader, DataWriter, Modality};
 use elide_core::{Component, Result};
 
@@ -31,13 +31,13 @@ pub use self::erased::{StreamMut, TypedStream};
 /// (`read_at`) and batch redaction (`write_at`) come from those shared traits,
 /// so a codec-backed stream plugs straight into anything that bounds on them
 /// (the toolkit's anonymizer). On top of that base it adds the codec surface:
-/// say what its content is ([`class`]), hand back its decoded chunks, each a
+/// say what its content is ([`kind`]), hand back its decoded chunks, each a
 /// segment that may say what it is in turn ([`chunks`]), and lift a
 /// chunk-local finding back to source coordinates ([`lift`]).
 ///
-/// A stream's modality is its content's shape, its class what the content is:
-/// a document's properties are a text stream of class
-/// [`Properties`](ContentClass::Properties), each property a chunk named by
+/// A stream's modality is its content's shape, its kind what the content is:
+/// a document's properties are a text stream of kind
+/// [`Properties`](ContentKind::Properties), each property a chunk named by
 /// its key and labelled by what it holds.
 ///
 /// A stream is a [`Component`] named after its format's [`FormatId`] (e.g.
@@ -55,7 +55,7 @@ pub use self::erased::{StreamMut, TypedStream};
 /// [`write_at`]: elide_core::modality::DataWriter::write_at
 /// [`Native`]: super::Native
 /// [`chunks`]: Stream::chunks
-/// [`class`]: Stream::class
+/// [`kind`]: Stream::kind
 /// [`lift`]: Stream::lift
 /// [`FormatId`]: crate::FormatId
 /// [`id`]: Component::id
@@ -70,9 +70,9 @@ pub trait Stream<M: Modality>:
     fn chunks(&self) -> Result<Vec<Chunk<M>>>;
 
     /// What this stream's content is: the document's body by default. A
-    /// chunk may say otherwise for itself ([`Chunk::class`]).
-    fn class(&self) -> ContentClass {
-        ContentClass::Body
+    /// chunk may say otherwise for itself ([`Chunk::kind`]).
+    fn kind(&self) -> ContentKind {
+        ContentKind::Body
     }
 
     /// Promote a `local` location, expressed in `chunk`'s own coordinate

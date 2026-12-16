@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use elide_core::Result;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use lopdf::{Dictionary, Document, Object, dictionary};
 
 use super::copy::At;
@@ -21,7 +21,7 @@ impl<'a> Builder<'a> {
     /// link to follow.
     pub(super) fn link(&mut self, dict: &'a Dictionary) -> Result<Option<Object>> {
         if self.layers.hides(dict) {
-            self.record(ContentClass::Undisplayed);
+            self.record(ContentKind::Undisplayed);
             return Ok(None);
         }
         let Some(dest) = self.internal_destination(dict) else {
@@ -61,7 +61,7 @@ impl<'a> Builder<'a> {
             b"P",
         ];
         if dict.iter().any(|(key, _)| !kept.contains(&key.as_slice())) {
-            self.record(ContentClass::Annotation);
+            self.record(ContentKind::Annotation);
         }
         Ok(Some(Object::Reference(self.out.add_object(link))))
     }

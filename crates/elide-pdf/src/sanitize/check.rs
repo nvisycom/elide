@@ -12,7 +12,7 @@ use crate::pdf::{Pdf, Read};
 
 /// Whether the document is a rebuild under `policy`: it is in the normal form,
 /// and rebuilding it again under `policy` drops nothing, so it holds nothing of
-/// a class the policy strips. What the codec runs on an encoded PDF before
+/// a kind the policy strips. What the codec runs on an encoded PDF before
 /// returning it.
 ///
 /// # Errors
@@ -55,7 +55,7 @@ pub(super) fn check(doc: &Document, policy: EffectiveContentPolicy) -> Result<()
     let mut items: Vec<String> = rebuild
         .stripped
         .iter()
-        .map(|entry| entry.class.to_string())
+        .map(|entry| entry.kind.to_string())
         .collect();
     if rebuild.residue > 0 {
         items.push(format!("{} unmodelled entries", rebuild.residue));

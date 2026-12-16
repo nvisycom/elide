@@ -24,7 +24,7 @@ mutate → re-encode pass when the redacted bytes are produced.
 With the `codec` feature, a clip's tags are taken off it at decode. When the
 hidden-content policy keeps `properties`, the text ones (the text, comment, and
 lyrics frames of an MP3's ID3v2.2, v2.3, or v2.4 tag or a WAV's `id3 ` chunk; a
-WAV's `LIST/INFO` chunks) are surfaced as a text part of that class, a segment
+WAV's `LIST/INFO` chunks) are surfaced as a text part of that kind, a segment
 for each value and for each comment, lyrics, or user-defined frame's
 description, labelled by what it holds. ID3v2 frames are read in v2.4's form
 (v2.2 and v2.3 frames under their v2.4 ids, v2.3's year, date, and time as one

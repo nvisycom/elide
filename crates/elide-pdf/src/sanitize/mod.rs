@@ -32,7 +32,7 @@
 //!   XMP packet's properties, and a `/Lang` that is no language tag.
 //!
 //! Everything else stays behind. What it held is recorded as its
-//! [`ContentClass`] ([`record`]), so the audit names it; an entry that holds no
+//! [`ContentKind`] ([`record`]), so the audit names it; an entry that holds no
 //! content of its own is dropped unrecorded. Every value copied is resolved to
 //! a direct value, so later reads never meet a reference where a name or number
 //! belongs.
@@ -66,7 +66,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use elide_codec::StrippedContent;
 use elide_core::Result;
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 use lopdf::{Dictionary, Document, Object, ObjectId, dictionary};
 
 pub(crate) use self::check::Check;
@@ -178,14 +178,14 @@ enum Holder {
 }
 
 /// The parts the rebuild copies itself, each by where it is held, its key, and
-/// the class the policy must keep for it to be copied: none for one that may
+/// the kind the policy must keep for it to be copied: none for one that may
 /// hold structure, which its copy reads and records what it leaves behind of.
 /// Any other entry of the trailer or the catalog is recorded by [`record`].
-const COPIED: [(Holder, &[u8], Option<ContentClass>); 4] = [
-    (Holder::Trailer, b"Info", Some(ContentClass::Properties)),
+const COPIED: [(Holder, &[u8], Option<ContentKind>); 4] = [
+    (Holder::Trailer, b"Info", Some(ContentKind::Properties)),
     (Holder::Catalog, b"Lang", None),
     (Holder::Catalog, b"Metadata", None),
-    (Holder::Catalog, b"Outlines", Some(ContentClass::Navigation)),
+    (Holder::Catalog, b"Outlines", Some(ContentKind::Navigation)),
 ];
 
 /// One copy of a source object: the index in [`Builder::scopes`] of the scope
@@ -256,7 +256,7 @@ impl<'a> Builder<'a> {
             destinations: destinations(source),
             stripped: StrippedContent::new(),
             kept: Kept {
-                properties: policy.keeps(ContentClass::Properties).then(Vec::new),
+                properties: policy.keeps(ContentKind::Properties).then(Vec::new),
                 packet: None,
                 outline: None,
             },
@@ -268,8 +268,8 @@ impl<'a> Builder<'a> {
     }
 
     /// Record one `content` the rebuild did not copy.
-    fn record(&mut self, class: ContentClass) {
-        self.stripped.record(class, None, 1);
+    fn record(&mut self, kind: ContentKind) {
+        self.stripped.record(kind, None, 1);
     }
 
     /// Record a dropped entry `key` of a copied object by what it held.
@@ -312,8 +312,8 @@ impl<'a> Builder<'a> {
     /// Whether the rebuild copies the part `key` held by `holder` itself
     /// ([`COPIED`]), so it is not recorded as left behind.
     fn copies(&self, holder: Holder, key: &[u8]) -> bool {
-        COPIED.iter().any(|&(at, copied, class)| {
-            at == holder && copied == key && class.is_none_or(|class| self.policy.keeps(class))
+        COPIED.iter().any(|&(at, copied, kind)| {
+            at == holder && copied == key && kind.is_none_or(|kind| self.policy.keeps(kind))
         })
     }
 
@@ -328,7 +328,7 @@ impl<'a> Builder<'a> {
             .filter(|(id, object)| !reachable.contains(id) && !object.is_xref_stream())
             .count();
         self.stripped
-            .record(ContentClass::PriorVersion, None, unreachable);
+            .record(ContentKind::PriorVersion, None, unreachable);
         for (key, _) in &source.trailer {
             if let Some(held) = record::trailer(key)
                 && !self.copies(Holder::Trailer, key)
@@ -453,7 +453,7 @@ impl<'a> Builder<'a> {
             .filter(|id| reachable.contains(id) && !copied.contains(id) && !self.cut.contains(id))
             .count();
         self.stripped
-            .record(ContentClass::Undisplayed, None, undisplayed);
+            .record(ContentKind::Undisplayed, None, undisplayed);
     }
 }
 

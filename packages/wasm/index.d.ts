@@ -28,8 +28,7 @@ export type {
   LeakProfile,
   Report,
   Stripped,
-  ContentClass,
-  ContentCategory,
+  ContentKind,
   StrippedBy,
 } from "./_shared.js";
 

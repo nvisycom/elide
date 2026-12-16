@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use elide_core::Result;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use quick_xml::events::{BytesStart, Event};
 
 use crate::opc::xml::edit::{Edit, Edited, SpannedReader, refuse_doctype};
@@ -71,8 +71,8 @@ fn cut(open: &mut [Opened], cuts: &mut Vec<Range<usize>>, range: Range<usize>) {
 }
 
 impl Edit for CommentAnchors<'_> {
-    fn content(&self) -> Option<ContentClass> {
-        Some(ContentClass::Comment)
+    fn content(&self) -> Option<ContentKind> {
+        Some(ContentKind::Comment)
     }
 
     fn apply(&self, raw: &str) -> Result<Option<Edited>> {

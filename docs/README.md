@@ -51,19 +51,18 @@ They are conceptual definitions, not references to any particular interface.
   images, and recorded audio, each addressed by a coordinate within the
   content. A modality says nothing about what content is: a document's
   properties are text, as its body is.
-- **Content class**: what a piece of content is, named by what it is rather
+- **Content kind**: what a piece of content is, named by what it is rather
   than the format that carries it: the body, a document's properties, a
-  comment, a tracked revision, a script, a thumbnail. Classes group into
-  categories, visible content and the kinds of hidden content, which is what a
-  hidden-content policy chooses for: strip, scan as content, or flag every
-  item.
+  comment, a tracked revision, a script, a thumbnail. A kind is visible or
+  hidden, and a hidden-content policy chooses for each hidden kind: strip,
+  scan as content, or flag every item.
 - **Entity**: a single occurrence of sensitive information within a document,
   located in one modality, of one declared kind (person name, identifier, face
   region, spoken interval, and so on).
 - **Location**: the modality-specific address that identifies where an entity
   lives in its host document: a character span, a row and column, a pixel
   region, or a time interval.
-- **Stream**: one modality's redactable content of one class within a decoded
+- **Stream**: one modality's redactable content of one kind within a decoded
   document (a text body, a table's cells, an image's pixels, a clip, a
   document's properties). A document is its streams plus its embedded files, each decoded as
   a document of its own.

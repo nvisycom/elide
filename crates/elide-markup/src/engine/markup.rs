@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 #[cfg(feature = "html")]
 use elide_core::entity::LabelRef;
 
@@ -20,17 +20,17 @@ pub(crate) enum Markup {
     },
     /// The end of the element last opened.
     Close,
-    /// A text node's text, of `class` when not the body.
+    /// A text node's text, of `kind` when not the body.
     Text {
         range: Range<usize>,
-        class: Option<ContentClass>,
+        kind: Option<ContentKind>,
     },
     /// An attribute value at `value` of the element last opened, its name at
-    /// `name`, of `class` when not the body.
+    /// `name`, of `kind` when not the body.
     Attribute {
         name: Range<usize>,
         value: Range<usize>,
-        class: Option<ContentClass>,
+        kind: Option<ContentKind>,
     },
     /// A CDATA section's payload at `inner`.
     #[cfg(feature = "xml")]

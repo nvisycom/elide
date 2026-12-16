@@ -5,7 +5,7 @@ use std::ops::Range;
 use elide_codec::StrippedContent;
 use elide_codec::extract::{OffsetMap, OffsetRun, RunKind};
 use elide_core::Error;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 
 use super::markup::Markup;
 
@@ -61,10 +61,10 @@ impl Output {
         OffsetMap::new(self.runs.clone())
     }
 
-    /// Record content of `class` left out.
-    pub(crate) fn record(&mut self, class: ContentClass) {
+    /// Record content of `kind` left out.
+    pub(crate) fn record(&mut self, kind: ContentKind) {
         if self.is_full() {
-            self.stripped.record(class, None, 1);
+            self.stripped.record(kind, None, 1);
         }
     }
 
@@ -136,7 +136,7 @@ pub(super) fn not_rebuilt(raw: &str, out: &str, stripped: &StrippedContent) -> E
     let what = stripped
         .iter()
         .next()
-        .map_or_else(String::new, |entry| format!(" ({})", entry.class));
+        .map_or_else(String::new, |entry| format!(" ({})", entry.kind));
     Error::sanitization(format!(
         "encoded markup is not what a rebuild writes: it differs at byte {}{what}",
         differs_at(raw, out)

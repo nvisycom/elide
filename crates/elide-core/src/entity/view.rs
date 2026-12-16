@@ -6,13 +6,13 @@ use uuid::Uuid;
 
 use super::{Entity, EntityCoRef, LabelRef};
 use crate::audit::{AuditEventView, AuditLog, Visibility};
-use crate::content::ContentClass;
+use crate::content::ContentKind;
 use crate::modality::Modality;
 use crate::primitive::Confidence;
 
 /// An [`Entity`] read without naming its modality, its location left out.
 ///
-/// It reads the entity's id, label, class, confidence, coreference, whether
+/// It reads the entity's id, label, kind, confidence, coreference, whether
 /// detection dropped it and whether redaction leaves it alone, and its audit
 /// trail's events, line, and detections. Its location depends on the modality;
 /// read it from the typed entity.
@@ -38,9 +38,9 @@ trait Trail: Send + Sync {
     fn event(&self, index: usize) -> AuditEventView<'_>;
     /// The index of the first parent of the event at `index`.
     fn first_parent(&self, index: usize) -> Option<usize>;
-    /// The class of hidden content the entity is, as [`Entity::class`]
+    /// The kind of hidden content the entity is, as [`Entity::content_kind`]
     /// reads it.
-    fn class(&self) -> Option<ContentClass>;
+    fn content_kind(&self) -> Option<ContentKind>;
     /// What redaction's output does with the entity, as
     /// [`AuditLog::visibility`] reads it.
     fn visibility(&self) -> Visibility<'_>;
@@ -59,8 +59,8 @@ impl<M: Modality> Trail for AuditLog<M> {
         AuditLog::first_parent(self, index)
     }
 
-    fn class(&self) -> Option<ContentClass> {
-        self.flagged().map(|flagged| flagged.class)
+    fn content_kind(&self) -> Option<ContentKind> {
+        self.flagged().map(|flagged| flagged.kind)
     }
 
     fn visibility(&self) -> Visibility<'_> {
@@ -97,11 +97,11 @@ impl<'a> EntityView<'a> {
         self.label
     }
 
-    /// The class of hidden content the entity is, when its format flagged it,
-    /// as [`Entity::class`] reads it.
+    /// The kind of hidden content the entity is, when its format flagged it,
+    /// as [`Entity::content_kind`] reads it.
     #[must_use]
-    pub fn class(&self) -> Option<ContentClass> {
-        self.trail.class()
+    pub fn content_kind(&self) -> Option<ContentKind> {
+        self.trail.content_kind()
     }
 
     /// The entity's confidence.
@@ -170,7 +170,7 @@ impl fmt::Debug for EntityView<'_> {
         f.debug_struct("EntityView")
             .field("id", &self.id)
             .field("label", &self.label)
-            .field("class", &self.class())
+            .field("content_kind", &self.content_kind())
             .field("confidence", &self.confidence)
             .field("coref", &self.coref)
             .field("dropped", &self.dropped)
@@ -186,7 +186,7 @@ mod tests {
     use crate::audit::recognition::Flagged;
     use crate::audit::redaction::{RuleMatch, Selected};
     use crate::audit::{AuditEvent, AuditKindTag};
-    use crate::content::ContentClass;
+    use crate::content::ContentKind;
     use crate::entity::Entity;
     use crate::modality::text::Text;
     use crate::primitive::{ComponentId, Confidence};
@@ -216,21 +216,21 @@ mod tests {
     }
 
     #[test]
-    fn a_flagged_entity_reads_its_class() {
+    fn a_flagged_entity_reads_its_kind() {
         let detected = Entity::stub("NAME", 0..5);
-        assert_eq!(detected.class(), None);
-        assert_eq!(detected.view().class(), None);
+        assert_eq!(detected.content_kind(), None);
+        assert_eq!(detected.view().content_kind(), None);
         let flagged = Entity::<Text>::new(
             Confidence::MAX,
             Flagged::new(
                 ComponentId::new("docx", "1"),
                 "hidden:comment",
                 detected.location().clone(),
-                ContentClass::Comment,
+                ContentKind::Comment,
             ),
         );
-        assert_eq!(flagged.class(), Some(ContentClass::Comment));
-        assert_eq!(flagged.view().class(), Some(ContentClass::Comment));
+        assert_eq!(flagged.content_kind(), Some(ContentKind::Comment));
+        assert_eq!(flagged.view().content_kind(), Some(ContentKind::Comment));
     }
 
     /// An absorbed trail's pick stays among the events but is not on the line,

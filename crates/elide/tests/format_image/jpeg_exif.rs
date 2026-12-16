@@ -10,7 +10,7 @@
 
 use elide::Orchestrator;
 use elide::codec::FormatRegistry;
-use elide::content::{ContentCategory, ContentDisposition, HiddenContentPolicy};
+use elide::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
 use elide::detection::Analyzer;
 use elide::entity::{LabelCatalog, builtins};
 use elide::modality::image::Image;
@@ -30,8 +30,14 @@ async fn jpeg_gps_is_stripped_through_the_facade() {
     assert!(has_gps(&original), "fixture should carry GPS");
 
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default()
-        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
+    let policy = HiddenContentPolicy::default().with_kinds(
+        [
+            ContentKind::Properties,
+            ContentKind::CustomData,
+            ContentKind::Transport,
+        ],
+        ContentDisposition::Scan,
+    );
     let orchestrator = Orchestrator::new()
         .with_scope(Scope::new().with_catalog(LabelCatalog::with_builtins()))
         .with_registry(registry.clone())
@@ -71,8 +77,14 @@ async fn a_finding_inside_an_image_description_is_redacted_alone() {
             build_analyzer::<Text>().expect("analyzer"),
             build_anonymizer::<Text>(),
         );
-    let policy = HiddenContentPolicy::default()
-        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
+    let policy = HiddenContentPolicy::default().with_kinds(
+        [
+            ContentKind::Properties,
+            ContentKind::CustomData,
+            ContentKind::Transport,
+        ],
+        ContentDisposition::Scan,
+    );
     let handle = registry
         .decode(original, "jpg", &policy)
         .await

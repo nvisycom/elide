@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use elide_core::Result;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use quick_xml::NsReader;
 use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::name::QName;
@@ -41,8 +41,8 @@ use crate::opc::{attribute_value, malformed_xml, unescape};
 pub(crate) struct UnsurfacedProperties;
 
 impl Edit for UnsurfacedProperties {
-    fn content(&self) -> Option<ContentClass> {
-        Some(ContentClass::Properties)
+    fn content(&self) -> Option<ContentKind> {
+        Some(ContentKind::Properties)
     }
 
     fn apply(&self, raw: &str) -> Result<Option<Edited>> {

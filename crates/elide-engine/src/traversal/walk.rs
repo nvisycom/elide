@@ -2,7 +2,7 @@
 
 use elide_codec::content::ContentData;
 use elide_codec::{Document, LocalId, StreamMut};
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 use elide_core::{Error, ErrorKind, Result};
 
 use super::{Child, Fold, MAX_CONTAINER_DEPTH, PartVisitor};
@@ -66,9 +66,9 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
                     .map_or_else(|| prefix.clone(), |at| prefix.child(at));
                 seen.stripped.record(
                     part,
-                    entry.class,
+                    entry.kind,
                     entry.count,
-                    resolved.stripped_by(entry.class),
+                    resolved.stripped_by(entry.kind),
                 );
             }
             if let Some(charset) = document.charset() {
@@ -155,9 +155,9 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
                     Err(error) if is_undecodable(&error) => {
                         self.visitor.seen().stripped.record(
                             part_id,
-                            ContentClass::Unreadable,
+                            ContentKind::Unreadable,
                             1,
-                            resolved.stripped_by(ContentClass::Unreadable),
+                            resolved.stripped_by(ContentKind::Unreadable),
                         );
                         self.visitor.fold_child(Child::Unredactable)?
                     }
@@ -192,7 +192,7 @@ impl<'a, V: PartVisitor> Walk<'a, V> {
 /// document whose own format refuses it (an office package with a part or
 /// vocabulary nobody reviewed) is an error to its caller, while the same
 /// document embedded in another is unreadable content of its parent, stripped
-/// and recorded as [`ContentClass::Unreadable`] so the parent still redacts. A
+/// and recorded as [`ContentKind::Unreadable`] so the parent still redacts. A
 /// resource limit is different: a decompression bomb nested anywhere fails the
 /// whole document rather than be quietly dropped.
 fn is_undecodable(error: &Error) -> bool {
@@ -215,12 +215,12 @@ fn refuse_kept_hidden(
     stream: &StreamMut<'_>,
     policy: EffectiveContentPolicy,
 ) -> Result<()> {
-    let class = stream.class();
-    if class.is_visible() || !policy.keeps(class) {
+    let kind = stream.kind();
+    if kind.is_visible() || !policy.keeps(kind) {
         return Ok(());
     }
     Err(Error::capability_unavailable(format!(
-        "part `{id}` holds {class} content the policy keeps, but no {} pipeline is \
+        "part `{id}` holds {kind} content the policy keeps, but no {} pipeline is \
          registered to detect in it or erase it",
         stream.modality()
     )))

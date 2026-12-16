@@ -19,7 +19,7 @@
 //!
 //! A format's named fields (document properties, EXIF tags) are items too:
 //! one item per field, named by its key ([`ExtractedItem::id`]) and labelled
-//! by what it is, in a stream of the fields' class: a [`FieldStream`].
+//! by what it is, in a stream of the fields' kind: a [`FieldStream`].
 //!
 //! A concrete format supplies a parser that produces the item stream, a
 //! `SourceAddresser` for its address type, and a `Native` document that splices
@@ -42,7 +42,7 @@ mod stream;
 
 use std::ops::Range;
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::entity::LabelRef;
 use elide_core::modality::ResolvedHint;
 use elide_core::modality::text::Text;
@@ -88,12 +88,12 @@ pub struct ExtractedItem<A> {
     pub label: Option<LabelRef>,
     /// What kind of content the item is, when it differs from its stream's (a
     /// comment, a tracked deletion in a body).
-    pub class: Option<ContentClass>,
+    pub kind: Option<ContentKind>,
 }
 
 impl<A> ExtractedItem<A> {
     /// An item reading `value` at `address`, starting a passage, with no
-    /// context, id, label, or class of its own.
+    /// context, id, label, or kind of its own.
     pub fn new(address: A, value: impl Into<String>) -> Self {
         Self {
             address,
@@ -102,15 +102,15 @@ impl<A> ExtractedItem<A> {
             passage: Passage::Start,
             id: None,
             label: None,
-            class: None,
+            kind: None,
         }
     }
 
     /// Whether this item joins the passage before it: it continues it, and
-    /// is what the item before it is (`before`'s label and class, a class
+    /// is what the item before it is (`before`'s label and kind, a kind
     /// left unset being the stream's, `stream`), neither being a segment of
     /// its own. Never asked of a separator, which joins whatever is before it.
-    pub(crate) fn joins(&self, before: &Self, stream: ContentClass) -> bool {
+    pub(crate) fn joins(&self, before: &Self, stream: ContentKind) -> bool {
         debug_assert!(
             self.passage != Passage::Separator,
             "a separator joins whatever is before it"
@@ -119,7 +119,7 @@ impl<A> ExtractedItem<A> {
             && self.id.is_none()
             && before.id.is_none()
             && self.label == before.label
-            && self.class.unwrap_or(stream) == before.class.unwrap_or(stream)
+            && self.kind.unwrap_or(stream) == before.kind.unwrap_or(stream)
     }
 }
 

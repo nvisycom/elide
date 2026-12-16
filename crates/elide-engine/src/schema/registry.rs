@@ -356,7 +356,7 @@ impl Stored for Report {
 
     /// Fold the fields the report's digest covers into `hasher`: its id and
     /// its source, then each part with entities, by path, with its modality,
-    /// its class, and its entities' digests by id, then what the walk saw and
+    /// its kind, and its entities' digests by id, then what the walk saw and
     /// how far the analysis reached.
     fn digest_fields(&self, hasher: &mut AuditHasher) {
         hasher.write(&self.id).write(&self.source);
@@ -365,7 +365,7 @@ impl Stored for Report {
             .iter()
             .filter(|(_, part)| !part.entities.is_empty())
             .map(|(id, part)| {
-                let body = (part.class, part.entities.digests());
+                let body = (part.kind, part.entities.digests());
                 (id, part.entities.modality_name(), body)
             })
             .collect();

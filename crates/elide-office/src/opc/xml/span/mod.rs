@@ -25,7 +25,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use elide_codec::extract::{OffsetMap, OffsetRun, Passage};
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::{Error, Result};
 use elide_markup::{CharacterReferences, decode_references};
 use quick_xml::escape::{escape, partial_escape};
@@ -549,7 +549,7 @@ struct Named<'t> {
 }
 
 impl Rules for Named<'_> {
-    fn content(&self) -> Option<ContentClass> {
+    fn content(&self) -> Option<ContentKind> {
         None
     }
 

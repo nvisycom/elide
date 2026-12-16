@@ -15,42 +15,47 @@ is what a reader needs to render the file; it says nothing about the
 document's subject and is always kept as it is. Every encode then checks that
 the output carries nothing the policy strips.
 
-## Classes and categories
+## Kinds
 
-Every piece of content has a *class*, named by what it is, never by the format
+Every piece of content has a *kind*, named by what it is, never by the format
 that carries it: EXIF, XMP, a PDF's document information, an ID3 tag, and an
-HTML `<meta>` field are all `properties`. Each class belongs to a *category*:
+HTML `<meta>` field are all `properties`. A kind is visible or hidden:
 
-| Category | Classes |
+| Group | Kinds |
 |---|---|
-| `visible` | `body`, `form_field`, `navigation`, `alt_text` |
-| `metadata` | `properties`, `custom_data`, `transport` |
-| `collaboration` | `comment`, `revision`, `annotation` |
-| `remnant` | `prior_version`, `undisplayed` |
-| `preview` | `thumbnail` |
-| `reference` | `link`, `data_connection` |
-| `active` | `script`, `macro`, `action`, `control`, `add_in` |
-| `trace` | `identifier`, `file_path`, `printer`, `application_data`, `signature`, `credential` |
-| `embedded` | `unreadable` |
+| Visible | `body`, `form_field`, `navigation`, `alt_text` |
+| Descriptive | `properties`, `custom_data`, `transport` |
+| Collaboration | `comment`, `revision`, `annotation` |
+| Remnants | `prior_version`, `undisplayed` |
+| Previews | `thumbnail` |
+| References | `link`, `data_connection` |
+| Active | `script`, `macro`, `action`, `control`, `add_in` |
+| Traces | `identifier`, `file_path`, `printer`, `application_data`, `signature`, `credential` |
+| Embedded | `unreadable` |
+
+Every kind but the visible ones is hidden. Active content, signatures,
+credentials, and unreadable embedded files are never kept, whatever the policy
+asks.
 
 ## The policy
 
-A `HiddenContentPolicy` says what to do with hidden content, by category or by
-class, and is given once per document when it is decoded. Each entry is a
+A `HiddenContentPolicy` says what to do with hidden content, by kind, and is
+given once per document when it is decoded. Each entry is a
 `ContentDisposition`:
 
 - `Strip` removes the content at decode, without inspecting it. It is the
-  default for every class.
+  default for every kind.
 - `Scan` keeps the content and detects in it like visible content, with the
   request's label catalog. An item the format labels (an author field is a
   `person_name`) is also an entity when the catalog declares its label.
-- `Flag` keeps the content and makes every item of the class an entity,
+- `Flag` keeps the content and makes every item of the kind an entity,
   whatever the catalog declares, labelled by its own label or, if the format
-  gives it none, by the class's reserved label (`hidden:comment`,
+  gives it none, by the kind's reserved label (`hidden:comment`,
   `hidden:properties`). Detection runs too.
 
-A class's own entry wins over its category's, and its category's over the
-default. Visible content is not configurable: it is always scanned.
+A kind's own entry wins over the default. Visible content is not
+configurable: it is always scanned, and a policy naming a visible kind is
+refused.
 
 ```rust,no_run
 use elide::prelude::*;
@@ -59,9 +64,11 @@ use elide::prelude::*;
 async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let bytes = std::fs::read("report.docx")?;
     let policy = HiddenContentPolicy::default()
-        .with_category(ContentCategory::Metadata, ContentDisposition::Scan)
-        .with_category(ContentCategory::Collaboration, ContentDisposition::Flag)
-        .with_class(ContentClass::Revision, ContentDisposition::Strip);
+        .with_kind(ContentKind::Properties, ContentDisposition::Scan)
+        .with_kinds(
+            [ContentKind::Comment, ContentKind::Annotation],
+            ContentDisposition::Flag,
+        );
     let document = FormatRegistry::with_builtin()
         .decode(bytes, "docx", &policy)
         .await?;
@@ -81,7 +88,7 @@ in a presentation, a file attached to a PDF) is decoded under the same policy.
 ## What each format can keep
 
 A format keeps only what it can surface to detection and write back redacted.
-The policy is settled against that when a file is decoded: a class the format
+The policy is settled against that when a file is decoded: a kind the format
 cannot keep is stripped whatever the policy asks, and the report says so.
 
 | Format | Keeps when asked | Always stripped |
@@ -152,10 +159,10 @@ names it by its old name no longer resolves.
 
 Everything a codec strips is recorded on the report, so what was removed can
 be reviewed before anything is redacted, and audited after. Each entry names
-the part it came from, its class, how many items, and who stripped it: the
+the part it came from, its kind, how many items, and who stripped it: the
 policy, which asked for it (`StrippedBy::Policy`), or the format, which could
-not keep what the policy asked (`StrippedBy::Format`), the class or an item of
-a class it keeps (a camera's maker note among the EXIF fields it surfaces). Never the removed value itself:
+not keep what the policy asked (`StrippedBy::Format`), the kind or an item of
+a kind it keeps (a camera's maker note among the EXIF fields it surfaces). Never the removed value itself:
 
 ```rust,no_run
 use elide::prelude::*;
@@ -171,12 +178,11 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let orchestrator = Orchestrator::new().with_registry(registry);
     let analyzed = orchestrator.analyze(&mut document).await?;
     for item in analyzed.report.parts().stripped() {
-        // e.g. ["report.docx", "word/comments.xml"]: comment (collaboration) x3, Policy
+        // e.g. ["report.docx", "word/comments.xml"]: comment x3, Policy
         println!(
-            "{:?}: {} ({}) x{}, {:?}",
+            "{:?}: {} x{}, {:?}",
             item.part.segments().collect::<Vec<_>>(),
-            item.class,
-            item.class.category(),
+            item.kind,
             item.count,
             item.stripped_by,
         );
@@ -185,9 +191,9 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The report also says what each part holds: `report.parts().class(&id)`
+The report also says what each part holds: `report.parts().kind(&id)`
 reads a document's property stream as `properties`, for example, and the
-part's entry carries it as `class`, left out for the body.
+part's entry carries it as `kind`, left out for the body.
 
 The audit records what a run saw, never a decision to edit, so
 `anonymize_with` returns the audit of its own run whatever report it was
@@ -196,5 +202,5 @@ and reads it back under its digest, so a review in another process sees the
 removals as they were recorded:
 
 ```json
-{ "id": ["report.docx", "word/comments.xml"], "category": "collaboration", "class": "comment", "count": 3, "stripped_by": "policy" }
+{ "id": ["report.docx", "word/comments.xml"], "kind": "comment", "count": 3, "stripped_by": "policy" }
 ```

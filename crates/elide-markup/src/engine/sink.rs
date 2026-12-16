@@ -2,7 +2,7 @@
 //! in step.
 
 use elide_codec::extract::{ExtractedItem, Passage};
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::entity::LabelRef;
 use elide_core::modality::ResolvedHint;
 use elide_core::modality::text::Text;
@@ -33,21 +33,21 @@ impl MarkupSink {
         self.offset
     }
 
-    /// Append an item for the value read at `address`, of `class` when it is
+    /// Append an item for the value read at `address`, of `kind` when it is
     /// not the body, joining the passage before it as `passage` says, and
     /// advance the offset by the value's length. Returns the new item's index.
     pub(super) fn push(
         &mut self,
         address: MarkupSpan,
         passage: Passage,
-        class: Option<ContentClass>,
+        kind: Option<ContentKind>,
     ) -> usize {
         let value = address.read.clone();
         self.offset += value.len();
         let index = self.items.len();
         let mut item = ExtractedItem::new(address, value);
         item.passage = passage;
-        item.class = class;
+        item.kind = kind;
         self.items.push(item);
         index
     }

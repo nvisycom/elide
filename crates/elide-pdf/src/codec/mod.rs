@@ -3,12 +3,12 @@
 //! A decoded document surfaces:
 //!
 //! - the page text, as the body `Stream<Text>` (`PdfStream`, part `body`);
-//! - the outline titles, as a `Stream<Text>` of class `navigation` (part
+//! - the outline titles, as a `Stream<Text>` of kind `navigation` (part
 //!   `outline`), one segment per item named by its place in the tree
 //!   (`Outline/2/1`): navigation is visible content, so the format keeps it
 //!   under every policy;
 //! - when the policy keeps them, the document properties, as a `Stream<Text>`
-//!   of class `properties` (part `properties`), one segment per `/Info` entry,
+//!   of kind `properties` (part `properties`), one segment per `/Info` entry,
 //!   XMP value, or `/Lang` that is no language tag, named by its key
 //!   (`Info/Author`, `xmp:dc:creator[1]`, `Lang`);
 //! - (with the `render` feature) a `Stream<Image>` per page redacted from its
@@ -51,7 +51,7 @@ mod stream;
 use std::num::NonZeroU32;
 
 use elide_codec::{Format, FormatId};
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::{Error, Result};
 
 use self::loader::PdfDocumentLoader;
@@ -123,5 +123,5 @@ fn format(loader: PdfDocumentLoader) -> Format {
     Format::with_document_loader(FORMAT_ID, loader)
         .with_extensions(["pdf"])
         .with_content_types(["application/pdf"])
-        .with_surfaces([ContentClass::Properties, ContentClass::Navigation])
+        .with_surfaces([ContentKind::Properties, ContentKind::Navigation])
 }

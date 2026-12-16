@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::modality::text::{Marked, SourceRef, Text, TextData, TextLocation};
 use elide_core::modality::{Chunk, DataReader, DataWriter, ResolvedHint};
 use elide_core::redaction::Redactions;
@@ -31,7 +31,7 @@ use crate::{FormatId, Stream};
 pub struct ExtractStream<A> {
     #[component(name)]
     format_id: FormatId,
-    class: ContentClass,
+    kind: ContentKind,
     state: SpliceState<A>,
     addresser: Box<dyn SourceAddresser<A>>,
 }
@@ -46,16 +46,16 @@ impl<A: Send + Sync + 'static> ExtractStream<A> {
     ) -> Self {
         Self {
             format_id,
-            class: ContentClass::Body,
+            kind: ContentKind::Body,
             state: SpliceState::new(items),
             addresser: Box::new(addresser),
         }
     }
 
-    /// This stream, of content of `class` (a document's properties).
+    /// This stream, of content of `kind` (a document's properties).
     #[must_use]
-    pub fn with_class(mut self, class: ContentClass) -> Self {
-        self.class = class;
+    pub fn with_kind(mut self, kind: ContentKind) -> Self {
+        self.kind = kind;
         self
     }
 
@@ -176,7 +176,7 @@ impl<A: Send + Sync + 'static> Stream<Text> for ExtractStream<A> {
         // An empty passage holds nothing to read or redact: flagged, it would
         // be redacted into text the source never had.
         Ok(state
-            .passages(self.class)
+            .passages(self.kind)
             .into_iter()
             .filter(|passage| state.item_starts[passage.start] < state.item_starts[passage.end])
             .map(|passage| {
@@ -202,7 +202,7 @@ impl<A: Send + Sync + 'static> Stream<Text> for ExtractStream<A> {
                 if let Some(first) = items.iter().find(|item| item.passage != Passage::Separator) {
                     chunk.id = first.id.clone();
                     chunk.label = first.label.clone();
-                    chunk.class = first.class;
+                    chunk.kind = first.kind;
                 }
                 chunk
             })
@@ -236,8 +236,8 @@ impl<A: Send + Sync + 'static> Stream<Text> for ExtractStream<A> {
         Ok(TextLocation::source(span, refs.clone()))
     }
 
-    fn class(&self) -> ContentClass {
-        self.class
+    fn kind(&self) -> ContentKind {
+        self.kind
     }
 }
 
@@ -341,13 +341,13 @@ mod tests {
             .collect()
     }
 
-    /// An item of another label or class, or one named by its own id, is a
+    /// An item of another label or kind, or one named by its own id, is a
     /// segment of its own; a separator joins the segment it is in.
     #[test]
     fn a_segment_ends_where_what_the_items_are_changes() {
         let labelled = |value: &str, passage| ExtractedItem {
             label: Some(LabelRef::from("PERSON")),
-            class: Some(ContentClass::Comment),
+            kind: Some(ContentKind::Comment),
             ..item(value, passage)
         };
         let field = |key: &'static str, value: &str| ExtractedItem {
@@ -364,15 +364,15 @@ mod tests {
             field("dc:title", "Plan"),
         ];
         let stream = ExtractStream::new(FormatId::new("test"), items, Unaddressed)
-            .with_class(ContentClass::Properties);
-        assert_eq!(Stream::class(&stream), ContentClass::Properties);
+            .with_kind(ContentKind::Properties);
+        assert_eq!(Stream::kind(&stream), ContentKind::Properties);
         let chunks = stream.chunks().unwrap();
-        // Each chunk's text, id, label, and class.
+        // Each chunk's text, id, label, and kind.
         type Read<'a> = (
             &'a str,
             Option<&'a str>,
             Option<&'a str>,
-            Option<ContentClass>,
+            Option<ContentKind>,
         );
         let read: Vec<Read<'_>> = chunks
             .iter()
@@ -381,7 +381,7 @@ mod tests {
                     chunk.data.as_str(),
                     chunk.id.as_deref(),
                     chunk.label.as_ref().map(LabelRef::as_str),
-                    chunk.class,
+                    chunk.kind,
                 )
             })
             .collect();
@@ -393,7 +393,7 @@ mod tests {
                     "Jane\tRoe",
                     None,
                     Some("PERSON"),
-                    Some(ContentClass::Comment)
+                    Some(ContentKind::Comment)
                 ),
                 (" more", None, None, None),
                 ("Jane", Some("dc:creator"), None, None),
@@ -403,15 +403,15 @@ mod tests {
     }
 
     /// A separator leading the stream belongs to the first passage, an item
-    /// naming its stream's own class joins one that names none, and an empty
+    /// naming its stream's own kind joins one that names none, and an empty
     /// segment is no chunk at all.
     #[test]
-    fn segments_hold_text_and_resolve_their_class() {
+    fn segments_hold_text_and_resolve_their_kind() {
         let items = vec![
             item("\n", Passage::Separator),
             item("Jo", Passage::Start),
             ExtractedItem {
-                class: Some(ContentClass::Properties),
+                kind: Some(ContentKind::Properties),
                 ..item("hn", Passage::Continue)
             },
             ExtractedItem {
@@ -420,7 +420,7 @@ mod tests {
             },
         ];
         let stream = ExtractStream::new(FormatId::new("test"), items, Unaddressed)
-            .with_class(ContentClass::Properties);
+            .with_kind(ContentKind::Properties);
         let chunks = stream.chunks().unwrap();
         let texts: Vec<&str> = chunks.iter().map(|chunk| chunk.data.as_str()).collect();
         assert_eq!(texts, ["\nJohn"]);

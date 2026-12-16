@@ -5,7 +5,7 @@ use elide_codec::conformance::segment_ids;
 use elide_codec::content::ContentData;
 use elide_codec::{Document, TypedStream};
 use elide_core::ErrorKind;
-use elide_core::content::{ContentClass, HiddenContentPolicy};
+use elide_core::content::{ContentKind, HiddenContentPolicy};
 use elide_core::entity::{LabelRef, builtins};
 use elide_core::modality::ChunkReader;
 use elide_core::modality::text::{Text, TextReplacement};
@@ -15,7 +15,7 @@ use super::super::{Html, format};
 use super::{keep_comments, keep_undisplayed, rebuilt};
 use crate::engine::Dialect;
 use crate::engine::test_util::{
-    assert_classes, body, check, chunk_where, encoded, hint_texts, load_keeping, load_with,
+    assert_kinds, body, check, chunk_where, encoded, hint_texts, load_keeping, load_with,
     rebuilt as rebuilt_under, remove, replace, stripped, surfaced, values,
 };
 
@@ -85,7 +85,7 @@ async fn encode_unchanged_round_trips() {
 #[tokio::test]
 async fn stream_yields_text_attribute_and_a_redacted_comment() {
     let raw = r#"<html><body><!-- secret 1 --><img alt="hello" title="alt"></body></html>"#;
-    let mut doc = load_keeping(&format(), raw, ContentClass::Comment).await;
+    let mut doc = load_keeping(&format(), raw, ContentKind::Comment).await;
     let vs = values(&body(&mut doc));
     assert!(vs.iter().any(|v| v == " secret 1 "), "comment: {vs:?}");
     assert!(vs.iter().any(|v| v == "hello"), "alt: {vs:?}");
@@ -100,7 +100,7 @@ async fn stream_yields_text_attribute_and_a_redacted_comment() {
 async fn a_redacted_comment_keeps_the_declared_charset() {
     let raw: &[u8] = b"<meta charset=\"windows-1252\"><!-- ask J\xF6rg --><p>caf\xE9</p>";
     let content = || ContentData::from(raw).with_content_type("text/html; charset=windows-1252");
-    let policy = &HiddenContentPolicy::scanning([ContentClass::Comment]);
+    let policy = &HiddenContentPolicy::scanning([ContentKind::Comment]);
     let redacted = |replacement| async move {
         let mut doc = format().decode(content(), policy).await.unwrap();
         replace(&mut body(&mut doc), " ask Jörg ", replacement).await;
@@ -125,20 +125,20 @@ async fn a_redacted_comment_keeps_the_declared_charset() {
 async fn a_comment_goes_and_is_recorded_unless_kept() {
     let raw = "<html><body><!-- ask Jane --><p>Hi</p></body></html>";
     let doc = load(raw).await;
-    assert_eq!(stripped(doc.stripped()), [(ContentClass::Comment, 1)]);
+    assert_eq!(stripped(doc.stripped()), [(ContentKind::Comment, 1)]);
     assert_eq!(encoded(&doc), "<html><body><p>Hi</p></body></html>");
 }
 
 #[tokio::test]
 async fn a_kept_comment_is_a_labelled_comment_segment_and_visible_text_is_not() {
     let raw = "<html><body><!-- ask Jane --><p>Hi</p></body></html>";
-    let mut doc = load_keeping(&format(), raw, ContentClass::Comment).await;
+    let mut doc = load_keeping(&format(), raw, ContentKind::Comment).await;
     let chunks = body(&mut doc).chunks().unwrap();
     let comment = chunks
         .iter()
         .find(|chunk| chunk.data.as_str() == " ask Jane ")
         .expect("the comment");
-    assert_eq!(comment.class, Some(ContentClass::Comment));
+    assert_eq!(comment.kind, Some(ContentKind::Comment));
     assert_eq!(
         comment.label,
         Some(builtins::COMMUNICATIONS_CONTENT.to_ref())
@@ -147,7 +147,7 @@ async fn a_kept_comment_is_a_labelled_comment_segment_and_visible_text_is_not() 
         .iter()
         .find(|chunk| chunk.data.as_str() == "Hi")
         .expect("the text");
-    assert_eq!((text.class, text.label.clone()), (None, None));
+    assert_eq!((text.kind, text.label.clone()), (None, None));
 }
 
 /// A comment redacted whole goes with its delimiters, and the output is
@@ -155,7 +155,7 @@ async fn a_kept_comment_is_a_labelled_comment_segment_and_visible_text_is_not() 
 #[tokio::test]
 async fn a_comment_removed_whole_goes_whole() {
     let raw = "<html><body><!-- ask Jane --><p>Hi</p></body></html>";
-    let mut doc = load_keeping(&format(), raw, ContentClass::Comment).await;
+    let mut doc = load_keeping(&format(), raw, ContentKind::Comment).await;
     remove(&mut body(&mut doc), " ask Jane ").await;
     let out = encoded(&doc);
     assert_eq!(out, "<html><body><p>Hi</p></body></html>");
@@ -168,11 +168,11 @@ async fn a_comment_removed_whole_goes_whole() {
 #[tokio::test]
 async fn a_comment_between_the_halves_of_a_reference_goes_whole() {
     let raw = "<p>a&amp<!-- x -->;b</p>";
-    let mut doc = load_keeping(&format(), raw, ContentClass::Comment).await;
+    let mut doc = load_keeping(&format(), raw, ContentKind::Comment).await;
     remove(&mut body(&mut doc), " x ").await;
     assert_eq!(encoded(&doc), "<p>a&amp;;b</p>");
     let raw = "<p>a&<!--x--><!--y-->amp;b</p>";
-    let mut doc = load_keeping(&format(), raw, ContentClass::Comment).await;
+    let mut doc = load_keeping(&format(), raw, ContentKind::Comment).await;
     remove(&mut body(&mut doc), "x").await;
     remove(&mut body(&mut doc), "y").await;
     assert_eq!(encoded(&doc), "<p>a&amp;amp;b</p>");
@@ -182,7 +182,7 @@ async fn a_comment_between_the_halves_of_a_reference_goes_whole() {
 #[tokio::test]
 async fn an_empty_comment_round_trips() {
     let raw = "<p>a<!---->b</p>";
-    let doc = load_keeping(&format(), raw, ContentClass::Comment).await;
+    let doc = load_keeping(&format(), raw, ContentKind::Comment).await;
     assert_eq!(encoded(&doc), raw);
 }
 
@@ -190,7 +190,7 @@ async fn an_empty_comment_round_trips() {
 async fn meta_fields_go_and_are_recorded_unless_kept() {
     let raw = r#"<html><head><meta charset="utf-8"><meta name="author" content="Jane Roe"></head><body><p>Hi</p></body></html>"#;
     let mut doc = load(raw).await;
-    assert_eq!(stripped(doc.stripped()), [(ContentClass::Properties, 1)]);
+    assert_eq!(stripped(doc.stripped()), [(ContentKind::Properties, 1)]);
     assert!(doc.stream_mut::<Text>("properties").is_none());
     assert_eq!(
         encoded(&doc),
@@ -201,10 +201,10 @@ async fn meta_fields_go_and_are_recorded_unless_kept() {
 #[tokio::test]
 async fn kept_meta_fields_are_a_property_stream_and_the_viewport_is_not() {
     let raw = r#"<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="Author" content="Jane Roe"><meta name="theme-color" content="red"><meta name="keywords" content="a"><meta name="keywords" content="b"></head><body><p>Hi</p></body></html>"#;
-    let mut doc = load_keeping(&format(), raw, ContentClass::Properties).await;
+    let mut doc = load_keeping(&format(), raw, ContentKind::Properties).await;
     assert!(stripped(doc.stripped()).is_empty());
     let stream = properties(&mut doc);
-    assert_eq!(stream.class(), ContentClass::Properties);
+    assert_eq!(stream.kind(), ContentKind::Properties);
     let fields: Vec<_> = stream
         .chunks()
         .unwrap()
@@ -214,7 +214,7 @@ async fn kept_meta_fields_are_a_property_stream_and_the_viewport_is_not() {
                 chunk.id.as_deref().map(str::to_owned),
                 chunk.data.as_str().to_owned(),
                 chunk.label,
-                chunk.class,
+                chunk.kind,
             )
         })
         .collect();
@@ -247,7 +247,7 @@ async fn a_repeated_meta_name_is_numbered_past_a_field_named_so() {
         r#"<head><meta name="keywords" content="a"><meta name="keywords#2" content="b">"#,
         r#"<meta name="keywords" content="c"></head>"#,
     );
-    let mut doc = load_keeping(&format(), raw, ContentClass::Properties).await;
+    let mut doc = load_keeping(&format(), raw, ContentKind::Properties).await;
     let ids = |doc: &mut Document| -> Vec<String> {
         properties(doc)
             .chunks()
@@ -257,7 +257,7 @@ async fn a_repeated_meta_name_is_numbered_past_a_field_named_so() {
             .collect()
     };
     assert_eq!(ids(&mut doc), ["keywords", "keywords#2", "keywords#3"]);
-    let policy = HiddenContentPolicy::scanning([ContentClass::Properties]);
+    let policy = HiddenContentPolicy::scanning([ContentKind::Properties]);
     segment_ids(&format(), ContentData::from_text(raw), &policy)
         .await
         .unwrap();
@@ -266,7 +266,7 @@ async fn a_repeated_meta_name_is_numbered_past_a_field_named_so() {
 #[tokio::test]
 async fn a_meta_name_is_read_as_a_browser_reads_it() {
     let raw = r#"<html><head><meta name="view&#112;ort" content="width=device-width"><meta name="&#97;uthor" content="Jane Roe"></head><body><p>Hi</p></body></html>"#;
-    let mut doc = load_keeping(&format(), raw, ContentClass::Properties).await;
+    let mut doc = load_keeping(&format(), raw, ContentKind::Properties).await;
     let chunks = properties(&mut doc).chunks().unwrap();
     assert_eq!(chunks.len(), 1, "{chunks:?}");
     assert_eq!(chunks[0].id.as_deref(), Some("author"));
@@ -279,14 +279,14 @@ async fn a_meta_name_is_read_as_a_browser_reads_it() {
 #[tokio::test]
 async fn a_property_removed_whole_takes_its_tag() {
     let raw = r#"<head><meta name="author" content="Jane Roe"><meta name="description" content="Plan"></head>"#;
-    let mut doc = load_keeping(&format(), raw, ContentClass::Properties).await;
+    let mut doc = load_keeping(&format(), raw, ContentKind::Properties).await;
     remove(&mut properties(&mut doc), "Jane Roe").await;
     let out = encoded(&doc);
     assert_eq!(
         out,
         r#"<head><meta name="description" content="Plan"></head>"#
     );
-    let mut again = load_keeping(&format(), &out, ContentClass::Properties).await;
+    let mut again = load_keeping(&format(), &out, ContentKind::Properties).await;
     let ids: Vec<_> = properties(&mut again)
         .chunks()
         .unwrap()
@@ -297,7 +297,7 @@ async fn a_property_removed_whole_takes_its_tag() {
 }
 
 #[tokio::test]
-async fn alternative_text_and_form_values_are_segments_of_their_class() {
+async fn alternative_text_and_form_values_are_segments_of_their_kind() {
     let raw = concat!(
         r#"<p>Hi</p><img alt="Jane at the lake"><button aria-label="Close">x</button>"#,
         r#"<input value="jane@example.com"><textarea>Notes on Jane</textarea>"#,
@@ -305,9 +305,9 @@ async fn alternative_text_and_form_values_are_segments_of_their_class() {
     );
     let mut doc = load(raw).await;
     assert!(stripped(doc.stripped()).is_empty());
-    let alt = Some(ContentClass::AltText);
-    let field = Some(ContentClass::FormField);
-    assert_classes(
+    let alt = Some(ContentKind::AltText);
+    let field = Some(ContentKind::FormField);
+    assert_kinds(
         &mut doc,
         &[
             ("Hi", None),
@@ -327,10 +327,10 @@ async fn alternative_text_and_form_values_are_segments_of_their_class() {
 async fn text_after_a_void_form_control_is_the_body() {
     let raw = r#"<p><input value="x"> Call Jane Roe</p>"#;
     let mut doc = load(raw).await;
-    assert_classes(
+    assert_kinds(
         &mut doc,
         &[
-            ("x", Some(ContentClass::FormField)),
+            ("x", Some(ContentKind::FormField)),
             (" Call Jane Roe", None),
         ],
     );
@@ -345,13 +345,13 @@ async fn a_button_input_value_is_the_body() {
         r#"<input type="text" value="Jane">"#,
     );
     let mut doc = load(raw).await;
-    assert_classes(
+    assert_kinds(
         &mut doc,
         &[
             ("Send", None),
             ("Clear", None),
             ("Go", None),
-            ("Jane", Some(ContentClass::FormField)),
+            ("Jane", Some(ContentKind::FormField)),
         ],
     );
 }
@@ -361,9 +361,9 @@ async fn a_button_input_value_is_the_body() {
 #[tokio::test]
 async fn an_input_type_is_its_first() {
     let raw = r#"<input type type="submit" value="Jane">"#;
-    let mut doc = load_keeping(&format(), raw, ContentClass::Undisplayed).await;
-    assert_eq!(stripped(doc.stripped()), [(ContentClass::Undisplayed, 1)]);
-    assert_classes(&mut doc, &[("Jane", Some(ContentClass::FormField))]);
+    let mut doc = load_keeping(&format(), raw, ContentKind::Undisplayed).await;
+    assert_eq!(stripped(doc.stripped()), [(ContentKind::Undisplayed, 1)]);
+    assert_kinds(&mut doc, &[("Jane", Some(ContentKind::FormField))]);
     assert_eq!(encoded(&doc), r#"<input type="" value="Jane">"#);
 }
 
@@ -372,10 +372,10 @@ async fn an_input_type_is_its_first() {
 #[tokio::test]
 async fn a_hidden_input_value_is_edited_and_its_type_stays() {
     let raw = r#"<p>Hi</p><input type="hidden" value="4111 1111">"#;
-    let mut doc = load_keeping(&format(), raw, ContentClass::Undisplayed).await;
-    assert_classes(
+    let mut doc = load_keeping(&format(), raw, ContentKind::Undisplayed).await;
+    assert_kinds(
         &mut doc,
-        &[("Hi", None), ("4111 1111", Some(ContentClass::Undisplayed))],
+        &[("Hi", None), ("4111 1111", Some(ContentKind::Undisplayed))],
     );
     replace(
         &mut body(&mut doc),
@@ -394,12 +394,12 @@ async fn a_hidden_input_value_is_edited_and_its_type_stays() {
 #[tokio::test]
 async fn whitespace_after_hidden_text_is_the_body() {
     let raw = "<p>Hi<span hidden>Jane</span> <b>Roe</b></p>";
-    let mut doc = load_keeping(&format(), raw, ContentClass::Undisplayed).await;
-    assert_classes(
+    let mut doc = load_keeping(&format(), raw, ContentKind::Undisplayed).await;
+    assert_kinds(
         &mut doc,
         &[
             ("Hi", None),
-            ("Jane", Some(ContentClass::Undisplayed)),
+            ("Jane", Some(ContentKind::Undisplayed)),
             (" Roe", None),
         ],
     );
@@ -409,23 +409,23 @@ async fn whitespace_after_hidden_text_is_the_body() {
 async fn undisplayed_content_goes_and_is_recorded_unless_kept() {
     let raw = r#"<p>Hi<span hidden>Jane</span></p><input type="hidden" value="4111"><p title="a" title="Roe">x</p>"#;
     let doc = load(raw).await;
-    assert_eq!(stripped(doc.stripped()), [(ContentClass::Undisplayed, 3)]);
+    assert_eq!(stripped(doc.stripped()), [(ContentKind::Undisplayed, 3)]);
     assert_eq!(encoded(&doc), r#"<p>Hi</p><p title="a">x</p>"#);
 }
 
 #[tokio::test]
-async fn kept_undisplayed_content_is_a_segment_of_its_class() {
+async fn kept_undisplayed_content_is_a_segment_of_its_kind() {
     let raw = concat!(
         r#"<p>Hi <span hidden>Jane <b>Roe</b></span> there</p>"#,
         r#"<input type="hidden" value="4111"><p title="a" title="Roe">x</p>"#,
         r#"<template><p>Draft</p></template><dialog><p>closed</p></dialog>"#,
         r#"<svg><g display="none"><text>gone</text></g></svg><p>After</p>"#,
     );
-    let mut doc = load_keeping(&format(), raw, ContentClass::Undisplayed).await;
+    let mut doc = load_keeping(&format(), raw, ContentKind::Undisplayed).await;
     // A repeated attribute a browser ignores goes, whatever the policy.
-    assert_eq!(stripped(doc.stripped()), [(ContentClass::Undisplayed, 1)]);
-    let hidden = Some(ContentClass::Undisplayed);
-    assert_classes(
+    assert_eq!(stripped(doc.stripped()), [(ContentKind::Undisplayed, 1)]);
+    let hidden = Some(ContentKind::Undisplayed);
+    assert_kinds(
         &mut doc,
         &[
             ("Hi ", None),
@@ -528,7 +528,7 @@ async fn text_in_one_passage_gets_no_sibling_hint() {
     assert!(!hints.iter().any(|hint| hint == "on file"), "{hints:?}");
 }
 
-/// Every class the format declares is one a document can show.
+/// Every kind the format declares is one a document can show.
 #[tokio::test]
 async fn html_surfaces_what_it_declares() {
     let raw = concat!(
@@ -548,19 +548,19 @@ async fn what_html_reads_as_a_comment_is_a_comment() {
     ] {
         assert!(check::<Html>(raw, &keep_undisplayed()).is_err(), "{raw}");
         assert_eq!(rebuilt_under::<Html>(raw, &keep_comments()), kept);
-        let mut doc = load_keeping(&format(), raw, ContentClass::Undisplayed).await;
+        let mut doc = load_keeping(&format(), raw, ContentKind::Undisplayed).await;
         assert_eq!(
             stripped(doc.stripped()),
-            [(ContentClass::Comment, 1)],
+            [(ContentKind::Comment, 1)],
             "{raw}"
         );
-        assert_classes(&mut doc, &[("a", None)]);
+        assert_kinds(&mut doc, &[("a", None)]);
         assert_eq!(encoded(&doc), "<p>a</p>");
     }
-    let mut doc = load_keeping(&format(), "<p>a</p><![CDATA[Jane]]>", ContentClass::Comment).await;
-    assert_classes(
+    let mut doc = load_keeping(&format(), "<p>a</p><![CDATA[Jane]]>", ContentKind::Comment).await;
+    assert_kinds(
         &mut doc,
-        &[("a", None), ("[CDATA[Jane]]", Some(ContentClass::Comment))],
+        &[("a", None), ("[CDATA[Jane]]", Some(ContentKind::Comment))],
     );
     let raw = "<!DOCTYPE html><?xml version=\"1.0\"?><p><!-- note --><![CDATA[Jane]]><?pi x?></p>";
     assert_eq!(
@@ -578,11 +578,11 @@ async fn what_html_reads_as_a_comment_is_a_comment() {
 async fn an_image_input_value_is_a_form_field() {
     let raw = r#"<input type="image" alt="Map" value="Jane">"#;
     let mut doc = load(raw).await;
-    assert_classes(
+    assert_kinds(
         &mut doc,
         &[
-            ("Map", Some(ContentClass::AltText)),
-            ("Jane", Some(ContentClass::FormField)),
+            ("Map", Some(ContentKind::AltText)),
+            ("Jane", Some(ContentKind::FormField)),
         ],
     );
     assert_eq!(encoded(&doc), raw);

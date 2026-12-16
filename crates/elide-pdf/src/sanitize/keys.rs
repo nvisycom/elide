@@ -88,7 +88,7 @@ pub(super) enum Kind {
     /// An output intent: the colour target the document is made for.
     OutputIntent,
     /// A dictionary whose every value is of the kind given: a CIDFont's
-    /// per-class font descriptors, DeviceN colorants, mixing solidities and dot
+    /// per-kind font descriptors, DeviceN colorants, mixing solidities and dot
     /// gains.
     Map(&'static Self),
 }

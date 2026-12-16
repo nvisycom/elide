@@ -14,7 +14,7 @@ use elide_codec::content::{Charset, ContentData};
 use elide_codec::extract::{self, ExtractStream, ReadFrom, Splice};
 use elide_codec::{Decoded, DocumentLoader, EncodeContext, LocalId, Native, StreamMut};
 use elide_core::Result;
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 use elide_core::modality::text::Text;
 
 use super::address::{MarkupAddresser, MarkupItem, MarkupSpan};
@@ -126,7 +126,7 @@ impl<D: Dialect> DocumentLoader for Loader<D> {
             ExtractStream::new(D::FORMAT_ID, items, ReadFrom::new(MarkupAddresser, offsets))
         };
         let properties = (!properties.is_empty())
-            .then(|| stream(properties, offsets.clone()).with_class(ContentClass::Properties));
+            .then(|| stream(properties, offsets.clone()).with_kind(ContentKind::Properties));
         let native = Document::<D> {
             body: stream(body, offsets),
             properties,

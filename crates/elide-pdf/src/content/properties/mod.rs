@@ -12,13 +12,13 @@
 //! the packet's value (and the array or structure it leaves empty).
 //!
 //! The rebuild copies what is a property, and what is structure
-//! ([`xmp_class`]), and leaves the rest behind.
+//! ([`xmp_kind`]), and leaves the rest behind.
 
 mod redact;
 pub(crate) mod xmp;
 
 use elide_core::Result;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::entity::LabelRef;
 use elide_core::entity::builtins::{COMMUNICATIONS_CONTENT, DATE_TIME, PERSON_NAME, PRODUCT};
 use lopdf::{Stream, dictionary};
@@ -147,15 +147,15 @@ pub(crate) fn xmp_label(name: &Name) -> Option<LabelRef> {
 /// (`xmpMM:DerivedFrom`, `xmpMM:Ingredients`, `xmpMM:ManagedFrom`,
 /// `xmpMM:RenditionOf`, the references of `xmpMM:Manifest`), each a resource
 /// reference whose ids and paths are named here by their fields.
-pub(crate) fn xmp_class(leaf: &Leaf<'_>, value: &str) -> Option<ContentClass> {
+pub(crate) fn xmp_kind(leaf: &Leaf<'_>, value: &str) -> Option<ContentKind> {
     if declares_conformance(leaf, value) {
         return None;
     }
     if leaf.top.is(XMP, "Thumbnails") {
-        return Some(ContentClass::Thumbnail);
+        return Some(ContentKind::Thumbnail);
     }
     if leaf.top.is(PHOTOSHOP, "DocumentAncestors") {
-        return Some(ContentClass::Identifier);
+        return Some(ContentKind::Identifier);
     }
     Some(match (leaf.name.ns.as_str(), leaf.name.local.as_str()) {
         (XMP_MM, "DocumentID" | "InstanceID" | "OriginalDocumentID")
@@ -164,15 +164,15 @@ pub(crate) fn xmp_class(leaf: &Leaf<'_>, value: &str) -> Option<ContentClass> {
         | (ST_JOB, "id")
         | (DC, "identifier")
         | (XMP, "Identifier")
-        | (PHOTOSHOP, "TransmissionReference") => ContentClass::Identifier,
-        (PDFX, local) if local.ends_with("ID") => ContentClass::Identifier,
+        | (PHOTOSHOP, "TransmissionReference") => ContentKind::Identifier,
+        (PDFX, local) if local.ends_with("ID") => ContentKind::Identifier,
         (ST_REF, "filePath" | "lastURL" | "manageTo" | "manageUI" | "alternatePaths")
         | (XMP_MM, "LastURL" | "ManageTo" | "ManageUI")
         | (XMP, "BaseURL")
         | (XMP_RIGHTS, "WebStatement" | "Certificate")
         | (ST_JOB, "url")
         | (XMP_DM, "path") => locator(value),
-        _ => ContentClass::Properties,
+        _ => ContentKind::Properties,
     })
 }
 
@@ -211,7 +211,7 @@ fn declares_conformance(leaf: &Leaf<'_>, value: &str) -> bool {
 
 /// What a place `value` names is: a link when it is a URL of a scheme other
 /// than `file`, or else a path.
-fn locator(value: &str) -> ContentClass {
+fn locator(value: &str) -> ContentKind {
     let scheme = value.split_once(':').map(|(scheme, _)| scheme);
     let url = scheme.is_some_and(|scheme| {
         // One letter is a drive, not a scheme.
@@ -223,8 +223,8 @@ fn locator(value: &str) -> ContentClass {
             && !scheme.eq_ignore_ascii_case("file")
     });
     if url {
-        ContentClass::Link
+        ContentKind::Link
     } else {
-        ContentClass::FilePath
+        ContentKind::FilePath
     }
 }

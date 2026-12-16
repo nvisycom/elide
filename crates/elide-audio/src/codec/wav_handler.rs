@@ -14,7 +14,7 @@ impl_audio_handler! {
 #[cfg(test)]
 mod tests {
     use elide_codec::conformance;
-    use elide_core::content::{ContentClass, HiddenContentPolicy};
+    use elide_core::content::{ContentKind, HiddenContentPolicy};
     use elide_core::entity::{LabelRef, builtins};
     use elide_core::modality::ChunkReader as _;
     use elide_core::modality::text::TextReplacement;
@@ -57,7 +57,7 @@ mod tests {
         )
         .await
         .expect("decode");
-        assert_eq!(stripped(&doc), [(ContentClass::Properties, 1)]);
+        assert_eq!(stripped(&doc), [(ContentKind::Properties, 1)]);
         assert!(tags(&mut doc).is_none());
         let out = doc.encode().expect("encode");
         assert!(!contains(out.as_bytes(), b"Jane R"));
@@ -71,7 +71,7 @@ mod tests {
         assert!(stripped(&doc).is_empty());
         let person = Some(LabelRef::from(&*builtins::PERSON_NAME));
         let expected = (
-            ContentClass::Properties,
+            ContentKind::Properties,
             vec![("IART".to_owned(), person, "Jane R".to_owned())],
         );
         assert_eq!(tags(&mut doc), Some(expected.clone()));
@@ -121,10 +121,7 @@ mod tests {
         let mut doc = decode(&format(), bytes, &keep()).await.expect("decode");
         assert_eq!(
             stripped(&doc),
-            [
-                (ContentClass::Properties, 1),
-                (ContentClass::PriorVersion, 1)
-            ]
+            [(ContentKind::Properties, 1), (ContentKind::PriorVersion, 1)]
         );
         assert_eq!(tags(&mut doc).expect("tags").1.len(), 1);
         let out = doc.encode().expect("encode");

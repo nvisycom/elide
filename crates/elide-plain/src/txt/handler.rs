@@ -249,7 +249,7 @@ fn paragraph_blocks(text: &str) -> Vec<Range<usize>> {
 mod tests {
     use elide_codec::content::Charset;
     use elide_core::ErrorKind;
-    use elide_core::content::{ContentClass, ContentDisposition, HiddenContentPolicy};
+    use elide_core::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
     use elide_core::modality::text::{SourceRef, TextReplacement};
     use elide_core::primitive::Color;
 
@@ -594,9 +594,9 @@ mod tests {
     #[tokio::test]
     async fn control_sequences_are_stripped_whatever_the_policy() -> Result<()> {
         let policy = HiddenContentPolicy::default()
-            .with_class(ContentClass::Undisplayed, ContentDisposition::Scan);
+            .with_kind(ContentKind::Undisplayed, ContentDisposition::Scan);
         let format = format();
-        assert!(!format.resolve(&policy).keeps(ContentClass::Undisplayed));
+        assert!(!format.resolve(&policy).keeps(ContentKind::Undisplayed));
 
         let doc = format
             .decode(ContentData::from_text("Ja\u{1b}[31mne\u{1b}[m"), &policy)
@@ -604,9 +604,9 @@ mod tests {
         let stripped: Vec<_> = doc
             .stripped()
             .iter()
-            .map(|entry| (entry.class, entry.count))
+            .map(|entry| (entry.kind, entry.count))
             .collect();
-        assert_eq!(stripped, [(ContentClass::Undisplayed, 2)]);
+        assert_eq!(stripped, [(ContentKind::Undisplayed, 2)]);
         assert_eq!(doc.encode()?.as_bytes(), b"Jane");
         Ok(())
     }

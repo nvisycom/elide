@@ -8,10 +8,7 @@
 use std::ops::Range;
 
 use elide::codec::CharsetSource as RustCharsetSource;
-use elide::content::{
-    ContentCategory as RustContentCategory, ContentClass as RustContentClass,
-    StrippedBy as RustStrippedBy,
-};
+use elide::content::{ContentKind as RustContentKind, StrippedBy as RustStrippedBy};
 use elide::primitive::UnitBoundingBox;
 use elide::redaction::LeakProfile as RustLeakProfile;
 use serde::Serialize;
@@ -290,34 +287,9 @@ macro_rules! mirror {
 }
 
 mirror! {
-    /// The group a class of content belongs to, like `collaboration` for a
-    /// comment.
-    ContentCategory from RustContentCategory {
-        /// Content a reader perceives.
-        Visible,
-        /// Descriptive data about the document.
-        Metadata,
-        /// Comments, revisions, and annotations.
-        Collaboration,
-        /// Content the file carries that is not part of what a reader sees.
-        Remnant,
-        /// Rendered previews.
-        Preview,
-        /// References to resources outside the document.
-        Reference,
-        /// Content that runs: scripts, macros, actions, controls, add-ins.
-        Active,
-        /// Traces of the document's origin.
-        Trace,
-        /// Embedded files no format reads.
-        Embedded,
-    }
-}
-
-mirror! {
     /// What a piece of content is, like a `comment` or the document's
     /// `properties`.
-    ContentClass from RustContentClass {
+    ContentKind from RustContentKind {
         /// The document's main content.
         Body,
         /// A fillable field and its value.
@@ -388,18 +360,15 @@ mirror! {
 /// Content the run stripped: where, what, how many items, and why.
 ///
 /// It mirrors the toolkit's `StrippedItem`: the part it came from (its path,
-/// one segment per container level), the class and its category, how many
-/// items, and why.
+/// one segment per container level), the kind, how many items, and why.
 #[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct Stripped {
     /// The path of the part it was stripped from, outermost segment first:
     /// empty for the document's own content.
     pub part: Vec<String>,
-    /// The category of the class.
-    pub category: ContentCategory,
-    /// The class of what was stripped.
-    pub class: ContentClass,
+    /// The kind of what was stripped.
+    pub kind: ContentKind,
     /// How many items were stripped.
     pub count: usize,
     /// Who stripped it.

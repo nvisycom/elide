@@ -8,7 +8,7 @@ use elide_codec::extract::OffsetMap;
 use elide_codec::{Decoded, Encode, Stream, StrippedContent};
 #[cfg(any(feature = "txt", feature = "json"))]
 use elide_core::Result;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::modality::Modality;
 
 /// `handler`'s content as its leaf document encodes it, in UTF-8.
@@ -55,7 +55,7 @@ impl ReadText {
 /// [`Undisplayed`] content.
 ///
 /// [`control`]: crate::control
-/// [`Undisplayed`]: ContentClass::Undisplayed
+/// [`Undisplayed`]: ContentKind::Undisplayed
 #[derive(Debug)]
 pub(crate) struct Loaded<H> {
     /// The handler over what stayed.
@@ -71,7 +71,7 @@ impl<H> Loaded<H> {
     /// of control sequences.
     pub(crate) fn new(handler: H, removed: usize, charset: Charset) -> Self {
         let mut stripped = StrippedContent::new();
-        stripped.record(ContentClass::Undisplayed, None, removed);
+        stripped.record(ContentKind::Undisplayed, None, removed);
         Self {
             handler,
             stripped,
@@ -98,7 +98,7 @@ impl<H> Loaded<H> {
 /// is unconditional, as its effective policy always says.
 ///
 /// [`DocumentLoader`]: elide_codec::DocumentLoader
-/// [`Undisplayed`]: ContentClass::Undisplayed
+/// [`Undisplayed`]: ContentKind::Undisplayed
 macro_rules! decode_loaded {
     ($loader:ty) => {
         impl elide_codec::DocumentLoader for $loader {

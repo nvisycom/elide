@@ -15,11 +15,11 @@
 //!    annotations) makes its subtree undisplayed. The allowlists ([`allow`],
 //!    [`meta`], [`url`]) decide the rest: active content goes, comments are
 //!    comment content, `<meta>` fields are properties, each kept or stripped by
-//!    the effective policy and recorded by class.
+//!    the effective policy and recorded by kind.
 //! 3. **Write canonically** ([`write`]): explicit end tags, attributes once
 //!    and double-quoted, one escape for text and values, a `<style>` body raw.
 //!    Each surfaced text, value, comment and `<meta>` field is recorded with
-//!    its output range and class as it is written. Visibility controls
+//!    its output range and kind as it is written. Visibility controls
 //!    (`hidden`, an input's `type`, SVG `display` and `visibility`, `style`)
 //!    are structure, never segments.
 //! 4. **Check the fixed point.** The output is parsed, sanitized and written

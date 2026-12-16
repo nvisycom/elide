@@ -5,7 +5,7 @@
 use bytes::Bytes;
 use elide_codec::mocks::{MOCK_EXT, MockPart, encode_mock, mock_format};
 use elide_core::Result;
-use elide_core::content::{ContentClass, HiddenContentPolicy, StrippedBy};
+use elide_core::content::{ContentKind, HiddenContentPolicy, StrippedBy};
 use elide_engine::report::Report;
 use elide_engine::{Orchestrator, PartId};
 use elide_format::FormatRegistry;
@@ -33,13 +33,13 @@ async fn an_unreadable_embedding_is_reported_before_it_is_removed() -> Result<()
         .await?;
 
     let analyzed = orchestrator.analyze(&mut document).await?;
-    let reported: Vec<(ContentClass, StrippedBy)> = analyzed
+    let reported: Vec<(ContentKind, StrippedBy)> = analyzed
         .report
         .parts()
         .stripped_from(&unreadable)
-        .map(|item| (item.class, item.stripped_by))
+        .map(|item| (item.kind, item.stripped_by))
         .collect();
-    assert_eq!(reported, [(ContentClass::Unreadable, StrippedBy::Policy)]);
+    assert_eq!(reported, [(ContentKind::Unreadable, StrippedBy::Policy)]);
 
     // A report built by hand carries no stripped section; applying records it.
     let report = Report::new(document.source());

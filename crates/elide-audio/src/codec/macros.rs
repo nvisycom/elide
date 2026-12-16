@@ -29,7 +29,7 @@ macro_rules! impl_audio_handler {
         ///
         /// [`Format`]: elide_codec::Format
         /// [`Document`]: elide_codec::Document
-        /// [`Properties`]: elide_core::content::ContentClass::Properties
+        /// [`Properties`]: elide_core::content::ContentKind::Properties
         pub fn format() -> ::elide_codec::Format {
             ::elide_codec::Format::with_document_loader(
                 FORMAT_ID.clone(),
@@ -37,7 +37,7 @@ macro_rules! impl_audio_handler {
             )
             .with_extensions([$($ext),*])
             .with_content_types([$($mime),*])
-            .with_surfaces([::elide_core::content::ContentClass::Properties])
+            .with_surfaces([::elide_core::content::ContentKind::Properties])
         }
     };
 }

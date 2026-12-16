@@ -3,14 +3,14 @@
 Files carry data beside their content: a photo's GPS position, camera serial
 number, and capture time in EXIF; a document's author, last editor, and
 company in its properties; a PDF's producer and edit history in its XMP; a
-song's artist in its ID3 tags. These are a file's `properties`, one class of
-the `metadata` category. By default every codec removes them when the file is
-decoded (see [Hidden content](hidden-content.md)), keeping only the structure
-a viewer needs to render the file, such as an image's orientation.
+song's artist in its ID3 tags. These are a file's `properties`, a hidden
+kind. By default every codec removes them when the file is decoded (see
+[Hidden content](hidden-content.md)), keeping only the structure a viewer needs
+to render the file, such as an image's orientation.
 
 To keep the fields that are safe and redact only the ones the request asks
-for, decode under a policy that scans metadata. Each format then surfaces its
-properties as a `Text` stream of class `properties`, one segment per field,
+for, decode under a policy that scans properties. Each format then surfaces its
+properties as a `Text` stream of kind `properties`, one segment per field,
 named by the field's key (`dc:creator`, `GPSLatitude`, `Info/Author`, `TPE1`,
 an HTML `<meta>` name) and labelled with what it holds. They are redacted like
 content, with the same label catalog and the same audit trail. Nothing needs
@@ -25,7 +25,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 
     let registry = FormatRegistry::with_builtin();
     let policy = HiddenContentPolicy::default()
-        .with_category(ContentCategory::Metadata, ContentDisposition::Scan);
+        .with_kind(ContentKind::Properties, ContentDisposition::Scan);
     let mut document = registry.decode(bytes, "jpg", &policy).await?;
 
     let orchestrator = Orchestrator::new()
@@ -98,7 +98,7 @@ without widening the catalog, flag properties:
 use elide::prelude::*;
 
 let policy = HiddenContentPolicy::default()
-    .with_class(ContentClass::Properties, ContentDisposition::Flag);
+    .with_kind(ContentKind::Properties, ContentDisposition::Flag);
 ```
 
 Each field is then an entity whatever the catalog declares, labelled by what
@@ -110,7 +110,7 @@ treated otherwise; a rule with `Keep` leaves a field as it is.
 
 A redacted field is erased by default. To overwrite it instead, set a text
 anonymizer; the operators that work on text, such as `Replace` and `Mask`,
-work on a field's value. A rule can reach a field by its label, its class, or
+work on a field's value. A rule can reach a field by its label, its kind, or
 its key, which the field's flagged audit entry carries:
 
 ```rust,no_run

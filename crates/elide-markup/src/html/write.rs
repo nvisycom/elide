@@ -3,12 +3,12 @@
 //! One walk decides each node from what is inherited down the tree (whether it
 //! is displayed, whether its text is read) and the allowlist, writes what is
 //! kept, and records each text, attribute value, comment, and `<meta>` field
-//! written, with its class and where it was read from.
+//! written, with its kind and where it was read from.
 
 use std::ops::Range;
 
 use elide_codec::content::Charset;
-use elide_core::content::{ContentClass, EffectiveContentPolicy};
+use elide_core::content::{ContentKind, EffectiveContentPolicy};
 use elide_core::{Error, Result};
 use html5ever::{LocalName, local_name};
 
@@ -60,8 +60,8 @@ struct Inherited {
 
 /// What a node is written as.
 enum Decision<'a> {
-    /// Left out, recorded as content of a class.
-    Skip(Option<ContentClass>),
+    /// Left out, recorded as content of a kind.
+    Skip(Option<ContentKind>),
     Doctype(&'a Doctype),
     Comment(&'a str),
     Text(&'a Text),
@@ -86,8 +86,8 @@ enum Value {
     Bare,
     /// With its value, which is no item.
     Plain,
-    /// With its value, an item of its class when it is not the body.
-    Item(Option<ContentClass>),
+    /// With its value, an item of its kind when it is not the body.
+    Item(Option<ContentKind>),
     /// With its value, the field of the document's properties it is.
     Field(PropertyField),
 }
@@ -97,11 +97,11 @@ enum Value {
 enum Content {
     /// As it is, never an item: an HTML style sheet.
     Raw,
-    /// Escaped, an item of `class` when it is not the body, unless `unread`,
+    /// Escaped, an item of `kind` when it is not the body, unless `unread`,
     /// and a line feed a browser drops after the start tag written before it
     /// first when `leading_lf`.
     Escaped {
-        class: Option<ContentClass>,
+        kind: Option<ContentKind>,
         unread: bool,
         leading_lf: bool,
     },
@@ -144,7 +144,7 @@ impl<'a> Writer<'a> {
             next: self.dom.first_child(DOCUMENT),
             inherited: Inherited::default(),
             content: Content::Escaped {
-                class: None,
+                kind: None,
                 unread: false,
                 leading_lf: false,
             },
@@ -173,9 +173,9 @@ impl<'a> Writer<'a> {
                 *leading_lf = false;
             }
             match decision {
-                Decision::Skip(class) => {
-                    if let Some(class) = class {
-                        self.out.record(class);
+                Decision::Skip(kind) => {
+                    if let Some(kind) = kind {
+                        self.out.record(kind);
                     }
                 }
                 Decision::Doctype(doctype) => self.doctype(doctype)?,
@@ -210,10 +210,10 @@ impl<'a> Writer<'a> {
             // A conditional comment is markup an old browser runs, whatever the
             // policy does with comments.
             Data::Comment(text) if is_conditional(text) => {
-                Decision::Skip(Some(ContentClass::Script))
+                Decision::Skip(Some(ContentKind::Script))
             }
-            Data::Comment(_) if !self.policy.keeps(ContentClass::Comment) => {
-                Decision::Skip(Some(ContentClass::Comment))
+            Data::Comment(_) if !self.policy.keeps(ContentKind::Comment) => {
+                Decision::Skip(Some(ContentKind::Comment))
             }
             Data::Comment(text) => Decision::Comment(text),
             Data::Element(element) => self.decide_element(id, element, inherited),
@@ -228,20 +228,20 @@ impl<'a> Writer<'a> {
         inherited: Inherited,
     ) -> Decision<'a> {
         let Some(tag) = Tag::of(element) else {
-            return Decision::Skip(Some(ContentClass::ApplicationData));
+            return Decision::Skip(Some(ContentKind::ApplicationData));
         };
         let visibility = allow::visibility(&tag);
         if !visibility.kept(self.policy) {
-            return Decision::Skip(Some(ContentClass::Undisplayed));
+            return Decision::Skip(Some(ContentKind::Undisplayed));
         }
         let field = match allow::element(&tag, self.policy) {
-            Verdict::Drop(class) => return Decision::Skip(Some(class)),
+            Verdict::Drop(kind) => return Decision::Skip(Some(kind)),
             Verdict::Keep(field) => field,
         };
         // A style sheet that loads from a server goes whole.
         let style = element.name.local == local_name!("style");
         if style && css_loads_remote(&self.text_content(id)) {
-            return Decision::Skip(Some(ContentClass::Link));
+            return Decision::Skip(Some(ContentKind::Link));
         }
         Decision::Element(Kept {
             tag,
@@ -359,7 +359,7 @@ impl<'a> Writer<'a> {
     /// Write the text node `node` as `content` says.
     fn text(&mut self, node: &Text, content: Content) -> Result<()> {
         let Content::Escaped {
-            class,
+            kind,
             unread,
             leading_lf,
         } = content
@@ -391,7 +391,7 @@ impl<'a> Writer<'a> {
         if !unread {
             self.out.mark(Markup::Text {
                 range: start..self.out.text.len(),
-                class,
+                kind,
             });
         }
         Ok(())
@@ -410,7 +410,7 @@ impl<'a> Writer<'a> {
         let element = tag.element;
         let local = &element.name.local;
         if element.repeats {
-            self.out.record(ContentClass::Undisplayed);
+            self.out.record(ContentKind::Undisplayed);
         }
         let html = tag.space == Space::Html;
         let omitted = html
@@ -438,8 +438,8 @@ impl<'a> Writer<'a> {
         if void || self_closing {
             // What an element written empty holds is all left out.
             for child in self.dom.siblings(children) {
-                if let Decision::Skip(Some(class)) = self.decide(child, inside) {
-                    self.out.record(class);
+                if let Decision::Skip(Some(kind)) = self.decide(child, inside) {
+                    self.out.record(kind);
                 }
             }
             return Ok(None);
@@ -450,10 +450,10 @@ impl<'a> Writer<'a> {
             let form_field =
                 html && matches!(*local, local_name!("option") | local_name!("textarea"));
             Content::Escaped {
-                class: if inside.hidden {
-                    Some(ContentClass::Undisplayed)
+                kind: if inside.hidden {
+                    Some(ContentKind::Undisplayed)
                 } else {
-                    form_field.then_some(ContentClass::FormField)
+                    form_field.then_some(ContentKind::FormField)
                 },
                 unread: inside.unread,
                 leading_lf: html
@@ -496,8 +496,8 @@ impl<'a> Writer<'a> {
         let mut written = Vec::with_capacity(element.attributes.len());
         for attr in &element.attributes {
             let value = match allow::attribute(tag, attr) {
-                Attribute::Drop(class) => {
-                    self.out.record(class);
+                Attribute::Drop(kind) => {
+                    self.out.record(kind);
                     continue;
                 }
                 Attribute::Bare => Value::Bare,
@@ -507,10 +507,10 @@ impl<'a> Writer<'a> {
                 }
                 Attribute::Keep { item: true } if !kept.recorded => Value::Plain,
                 Attribute::Keep { item: true } if kept.inside.hidden => {
-                    Value::Item(Some(ContentClass::Undisplayed))
+                    Value::Item(Some(ContentKind::Undisplayed))
                 }
                 Attribute::Keep { item: true } => {
-                    Value::Item(attribute_class(&attr.key, form_value))
+                    Value::Item(attribute_kind(&attr.key, form_value))
                 }
             };
             written.push((attr, value));
@@ -558,10 +558,10 @@ impl<'a> Writer<'a> {
                 self.map(&attr.value, value_at, Read::Whole(source.clone()));
             }
             match value {
-                Value::Item(class) => self.out.mark(Markup::Attribute {
+                Value::Item(kind) => self.out.mark(Markup::Attribute {
                     name,
                     value: written,
-                    class,
+                    kind,
                 }),
                 Value::Field(field) => property = Some((field, written)),
                 Value::Bare | Value::Plain => {}
@@ -754,11 +754,11 @@ fn moves_into_head(local: &LocalName) -> bool {
 /// What the value of the attribute `key` (lowercased) is when it is not the
 /// body: alternative text, or a form field's value when `form_value` says the
 /// element's `value` is one.
-fn attribute_class(key: &str, form_value: bool) -> Option<ContentClass> {
+fn attribute_kind(key: &str, form_value: bool) -> Option<ContentKind> {
     if matches!(key, "alt" | "aria-description" | "aria-label") {
-        return Some(ContentClass::AltText);
+        return Some(ContentKind::AltText);
     }
-    (key == "value" && form_value).then_some(ContentClass::FormField)
+    (key == "value" && form_value).then_some(ContentKind::FormField)
 }
 
 /// Whether a comment's `text` is a conditional comment (`[if IE]>…`), markup an

@@ -22,7 +22,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 use elide_core::audit::AuditDigest;
-use elide_core::content::ContentClass;
+use elide_core::content::ContentKind;
 use elide_core::entity::LabelRef;
 use elide_core::modality::Modality;
 use elide_core::redaction::Attribution;
@@ -207,8 +207,8 @@ impl Review {
             match report.parts.get_mut(&id) {
                 Some(part) => part.entities = entities,
                 None => {
-                    let class = ContentClass::Body;
-                    report.parts.insert(id, ReportPart { class, entities });
+                    let kind = ContentKind::Body;
+                    report.parts.insert(id, ReportPart { kind, entities });
                 }
             }
         }

@@ -1,16 +1,16 @@
 //! Hidden content selected by what it is, and the rule that erases it.
 //!
-//! A format surfaces hidden content it keeps as a stream of its class, or as
-//! segments (chunks) of their own class, each labelled when the format knows
+//! A format surfaces hidden content it keeps as a stream of its kind, or as
+//! segments (chunks) of their own kind, each labelled when the format knows
 //! what the whole segment is. The document's [`EffectiveContentPolicy`] then
 //! decides which segments are entities, the same way whatever the modality:
 //!
-//! - under [`Flag`](ContentDisposition::Flag), every segment of the class,
-//!   labelled by its own label or its class's reserved label;
+//! - under [`Flag`](ContentDisposition::Flag), every segment of the kind,
+//!   labelled by its own label or its kind's reserved label;
 //! - under [`Scan`](ContentDisposition::Scan), each labelled segment whose label
 //!   the scope's catalog declares, since the label is what the segment is,
 //!   whatever a recognizer finds in it;
-//! - visible content, and content of a class stripped at decode, makes none.
+//! - visible content, and content of a kind stripped at decode, makes none.
 //!
 //! The selection reads the chunks the analyzer reads, once: a [`Selecting`]
 //! stream hands them on to it.
@@ -19,7 +19,7 @@ use std::cell::Cell;
 
 use elide_codec::TypedStream;
 use elide_core::audit::recognition::Flagged;
-use elide_core::content::{ContentClass, ContentDisposition, EffectiveContentPolicy};
+use elide_core::content::{ContentDisposition, ContentKind, EffectiveContentPolicy};
 use elide_core::entity::{Entity, LabelRef};
 use elide_core::modality::text::Text;
 use elide_core::modality::{Chunk, ChunkReader, Modality, repeated_id};
@@ -138,11 +138,11 @@ pub(super) fn select<'a, 's, M: EraseFlagged>(
     scope: &Scope,
     policy: EffectiveContentPolicy,
 ) -> Result<(Selecting<'a, 's, M>, Vec<Entity<M>>)> {
-    let class = stream.class();
+    let kind = stream.kind();
     // Nothing to select, so the analyzer reads the stream itself: the policy
     // keeps no hidden content, or the stream is visible content of a modality
     // whose chunks never say otherwise.
-    if !policy.keeps_hidden() || (class.is_visible() && !M::SEGMENTED) {
+    if !policy.keeps_hidden() || (kind.is_visible() && !M::SEGMENTED) {
         let selecting = Selecting {
             stream,
             read: Cell::new(None),
@@ -159,12 +159,12 @@ pub(super) fn select<'a, 's, M: EraseFlagged>(
     let entities: Vec<_> = chunks
         .iter()
         .filter_map(|chunk| {
-            let class = chunk.class_in(class);
-            let label = selected(policy, scope, class, chunk.label.as_ref())?;
+            let kind = chunk.kind_in(kind);
+            let label = selected(policy, scope, kind, chunk.label.as_ref())?;
             let location = stream
                 .locate(chunk, M::segment_location(chunk))
                 .unwrap_or_else(|| chunk.location.clone());
-            let mut flagged = Flagged::new(flagged_by.clone(), label, location, class);
+            let mut flagged = Flagged::new(flagged_by.clone(), label, location, kind);
             if let Some(id) = &chunk.id {
                 flagged = flagged.with_segment(id.clone());
             }
@@ -184,19 +184,19 @@ pub(super) fn select<'a, 's, M: EraseFlagged>(
     Ok((selecting, entities))
 }
 
-/// The label a segment of `class`, labelled `label` by its format, is an
+/// The label a segment of `kind`, labelled `label` by its format, is an
 /// entity of under `policy`, or `None` when it is not one.
 fn selected(
     policy: EffectiveContentPolicy,
     scope: &Scope,
-    class: ContentClass,
+    kind: ContentKind,
     label: Option<&LabelRef>,
 ) -> Option<LabelRef> {
-    if class.is_visible() {
+    if kind.is_visible() {
         return None;
     }
-    match policy.disposition(class) {
-        ContentDisposition::Flag => Some(label.cloned().unwrap_or_else(|| class.label())),
+    match policy.disposition(kind) {
+        ContentDisposition::Flag => Some(label.cloned().unwrap_or_else(|| kind.label())),
         ContentDisposition::Scan => label.filter(|label| scope.catalog.contains(label)).cloned(),
         ContentDisposition::Strip => None,
     }
@@ -204,7 +204,7 @@ fn selected(
 
 #[cfg(test)]
 mod tests {
-    use elide_core::content::{ContentCategory, HiddenContentPolicy};
+    use elide_core::content::{ContentKind, HiddenContentPolicy};
     use elide_core::entity::LabelCatalog;
 
     use super::*;
@@ -229,43 +229,47 @@ mod tests {
     }
 
     #[test]
-    fn a_flagged_class_selects_every_segment_by_its_label_or_its_class() {
-        let policy = resolved(
-            &HiddenContentPolicy::default()
-                .with_category(ContentCategory::Metadata, ContentDisposition::Flag),
-        );
+    fn a_flagged_class_selects_every_segment_by_its_label_or_its_kind() {
+        let policy = resolved(&HiddenContentPolicy::default().with_kinds(
+            [
+                ContentKind::Properties,
+                ContentKind::CustomData,
+                ContentKind::Transport,
+            ],
+            ContentDisposition::Flag,
+        ));
         let scope = Scope::default();
         let person = LabelRef::from("person_name");
         assert_eq!(
-            selected(policy, &scope, ContentClass::Properties, Some(&person)),
+            selected(policy, &scope, ContentKind::Properties, Some(&person)),
             Some(person)
         );
         assert_eq!(
-            selected(policy, &scope, ContentClass::Properties, None),
-            Some(ContentClass::Properties.label())
+            selected(policy, &scope, ContentKind::Properties, None),
+            Some(ContentKind::Properties.label())
         );
-        assert_eq!(selected(policy, &scope, ContentClass::Comment, None), None);
+        assert_eq!(selected(policy, &scope, ContentKind::Comment, None), None);
     }
 
     #[test]
     fn a_scanned_class_selects_a_segment_whose_label_the_catalog_declares() {
         let policy = resolved(
             &HiddenContentPolicy::default()
-                .with_class(ContentClass::Comment, ContentDisposition::Scan),
+                .with_kind(ContentKind::Comment, ContentDisposition::Scan),
         );
         let person = LabelRef::from("person_name");
         let empty = Scope::default();
         assert_eq!(
-            selected(policy, &empty, ContentClass::Comment, Some(&person)),
+            selected(policy, &empty, ContentKind::Comment, Some(&person)),
             None
         );
         let declared = Scope::default().with_catalog(LabelCatalog::with_builtins());
         assert_eq!(
-            selected(policy, &declared, ContentClass::Comment, Some(&person)),
+            selected(policy, &declared, ContentKind::Comment, Some(&person)),
             Some(person)
         );
         assert_eq!(
-            selected(policy, &declared, ContentClass::Comment, None),
+            selected(policy, &declared, ContentKind::Comment, None),
             None
         );
     }
@@ -278,7 +282,7 @@ mod tests {
             selected(
                 policy,
                 &Scope::default(),
-                ContentClass::FormField,
+                ContentKind::FormField,
                 Some(&person)
             ),
             None

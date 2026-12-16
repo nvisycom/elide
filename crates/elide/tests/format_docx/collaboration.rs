@@ -8,7 +8,7 @@
 
 use elide::Orchestrator;
 use elide::codec::FormatRegistry;
-use elide::content::{ContentCategory, ContentClass, ContentDisposition, HiddenContentPolicy};
+use elide::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
 use elide::detection::Analyzer;
 use elide::entity::builtins;
 use elide::modality::text::Text;
@@ -20,8 +20,14 @@ use elide_office::test_util::{docx_with_comment, read_text_part};
 /// redact it with `anonymizer`, and return the encoded package.
 async fn encoded(collaboration: ContentDisposition, anonymizer: Anonymizer<Text>) -> Vec<u8> {
     let registry = FormatRegistry::with_builtin();
-    let policy =
-        HiddenContentPolicy::default().with_category(ContentCategory::Collaboration, collaboration);
+    let policy = HiddenContentPolicy::default().with_kinds(
+        [
+            ContentKind::Comment,
+            ContentKind::Revision,
+            ContentKind::Annotation,
+        ],
+        collaboration,
+    );
     let orchestrator = Orchestrator::new()
         .with_registry(registry.clone())
         .with_modality::<Text>(Analyzer::new(), anonymizer);
@@ -104,8 +110,14 @@ async fn xml_comments_go_under_every_disposition() {
 #[tokio::test]
 async fn a_plain_orchestrator_still_erases_what_is_flagged() {
     let registry = FormatRegistry::with_builtin();
-    let policy = HiddenContentPolicy::default()
-        .with_category(ContentCategory::Collaboration, ContentDisposition::Flag);
+    let policy = HiddenContentPolicy::default().with_kinds(
+        [
+            ContentKind::Comment,
+            ContentKind::Revision,
+            ContentKind::Annotation,
+        ],
+        ContentDisposition::Flag,
+    );
     let orchestrator = Orchestrator::new().with_registry(registry.clone());
     let mut document = registry
         .decode(docx_with_comment(), "docx", &policy)
@@ -155,7 +167,7 @@ async fn the_applied_report_counts_the_comments_stripped() {
     let reported: usize = applied
         .parts()
         .stripped()
-        .filter(|item| item.class == ContentClass::Comment)
+        .filter(|item| item.kind == ContentKind::Comment)
         .map(|item| item.count)
         .sum();
 
