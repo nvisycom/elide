@@ -1,9 +1,12 @@
-//! The header stream: each header field a reader shows (and each metadata
-//! field the policy keeps), its display names, addresses, comments, text,
-//! and filenames surfaced as items, each mapped onto its raw bytes, and a
-//! changed one written back over only what changed.
+//! The header stream: the fields a reader shows, read as items.
+//!
+//! Each header field a reader shows (and each metadata field the policy keeps)
+//! surfaces its display names, addresses, comments, text, and filenames as
+//! items, each mapped onto its raw bytes; a changed one is written back over
+//! only what changed.
 
 use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::iter;
 use std::ops::Range;
 
@@ -309,14 +312,18 @@ impl Headers {
         (Self { fields }, items)
     }
 
-    /// The index of the field whose line(s) are `range`, if it is read.
-    pub(super) fn position(&self, range: &Range<usize>) -> Option<usize> {
-        self.fields.iter().position(|field| field.range == *range)
+    /// Each field's line(s) and its index, to find many by.
+    pub(super) fn positions(&self) -> HashMap<Range<usize>, usize> {
+        self.fields
+            .iter()
+            .enumerate()
+            .map(|(index, field)| (field.range.clone(), index))
+            .collect()
     }
 
-    /// The field whose line(s) are `range`, if it is read.
-    pub(super) fn field(&self, range: &Range<usize>) -> Option<&HeaderField> {
-        self.position(range).map(|index| &self.fields[index])
+    /// The field at `index`.
+    pub(super) fn at(&self, index: usize) -> &HeaderField {
+        &self.fields[index]
     }
 
     /// The edit that sets the `charset` of the MIME field `index` to

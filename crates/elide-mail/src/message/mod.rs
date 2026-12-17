@@ -1,6 +1,8 @@
-//! [`Outline`]: a message as read, owned: its MIME tree, each part's header
-//! fields by role and the raw bytes of their values, and each leaf's decoded
-//! body, with the byte ranges the redaction writes back over.
+//! [`Outline`]: a message as read, owned.
+//!
+//! Its MIME tree, each part's header fields by role and the raw bytes of their
+//! values, and each leaf's decoded body, with the byte ranges the redaction
+//! writes back over.
 
 mod field;
 
@@ -12,7 +14,7 @@ use elide_core::{Error, Result};
 use mail_parser::{ContentType, MessageParser, MessagePart, PartFlags, PartKind};
 
 pub(crate) use self::field::{FieldRole, Shape};
-use crate::encoding::LineEnding;
+use crate::encoding::{LineEnding, Octets};
 
 /// The flags of a part whose structure is damaged, which a rewrite cannot
 /// address faithfully.
@@ -99,9 +101,9 @@ pub(crate) struct Leaf {
     pub(crate) kind: LeafKind,
     /// How it is transfer-encoded.
     pub(crate) transfer: Transfer,
-    /// Whether it is declared `7bit`, as a part declaring no transfer
-    /// encoding is.
-    pub(crate) seven_bit: bool,
+    /// What it is declared to hold when it is written as it is: `7bit` for a
+    /// part declaring no transfer encoding.
+    pub(crate) declared: Octets,
     /// The body with its transfer encoding taken off; text still in its
     /// charset.
     pub(crate) decoded: Bytes,
@@ -449,7 +451,11 @@ fn leaf(part: &MessagePart<'_>, mime_type: &str) -> Leaf {
     Leaf {
         kind,
         transfer,
-        seven_bit: token.is_none_or(|token| token.eq_ignore_ascii_case("7bit")),
+        declared: match token {
+            Some(token) if token.eq_ignore_ascii_case("8bit") => Octets::EightBit,
+            Some(token) if token.eq_ignore_ascii_case("binary") => Octets::Binary,
+            _ => Octets::SevenBit,
+        },
         decoded: Bytes::from(part.decoded().into_owned()),
         filename: part.attachment_name().map(str::to_owned),
     }

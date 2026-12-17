@@ -1,6 +1,7 @@
-//! MIME values (`Content-Type`, `Content-Disposition`; RFC 2045, RFC 2231):
-//! the parameters that name the part and the comments, each an item, and
-//! where the `charset` is written.
+//! MIME values (`Content-Type`, `Content-Disposition`; RFC 2045, RFC 2231).
+//!
+//! The parameters that name the part and the comments are each an item, and the
+//! `charset` is written where it goes.
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;

@@ -1,6 +1,7 @@
 use bytes::Bytes;
 use elide_codec::Stream;
 use elide_codec::content::Charset;
+use elide_core::ErrorKind;
 use elide_core::content::{ContentKind, HiddenContentPolicy};
 use elide_core::modality::DataWriter;
 use elide_core::modality::text::{SourceRef, TextLocation, TextReplacement};
@@ -726,7 +727,7 @@ fn a_forwarded_message_may_not_write_a_delimiter_around_it() {
         charset: utf8,
     };
     let error = doc.doc.encode(context).expect_err("a delimiter is refused");
-    assert_eq!(error.kind(), elide_core::ErrorKind::Redaction);
+    assert_eq!(error.kind(), ErrorKind::Redaction);
     // Its own multipart's delimiters are not those around it.
     doc.replace("part-1.eml", "Subject: inner\r\n\r\nbefore\r\n--inner\r\n");
     assert!(doc.encoded().contains("--inner\r\n"));
@@ -811,10 +812,17 @@ fn a_body_with_a_utf32be_byte_order_mark_is_written_in_base64() {
 
 #[test]
 fn a_forward_outgrowing_7bit_is_declared_8bit() {
-    for declared in [
-        "Content-Transfer-Encoding: 7bit\r\n",
-        "Content-Transfer-Encoding: 7bit (legacy)\r\n",
-        "",
+    // Only the encoding is rewritten: a comment in the field stays.
+    for (declared, redeclared) in [
+        (
+            "Content-Transfer-Encoding: 7bit\r\n",
+            "Content-Transfer-Encoding: 8bit\r\n",
+        ),
+        (
+            "Content-Transfer-Encoding: 7bit (legacy)\r\n",
+            "Content-Transfer-Encoding: 8bit (legacy)\r\n",
+        ),
+        ("", "Content-Transfer-Encoding: 8bit\r\n"),
     ] {
         let mut doc = Doc::load(&format!(
             "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
@@ -825,7 +833,9 @@ Subject: Zoe\r\n\r\nbody\r\n\
         doc.replace("part-1.eml", "Subject: Zoë\r\n\r\nbody");
         let out = doc.encoded();
         assert!(
-            out.contains("Content-Type: message/global\r\nContent-Transfer-Encoding: 8bit\r\n\r\nSubject: Zoë"),
+            out.contains(&format!(
+                "Content-Type: message/global\r\n{redeclared}\r\nSubject: Zoë"
+            )),
             "{declared:?}: {out}"
         );
     }
@@ -841,4 +851,31 @@ Subject: Zoe\r\n\r\nbody\r\n\
         doc.encoded()
             .contains("Content-Transfer-Encoding: 7bit\r\n")
     );
+}
+
+/// A forward whose new bytes do not fit `8bit` (a line past 998 octets) is
+/// never declared `8bit`: a `message/global` moves to base64, and a
+/// `message/rfc822`, which takes only an identity encoding, is declared
+/// `binary`.
+#[test]
+fn a_forward_outgrowing_8bit_is_written_as_it_may_be() {
+    let long = format!("Subject: Zoë\r\n\r\n{}", "x".repeat(1_200));
+    for (mime_type, written) in [
+        ("message/global", "Content-Transfer-Encoding: base64\r\n"),
+        ("message/rfc822", "Content-Transfer-Encoding: binary\r\n"),
+    ] {
+        let mut doc = Doc::load(&format!(
+            "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\nContent-Type: {mime_type}\r\nContent-Transfer-Encoding: 7bit\r\n\r\n\
+Subject: Zoe\r\n\r\nbody\r\n\
+--b--\r\n"
+        ));
+        doc.replace("part-1.eml", &long);
+        let out = doc.encoded();
+        assert!(
+            out.contains(&format!("Content-Type: {mime_type}\r\n{written}")),
+            "{mime_type}: {out}"
+        );
+        assert!(!out.contains("8bit"), "{mime_type}: {out}");
+    }
 }

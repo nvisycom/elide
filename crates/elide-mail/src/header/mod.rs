@@ -1,8 +1,9 @@
-//! Header field values read from their raw bytes: each display name, address,
-//! comment, unstructured text, and naming MIME parameter an [`Item`], its
-//! text as a reader reads it ([`Decoded`]) mapped back onto the raw bytes and
-//! the syntax it came from, so a change is written back over only what it
-//! changed.
+//! Header field values read from their raw bytes.
+//!
+//! Each display name, address, comment, unstructured text, and naming MIME
+//! parameter is an [`Item`], its text as a reader reads it ([`Decoded`]) mapped
+//! back onto the raw bytes and the syntax it came from, so a change is written
+//! back over only what it changed.
 
 mod address;
 mod lex;
@@ -153,6 +154,18 @@ impl Item {
 /// (`1.0 (produced by Jane)`), which can name anyone.
 pub(crate) fn structural(raw: &[u8], range: Range<usize>) -> Vec<Item> {
     comments(raw, &lex::tokens(raw, range, b"")).collect()
+}
+
+/// Where the token of the structural value `range` of `raw` is (a transfer
+/// encoding's `8bit`), its space and comments around it left out, if it has
+/// one.
+pub(crate) fn mechanism(raw: &[u8], range: Range<usize>) -> Option<Range<usize>> {
+    lex::tokens(raw, range, b"")
+        .into_iter()
+        .find_map(|token| match token {
+            Token::Word(range) => Some(range),
+            _ => None,
+        })
 }
 
 /// An item for each non-empty comment of `tokens`, its text inside its

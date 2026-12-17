@@ -95,10 +95,16 @@ fn a_transfer_encoding_is_read_without_its_comment() {
     let body = leaf(&base64.root);
     assert_eq!(body.transfer, Transfer::Base64);
     assert_eq!(&body.decoded[..], b"hi");
-    assert!(!body.seven_bit);
-    let seven_bit =
-        outline("Content-Type: text/plain\r\nContent-Transfer-Encoding: 7bit (x)\r\n\r\nhi\r\n");
-    assert!(leaf(&seven_bit.root).seven_bit);
+    for (token, declared) in [
+        ("7bit (x)", Octets::SevenBit),
+        ("8bit", Octets::EightBit),
+        ("BINARY", Octets::Binary),
+    ] {
+        let identity = outline(&format!(
+            "Content-Type: text/plain\r\nContent-Transfer-Encoding: {token}\r\n\r\nhi\r\n"
+        ));
+        assert_eq!(leaf(&identity.root).declared, declared, "{token}");
+    }
 }
 
 #[test]

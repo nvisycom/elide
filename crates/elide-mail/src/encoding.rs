@@ -1,7 +1,8 @@
-//! How redacted text is written back into a message: header values (quoted
-//! strings, RFC 2047 encoded words, RFC 2231 parameters), transfer-encoded
-//! bodies (base64, quoted-printable), and the check that an address is one a
-//! reader accepts.
+//! How redacted text is written back into a message.
+//!
+//! Header values (quoted strings, RFC 2047 encoded words, RFC 2231 parameters),
+//! transfer-encoded bodies (base64, quoted-printable), and the check that an
+//! address is one a reader accepts.
 
 use std::borrow::Cow;
 use std::iter;
@@ -33,8 +34,8 @@ const SEVEN_BIT_LINE: usize = 998;
 /// §2.1.1).
 pub(crate) const HEADER_LINE: usize = 998;
 
-/// The uppercase hex digits a `%` or quoted-printable escape is written with.
-/// `byte` as two uppercase hex digits, as an escape writes it.
+/// `byte` as two uppercase hex digits, as a `%` or quoted-printable escape
+/// writes it.
 fn hex(byte: u8) -> [u8; 2] {
     const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
     [
@@ -313,7 +314,7 @@ pub(crate) fn is_atext(c: char) -> bool {
 /// of at most [`LOCAL_PART`] bytes, a dot-atom or a quoted string (`"Jane
 /// Doe"`), then `@` and a domain or a domain literal (`[192.0.2.1]`).
 pub(crate) fn is_address(address: &str) -> bool {
-    address.rsplit_once('@').is_some_and(|(local, domain)| {
+    split_at_sign(address).is_some_and(|(local, domain)| {
         local.len() <= LOCAL_PART
             && (is_dotted(local, is_atext) || is_quoted(local))
             && (is_domain(domain) || is_literal(domain))
@@ -334,9 +335,23 @@ pub(crate) fn as_address(value: &str) -> Cow<'_, str> {
 /// §3.6.4): a dot-atom, `@`, and a dot-atom or a domain literal. Unlike an
 /// address, its left side is never quoted.
 pub(crate) fn is_message_id(id: &str) -> bool {
-    id.rsplit_once('@').is_some_and(|(left, right)| {
+    split_at_sign(id).is_some_and(|(left, right)| {
         is_dotted(left, is_atext) && (is_dotted(right, is_atext) || is_literal(right))
     })
+}
+
+/// `text` split at the `@` before its right side. A domain literal may hold an
+/// `@` of its own but never a `[`, so a right side ending in `]` is taken from
+/// the last `[`, and the `@` must stand just before it.
+fn split_at_sign(text: &str) -> Option<(&str, &str)> {
+    if text.ends_with(']')
+        && let Some(open) = text.rfind('[')
+    {
+        return text[..open]
+            .strip_suffix('@')
+            .map(|left| (left, &text[open..]));
+    }
+    text.rsplit_once('@')
 }
 
 /// Whether `text` is a quoted string of printable ASCII and space, its quote
@@ -430,9 +445,45 @@ fn dot_atom(text: &str) -> String {
 /// Whether `body` can be sent as written under `7bit`: ASCII, no NUL or bare
 /// carriage return, in lines of at most [`SEVEN_BIT_LINE`] characters.
 pub(crate) fn is_seven_bit(body: &[u8]) -> bool {
-    lines(body).all(|line| {
-        line.len() <= SEVEN_BIT_LINE && line.iter().all(|&b| b.is_ascii() && b != 0 && b != b'\r')
-    })
+    Octets::of(body) == Octets::SevenBit
+}
+
+/// What a body sent as written holds, and so the identity transfer encoding
+/// that declares it (RFC 2045 §2.7–2.9), in order of what each allows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Octets {
+    /// ASCII, no NUL or bare carriage return, in lines of at most
+    /// [`SEVEN_BIT_LINE`] characters.
+    SevenBit,
+    /// As `7bit`, but any byte other than NUL.
+    EightBit,
+    /// Any bytes at all.
+    Binary,
+}
+
+impl Octets {
+    /// The least that `body` holds.
+    pub(crate) fn of(body: &[u8]) -> Self {
+        let mut least = Self::SevenBit;
+        for line in lines(body) {
+            if line.len() > SEVEN_BIT_LINE || line.iter().any(|&b| b == 0 || b == b'\r') {
+                return Self::Binary;
+            }
+            if !line.is_ascii() {
+                least = Self::EightBit;
+            }
+        }
+        least
+    }
+
+    /// The transfer encoding that declares it.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::SevenBit => "7bit",
+            Self::EightBit => "8bit",
+            Self::Binary => "binary",
+        }
+    }
 }
 
 /// The lines of `body`, each without its line break: a line feed, and a
@@ -629,6 +680,17 @@ mod tests {
     }
 
     #[test]
+    fn message_id_check() {
+        assert!(is_message_id("1.2@mail.example.com"));
+        assert!(is_message_id("abc@[192.0.2.1]"));
+        // A domain literal's own `@` is not the separator.
+        assert!(is_message_id("abc@[a@b]"));
+        // Unlike an address, the left side is never quoted.
+        assert!(!is_message_id("\"a@b\"@example.org"));
+        assert!(!is_message_id("abc@"));
+    }
+
+    #[test]
     fn address_check() {
         assert!(is_address("jane.doe+tag@mail.example.com"));
         assert!(!is_address("[EMAIL_ADDRESS]"));
@@ -648,6 +710,10 @@ mod tests {
         assert!(!is_address("\"a\"b\"@example.org"));
         assert!(!is_address("user@[]"));
         assert!(!is_address("[EMAIL_ADDRESS]@[x]"));
+        // A domain literal's own `@` is not the separator.
+        assert!(is_address("user@[a@b]"));
+        assert!(is_address("\"a@b\"@example.org"));
+        assert!(!is_address("user@x[a@b]"));
         assert!(is_address(&format!("jane@{}.org", "a".repeat(63))));
         assert!(!is_address(&format!("jane@{}.org", "a".repeat(64))));
     }

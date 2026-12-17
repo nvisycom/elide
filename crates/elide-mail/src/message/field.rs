@@ -1,6 +1,7 @@
-//! [`FieldRole`]: what a header field is, by its name, which decides whether
-//! it is read for detection, kept as structure, kept or stripped as metadata,
-//! or always stripped.
+//! [`FieldRole`]: what a header field is, by its name.
+//!
+//! The role decides whether it is read for detection, kept as structure, kept
+//! or stripped as metadata, or always stripped.
 
 use std::sync::LazyLock;
 

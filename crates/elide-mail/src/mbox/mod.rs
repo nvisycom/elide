@@ -1,5 +1,6 @@
-//! mbox: a mailbox of messages, each opened by a `From ` separator line and
-//! read as an [EML](crate::eml_format) blob of its own.
+//! mbox: a mailbox of messages, each read as an [EML](crate::eml_format) blob.
+//!
+//! Each message is opened by a `From ` separator line.
 //!
 //! A line of a message that would read as a separator is quoted with a `>`
 //! (mboxrd); the quoting is taken off for the message and put back on encode,

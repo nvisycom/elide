@@ -1,5 +1,6 @@
-//! Address lists (RFC 5322 §3.4), read leniently: each display name, group
-//! name, address, and comment an item.
+//! Address lists (RFC 5322 §3.4), read leniently.
+//!
+//! Each display name, group name, address, and comment is an item.
 
 use std::mem;
 use std::ops::Range;

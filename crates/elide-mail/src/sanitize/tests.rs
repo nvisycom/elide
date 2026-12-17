@@ -2,7 +2,7 @@ use elide_core::ErrorKind;
 use elide_core::content::HiddenContentPolicy;
 
 use super::*;
-use crate::eml;
+use crate::{eml, encoding};
 
 fn sanitize(raw: &str) -> (String, Vec<(ContentKind, usize)>) {
     sanitize_under(raw, HiddenContentPolicy::default())
@@ -513,7 +513,7 @@ fn an_encoded_forward_past_the_part_limit_is_refused() {
         forward.push_str("--f\r\nContent-Type: text/plain\r\n\r\nx\r\n");
     }
     forward.push_str("--f--\r\n");
-    let encoded = crate::encoding::base64(forward.as_bytes(), LineEnding::Crlf);
+    let encoded = encoding::base64(forward.as_bytes(), LineEnding::Crlf);
     let raw = format!(
         "Content-Type: multipart/alternative; boundary=a\r\n\r\n\
 --a\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: base64\r\n\r\n\

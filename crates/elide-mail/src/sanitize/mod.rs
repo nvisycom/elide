@@ -1,6 +1,7 @@
-//! [`MailSanitizer`]: what a message carries besides what its reader sees,
-//! taken out before it is read for detection, and checked again on its way
-//! out.
+//! [`MailSanitizer`]: what a reader does not see, taken out before detection.
+//!
+//! What a message carries besides what its reader sees is taken out before it
+//! is read for detection, and checked again on its way out.
 //!
 //! One walk over the message's parts plans every change, which are written
 //! in one pass:

@@ -1,6 +1,8 @@
-//! [`Decoded`]: a header value as a reader reads it, each stretch of it mapped
-//! back onto the raw bytes it came from and the syntax it sits in there; the
-//! decoding of RFC 2047 encoded words; and unstructured values.
+//! [`Decoded`]: a header value as a reader reads it, mapped onto its raw bytes.
+//!
+//! Each stretch is mapped back onto the raw bytes it came from and the syntax
+//! it sits in there. Also the decoding of RFC 2047 encoded words, and
+//! unstructured values.
 
 use std::borrow::Cow;
 use std::ops::Range;
@@ -409,6 +411,7 @@ pub(crate) fn unstructured(raw: &[u8], range: Range<usize>) -> Option<Item> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::header;
 
     fn read(raw: &str) -> Item {
         unstructured(raw.as_bytes(), 0..raw.len()).unwrap()
@@ -490,7 +493,7 @@ mod tests {
         .collect();
         // A parameter's sections are read by index, not in source order.
         let raw = "text/plain; name*1=\"=?UTF-8?Q?B?= c\"; name*0=\"a =?UTF-8?Q?A?=\"";
-        for item in super::super::mime(raw.as_bytes(), 0..raw.len()).items {
+        for item in header::mime(raw.as_bytes(), 0..raw.len()).items {
             values.push((raw.to_owned(), item.decoded));
         }
         for (raw, decoded) in &values {

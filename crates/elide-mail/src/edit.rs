@@ -1,7 +1,8 @@
 //! [`Edit`]: one rewrite of a message's raw bytes, and [`apply`], which writes
-//! a set of them in one pass; and [`Traced`] bytes, which know where each
-//! stretch copied into them came from, so a range of a rewritten message maps
-//! back onto the message as it was.
+//! a set.
+//!
+//! [`Traced`] bytes know where each stretch copied into them came from, so a
+//! range of a rewritten message maps back onto the message as it was.
 
 use std::ops::Range;
 
@@ -10,9 +11,7 @@ use elide_core::{Error, Result};
 /// One rewrite of a message: the raw range replaced, and its new bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Edit {
-    /// The range replaced.
     pub(crate) range: Range<usize>,
-    /// The bytes written there.
     pub(crate) bytes: Vec<u8>,
     /// Where the stretches of `bytes` copied from the message came from,
     /// each at its offset in `bytes`.
@@ -32,7 +31,6 @@ struct Origin {
 /// from it came from, in order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Traced {
-    /// The bytes.
     pub(crate) bytes: Vec<u8>,
     origins: Vec<Origin>,
 }

@@ -1,5 +1,7 @@
-//! [`EmlDocument`]: a decoded message, its header stream and the blobs of its
-//! bodies, written back byte-faithfully; and the [`EmlLoader`] that reads one.
+//! [`EmlDocument`]: a decoded message, and the [`EmlLoader`] that reads one.
+//!
+//! It holds the header stream and the blobs of its bodies, written back
+//! byte-faithfully.
 //!
 //! Every leaf body is a [`Blob`]: an HTML body is redacted by the HTML format,
 //! a text body by the text format, an attachment by its own, and a forwarded
@@ -26,7 +28,8 @@ use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
 use super::FORMAT_ID;
 use super::headers::{self, HeaderAddresser, HeaderSpan, Headers};
 use crate::edit::{self, Edit, Traced};
-use crate::encoding::{self, LineEnding};
+use crate::encoding::{self, LineEnding, Octets};
+use crate::header;
 use crate::message::{Content, Leaf, LeafKind, Node, Outline, Transfer, bare_id, id_span};
 use crate::sanitize::MailSanitizer;
 
@@ -101,11 +104,15 @@ struct Body {
     content: ContentData,
     /// Its `Content-Type` field, by index in the headers, if it has one.
     content_type_field: Option<usize>,
-    /// Its `Content-Transfer-Encoding` field's line(s), if it has one.
-    transfer_field: Option<Range<usize>>,
-    /// Whether it is written as it is and declared `7bit`, as a part
-    /// declaring no transfer encoding is.
-    seven_bit: bool,
+    /// Its `Content-Transfer-Encoding` field: its whole line(s), and the
+    /// token naming the encoding, which a change of encoding rewrites alone,
+    /// so the field's comments stay as they are.
+    transfer_field: Option<(Range<usize>, Option<Range<usize>>)>,
+    /// What it is declared to hold when written as it is.
+    declared: Octets,
+    /// Whether it is a `message/global`, which may take any transfer
+    /// encoding, where a `message/rfc822` takes only an identity one.
+    global: bool,
     /// Where a field is added to its part.
     fields_end: usize,
     /// Whether it is the root's body and the message declares no
@@ -340,12 +347,13 @@ impl EmlDocument {
     /// The edits writing each body's new content, as `blobs` hold it, into
     /// the message, but those of the bodies `removed`.
     fn body_edits(&self, blobs: &[Blob], removed: &HashSet<usize>) -> Result<Vec<Edit>> {
+        let by_id: HashMap<&LocalId, &Blob> = blobs.iter().map(|blob| (&blob.id, blob)).collect();
         let mut edits = Vec::new();
         for (i, body) in self.bodies.iter().enumerate() {
             if removed.contains(&i) {
                 continue;
             }
-            if let Some(blob) = blobs.iter().find(|blob| blob.id == body.id) {
+            if let Some(blob) = by_id.get(&body.id) {
                 edits.extend(body.edits(self, blob)?);
             }
         }
@@ -379,6 +387,8 @@ struct Layout<'m> {
     raw: &'m [u8],
     /// Its fields read for detection, a body's `Content-Type` among them.
     headers: &'m Headers,
+    /// The index of each of `headers` by its line(s), to find many by.
+    fields: HashMap<Range<usize>, usize>,
     bodies: Vec<Body>,
     /// Each body's blob, in the same order.
     blobs: Vec<Blob>,
@@ -393,6 +403,7 @@ impl<'m> Layout<'m> {
         Self {
             raw,
             headers,
+            fields: headers.positions(),
             bodies: Vec::new(),
             blobs: Vec::new(),
             containers: Vec::new(),
@@ -407,10 +418,8 @@ impl<'m> Layout<'m> {
         if node.mime_type != "multipart/related" || children.is_empty() {
             return None;
         }
-        let params = &self
-            .headers
-            .field(&node.field("content-type")?.range)?
-            .params;
+        let index = self.fields.get(&node.field("content-type")?.range)?;
+        let params = &self.headers.at(*index).params;
         let named = node.named_root();
         let start = named.zip(params.start.as_ref()).and_then(|(root, start)| {
             Some(Start {
@@ -481,9 +490,15 @@ impl<'m> Layout<'m> {
             transfer: leaf.transfer,
             content,
             content_type_field: field("content-type")
-                .and_then(|ct| self.headers.position(&ct.range)),
-            transfer_field: field("content-transfer-encoding").map(|f| f.range.clone()),
-            seven_bit: leaf.seven_bit,
+                .and_then(|ct| self.fields.get(&ct.range).copied()),
+            transfer_field: field("content-transfer-encoding").map(|f| {
+                (
+                    f.range.clone(),
+                    header::mechanism(self.raw, f.value.clone()),
+                )
+            }),
+            declared: leaf.declared,
+            global: node.mime_type == "message/global",
             fields_end: node.blank_line(self.raw),
             unversioned: matches!(place, Place::Root) && field("mime-version").is_none(),
             place,
@@ -602,6 +617,11 @@ impl Body {
             || bytes.starts_with(&UTF_32BE_BOM);
         let text = self.kind.is_text() && !wide;
         let transfer = match (self.kind, self.transfer) {
+            (LeafKind::Message, Transfer::Identity)
+                if self.global && Octets::of(bytes) == Octets::Binary =>
+            {
+                Transfer::Base64
+            }
             (LeafKind::Message, transfer)
             | (_, transfer @ (Transfer::Base64 | Transfer::QuotedPrintable)) => transfer,
             _ if !text => Transfer::Base64,
@@ -639,9 +659,10 @@ impl Body {
         let le = doc.le;
         let mut edits = Vec::new();
         let charset = self.redeclared(blob);
-        // A forward keeps its transfer encoding, but is declared `8bit` once
-        // its bytes no longer fit `7bit`.
-        let mut outgrown = false;
+        // A forward written as it is keeps that, but is declared anew once
+        // its bytes no longer fit what it was declared to hold: `8bit`, or
+        // `binary` past that (a `message/global` past `8bit` is in base64).
+        let mut outgrown = None;
         let transfer = if blob.content.as_bytes() == self.content.as_bytes() {
             // Text moved to another charset may keep its bytes.
             if charset.is_none() {
@@ -656,12 +677,14 @@ impl Body {
                 ));
             }
             let (bytes, transfer) = self.rewritten(blob, le);
-            outgrown =
-                transfer == Transfer::Identity && self.seven_bit && !encoding::is_seven_bit(&bytes);
+            if transfer == Transfer::Identity {
+                let holds = Octets::of(&bytes);
+                outgrown = (holds > self.declared).then_some(holds);
+            }
             edits.push(Edit::new(self.range.clone(), bytes));
             transfer
         };
-        let redeclared = transfer != self.transfer || outgrown;
+        let redeclared = transfer != self.transfer || outgrown.is_some();
         if self.unversioned && (charset.is_some() || redeclared) {
             edits.push(Edit::insert(
                 self.fields_end,
@@ -682,10 +705,17 @@ impl Body {
             });
         }
         if redeclared {
-            let line = field_line("Content-Transfer-Encoding", transfer.as_str(), le);
+            let value = outgrown.map_or_else(|| transfer.as_str(), Octets::as_str);
             edits.push(match &self.transfer_field {
-                Some(range) => Edit::new(range.clone(), line),
-                None => Edit::insert(self.fields_end, line),
+                Some((_, Some(token))) => Edit::new(token.clone(), value),
+                Some((field, None)) => Edit::new(
+                    field.clone(),
+                    field_line("Content-Transfer-Encoding", value, le),
+                ),
+                None => Edit::insert(
+                    self.fields_end,
+                    field_line("Content-Transfer-Encoding", value, le),
+                ),
             });
         }
         Ok(edits)

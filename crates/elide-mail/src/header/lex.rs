@@ -1,5 +1,6 @@
-//! The tokens of a structured header value (an address list, a MIME type):
-//! space, comments, quoted strings, domain literals, words, and the specials
+//! The tokens of a structured header value (an address list, a MIME type).
+//!
+//! Space, comments, quoted strings, domain literals, words, and the specials
 //! that separate them, each by its raw bytes.
 
 use std::iter;
@@ -59,14 +60,19 @@ pub(super) fn tokens(raw: &[u8], range: Range<usize>, specials: &[u8]) -> Vec<To
     let mut input = Input::new(&raw[..range.end]);
     input.next_slice(range.start);
     let literals = specials.contains(&b'[');
+    // Checked before scanning, so where `[` opens no literal it is read as a
+    // word without a scan to the value's end per `[`.
+    let literal = move |input: &mut Input<'_>| -> Result<Range<usize>, EmptyError> {
+        if !literals {
+            return Err(EmptyError);
+        }
+        delimited_by(b'[', b']').span().parse_next(input)
+    };
     let mut token = alt((
         take_while(1.., is_space).span().map(Token::Space),
         comment.span().map(Token::Comment),
         delimited_by(b'"', b'"').span().map(Token::Quoted),
-        delimited_by(b'[', b']')
-            .verify(|()| literals)
-            .span()
-            .map(Token::Literal),
+        literal.map(Token::Literal),
         one_of(|b| specials.contains(&b))
             .with_span()
             .map(|(byte, span)| Token::Special(byte, span.start)),
@@ -307,7 +313,21 @@ impl Decoded {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
+
+    /// Where specials hold no `[`, one opens no literal: it is read as a word,
+    /// with no scan to the value's end for each one. The bound catches a
+    /// quadratic blowup, not a slow run.
+    #[test]
+    fn an_unopened_literal_is_a_word_read_in_linear_time() {
+        let raw = "[".repeat(200_000);
+        let started = Instant::now();
+        let read = tokens(raw.as_bytes(), 0..raw.len(), b";=");
+        assert!(started.elapsed() < Duration::from_secs(60));
+        assert_eq!(read, [Token::Word(0..raw.len())]);
+    }
 
     #[test]
     fn values_split_into_their_tokens() {
