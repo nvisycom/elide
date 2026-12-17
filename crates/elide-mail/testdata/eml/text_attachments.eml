@@ -1,0 +1,15 @@
+Content-Type: multipart/mixed; boundary=b
+
+--b
+Content-Type: text/plain; name="server.log"
+
+log
+--b
+Content-Type: text/plain; name="rows.csv"
+
+a,b
+--b
+Content-Type: application/octet-stream; name="scan.PNG"
+
+x
+--b--

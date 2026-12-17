@@ -1,0 +1,10 @@
+Content-Type: multipart/mixed; boundary=b
+
+--b
+Content-Type: message/rfc822
+
+From: Jane <jane@example.com>
+Subject: inner
+
+inner body
+--b--

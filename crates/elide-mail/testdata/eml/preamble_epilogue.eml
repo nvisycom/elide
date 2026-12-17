@@ -1,0 +1,19 @@
+Content-Type: multipart/mixed; boundary=b
+
+Call Jane on 555-0100.
+--b
+Content-Type: multipart/alternative; boundary=c
+
+Inner preamble.
+--c
+Content-Type: text/html
+
+<p>Hi</p>
+--c--
+Inner epilogue.
+--b
+Content-Type: text/plain
+
+Notes
+--b--
+Sent by Jane Doe

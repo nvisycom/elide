@@ -102,6 +102,8 @@ cannot keep is stripped whatever the policy asks, and the report says so.
 | PNG, JPEG | `properties` (EXIF fields), `thumbnail` (the EXIF thumbnail) | XMP, IPTC, maker notes, other previews |
 | TIFF | `properties` (EXIF fields) | as PNG and JPEG, and its thumbnail |
 | WAV, MP3 | `properties` (RIFF INFO, ID3v2 text and comment frames) | pictures, URL frames, ID3v1, APE, Lyrics3, padding |
+| EML | `transport` (`Received`, `X-Originating-IP`, the delivery addresses), `properties` (the mailer and organization) | message identifiers, DKIM and ARC signatures, read-receipt and list links, every field no reader shows, a multipart's preamble and epilogue, the undisplayed versions of a `multipart/alternative` |
+| mbox | `transport` (each message's envelope sender) | as EML, in each message |
 
 Visible content a format reads is always kept and redacted: the alternative
 text and form-field values of HTML and the Office formats, and a PDF's outline.
