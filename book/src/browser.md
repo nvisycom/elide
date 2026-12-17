@@ -76,10 +76,10 @@ const analyzer = Analyzer.image()
 ```
 
 A backend takes the same decorators as a Rust one: `rateLimited` admits calls
-at a rate, `concurrencyLimited` caps the calls in flight, `fallbackRouted` sends a
-call whose callback throws to another backend, and `languageRouted` with its
-`route`s sends requests in one language to another backend: the language
-`Enricher.language` detects, or the one asserted with
+at a rate, `concurrencyLimited` caps the calls in flight, `fallbackRouted`
+sends a call whose callback throws to another backend, and `languageRouted`
+with its `route`s sends requests in one language to another backend: the
+language `Enricher.language` detects, or the one asserted with
 `Orchestrator.withLanguages(["de"])`.
 
 The LLM recognizer works as it does in Rust: it renders the prompt, from the

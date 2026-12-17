@@ -46,9 +46,9 @@ let anonymizer = Anonymizer::<Text>::new()
 The reason is recorded on the audit trail of every entity the rule hides:
 
 ```rust
-use elide::redaction::Attribution;
 use elide::prelude::operators::*;
 use elide::prelude::*;
+use elide::redaction::Attribution;
 
 let rule = Rule::<Text>::label(builtins::IBAN.to_ref(), Remove)
     .because(Attribution::freeform("gdpr-art-17"));

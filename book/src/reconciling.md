@@ -17,9 +17,10 @@ let analyzer = Analyzer::<Text>::new()
 ## Calibrating
 
 Recognizers score on different scales: one model's 0.8 is not another's.
-Calibration is not a layer: wrap a recognizer in a `Calibrated` and
-its scores are scaled as it reports them, before any layer runs, so the layers
-compare like with like. See [recognizer decorators](recognizer-decorators.md#calibration).
+Calibration is not a layer: wrap a recognizer in a `Calibrated` and its scores
+are scaled as it reports them, before any layer runs, so the layers compare
+like with like. See
+[recognizer decorators](recognizer-decorators.md#calibration).
 
 ## Same label
 
@@ -86,22 +87,24 @@ and the reconciler that decided.
 
 A dropped entity is suppressed: redaction leaves it alone, and it travels in
 the report like any other, so a reviewer can read why it is missing and
-[confirm](review.md) it, which puts it back in front of redaction. Where the
-candidates a noisy recognizer drops would swamp the report, a
-`Discard::all()` layer, added first, keeps the analysis to its findings.
+[confirm](review.md) it, which puts it back in front of redaction.
 
-What the catalog drops carries a label the request does not declare: a
-confirmed one is redacted only if the anonymizer has a rule for it, such as a
-fallback. Where none does, a `Discard::out_of_scope()` layer leaves these out
-and keeps what the other layers drop (`Discard::all()` and
-`Discard::of(&layer)` pick others). Like any layer, a `Discard` wraps only the
-layers added after it, so `Discard::all()` leaves out every drop only as the
-first layer; the catalog runs innermost, so `Discard::out_of_scope()` works
-from anywhere. A discarded entity stays all the same when a loser the
-analysis keeps names it as the entity it lost an overlap to, suppressed, so
-the loser's trail names an entity in the analysis: with
-`Discard::out_of_scope()`, an out-of-catalog entity a weaker in-catalog one
-lost to, which the catalog's running last allows.
+Where drops would swamp the report, a `Discard` layer leaves them out of the
+analysis. Like any layer, it acts only on the layers added after it:
+
+- `Discard::all()` leaves out every drop. Add it first to leave out all of
+  them, such as the candidates a noisy recognizer drops.
+- `Discard::of(&layer)` leaves out only what that layer drops.
+- `Discard::out_of_scope()` leaves out what the catalog drops: entities of a
+  label the request does not declare. A reviewer can confirm one, but it is
+  redacted only if the anonymizer has a rule for it, such as a fallback, so
+  leave them out where none does. The catalog runs after every layer, so this
+  works from anywhere in the stack.
+
+A discarded entity is kept all the same, suppressed, when an entity the
+analysis keeps lost an overlap to it, so the loser's trail always names an
+entity in the analysis. With `Discard::out_of_scope()`, that is an
+out-of-catalog entity a weaker in-catalog one lost to.
 
 A layer is a middleware over the layers added after it, the catalog innermost.
 A custom one derives `Component`, like a recognizer, and implements

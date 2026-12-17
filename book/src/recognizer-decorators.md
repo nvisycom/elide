@@ -11,8 +11,8 @@ wraps, innermost first, as `BackendExt` does for backends:
 
 ```rust
 use elide::prelude::*;
-use elide::recognition::decorator::RecognizerExt;
 use elide::primitive::Multiplier;
+use elide::recognition::decorator::RecognizerExt;
 use elide::recognition::decorator::calibrated::Calibration;
 use elide::recognition::decorator::chunked::CharWindows;
 use elide::recognition::pattern::PatternRecognizer;
@@ -115,8 +115,8 @@ is checked when the program compiles. A label is named by its `LabelRef`, from
 ```rust
 use elide::entity::builtins;
 use elide::prelude::*;
-use elide::recognition::decorator::RecognizerExt;
 use elide::primitive::Multiplier;
+use elide::recognition::decorator::RecognizerExt;
 use elide::recognition::decorator::calibrated::Calibration;
 use elide::recognition::pattern::PatternRecognizer;
 

@@ -8,9 +8,9 @@ reviewer's decisions arrive as a `Review`, which `review` applies, and the
 [applied report](applied-reports.md) records each of them.
 
 ```rust,no_run
-use elide::redaction::Attribution;
 use elide::modality::text::TextLocation;
 use elide::prelude::*;
+use elide::redaction::Attribution;
 use elide::review::{Protect, RequireReason, Review, ReviewPolicy};
 
 # async fn review(
@@ -129,7 +129,8 @@ say:
 
 ```rust,ignore
 let narrowers = ["reviewer-7", "lead-2"];
-let policy = Protect::labels(["SSN"]).and(move |edit: &ProposedEdit<'_>| {
+let protect = Protect::labels([builtins::GOVERNMENT_ID.to_ref()]);
+let policy = protect.and(move |edit: &ProposedEdit<'_>| {
     if edit.narrows() && !narrowers.contains(&edit.by) {
         return Err(Error::refused("only a lead reviewer may narrow a redaction"));
     }
@@ -229,10 +230,10 @@ own registers once it is a `SerdeModality`: its locations and artifact
 serialize, and under `schema` they and its marker derive `JsonSchema`.
 
 The analysis also returns `artifacts`: the OCR layouts and transcripts it
-produced. Pass them to `re_analyze` to detect again, under a new scope or
-with another recognizer, without running OCR or speech-to-text a second
-time. An artifact set carries its document's source, and `re_analyze`
-refuses one made from another document, whose layout would be read as this
-one's. An altered layout would change what
-detection reads, so an artifact set is read back against its digest the same
-way, the digest covering its source and every artifact as it was serialized.
+produced. Pass them to `re_analyze` to detect again, under a new scope or with
+another recognizer, without running OCR or speech-to-text a second time. An
+artifact set carries its document's source, and `re_analyze` refuses one made
+from another document, whose layout would be read as this one's. An altered
+layout would change what detection reads, so an artifact set is read back
+against its digest the same way, the digest covering its source and every
+artifact as it was serialized.

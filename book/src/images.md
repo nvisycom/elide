@@ -30,8 +30,8 @@ let anonymizer = Anonymizer::<Image>::new().with(Rule::fallback(Cover::default()
 ```
 
 The OCR engine is a [backend](backends.md). `OcrsBackend`, a pure-Rust OCR
-engine, comes with the `ocrs` feature of `elide-image`; it loads its two
-model files once, from a directory you give it. Any other engine, local or
+engine, comes with the `ocrs` feature; it loads its two model files once, from
+a directory you give it. Any other engine, local or
 hosted, is a small backend of your own.
 
 ## Faces, signatures, handwriting

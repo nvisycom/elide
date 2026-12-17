@@ -9,7 +9,7 @@ holds a backend and drives it; the backend owns the transport.
 |---|---|---|---|
 | `NerRecognizer` | `NerRequest` | `NerResponse` | None; bring your own |
 | `LlmRecognizer` | `LlmRequest` | `LlmResponse` | `RigBackend` |
-| `OcrEnricher` | `OcrRequest` | `OcrResponse` | `OcrsBackend` (`elide-image`, feature `ocrs`) |
+| `OcrEnricher` | `OcrRequest` | `OcrResponse` | `OcrsBackend` (feature `ocrs`) |
 | `SttEnricher` | `SttRequest` | `SttResponse` | None; bring your own |
 
 With the `mocks` feature, each has a `MockBackend` that finds nothing, for
@@ -60,7 +60,7 @@ Each decorator is also a type with a `new` constructor, such as
 | `LanguageRouted` | `language_routed` | `routing` | Picks a backend by the request's language; see [Language routing](routing.md) |
 | `FallbackRouted` | `fallback_routed` | `routing` | Routes a failed call to a fallback backend; see [Failover](failover.md) |
 
-NER backends have three more, for the labels and scores of a model; see
+NER backends have two more, for the labels a model answers with; see
 [Named-entity models](ner.md#supported-labels).
 
 To write a backend for your own model, see

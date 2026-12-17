@@ -16,11 +16,6 @@ mod unauthenticated;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-#[cfg(any(
-    feature = "openai-gpt",
-    feature = "anthropic-claude",
-    feature = "google-gemini"
-))]
 use zeroize::Zeroizing;
 
 pub use self::authenticated::AuthenticatedProvider;
@@ -32,16 +27,10 @@ pub use self::unauthenticated::UnauthenticatedProvider;
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Provider {
     /// OpenAI (GPT-4o, GPT-4, etc.).
-    #[cfg(feature = "openai-gpt")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "openai-gpt")))]
     OpenAi(AuthenticatedProvider),
     /// Anthropic (Claude).
-    #[cfg(feature = "anthropic-claude")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "anthropic-claude")))]
     Anthropic(AuthenticatedProvider),
     /// Google Gemini.
-    #[cfg(feature = "google-gemini")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "google-gemini")))]
     Gemini(AuthenticatedProvider),
     /// Ollama (local models).
     Ollama(UnauthenticatedProvider),
@@ -49,8 +38,6 @@ pub enum Provider {
 
 impl Provider {
     /// Create an OpenAI provider.
-    #[cfg(feature = "openai-gpt")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "openai-gpt")))]
     pub fn openai(api_key: impl Into<String>, model: impl Into<String>) -> Self {
         Self::OpenAi(AuthenticatedProvider {
             api_key: Zeroizing::new(api_key.into()),
@@ -60,8 +47,6 @@ impl Provider {
     }
 
     /// Create an Anthropic provider.
-    #[cfg(feature = "anthropic-claude")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "anthropic-claude")))]
     pub fn anthropic(api_key: impl Into<String>, model: impl Into<String>) -> Self {
         Self::Anthropic(AuthenticatedProvider {
             api_key: Zeroizing::new(api_key.into()),
@@ -71,8 +56,6 @@ impl Provider {
     }
 
     /// Create a Google Gemini provider.
-    #[cfg(feature = "google-gemini")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "google-gemini")))]
     pub fn gemini(api_key: impl Into<String>, model: impl Into<String>) -> Self {
         Self::Gemini(AuthenticatedProvider {
             api_key: Zeroizing::new(api_key.into()),
@@ -100,11 +83,8 @@ impl Provider {
     /// The model name for this provider.
     pub fn model(&self) -> &str {
         match self {
-            #[cfg(feature = "openai-gpt")]
             Self::OpenAi(p) => &p.model,
-            #[cfg(feature = "anthropic-claude")]
             Self::Anthropic(p) => &p.model,
-            #[cfg(feature = "google-gemini")]
             Self::Gemini(p) => &p.model,
             Self::Ollama(p) => &p.model,
         }
