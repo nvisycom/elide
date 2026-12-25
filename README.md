@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-text-dark.png" />
-  <img src=".github/assets/logo-text.png" alt="Nvisy Elide" width="523" height="76" />
+  <img src=".github/assets/logo-text.png" alt="Nvisy Elide" width="380" height="96" />
 </picture>
 
 **Composable, multimodal toolkit for detecting and redacting sensitive data.**
