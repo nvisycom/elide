@@ -14,9 +14,11 @@
 //! The rebuild copies what is a property, and what is structure
 //! ([`xmp_kind`]), and leaves the rest behind.
 
+pub(crate) mod date;
 mod redact;
 pub(crate) mod xmp;
 
+use elide_codec::extract::typed::{FieldKind, FieldValue};
 use elide_core::Result;
 use elide_core::content::ContentKind;
 use elide_core::entity::LabelRef;
@@ -51,15 +53,56 @@ impl PropertyKey {
     }
 }
 
-/// One document property: where it is, its text, and what it holds.
+/// One document property: where it is, its text, what it holds, and the
+/// kind of value it takes.
 #[derive(Debug, Clone)]
 pub(crate) struct Property {
     pub(crate) key: PropertyKey,
     pub(crate) value: String,
     pub(crate) label: Option<LabelRef>,
+    pub(crate) kind: FieldKind,
 }
 
-/// Rewrite each property `edits` names, removing one rewritten to nothing.
+impl PropertyKey {
+    /// The text the property is written as for `value`, a value its kind
+    /// took: a date in its document information as a PDF date, any other value
+    /// as its canonical text.
+    pub(crate) fn written(&self, value: &FieldValue) -> String {
+        match (self, value) {
+            (Self::Info(_), FieldValue::Timestamp(at)) => date::PdfDate(*at).to_string(),
+            _ => value.to_string(),
+        }
+    }
+}
+
+/// The kind of value the document information entry `key` takes: a date for
+/// `CreationDate` and `ModDate`, text for any other.
+pub(crate) fn info_kind(key: &str) -> FieldKind {
+    match key {
+        "CreationDate" | "ModDate" => FieldKind::Timestamp(date::PDF_DATE),
+        _ => FieldKind::Text,
+    }
+}
+
+/// The kind of value the XMP field `name` takes: a date where it holds one,
+/// text for any other.
+pub(crate) fn xmp_field_kind(name: &Name) -> FieldKind {
+    let date = matches!(
+        (name.ns.as_str(), name.local.as_str()),
+        (DC, "date")
+            | (XMP, "CreateDate" | "ModifyDate" | "MetadataDate")
+            | (ST_EVT, "when")
+            | (PHOTOSHOP, "DateCreated")
+    );
+    if date {
+        FieldKind::Timestamp(date::XMP_DATE)
+    } else {
+        FieldKind::Text
+    }
+}
+
+/// Rewrite each property `edits` names with its new text, removing one given
+/// none.
 ///
 /// The XMP values are rewritten in `packet`, the packet the document holds,
 /// and it is written back.
@@ -71,7 +114,7 @@ pub(crate) struct Property {
 ///
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(crate) struct PropertyRedaction<'a> {
-    pub(crate) edits: &'a [(PropertyKey, String)],
+    pub(crate) edits: &'a [(PropertyKey, Option<String>)],
     pub(crate) packet: Option<&'a Packet>,
 }
 

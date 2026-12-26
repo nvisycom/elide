@@ -6,9 +6,17 @@ use elide::codec::Document;
 use elide::content::{ContentDisposition, ContentKind, HiddenContentPolicy};
 use elide::detection::Analyzer;
 use elide::entity::LabelCatalog;
+#[cfg(feature = "operator-datetime")]
+use elide::entity::builtins;
+#[cfg(feature = "operator-datetime")]
+use elide::modality::ChunkReader;
 use elide::modality::text::Text;
 use elide::recognition::Scope;
+#[cfg(feature = "operator-datetime")]
+use elide::redaction::Operator;
 use elide::redaction::operators::Remove;
+#[cfg(feature = "operator-datetime")]
+use elide::redaction::operators::{DateGranularity, GeneralizeDate, Replace};
 use elide::redaction::{Anonymizer, Rule};
 use elide_pdf::test_util;
 
@@ -73,6 +81,48 @@ async fn scanned_metadata_is_redacted_in_place() {
         !contains(out.as_bytes(), b"Jane Roe"),
         "the author's name survived"
     );
+}
+
+/// A PDF date is surfaced as the ISO 8601 date it names, and takes a new
+/// value only as a date a PDF date holds, written back as one; anything else
+/// removes the entry.
+#[cfg(feature = "operator-datetime")]
+#[tokio::test]
+async fn a_pdf_date_is_read_in_iso_and_written_back_as_a_pdf_date() {
+    let policy =
+        HiddenContentPolicy::default().with_kind(ContentKind::Properties, ContentDisposition::Scan);
+    let mut doc = decode(test_util::dated(), policy.clone()).await;
+    let properties = doc.stream_mut::<Text>("properties").expect("properties");
+    let surfaced: Vec<_> = properties
+        .chunks()
+        .expect("chunks")
+        .into_iter()
+        .map(|chunk| chunk.data.as_str().to_owned())
+        .collect();
+    assert_eq!(surfaced, ["2024-01-02T03:04:05+01:00"]);
+
+    let year = dated_redacted(&policy, GeneralizeDate::new(DateGranularity::Year)).await;
+    assert!(contains(&year, b"/CreationDate(D:2024)"));
+    let label = dated_redacted(&policy, Replace::new("[DATE]")).await;
+    assert!(!contains(&label, b"/CreationDate"));
+}
+
+/// The dated PDF decoded under `policy`, its date redacted by `operator`, and
+/// encoded.
+#[cfg(feature = "operator-datetime")]
+async fn dated_redacted(
+    policy: &HiddenContentPolicy,
+    operator: impl Operator<Text> + 'static,
+) -> Bytes {
+    let mut doc = decode(test_util::dated(), policy.clone()).await;
+    let orchestrator = Orchestrator::new()
+        .with_scope(Scope::new().with_catalog(LabelCatalog::with_builtins()))
+        .with_modality::<Text>(
+            Analyzer::new(),
+            Anonymizer::new().with(Rule::label(builtins::DATE_TIME.to_ref(), operator)),
+        );
+    let _applied = orchestrator.anonymize(&mut doc).await.expect("anonymize");
+    doc.encode().expect("encode").to_bytes()
 }
 
 #[tokio::test]

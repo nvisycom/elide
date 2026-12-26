@@ -54,7 +54,10 @@ impl AudioDocument {
             return Vec::new();
         };
         let mut fields = tags.fields.clone();
-        for (part, text) in tags.stream.edits() {
+        for (part, value) in tags.stream.edits() {
+            // A value given none is emptied, which a field drops as it is
+            // written.
+            let text = value.map_or_else(String::new, |value| value.to_string());
             match part {
                 TagPart::Value(at, n) => fields[at].values[n] = text,
                 TagPart::Description(at) => fields[at].description = Some(text),
@@ -106,6 +109,7 @@ impl Native for AudioDocument {
 #[cfg(all(test, feature = "wav"))]
 mod tests {
     use elide_codec::content::ContentData;
+    use elide_codec::extract::typed::FieldKind;
     use elide_codec::extract::{Field, FieldStream};
     use elide_codec::{FormatId, Native};
     use elide_core::ErrorKind;
@@ -170,6 +174,7 @@ mod tests {
             id: "IART".into(),
             value: value.to_owned(),
             label: None,
+            kind: FieldKind::Text,
         };
         AudioDocument {
             tags: Some(Tags {

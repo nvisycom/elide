@@ -102,6 +102,18 @@ pub fn metadata_and_attachment() -> Bytes {
     Bytes::from(pdf.bytes())
 }
 
+/// A one-page PDF whose `/Info` holds its creation date,
+/// `D:20240102030405+01'00'`.
+#[must_use]
+pub fn dated() -> Bytes {
+    let mut pdf = DocBuilder::new();
+    let info = pdf.add(dictionary! {
+        "CreationDate" => Object::string_literal("D:20240102030405+01'00'"),
+    });
+    pdf.page(Page::new()).trailer("Info", info);
+    Bytes::from(pdf.bytes())
+}
+
 /// The stream bytes of every image XObject in `pdf`, to assert on them.
 ///
 /// # Panics

@@ -91,6 +91,7 @@ impl PropertyPart {
             key: field.key,
             value: field.value,
             label: Some(field.label),
+            kind: field.kind,
         });
         let fields = FieldStream::new(format_id, ContentKind::Properties, fields);
         Self { path, xml, fields }
@@ -103,9 +104,9 @@ impl PropertyPart {
         if edits.is_empty() {
             return self.xml.clone();
         }
-        let edits: Vec<(&str, &str)> = edits
+        let edits: Vec<_> = edits
             .iter()
-            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .map(|(key, value)| (key.as_str(), value.clone()))
             .collect();
         props::rewrite(&self.xml, &edits)
     }

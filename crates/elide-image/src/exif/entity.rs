@@ -22,8 +22,9 @@ pub(crate) fn stream_fields(exif: &Exif) -> Vec<extract::Field<Field>> {
             Some(extract::Field {
                 key: field,
                 id: field.key().into(),
-                value: field.render(exif)?,
+                value: field.surfaced(field.render(exif)?),
                 label: Some(field.label()),
+                kind: field.kind(),
             })
         })
         .collect()

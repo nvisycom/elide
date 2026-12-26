@@ -363,10 +363,35 @@ impl<M: TextRedactable> TryOperator<M> for GeneralizeDate {
 
 #[cfg(test)]
 mod tests {
+    use elide_codec::extract::typed::IsoDateTime;
     use elide_core::modality::text::{Text, TextData};
     use elide_core::redaction::OperatorFixture;
 
     use super::*;
+
+    /// Every ISO 8601 date this writes, from a date a format surfaces, reads as
+    /// a typed field's date, so a format can check it and write it in its own
+    /// syntax.
+    #[test]
+    fn every_iso_date_it_writes_is_one_a_typed_field_reads() {
+        for surfaced in [
+            "1987-03-14",
+            "1987-03-14T09:32:15",
+            "1987-03-14T09:32:15Z",
+            "1987-03-14T09:32:15+01:00",
+            "1987-03-14T09:32:15.25-05:30",
+        ] {
+            for granularity in [Year, Month, Day, Hour, Minute, Second] {
+                let Some(written) = to(granularity).render(surfaced) else {
+                    continue;
+                };
+                let read: IsoDateTime = written
+                    .parse()
+                    .unwrap_or_else(|_| panic!("{surfaced} at {granularity:?}: {written}"));
+                assert_eq!(read.to_string(), written, "{surfaced} at {granularity:?}");
+            }
+        }
+    }
 
     fn to(granularity: DateGranularity) -> GeneralizeDate {
         GeneralizeDate::new(granularity)

@@ -12,10 +12,11 @@
 use std::borrow::Cow;
 
 use elide_codec::extract::FieldIds;
+use elide_codec::extract::typed::FieldKind;
 use elide_core::entity::{LabelRef, builtins};
 use quick_xml::events::BytesStart;
 
-use super::{CUSTOM_PROPERTY, ELEMENT_FIELDS, LISTS, TEXT_TYPES, TIMESTAMPS};
+use super::{CUSTOM_PROPERTY, ELEMENT_FIELDS, LISTS, TEXT_TYPES, TIMESTAMPS, W3CDTF};
 use crate::opc::attribute_value;
 use crate::opc::props::vocabulary::is_known;
 use crate::opc::xml::edit::local_name;
@@ -50,23 +51,30 @@ impl Place {
 }
 
 /// A field an element holds: its key in the part, where its value sits, what it
-/// is, whether it holds a typed timestamp, and for a custom property, its name.
+/// is, the kind of value it holds, and for a custom property, its name.
 pub(super) struct Entered {
     pub(super) key: String,
     pub(super) place: Place,
     pub(super) label: LabelRef,
-    pub(super) timestamp: bool,
+    /// What its value holds; for a custom property, until its typed child says
+    /// which, nothing but what it held.
+    pub(super) kind: FieldKind,
     pub(super) name: Option<String>,
 }
 
 impl Entered {
     /// The field `key` in `place`, held by the element `local`.
     fn new(key: String, place: Place, local: &str) -> Self {
+        let kind = match place {
+            Place::Element if TIMESTAMPS.contains(&local) => FieldKind::Timestamp(W3CDTF),
+            Place::Element | Place::Entry => FieldKind::Text,
+            Place::Custom => FieldKind::Fixed,
+        };
         Self {
             key,
             place,
             label: place.label(local),
-            timestamp: place == Place::Element && TIMESTAMPS.contains(&local),
+            kind,
             name: None,
         }
     }

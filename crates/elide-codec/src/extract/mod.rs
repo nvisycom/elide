@@ -39,6 +39,7 @@ mod offset;
 mod splice;
 mod state;
 mod stream;
+pub mod typed;
 
 use std::ops::Range;
 

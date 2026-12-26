@@ -34,8 +34,8 @@ pub(super) struct Plan<'a> {
     pub(super) attachments: Vec<AttachmentReplacement>,
     /// Attachments dropped from the document.
     pub(super) removed_attachments: Vec<AttachmentId>,
-    /// Document properties rewritten, or removed.
-    pub(super) properties: Vec<(PropertyKey, String)>,
+    /// Document properties rewritten with their new text, or removed.
+    pub(super) properties: Vec<(PropertyKey, Option<String>)>,
     /// The XMP packet the document holds.
     pub(super) packet: Option<&'a Packet>,
     /// Outline titles rewritten, or their items removed.

@@ -1,6 +1,25 @@
+use std::str::from_utf8;
+
 use elide_core::entity::builtins;
 
 use super::*;
+
+/// `xml` with each field `edits` names given its new text, read as the field's
+/// kind reads it ([`FieldKind::read`]), as a field stream reads a redaction.
+fn rewrite(xml: &[u8], edits: &[(&str, &str)]) -> Bytes {
+    let fields = fields(xml);
+    let typed: Vec<(&str, Option<FieldValue>)> = edits
+        .iter()
+        .map(|&(key, text)| {
+            let kind = fields
+                .iter()
+                .find(|field| field.key == key)
+                .map_or(FieldKind::Text, |field| field.kind);
+            (key, kind.read(text))
+        })
+        .collect();
+    super::rewrite(xml, &typed)
+}
 use crate::opc::props::strip::UnsurfacedProperties;
 use crate::opc::props::vocabulary::UnreviewedNamespaces;
 use crate::opc::props::walk::Walk;
@@ -427,7 +446,7 @@ fn a_removed_title_of_parts_keeps_its_place() {
         APP,
         &[("TitlesOfParts/2", ""), ("TitlesOfParts/0", "[TITLE]")],
     );
-    let text = std::str::from_utf8(&out).unwrap();
+    let text = from_utf8(&out).unwrap();
     assert!(!text.contains("Jane Roe") && !text.contains("Payroll"));
     assert_eq!(text.matches("<vt:lpstr").count(), 3, "{text}");
     assert_eq!(
@@ -485,11 +504,110 @@ fn a_custom_list_reads_one_entry_per_line_and_is_dropped_when_edited() {
     );
     // A list cannot hold the edited text, so the property goes whole.
     let out = rewrite(custom, &[("property/0", "Jane Roe\n[EMAIL]")]);
-    let text = std::str::from_utf8(&out).unwrap();
+    let text = from_utf8(&out).unwrap();
     assert!(
         !text.contains("Reviewers") && !text.contains("carol"),
         "{text}"
     );
+}
+
+/// A typed custom property takes a new value of its type, written in its
+/// typed child, and goes whole given anything else.
+#[test]
+fn a_typed_custom_property_keeps_only_a_value_of_its_type() {
+    let custom = format!(
+        r#"{CUSTOM_ROOT}><property fmtid="{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}" pid="2" name="Count"><vt:i4>42</vt:i4></property><property fmtid="{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}" pid="3" name="Signed"><vt:filetime>2024-01-02T03:04:05Z</vt:filetime></property><property fmtid="{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}" pid="4" name="Approved"><vt:bool>true</vt:bool></property></Properties>"#
+    );
+    let custom = custom.as_bytes();
+    let kinds: Vec<_> = fields(custom)
+        .into_iter()
+        .filter(|field| !field.key.ends_with("/name"))
+        .map(|field| field.kind)
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            FieldKind::Number(NumberForm::integer(32, true)),
+            FieldKind::Timestamp(VARIANT_TIME),
+            FieldKind::Fixed,
+        ]
+    );
+
+    let out = rewrite(
+        custom,
+        &[("property/0", "7"), ("property/1", "2024-01-02T00:00:00Z")],
+    );
+    let text = from_utf8(&out).unwrap();
+    assert!(text.contains("<vt:i4>7</vt:i4>"), "{text}");
+    assert!(
+        text.contains("<vt:filetime>2024-01-02T00:00:00Z</vt:filetime>"),
+        "{text}"
+    );
+
+    // A count given a label, a time given a year alone, and a flag given
+    // anything go whole; the rest are renumbered past them.
+    let out = rewrite(
+        custom,
+        &[
+            ("property/0", "[NUMBER]"),
+            ("property/1", "2024"),
+            ("property/2", "false"),
+        ],
+    );
+    let text = from_utf8(&out).unwrap();
+    assert!(!text.contains("<property"), "{text}");
+}
+
+#[test]
+fn a_custom_property_holds_only_what_its_type_writes() {
+    let property = |pid: u32, name: &str, value: &str| {
+        format!(
+            r#"<property fmtid="{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}" pid="{pid}" name="{name}">{value}</property>"#
+        )
+    };
+    let custom = format!(
+        "{CUSTOM_ROOT}>{}{}{}</Properties>",
+        property(2, "Amount", "<vt:decimal>12.5</vt:decimal>"),
+        property(3, "Ratio", "<vt:r8>0.5</vt:r8>"),
+        property(
+            4,
+            "Signed",
+            "<vt:filetime>2024-01-02T03:04:05Z</vt:filetime>"
+        ),
+    );
+    let custom = custom.as_bytes();
+    let kept = |edits: &[(&str, &str)]| {
+        let out = rewrite(custom, edits);
+        let text = from_utf8(&out).unwrap().to_owned();
+        ["Amount", "Ratio", "Signed"].map(|name| text.contains(&format!(r#"name="{name}""#)))
+    };
+
+    // `xsd:decimal` writes no exponent; a double does.
+    assert_eq!(
+        kept(&[("property/0", "1e3"), ("property/1", "1e3")]),
+        [false, true, true]
+    );
+    assert_eq!(kept(&[("property/0", "1000")]), [true, true, true]);
+    // `xsd:dateTime` writes an offset within 14:00.
+    assert_eq!(
+        kept(&[("property/2", "2024-01-02T03:04:05+14:01")]),
+        [true, true, false]
+    );
+    assert_eq!(
+        kept(&[("property/2", "2024-01-02T03:04:05-14:00")]),
+        [true, true, true]
+    );
+
+    // A blank name or value leaves a text property without one.
+    let note = format!(
+        "{CUSTOM_ROOT}>{}</Properties>",
+        property(2, "Note", "<vt:lpwstr>call back</vt:lpwstr>")
+    );
+    for edit in [("property/0", "  "), ("property/0/name", " ")] {
+        let out = rewrite(note.as_bytes(), &[edit]);
+        let text = from_utf8(&out).unwrap();
+        assert!(!text.contains("<property"), "{edit:?}: {text}");
+    }
 }
 
 #[test]
@@ -512,7 +630,7 @@ fn a_repeated_name_is_its_own_field() {
 #[test]
 fn a_custom_property_is_renamed_or_dropped_with_its_name() {
     let out = rewrite(CUSTOM, &[("property/0/name", "[NAME]")]);
-    let text = std::str::from_utf8(&out).unwrap();
+    let text = from_utf8(&out).unwrap();
     assert!(
         text.contains(r#"name="[NAME]""#) && !text.contains("Client"),
         "{text}"
@@ -535,7 +653,7 @@ fn a_custom_property_is_overwritten_in_its_text_or_dropped() {
         CUSTOM,
         &[("property/0", "[NAME]"), ("property/1", "[NAME]")],
     );
-    let text = std::str::from_utf8(&out).unwrap();
+    let text = from_utf8(&out).unwrap();
     assert!(
         text.contains(r#"name="Client"><vt:lpwstr>[NAME]</vt:lpwstr></property>"#),
         "{text}"
@@ -558,7 +676,7 @@ fn a_custom_property_is_overwritten_in_its_text_or_dropped() {
 #[test]
 fn a_dropped_custom_property_leaves_the_rest_numbered() {
     let custom = br#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="Client"><vt:lpwstr>Jane Roe</vt:lpwstr></property><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="3" name="Team"><vt:lpwstr>Ops</vt:lpwstr></property><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="4" name="Site"><vt:lpwstr>Kyiv</vt:lpwstr></property></Properties>"#;
-    let raw = std::str::from_utf8(custom).unwrap();
+    let raw = from_utf8(custom).unwrap();
     assert!(UnsurfacedProperties.apply(raw).unwrap().is_none());
     for edits in [
         &[("property/0", "")][..],
@@ -566,7 +684,7 @@ fn a_dropped_custom_property_leaves_the_rest_numbered() {
         &[("property/0", ""), ("property/2/name", "[NAME]")],
     ] {
         let out = rewrite(custom, edits);
-        let text = std::str::from_utf8(&out).unwrap();
+        let text = from_utf8(&out).unwrap();
         assert!(
             text.contains(r#"pid="2""#) && text.contains(r#"pid="3""#),
             "{text}"
@@ -585,9 +703,9 @@ fn a_dropped_custom_property_leaves_the_rest_numbered() {
 fn custom_property_pids_never_repeat_and_stay_put_without_a_drop() {
     let custom = br#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="7" name="Client"><vt:lpwstr>Jane Roe</vt:lpwstr></property><property pid="2" name="A"/><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="5" name="B"><vt:lpwstr>x</vt:lpwstr></property></Properties>"#;
     let out = rewrite(custom, &[("nothing", "x")]);
-    assert_eq!(std::str::from_utf8(&out), std::str::from_utf8(custom));
+    assert_eq!(from_utf8(&out), from_utf8(custom));
     let out = rewrite(custom, &[("property/0", "")]);
-    let text = std::str::from_utf8(&out).unwrap();
+    let text = from_utf8(&out).unwrap();
     let mut pids: Vec<&str> = text
         .split(r#"pid=""#)
         .skip(1)
@@ -604,7 +722,7 @@ fn custom_property_pids_never_repeat_and_stay_put_without_a_drop() {
 fn an_overwritten_property_without_a_value_leaves_no_gap() {
     let custom = br#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="Client"></property><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="3" name="Team"><vt:lpwstr>Ops</vt:lpwstr></property></Properties>"#;
     let out = rewrite(custom, &[("property/0", "x")]);
-    let text = std::str::from_utf8(&out).unwrap();
+    let text = from_utf8(&out).unwrap();
     assert!(!text.contains("Client"), "{text}");
     assert!(text.contains(r#"pid="2" name="Team""#), "{text}");
     assert!(
@@ -623,10 +741,51 @@ fn rewrite_overwrites_a_text_field_and_clears_a_timestamp() {
     let after = pairs(&out);
     assert!(after.contains(&("dc:creator".to_owned(), "[A & B]".to_owned())));
     assert!(!after.iter().any(|(k, _)| k == "dcterms:created"));
-    let out = std::str::from_utf8(&out).unwrap();
+    let out = from_utf8(&out).unwrap();
     // The redacted timestamp goes whole: an empty one is not a date.
     assert!(!out.contains("created"), "{out}");
     assert!(!out.contains("never"), "{out}");
+}
+
+/// A timestamp keeps a new value it can hold, written in W3CDTF, and goes
+/// whole given anything else: an hour alone has no W3CDTF form, and a time
+/// needs its offset.
+#[test]
+fn rewrite_keeps_a_timestamp_only_in_w3cdtf() {
+    let xml = br#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dcterms:created xsi:type="dcterms:W3CDTF">2024-01-02T03:04:05Z</dcterms:created></cp:coreProperties>"#;
+    for (value, written) in [
+        ("2024", "2024"),
+        ("2024-01", "2024-01"),
+        ("2024-01-02", "2024-01-02"),
+        ("2024-01-02T03:04Z", "2024-01-02T03:04Z"),
+        ("2024-01-02T03:04+01:00", "2024-01-02T03:04+01:00"),
+        ("2024-01-02T03:04:05.5-05:00", "2024-01-02T03:04:05.5-05:00"),
+        ("2024-01-02T03:04:59Z", "2024-01-02T03:04:59Z"),
+        // An offset written as ISO 8601's basic form is written as W3CDTF's.
+        ("2024-01-02T03:04:05-0100", "2024-01-02T03:04:05-01:00"),
+        ("2024-01-02T03:04:05+00:00", "2024-01-02T03:04:05Z"),
+    ] {
+        let out = rewrite(xml, &[("dcterms:created", value)]);
+        let out = from_utf8(&out).unwrap();
+        let element =
+            format!(r#"<dcterms:created xsi:type="dcterms:W3CDTF">{written}</dcterms:created>"#);
+        assert!(out.contains(&element), "{value}: {out}");
+    }
+    for value in [
+        "2024-01-02T03Z",
+        "2024-01-02T03:04",
+        "never",
+        "2024-02-30",
+        "2024-1-2",
+        "2024-01-02T3:04Z",
+        "2024-01-02T03:04:05+01:00:30",
+        "2024-01-02T03:04:60Z",
+        "2024-01-02T03:04:60.5+01:00",
+        "2024-01-02T03:04:05+24:00",
+    ] {
+        let out = rewrite(xml, &[("dcterms:created", value)]);
+        assert!(!from_utf8(&out).unwrap().contains("created"), "{value}");
+    }
 }
 
 #[test]
@@ -641,11 +800,7 @@ fn strip_clears_named_fields_and_keeps_the_rest() {
             .any(|(k, v)| k == "cp:lastModifiedBy" && v == "Alan Turing")
     );
     // The revision element survives in the bytes.
-    assert!(
-        std::str::from_utf8(&out)
-            .unwrap()
-            .contains("<revision>7</revision>")
-    );
+    assert!(from_utf8(&out).unwrap().contains("<revision>7</revision>"));
 }
 
 #[test]
@@ -672,7 +827,7 @@ fn a_self_closing_sensitive_element_carries_no_value() {
     assert!(pairs(xml).is_empty(), "empty self-closing field surfaced");
     let out = rewrite(xml, &[("dc:creator", "")]);
     assert!(
-        std::str::from_utf8(&out).unwrap().contains("creator"),
+        from_utf8(&out).unwrap().contains("creator"),
         "self-closing element should survive structurally"
     );
 }
@@ -688,7 +843,7 @@ fn a_cdata_field_value_is_read_and_stripped() {
     );
 
     let out = rewrite(xml, &[("dc:creator", "")]);
-    let text = std::str::from_utf8(&out).unwrap();
+    let text = from_utf8(&out).unwrap();
     assert!(
         !text.contains("Ada Lovelace"),
         "CDATA value leaked past strip: {text}"
@@ -712,7 +867,7 @@ fn a_numeric_entity_reference_is_read_and_stripped() {
     );
 
     let out = rewrite(xml, &[("dc:creator", "")]);
-    let text = std::str::from_utf8(&out).unwrap();
+    let text = from_utf8(&out).unwrap();
     assert!(
         !text.contains("Bob"),
         "value text leaked past strip: {text}"
@@ -751,7 +906,7 @@ fn a_named_entity_reference_is_read_and_stripped() {
     );
 
     let out = rewrite(xml, &[("dc:creator", "")]);
-    let text = std::str::from_utf8(&out).unwrap();
+    let text = from_utf8(&out).unwrap();
     assert!(
         !text.contains("&amp;"),
         "named entity leaked past strip: {text}"

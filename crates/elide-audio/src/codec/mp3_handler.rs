@@ -221,6 +221,30 @@ mod tests {
             .expect("stable ids");
     }
 
+    /// A timestamp frame takes a new value only as a timestamp ID3 writes,
+    /// and goes whole given anything else.
+    #[tokio::test]
+    async fn a_timestamp_frame_keeps_only_a_timestamp() {
+        let frames = frame(4, b"TDRC", 0, b"\x002020-05-04T10:30");
+        let bytes = behind_tag(4, &frames, &test_util::mp3_tone(1));
+        let written = |replacement: &'static str| {
+            let bytes = bytes.clone();
+            async move {
+                let mut doc = decode(&format(), bytes, &keep()).await.expect("decode");
+                redact_tag(&mut doc, "TDRC", TextReplacement::replaced(replacement)).await;
+                let out = doc.encode().expect("encode");
+                let mut again = decode(&format(), out, &keep()).await.expect("decode again");
+                tags(&mut again).map(|(_, tags)| tags).unwrap_or_default()
+            }
+        };
+        let year = written("2020").await;
+        assert_eq!(year.len(), 1);
+        assert_eq!(year[0].2, "2020");
+        for replacement in ["[DATE]", "2020-05-04T10:30Z"] {
+            assert!(written(replacement).await.is_empty(), "{replacement}");
+        }
+    }
+
     /// Each value of a frame that holds a list is a segment of its own, and
     /// the values are written back into one frame.
     #[tokio::test]

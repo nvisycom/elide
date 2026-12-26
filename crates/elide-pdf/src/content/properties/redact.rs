@@ -19,23 +19,25 @@ use crate::pdf::reader::DocumentExt;
 /// [`PropertyRedaction`]: super::PropertyRedaction
 pub(super) fn apply(
     edit: &mut Edit,
-    edits: &[(PropertyKey, String)],
+    edits: &[(PropertyKey, Option<String>)],
     packet: Option<&Packet>,
 ) -> Result<()> {
     let mut info = Vec::new();
     let mut xmp = HashMap::new();
     for (key, value) in edits {
+        let value = value.as_deref();
         match key {
-            PropertyKey::Info(key) => info.push((key.as_str(), value.as_str())),
+            PropertyKey::Info(key) => info.push((key.as_str(), value)),
             PropertyKey::Xmp(path) => {
-                xmp.insert(path.as_str(), value.as_str());
+                xmp.insert(path.as_str(), value);
             }
             PropertyKey::Lang => {
                 let catalog = edit.doc_mut().required_catalog_mut()?;
-                if value.is_empty() {
-                    catalog.remove(b"Lang");
-                } else {
-                    catalog.set("Lang", text_string(value));
+                match value {
+                    Some(value) => catalog.set("Lang", text_string(value)),
+                    None => {
+                        catalog.remove(b"Lang");
+                    }
                 }
             }
         }
@@ -49,9 +51,9 @@ pub(super) fn apply(
     Ok(())
 }
 
-/// Rewrite each document information entry of `edits`, removing one rewritten
-/// to nothing, and the dictionary when that leaves it empty.
-fn apply_info(edit: &mut Edit, edits: &[(&str, &str)]) -> Result<()> {
+/// Rewrite each document information entry of `edits`, removing one given no
+/// text, and the dictionary when that leaves it empty.
+fn apply_info(edit: &mut Edit, edits: &[(&str, Option<&str>)]) -> Result<()> {
     let doc = edit.doc_mut();
     let unknown = || Error::redaction("the document has no such document information entry");
     let id = doc
@@ -64,10 +66,11 @@ fn apply_info(edit: &mut Edit, edits: &[(&str, &str)]) -> Result<()> {
         if !info.has(key.as_bytes()) {
             return Err(unknown());
         }
-        if value.is_empty() {
-            info.remove(key.as_bytes());
-        } else {
-            info.set(key, text_string(value));
+        match value {
+            Some(value) => info.set(key, text_string(value)),
+            None => {
+                info.remove(key.as_bytes());
+            }
         }
     }
     if info.is_empty() {
@@ -77,20 +80,20 @@ fn apply_info(edit: &mut Edit, edits: &[(&str, &str)]) -> Result<()> {
     Ok(())
 }
 
-/// Rewrite each value of `packet` `edits` names, by path, removing one
-/// rewritten to nothing, and write the packet back, refused when it is then
-/// past what is read.
+/// Rewrite each value of `packet` `edits` names, by path, removing one given
+/// no text, and write the packet back, refused when it is then past what is
+/// read.
 fn apply_xmp(
     edit: &mut Edit,
     packet: Option<&Packet>,
-    mut edits: HashMap<&str, &str>,
+    mut edits: HashMap<&str, Option<&str>>,
 ) -> Result<()> {
     let mut packet = packet
         .cloned()
         .ok_or_else(|| Error::redaction("the document has no XMP packet to redact"))?;
     packet.retain(|leaf, value| match edits.remove(leaf.path) {
-        Some("") => false,
-        Some(new) => {
+        Some(None) => false,
+        Some(Some(new)) => {
             new.clone_into(value);
             true
         }

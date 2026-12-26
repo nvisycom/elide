@@ -1,6 +1,7 @@
 //! [`AudioDocumentLoader`]: decode a clip into an audio document.
 
 use elide_codec::content::ContentData;
+use elide_codec::extract::typed::{FieldKind, OffsetRule, Precision, Precisions, TimestampForm};
 use elide_codec::extract::{Field, FieldIds, FieldStream};
 use elide_codec::{Decoded, DocumentLoader, FormatId, StrippedContent};
 use elide_core::Result;
@@ -10,7 +11,7 @@ use elide_core::entity::{LabelRef, builtins};
 use super::audio_document::{AudioDocument, TagPart, Tags};
 use super::audio_stream::AudioStream;
 use crate::AudioBuffer;
-use crate::engine::tags::{self, TagField};
+use crate::engine::tags::{self, Block, TagField};
 use crate::modality::AudioFormat;
 
 /// The id of a clip's audio stream.
@@ -68,6 +69,19 @@ impl DocumentLoader for AudioDocumentLoader {
     }
 }
 
+/// The timestamps an ID3v2.4 frame holds: a year down to the second, local,
+/// with no offset.
+const ID3_TIMESTAMP: TimestampForm = TimestampForm::new(
+    Precisions::through(Precision::Year, Precision::Second),
+    OffsetRule::Forbidden,
+);
+
+/// The dates a `LIST/INFO` creation date holds: a year down to the day.
+const INFO_DATE: TimestampForm = TimestampForm::new(
+    Precisions::through(Precision::Year, Precision::Day),
+    OffsetRule::Forbidden,
+);
+
 /// The tags of a clip's `fields`: a segment for each value and each non-empty
 /// description, of kind [`Properties`], labelled by what it holds.
 ///
@@ -89,8 +103,14 @@ fn tag_stream(format_id: FormatId, fields: Vec<TagField>) -> Tags {
                 id: format!("{id}/description").into(),
                 value: description.to_owned(),
                 label: Some(LabelRef::from(&*builtins::COMMUNICATIONS_CONTENT)),
+                kind: FieldKind::Text,
             });
         }
+        let kind = match (field.key.holds_date(), field.key.block) {
+            (true, Block::Id3) => FieldKind::Timestamp(ID3_TIMESTAMP),
+            (true, Block::Info) => FieldKind::Timestamp(INFO_DATE),
+            (false, _) => FieldKind::Text,
+        };
         for (n, value) in field.values.iter().enumerate() {
             items.push(Field {
                 key: TagPart::Value(at, n),
@@ -100,6 +120,7 @@ fn tag_stream(format_id: FormatId, fields: Vec<TagField>) -> Tags {
                 },
                 value: value.clone(),
                 label: field.key.label(),
+                kind,
             });
         }
     }

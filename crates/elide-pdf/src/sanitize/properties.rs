@@ -9,15 +9,17 @@
 
 use std::collections::HashSet;
 
+use elide_codec::extract::typed::FieldKind;
 use elide_core::Result;
 use elide_core::content::ContentKind;
 use elide_core::primitive::LanguageTag;
 use lopdf::{Dictionary, Document, Object, ObjectId, decode_text_string, text_string};
 
 use super::Builder;
+use crate::content::properties::date::PdfDate;
 use crate::content::properties::xmp::{Leaf, MAX_PACKET_BYTES, Packet};
 use crate::content::properties::{
-    Property, PropertyKey, info_name, packet_stream, xmp_kind, xmp_label,
+    Property, PropertyKey, info_kind, info_name, packet_stream, xmp_field_kind, xmp_kind, xmp_label,
 };
 use crate::pdf::reader::{DictionaryExt, DocumentExt, StreamExt};
 
@@ -61,10 +63,19 @@ impl Builder<'_> {
             self.charge(key.len() + object.as_str().map_or(0, <[u8]>::len))?;
             // An entry is copied as it is written.
             copy.set(key.clone(), object.clone());
+            let kind = info_kind(name);
+            // A date is surfaced as the ISO 8601 date it names.
+            let value = match kind {
+                FieldKind::Timestamp(_) => text
+                    .parse::<PdfDate>()
+                    .map_or(text, |date| date.0.to_string()),
+                _ => text,
+            };
             self.keep(Property {
                 key: PropertyKey::Info(name.to_owned()),
                 label: xmp_label(&mirror),
-                value: text,
+                value,
+                kind,
             });
         }
         if !copy.is_empty() {
@@ -129,6 +140,7 @@ impl Builder<'_> {
                         key: PropertyKey::Xmp(leaf.path.to_owned()),
                         value: value.clone(),
                         label: xmp_label(leaf.name),
+                        kind: xmp_field_kind(leaf.name),
                     });
                 }
                 true
@@ -164,6 +176,7 @@ impl Builder<'_> {
                         key: PropertyKey::Lang,
                         value: lang,
                         label: None,
+                        kind: FieldKind::Text,
                     });
                 }
                 Ok(Some(copy))
