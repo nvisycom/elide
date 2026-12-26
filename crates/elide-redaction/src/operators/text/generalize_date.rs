@@ -259,6 +259,7 @@ impl DateSyntax {
 #[derive(Debug, Clone, Component)]
 #[component(name = "generalize_date", version = "2.0.0")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(
     feature = "schema",
@@ -456,5 +457,15 @@ mod tests {
         let out =
             OperatorFixture::<Text>::replacement(&to(Year), &e, &TextData::new("someday")).await;
         assert_eq!(out, Some(TextReplacement::Removed));
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_config_with_a_field_it_does_not_have_is_refused() {
+        let config = r#"{"granularity":"month","syntaxes":["month_first"]}"#;
+        let read: GeneralizeDate = serde_json::from_str(config).unwrap();
+        assert_eq!(read.render("03/14/1987").as_deref(), Some("03/1987"));
+        let style = r#"{"granularity":"year","style":"us"}"#;
+        assert!(serde_json::from_str::<GeneralizeDate>(style).is_err());
     }
 }

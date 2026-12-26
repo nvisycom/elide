@@ -427,9 +427,10 @@ impl Operator {
     }
 
     /// Reduce a date or timestamp to a coarser granularity, like `1987-03-14`
-    /// to `1987` (text, tabular). A value that is not a date in the configured
-    /// style is removed. Without `config`, it keeps the year of an ISO 8601
-    /// date.
+    /// to `1987` (text, tabular), read in the first of the configured
+    /// `syntaxes` that reads it and written back in that syntax. A value none
+    /// of them reads is removed. Without `config`, it keeps the year of an ISO
+    /// 8601 date.
     ///
     /// # Errors
     ///
