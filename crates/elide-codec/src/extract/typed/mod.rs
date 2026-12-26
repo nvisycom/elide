@@ -64,7 +64,7 @@ impl FieldKind {
 /// A new value a field takes, of its kind.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FieldValue {
-    /// Text.
+    /// Any text, for a text field.
     Text(String),
     /// A date or time, of a form the field holds.
     Timestamp(IsoDateTime),

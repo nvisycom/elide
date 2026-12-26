@@ -342,17 +342,17 @@ and this project adheres to
   offset, or `Z`; month-first and day-first slash dates when named,
   `with_syntaxes`) and written back in that syntax's form, never filling in a
   part the date does not have
-- A format's named fields say what kind of value each holds (`FieldKind`:
-  text, a date or time in the forms its syntax writes, a number, or fixed,
-  such as a coordinate), and a redacted field takes back only a value of its
-  kind, written in the format's own syntax, or is removed: Office
-  `created`/`modified` in W3CDTF, a typed custom property as its `vt:` type
-  (an integer or float within its range, a decimal without an exponent, a
-  `filetime` within 14:00 of UTC), an EXIF `DateTimeOriginal` as a full
-  timestamp, a PDF's `CreationDate` and `ModDate` as PDF dates and its XMP
-  dates in ISO 8601, an ID3 timestamp, and a WAV's `ICRD`. A date is surfaced
-  in ISO 8601 whatever syntax its format writes, so a recognizer or operator
-  that reads dates reads every format's dates alike
+- A format's named fields say what kind of value each holds (`FieldKind`: text,
+  a date or time in the forms its syntax writes, a number, or fixed, such as a
+  coordinate), and a redacted field takes back only a value of its kind, written
+  in the format's own syntax, or is removed: Office `created`/`modified` in
+  W3CDTF, a typed custom property as its `vt:` type (an integer or float within
+  its range, a decimal without an exponent, a `date` or `filetime` within the
+  years its type counts and 14:00 of UTC), an EXIF `DateTimeOriginal` as a full
+  timestamp, a PDF's `CreationDate` and `ModDate` as PDF dates and its XMP dates
+  in ISO 8601, an ID3 timestamp, and a WAV's `ICRD`. A date is surfaced in ISO
+  8601 whatever syntax its format writes, so a recognizer or operator that reads
+  dates reads every format's dates alike
 - Coreference-aware pseudonymization with a vault for stable replacements, and
   a `Deanonymizer` for reversible operators
 - Every pipeline's anonymizer erases a flagged entity no rule covers, so

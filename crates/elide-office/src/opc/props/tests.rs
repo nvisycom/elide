@@ -528,7 +528,7 @@ fn a_typed_custom_property_keeps_only_a_value_of_its_type() {
         kinds,
         [
             FieldKind::Number(NumberForm::integer(32, true)),
-            FieldKind::Timestamp(VARIANT_TIME),
+            FieldKind::Timestamp(VARIANT_FILETIME),
             FieldKind::Fixed,
         ]
     );
@@ -588,7 +588,16 @@ fn a_custom_property_holds_only_what_its_type_writes() {
         [false, true, true]
     );
     assert_eq!(kept(&[("property/0", "1000")]), [true, true, true]);
-    // `xsd:dateTime` writes an offset within 14:00.
+    // A `FILETIME` counts from 1601, and `xsd:dateTime` writes an offset
+    // within 14:00.
+    assert_eq!(
+        kept(&[("property/2", "1600-12-31T00:00:00Z")]),
+        [true, true, false]
+    );
+    assert_eq!(
+        kept(&[("property/2", "1601-01-01T00:00:00Z")]),
+        [true, true, true]
+    );
     assert_eq!(
         kept(&[("property/2", "2024-01-02T03:04:05+14:01")]),
         [true, true, false]
@@ -745,6 +754,15 @@ fn rewrite_overwrites_a_text_field_and_clears_a_timestamp() {
     // The redacted timestamp goes whole: an empty one is not a date.
     assert!(!out.contains("created"), "{out}");
     assert!(!out.contains("never"), "{out}");
+}
+
+#[test]
+fn rewrite_removes_an_element_given_a_blank_value() {
+    let xml = br#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Jane Roe</dc:creator><dc:title>Plan</dc:title></cp:coreProperties>"#;
+    let out = rewrite(xml, &[("dc:creator", "  ")]);
+    let out = from_utf8(&out).unwrap();
+    assert!(!out.contains("creator"), "{out}");
+    assert!(out.contains("<dc:title>Plan</dc:title>"), "{out}");
 }
 
 /// A timestamp keeps a new value it can hold, written in W3CDTF, and goes

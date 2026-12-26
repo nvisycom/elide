@@ -83,14 +83,19 @@ const W3CDTF: TimestampForm = TimestampForm::new(
     OffsetRule::Required,
 );
 
-/// The `xsd:dateTime` a `vt:filetime` or `vt:date` custom property holds: a
-/// time to the second or finer, its offset from UTC if it has one, within
-/// 14:00.
-const VARIANT_TIME: TimestampForm = TimestampForm::new(
+/// The `xsd:dateTime` a `vt:date` custom property holds: a time to the second
+/// or finer, its offset from UTC if it has one, within 14:00, from the year
+/// 100, the first an OLE date counts.
+const VARIANT_DATE: TimestampForm = TimestampForm::new(
     Precisions::through(Precision::Second, Precision::Fraction),
     OffsetRule::Optional,
 )
-.with_max_offset(14 * 60);
+.with_max_offset(14 * 60)
+.with_min_year(100);
+
+/// The `xsd:dateTime` a `vt:filetime` custom property holds: as a `vt:date`,
+/// from the year 1601, the first a `FILETIME` counts.
+const VARIANT_FILETIME: TimestampForm = VARIANT_DATE.with_min_year(1601);
 
 /// The kind of value a custom property's typed child `local` (`vt:lpwstr`,
 /// `vt:i4`, …) holds: text, a number within its type, or a time. Any other
@@ -110,7 +115,8 @@ fn variant_kind(local: &str) -> FieldKind {
         "r4" => FieldKind::Number(NumberForm::Float32),
         "r8" => FieldKind::Number(NumberForm::Float64),
         "decimal" => FieldKind::Number(NumberForm::Decimal),
-        "date" | "filetime" => FieldKind::Timestamp(VARIANT_TIME),
+        "date" => FieldKind::Timestamp(VARIANT_DATE),
+        "filetime" => FieldKind::Timestamp(VARIANT_FILETIME),
         _ => FieldKind::Fixed,
     }
 }
@@ -362,14 +368,14 @@ struct Held {
     value: String,
 }
 
-/// The text `value` is written as: text trimmed, a timestamp or a number as it
-/// is.
-/// Whether a custom property's new name or value `edit` leaves it without
-/// one.
+/// Whether the new value `edit` of an element, or a custom property's new
+/// name or value, leaves it without one.
 fn removes(edit: &Option<Option<String>>) -> bool {
     matches!(edit, Some(None)) || matches!(edit, Some(Some(text)) if text.is_empty())
 }
 
+/// The text `value` is written as: text trimmed, a timestamp or a number as it
+/// is.
 fn written(value: &FieldValue) -> String {
     match value {
         FieldValue::Text(text) => text.trim().to_owned(),
@@ -540,7 +546,7 @@ impl<'v> Rewriting<'v> {
             }
             // An element given no value goes whole. Every core and extended
             // property is optional.
-            Place::Element if matches!(value, Some(None)) => {
+            Place::Element if removes(&value) => {
                 self.mode = Mode::Dropping(1);
             }
             Place::Element | Place::Entry => {

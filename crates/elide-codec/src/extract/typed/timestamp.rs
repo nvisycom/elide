@@ -86,11 +86,14 @@ pub enum OffsetRule {
 }
 
 /// The dates and times a typed field can hold: the precisions its syntax
-/// writes, whether a time carries its offset, and how far that offset can be.
+/// writes, the first year it holds, whether a time carries its offset, and how
+/// far that offset can be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TimestampForm {
     /// The precisions its syntax writes.
     pub precisions: Precisions,
+    /// The first year it holds.
+    pub min_year: i16,
     /// Whether a time carries its offset from UTC.
     pub offset: OffsetRule,
     /// The farthest a time's offset can be from UTC, in minutes, either way.
@@ -98,14 +101,24 @@ pub struct TimestampForm {
 }
 
 impl TimestampForm {
-    /// The form of `precisions`, a time's offset as `offset` says, as far
-    /// from UTC as ISO 8601 writes (23:59).
+    /// The form of `precisions` from the year 0000, a time's offset as
+    /// `offset` says, as far from UTC as ISO 8601 writes (23:59).
     #[must_use]
     pub const fn new(precisions: Precisions, offset: OffsetRule) -> Self {
         Self {
             precisions,
+            min_year: 0,
             offset,
             max_offset: 23 * 60 + 59,
+        }
+    }
+
+    /// This form from the year `year`: a `FILETIME` counts from 1601.
+    #[must_use]
+    pub const fn with_min_year(self, year: i16) -> Self {
+        Self {
+            min_year: year,
+            ..self
         }
     }
 
@@ -130,7 +143,10 @@ impl TimestampForm {
         let near = value
             .offset
             .is_none_or(|minutes| minutes.unsigned_abs() <= self.max_offset);
-        self.precisions.contains(value.precision) && offset && near
+        self.precisions.contains(value.precision)
+            && value.date.year() >= self.min_year
+            && offset
+            && near
     }
 }
 
@@ -215,10 +231,13 @@ impl IsoDateTime {
             Precision::Second => time.with().subsec_nanosecond(0).build().ok()?,
             _ => time,
         };
-        let fraction_digits = if precision == Precision::Fraction {
-            3
-        } else {
-            0
+        // A fraction is written to the millisecond, microsecond, or
+        // nanosecond, the first that holds it exactly.
+        let fraction_digits = match (precision, time.subsec_nanosecond()) {
+            (Precision::Fraction, nanos) if nanos % 1_000_000 == 0 => 3,
+            (Precision::Fraction, nanos) if nanos % 1_000 == 0 => 6,
+            (Precision::Fraction, _) => 9,
+            _ => 0,
         };
         Some(Self {
             date,
@@ -579,5 +598,33 @@ mod tests {
         assert!(
             IsoDateTime::with_time(date, time, Precision::Hour, Some(-(23 * 60 + 59))).is_some()
         );
+    }
+
+    #[test]
+    fn a_fraction_built_from_parts_reads_back_as_it_was() {
+        let date = Date::constant(1987, 3, 14);
+        for (nanos, text) in [
+            (250_000_000, "1987-03-14T09:32:15.250"),
+            (250_500_000, "1987-03-14T09:32:15.250500"),
+            (250_000_001, "1987-03-14T09:32:15.250000001"),
+        ] {
+            let time = Time::constant(9, 32, 15, nanos);
+            let at = IsoDateTime::with_time(date, time, Precision::Fraction, None).unwrap();
+            assert_eq!(at.to_string(), text);
+            assert_eq!(text.parse::<IsoDateTime>().unwrap(), at);
+        }
+    }
+
+    #[test]
+    fn a_form_holds_no_year_before_its_first() {
+        let form = TimestampForm::new(
+            Precisions::through(Precision::Year, Precision::Day),
+            OffsetRule::Optional,
+        );
+        let year = |text: &str| text.parse::<IsoDateTime>().unwrap();
+        assert!(form.admits(&year("0000")));
+        let filetime = form.with_min_year(1601);
+        assert!(!filetime.admits(&year("1600-12-31")));
+        assert!(filetime.admits(&year("1601")));
     }
 }

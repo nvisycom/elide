@@ -8,9 +8,9 @@ pub enum NumberForm {
     /// A whole number from `min` to `max`, both included, as an integer type
     /// holds: `vt:i4` holds `i32`'s.
     Integer {
-        /// The least it holds.
+        /// The least it holds, itself included.
         min: i64,
-        /// The most it holds.
+        /// The most it holds, itself included.
         max: i64,
     },
     /// A number with a fraction and an exponent if it has them, as `f32`

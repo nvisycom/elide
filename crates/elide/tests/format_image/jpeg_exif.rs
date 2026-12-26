@@ -16,9 +16,11 @@ use elide::entity::{LabelCatalog, builtins};
 use elide::modality::image::Image;
 use elide::modality::text::Text;
 use elide::recognition::Scope;
+#[cfg(feature = "operator-datetime")]
+use elide::redaction::Operator;
 use elide::redaction::operators::Cover;
 #[cfg(feature = "operator-datetime")]
-use elide::redaction::operators::{DateGranularity, GeneralizeDate};
+use elide::redaction::operators::{DateGranularity, GeneralizeDate, Replace};
 use elide::redaction::{Anonymizer, Rule};
 use elide_image::test_util::{
     description, has_gps, is_valid_image, jpeg_with_description, jpeg_with_gps, jpeg_with_tags,
@@ -94,18 +96,17 @@ async fn a_finding_inside_an_image_description_is_redacted_alone() {
     assert!(is_valid_image(&out), "output not a valid image");
 }
 
-/// `DateTimeOriginal` of a JPEG redacted by `GeneralizeDate` to `granularity`.
+/// `DateTimeOriginal` of a JPEG whose dates `operator` redacts.
 #[cfg(feature = "operator-datetime")]
-async fn generalized_timestamp(granularity: DateGranularity) -> Option<String> {
+async fn redacted_timestamp(operator: impl Operator<Text> + 'static) -> Option<String> {
     let original = jpeg_with_tags(false, &[("DateTimeOriginal", "2024:01:02 03:04:05")]);
     let registry = FormatRegistry::with_builtin();
     let orchestrator = Orchestrator::new()
         .with_scope(Scope::new().with_catalog(LabelCatalog::with_builtins()))
         .with_registry(registry.clone())
-        .with_anonymizer::<Text>(Anonymizer::new().with(Rule::label(
-            builtins::DATE_TIME.to_ref(),
-            GeneralizeDate::new(granularity),
-        )));
+        .with_anonymizer::<Text>(
+            Anonymizer::new().with(Rule::label(builtins::DATE_TIME.to_ref(), operator)),
+        );
     let policy =
         HiddenContentPolicy::default().with_kind(ContentKind::Properties, ContentDisposition::Scan);
     let mut document = registry
@@ -123,15 +124,20 @@ async fn generalized_timestamp(granularity: DateGranularity) -> Option<String> {
 
 /// An EXIF timestamp holds only a full date and time: generalized to a year,
 /// it has no form to take and is removed, while a value it can hold is
-/// written back.
+/// written back in EXIF's syntax.
 #[cfg(feature = "operator-datetime")]
 #[tokio::test]
 async fn an_exif_timestamp_keeps_only_a_value_its_syntax_holds() {
-    assert_eq!(generalized_timestamp(DateGranularity::Year).await, None);
+    let year = GeneralizeDate::new(DateGranularity::Year);
+    assert_eq!(redacted_timestamp(year).await, None);
+    let second = GeneralizeDate::new(DateGranularity::Second);
     assert_eq!(
-        generalized_timestamp(DateGranularity::Second)
-            .await
-            .as_deref(),
+        redacted_timestamp(second).await.as_deref(),
         Some("2024:01:02 03:04:05")
+    );
+    let replaced = Replace::new("2020-05-04T10:30:00");
+    assert_eq!(
+        redacted_timestamp(replaced).await.as_deref(),
+        Some("2020:05:04 10:30:00")
     );
 }

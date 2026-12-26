@@ -107,8 +107,6 @@ async fn a_pdf_date_is_read_in_iso_and_written_back_as_a_pdf_date() {
     assert!(!contains(&label, b"/CreationDate"));
 }
 
-/// The dated PDF decoded under `policy`, its date redacted by `operator`, and
-/// encoded.
 #[cfg(feature = "operator-datetime")]
 async fn dated_redacted(
     policy: &HiddenContentPolicy,

@@ -75,8 +75,7 @@ impl PropertyKey {
     }
 }
 
-/// The kind of value the document information entry `key` takes: a date for
-/// `CreationDate` and `ModDate`, text for any other.
+/// The kind of value the document information entry `key` takes.
 pub(crate) fn info_kind(key: &str) -> FieldKind {
     match key {
         "CreationDate" | "ModDate" => FieldKind::Timestamp(date::PDF_DATE),

@@ -60,10 +60,11 @@ impl FromStr for PdfDate {
             return Err(InvalidIsoDateTime);
         }
         // `Z`, or a sign and hours with `'mm'` if it has minutes.
-        match offset.split_at_checked(1) {
+        match offset.as_bytes().first() {
             None => {}
-            Some(("Z", "")) => iso.push('Z'),
-            Some((sign @ ("+" | "-"), zone)) => {
+            Some(b'Z') if offset.len() == 1 => iso.push('Z'),
+            Some(b'+' | b'-') => {
+                let (sign, zone) = offset.split_at(1);
                 let zone = zone.trim_end_matches('\'').replace('\'', ":");
                 iso.push_str(sign);
                 iso.push_str(&zone);
@@ -159,6 +160,8 @@ mod tests {
             "D:20240102030405+01'+5'",
             "D:20240102030405+1",
             "D:20240102Z",
+            "D:2024\u{e9}Jane Roe",
+            "D:2024Z Jane Roe",
         ] {
             assert_eq!(text.parse::<PdfDate>(), Err(InvalidIsoDateTime), "{text}");
         }
