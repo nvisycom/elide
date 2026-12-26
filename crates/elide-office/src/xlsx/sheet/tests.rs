@@ -26,7 +26,6 @@ fn extracts_shared_inline_and_number_cells() {
     assert_eq!(cells[2].coord, CellCoord::new(1, 1));
     assert_eq!(cells[2].value.inline_text(), Some("123-45-6789"));
 
-    // C3 a number, as written.
     assert_eq!(cells[3].coord, CellCoord::new(2, 2));
     assert_eq!(cells[3].value, CellValue::Number("42".to_owned()));
 }

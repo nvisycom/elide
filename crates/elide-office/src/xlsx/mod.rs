@@ -128,9 +128,14 @@ pub(crate) enum CellKind {
     Text,
     /// A number, read as written.
     Number,
-    /// A date: a serial number counted from the epoch, which its style shows as
-    /// a date, read as its ISO 8601 date.
-    Date(Epoch),
+    /// A date: a serial number counted from `epoch`, which its cell format
+    /// `style` shows as a date, read as its ISO 8601 date.
+    Date {
+        /// The day the workbook's serials count from.
+        epoch: Epoch,
+        /// The index of the cell's format in `cellXfs`.
+        style: u32,
+    },
 }
 
 impl CellKind {
@@ -140,18 +145,27 @@ impl CellKind {
         match self {
             Self::Text => FieldKind::Text,
             Self::Number => FieldKind::Number(NumberForm::Float64),
-            Self::Date(_) => FieldKind::Timestamp(SERIAL_DATE),
+            Self::Date { .. } => FieldKind::Timestamp(SERIAL_DATE),
         }
     }
 
     /// The number a cell of this kind holds for `text` written back, or `None`
     /// when it is to be written as text: a value its kind takes
-    /// ([`FieldKind::read`]), a date as its serial number. A coarser date, a
-    /// label, or a mask is no number, and a cell can hold text.
-    fn number(self, text: &str) -> Option<String> {
+    /// ([`FieldKind::read`]), a date as its serial number while its style
+    /// (`dates`) still shows that serial as a date. A coarser date, a label, or
+    /// a mask is no number, and a cell can hold text.
+    fn number(self, text: &str, dates: &DateStyles) -> Option<String> {
         match (self.field_kind().read(text.trim())?, self) {
             (FieldValue::Number(number), _) => Some(number.to_string()),
-            (FieldValue::Timestamp(at), Self::Date(epoch)) => epoch.serial(&at),
+            (FieldValue::Timestamp(at), Self::Date { epoch, style }) => {
+                let serial = epoch.serial(&at)?;
+                // A conditional format can show the new serial in a section
+                // that is no date, where it would read as a bare number.
+                let shown = serial
+                    .parse()
+                    .is_ok_and(|value| dates.is_date(style, value));
+                shown.then_some(serial)
+            }
             _ => None,
         }
     }
@@ -187,10 +201,11 @@ impl CellEdit {
     }
 
     /// The cell element the edit writes, with the cell's other `attributes`:
-    /// a number when the cell held one and the text still reads as one, else
-    /// a single-run inline string.
-    fn element(&self, attributes: &str) -> String {
-        match self.kind.number(&self.text) {
+    /// a number when the cell held one and the text still reads as one, a date
+    /// only while its style (`dates`) shows it as one, else a single-run inline
+    /// string.
+    fn element(&self, attributes: &str, dates: &DateStyles) -> String {
+        match self.kind.number(&self.text, dates) {
             Some(number) => format!(r#"<c{attributes}><v>{number}</v></c>"#),
             None => {
                 let safe = escape(self.text.as_str());
@@ -312,7 +327,7 @@ impl Xlsx {
                             .flatten()
                             .map(|at| at.to_string())
                         {
-                            Some(date) => (CellKind::Date(epoch), date),
+                            Some(date) => (CellKind::Date { epoch, style }, date),
                             None => (CellKind::Number, number),
                         }
                     }
@@ -452,12 +467,13 @@ impl Xlsx {
         spliced: HashMap<PartPath, String>,
         by_part: &EditsByPart<'_>,
     ) -> Result<HashMap<PartPath, String>> {
+        let dates = self.date_styles()?;
         let mut edited = Vec::with_capacity(by_part.len());
         for (part, cell_edits) in by_part {
             let raw = self.current_text(&spliced, part)?;
             edited.push((
                 (*part).clone(),
-                splice_sheet(part.as_str(), &raw, cell_edits)?,
+                splice_sheet(part.as_str(), &raw, cell_edits, &dates)?,
             ));
         }
 
@@ -587,8 +603,14 @@ impl Xlsx {
 }
 
 /// Splice `edits` into one sheet's `raw` bytes: inline cells in place, shared
-/// cells de-shared. Overlapping cells are rejected.
-fn splice_sheet(part: &str, raw: &str, edits: &HashMap<CellCoord, &CellEdit>) -> Result<String> {
+/// cells de-shared, a date written as the workbook's date styles (`dates`)
+/// show it. Overlapping cells are rejected.
+fn splice_sheet(
+    part: &str,
+    raw: &str,
+    edits: &HashMap<CellCoord, &CellEdit>,
+    dates: &DateStyles,
+) -> Result<String> {
     // Resolve each edited cell to a splice (a byte range + its new bytes),
     // then apply them in order of where they start.
     let cells = parse_cells(raw)?;
@@ -609,7 +631,10 @@ fn splice_sheet(part: &str, raw: &str, edits: &HashMap<CellCoord, &CellEdit>) ->
         // cell keeps its number when the redacted text is still one. A cached
         // formula cell drops its `<f>` too, so the formula cannot recompute
         // the redacted value.
-        splices.push(Cut::new(cell.span.clone(), edit.element(&cell.attributes)));
+        splices.push(Cut::new(
+            cell.span.clone(),
+            edit.element(&cell.attributes, dates),
+        ));
     }
 
     // A rewritten cell that was a shared formula's master takes the formula

@@ -459,7 +459,13 @@ fn a_duplicate_cell_does_not_cover_an_edit_that_matched_nothing() {
     let a1 = CellEdit::new("Sheet1", CellCoord { row: 0, column: 0 }, "[NAME]");
     let b1 = CellEdit::new("Sheet1", CellCoord { row: 0, column: 1 }, "[NAME]");
     let edits = HashMap::from([(a1.coord, &a1), (b1.coord, &b1)]);
-    let error = splice_sheet("xl/worksheets/sheet1.xml", sheet, &edits).unwrap_err();
+    let error = splice_sheet(
+        "xl/worksheets/sheet1.xml",
+        sheet,
+        &edits,
+        &DateStyles::default(),
+    )
+    .unwrap_err();
     assert!(
         error.to_string().contains("1 of 2 cell edits matched no"),
         "{error}"
@@ -496,6 +502,15 @@ fn an_entity_encoded_shared_index_keeps_its_string() {
 /// format 14) and whose `B1` holds the number 94, in the `epoch` its
 /// workbook declares.
 fn dated_workbook(date1904: bool) -> Vec<u8> {
+    let styles = format!(
+        r#"<?xml version="1.0"?><styleSheet xmlns="{X}"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs></styleSheet>"#
+    );
+    styled_workbook(date1904, &styles)
+}
+
+/// A workbook of one sheet, its 1900 or 1904 epoch as `date1904` says, under
+/// the style sheet `styles`: A1 a date of birth in style 1, B1 a number.
+fn styled_workbook(date1904: bool, styles: &str) -> Vec<u8> {
     let properties = if date1904 {
         r#"<workbookPr date1904="1"/>"#
     } else {
@@ -508,9 +523,6 @@ fn dated_workbook(date1904: bool) -> Vec<u8> {
     let serial = if date1904 { "30388" } else { "31850" };
     let sheet = format!(
         r#"<?xml version="1.0"?><worksheet xmlns="{X}"><sheetData><row r="1"><c r="A1" s="1"><v>{serial}</v></c><c r="B1"><v>94</v></c></row></sheetData></worksheet>"#
-    );
-    let styles = format!(
-        r#"<?xml version="1.0"?><styleSheet xmlns="{X}"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs></styleSheet>"#
     );
     pack_typed(&[
         ("_rels/.rels", "", br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>"#),
@@ -530,7 +542,7 @@ fn a_date_cell_reads_as_its_iso_date_and_a_number_as_written() {
             .unwrap();
         let date = cell(&cells, "People", 0, 0).unwrap();
         assert_eq!(date.text, "1987-03-14", "1904: {date1904}");
-        assert!(matches!(date.kind, CellKind::Date(_)));
+        assert!(matches!(date.kind, CellKind::Date { .. }));
         let number = cell(&cells, "People", 0, 1).unwrap();
         assert_eq!(
             (number.kind, number.text.as_str()),
@@ -563,12 +575,17 @@ fn a_cell_without_a_style_takes_the_first_cell_format() {
     let cells = Xlsx::open(&package).unwrap().cells().unwrap();
     let date = cell(&cells, "People", 0, 0).unwrap();
     assert_eq!(date.text, "1987-03-14");
-    assert!(matches!(date.kind, CellKind::Date(_)));
+    assert!(matches!(date.kind, CellKind::Date { .. }));
 }
 
 /// The sheet `edit` leaves a cell of `dated_workbook` as.
 fn written(row: u32, column: u32, text: &str) -> String {
-    let xlsx = Xlsx::open(&dated_workbook(false)).unwrap();
+    written_in(&dated_workbook(false), row, column, text)
+}
+
+/// The sheet `edit` leaves a cell of `workbook` as.
+fn written_in(workbook: &[u8], row: u32, column: u32, text: &str) -> String {
+    let xlsx = Xlsx::open(workbook).unwrap();
     let cells = xlsx.cells().unwrap();
     let edit = CellEdit {
         text: text.to_owned(),
@@ -647,4 +664,25 @@ fn rewriting_a_shared_formula_master_keeps_its_dependents_as_values() {
     );
     assert!(sheet.contains(r#"<c r="B2"><v>5</v></c>"#), "{sheet}");
     assert!(sheet.contains(r#"<c r="B3"><v>6</v></c>"#), "{sheet}");
+}
+
+/// A conditional format shows a date only in its date section: a new date
+/// whose serial falls in another section is written as text, so it does not
+/// read as a bare number.
+#[test]
+fn a_date_is_written_as_a_serial_only_where_its_style_shows_one() {
+    let styles = format!(
+        r#"<?xml version="1.0"?><styleSheet xmlns="{X}"><numFmts count="1"><numFmt numFmtId="164" formatCode="[&gt;=31845]yyyy-mm-dd;0"/></numFmts><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>"#
+    );
+    let workbook = styled_workbook(false, &styles);
+    let later = written_in(&workbook, 0, 0, "1987-03-10");
+    assert!(
+        later.contains(r#"<c r="A1" s="1"><v>31846</v></c>"#),
+        "{later}"
+    );
+    let earlier = written_in(&workbook, 0, 0, "1987-03-01");
+    assert!(
+        earlier.contains(r#"<c r="A1" s="1" t="inlineStr"><is><t>1987-03-01</t></is></c>"#),
+        "{earlier}"
+    );
 }
