@@ -41,9 +41,11 @@ schema = ["serde", "elide-core/schema", "dep:schemars"]
 ## Compile the `extract` module: the shared text-extract-and-splice engine
 ## (`ExtractStream`, `SharedSplice`, `OffsetMap`) that maps a decoded value
 ## back to raw source offsets. Enabled by a crate that drives a structured text
-## format on it (`elide-markup`'s HTML and XML, `elide-office`'s OOXML). The
-## `string` and `content` helpers it builds on are always compiled.
-extract = []
+## format on it (`elide-markup`'s HTML and XML, `elide-office`'s OOXML), and
+## the typed fields a format's named fields hold (`extract::typed`: dates and
+## times read as ISO 8601 through `jiff`, numbers). The `string` and `content`
+## helpers it builds on are always compiled.
+extract = ["dep:jiff"]
 
 ## Expose `conformance`: the checks every format's tests run against its own
 ## documents, such as that its segment ids are unique and stable across a
@@ -62,6 +64,7 @@ elide-core = { workspace = true, features = [] }
 # Primitive datatypes
 bytes = { workspace = true, features = [] }
 hipstr = { workspace = true, features = [] }
+jiff = { workspace = true, features = [], optional = true }
 
 # Encoding & hashing
 hex = { workspace = true, optional = true, features = [] }

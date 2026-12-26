@@ -10,8 +10,9 @@
 //! device tags for a camera's make), so a redaction of one field removes the
 //! fields of its group too: the stream reflects that, leaving each of them
 //! blank, read as removed, as the encoded image will have them. So does a
-//! field a replacement cannot be written into (a coordinate, a timestamp):
-//! it is removed whatever the replacement, and reads so.
+//! field given a value it cannot hold ([`Field::kind`], [`Field::written`]):
+//! a coordinate given anything, a capture time given less than a full date and
+//! time. It is removed, and reads so.
 
 use elide_codec::extract::FieldStream;
 use elide_codec::{FormatId, Stream};
@@ -47,10 +48,15 @@ impl PropertiesStream {
         }
     }
 
-    /// Each field a redaction changed, with its new value: blank for a field
-    /// to remove.
-    pub(super) fn edits(&self) -> Vec<(Field, String)> {
-        self.fields.edits()
+    /// Each field a redaction changed, with the text it is written as, or
+    /// `None` for a field to remove: one redacted away, or given a value it
+    /// cannot hold.
+    pub(super) fn edits(&self) -> Vec<(Field, Option<String>)> {
+        self.fields
+            .edits()
+            .into_iter()
+            .map(|(field, value)| (field, value.and_then(|value| field.written(&value))))
+            .collect()
     }
 }
 
@@ -80,14 +86,16 @@ impl DataReader<Text> for PropertiesStream {
 
 impl DataWriter<Text> for PropertiesStream {
     /// Write `redactions`, then remove each field, not itself edited, whose
-    /// group an edited field clears, and each edited field its new value
-    /// cannot be written into ([`Field::written`]).
+    /// group an edited field clears, and each edited field that is removed
+    /// ([`edits`]).
+    ///
+    /// [`edits`]: Self::edits
     async fn write_at(&mut self, redactions: Redactions<Text>) -> Result<()> {
         self.fields.write_at(redactions).await?;
         let edits = self.edits();
         let edited: Vec<Field> = edits.iter().map(|&(field, _)| field).collect();
         let unwritten = (edits.iter())
-            .filter(|(field, value)| !value.is_empty() && field.written(value).is_none())
+            .filter(|(_, value)| value.is_none())
             .map(|(field, _)| field.key());
         let cleared: Vec<&str> = self
             .groups

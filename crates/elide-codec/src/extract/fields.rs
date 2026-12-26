@@ -3,9 +3,12 @@
 //!
 //! Document properties, EXIF tags, outline titles: each field is an item of
 //! its own, named by its id and labelled by what it holds, so a detection or a
-//! flag covers one field. Encode writes back only the fields a redaction
-//! changed ([`edits`](FieldStream::edits)), each by its key. [`FieldIds`]
-//! names fields that share a name apart.
+//! flag covers one field. Each field says what it holds ([`FieldKind`]), so
+//! encode writes back only the fields a redaction changed, each by its key
+//! with the value its kind takes, or none when it is removed ([`edits`]).
+//! [`FieldIds`] names fields that share a name apart.
+//!
+//! [`edits`]: FieldStream::edits
 
 use std::collections::{HashMap, HashSet};
 
@@ -17,6 +20,7 @@ use elide_core::redaction::Redactions;
 use elide_core::{Component, Result};
 use hipstr::HipStr;
 
+use super::typed::{FieldKind, FieldValue};
 use super::{ExtractStream, ExtractedItem, Unaddressed};
 use crate::{FormatId, Stream};
 
@@ -33,6 +37,9 @@ pub struct Field<K> {
     pub value: String,
     /// What the field holds, when its format knows.
     pub label: Option<LabelRef>,
+    /// What kind of value the field holds, which decides the new values it
+    /// takes.
+    pub kind: FieldKind,
 }
 
 /// A format's named fields as one text stream of a kind.
@@ -44,8 +51,14 @@ pub struct FieldStream<K> {
     /// The fields, an item each.
     #[component(delegate)]
     stream: ExtractStream<K>,
-    /// Each field's text as read, in item order.
-    read: Vec<String>,
+    /// Each field as read, in item order.
+    read: Vec<ReadField>,
+}
+
+/// A field as it was read: its text, and the kind of value it holds.
+struct ReadField {
+    text: String,
+    kind: FieldKind,
 }
 
 impl<K: Clone + Send + Sync + 'static> FieldStream<K> {
@@ -64,7 +77,11 @@ impl<K: Clone + Send + Sync + 'static> FieldStream<K> {
                     label: field.label,
                     ..ExtractedItem::new(field.key, field.value.clone())
                 };
-                (item, field.value)
+                let read = ReadField {
+                    text: field.value,
+                    kind: field.kind,
+                };
+                (item, read)
             })
             .unzip();
         Self {
@@ -73,15 +90,16 @@ impl<K: Clone + Send + Sync + 'static> FieldStream<K> {
         }
     }
 
-    /// Each field a redaction changed, by its key, with its new text: empty
-    /// for a field redacted away.
-    pub fn edits(&self) -> Vec<(K, String)> {
+    /// Each field a redaction changed, by its key, with the new value its
+    /// kind takes ([`FieldKind::read`]), or `None` for a field to remove: one
+    /// redacted away, or given a value its kind cannot hold.
+    pub fn edits(&self) -> Vec<(K, Option<FieldValue>)> {
         self.stream
             .items()
             .iter()
             .zip(&self.read)
-            .filter(|(item, read)| item.value != **read)
-            .map(|(item, _)| (item.address.clone(), item.value.clone()))
+            .filter(|(item, read)| item.value != read.text)
+            .map(|(item, read)| (item.address.clone(), read.kind.read(&item.value)))
             .collect()
     }
 
@@ -156,6 +174,7 @@ mod tests {
     use elide_core::modality::text::TextReplacement;
 
     use super::*;
+    use crate::extract::typed::{OffsetRule, Precision, Precisions, TimestampForm};
 
     fn field(key: &'static str, value: &str) -> Field<&'static str> {
         Field {
@@ -163,7 +182,20 @@ mod tests {
             id: key.into(),
             value: value.to_owned(),
             label: None,
+            kind: FieldKind::Text,
         }
+    }
+
+    /// `stream`'s first field rewritten to `text`.
+    async fn rewrite_first(stream: &mut FieldStream<&'static str>, text: &str) {
+        let first = stream.chunks().unwrap().remove(0);
+        stream
+            .write_at(Redactions::from([(
+                first.location,
+                TextReplacement::Replaced(text.to_owned()),
+            )]))
+            .await
+            .unwrap();
     }
 
     #[tokio::test]
@@ -184,7 +216,33 @@ mod tests {
             )]))
             .await
             .unwrap();
-        assert_eq!(stream.edits(), [("author", String::new())]);
+        assert_eq!(stream.edits(), [("author", None)]);
+    }
+
+    /// A field takes a new value only of its kind, and is removed given
+    /// anything else.
+    #[tokio::test]
+    async fn a_field_takes_only_a_value_of_its_kind() {
+        let created = || Field {
+            kind: FieldKind::Timestamp(TimestampForm::new(
+                Precisions::through(Precision::Year, Precision::Day),
+                OffsetRule::Forbidden,
+            )),
+            ..field("created", "2024-01-02")
+        };
+        let mut stream =
+            FieldStream::new(FormatId::new("test"), ContentKind::Properties, [created()]);
+        rewrite_first(&mut stream, "2024").await;
+        let edits = stream.edits();
+        let [("created", Some(FieldValue::Timestamp(year)))] = edits.as_slice() else {
+            panic!("{edits:?}");
+        };
+        assert_eq!(year.to_string(), "2024");
+
+        let mut stream =
+            FieldStream::new(FormatId::new("test"), ContentKind::Properties, [created()]);
+        rewrite_first(&mut stream, "[DATE]").await;
+        assert_eq!(stream.edits(), [("created", None)]);
     }
 
     #[test]

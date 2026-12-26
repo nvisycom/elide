@@ -158,6 +158,16 @@ impl TagKey {
         String::from_utf8_lossy(&self.id)
     }
 
+    /// Whether the field holds a date: an ID3v2.4 timestamp
+    /// (`yyyy[-MM[-dd[THH[:mm[:ss]]]]]`), or a `LIST/INFO` creation date
+    /// (`YYYY[-MM[-DD]]`).
+    pub(crate) fn holds_date(&self) -> bool {
+        match self.block {
+            Block::Id3 => id3::is_timestamp(&self.id),
+            Block::Info => self.id == *b"ICRD",
+        }
+    }
+
     /// What the field's value is, when its block and id say.
     pub(crate) fn label(&self) -> Option<LabelRef> {
         let label = match self.block {

@@ -10,11 +10,11 @@ use std::collections::BTreeMap;
 
 use bytes::Bytes;
 use elide_codec::content::ContentData;
+use elide_codec::extract::typed::FieldKind;
 use elide_codec::extract::{Field, FieldStream};
 use elide_codec::{Blob, Decoded, EncodeContext, LocalId, Native, StreamMut};
 use elide_core::Result;
 use elide_core::content::{ContentKind, EffectiveContentPolicy};
-use elide_core::entity::LabelRef;
 use elide_core::modality::text::Text;
 #[cfg(feature = "render")]
 use elide_image::modality::Image;
@@ -96,16 +96,33 @@ impl PdfDocument {
             outline,
         } = kept;
         self.properties = properties.map(|properties| {
-            let fields = properties
-                .into_iter()
-                .map(|Property { key, value, label }| (key, value, label));
-            field_stream(ContentKind::Properties, fields, PropertyKey::id)
+            let fields = properties.into_iter().map(
+                |Property {
+                     key,
+                     value,
+                     label,
+                     kind,
+                 }| Field {
+                    id: key.id().into(),
+                    key,
+                    value,
+                    label,
+                    kind,
+                },
+            );
+            FieldStream::new(FORMAT_ID, ContentKind::Properties, fields)
         });
         self.outline = outline.as_deref().map(|items| {
             let fields = outline::titles(items)
                 .into_iter()
-                .map(|(path, title)| (path, title, None));
-            field_stream(ContentKind::Navigation, fields, OutlinePath::id)
+                .map(|(path, title)| Field {
+                    id: path.id().into(),
+                    key: path,
+                    value: title,
+                    label: None,
+                    kind: FieldKind::Text,
+                });
+            FieldStream::new(FORMAT_ID, ContentKind::Navigation, fields)
         });
         self.packet = packet;
         self.items = outline.unwrap_or_default();
@@ -120,22 +137,6 @@ impl PdfDocument {
             .collect();
         Decoded::new(self, blobs)
     }
-}
-
-/// The stream of `fields` (each a key, its text, and its label), content of
-/// `kind`, each field named by its key's `id`.
-fn field_stream<K: Clone + Send + Sync + 'static>(
-    kind: ContentKind,
-    fields: impl IntoIterator<Item = (K, String, Option<LabelRef>)>,
-    id: impl Fn(&K) -> String,
-) -> FieldStream<K> {
-    let fields = fields.into_iter().map(|(key, value, label)| Field {
-        id: id(&key).into(),
-        key,
-        value,
-        label,
-    });
-    FieldStream::new(FORMAT_ID, kind, fields)
 }
 
 impl Native for PdfDocument {
@@ -174,9 +175,18 @@ impl Native for PdfDocument {
                 .properties
                 .iter()
                 .flat_map(FieldStream::edits)
+                .map(|(key, value)| {
+                    let written = value.map(|value| key.written(&value));
+                    (key, written)
+                })
                 .collect(),
             packet: self.packet.as_ref(),
-            titles: self.outline.iter().flat_map(FieldStream::edits).collect(),
+            titles: self
+                .outline
+                .iter()
+                .flat_map(FieldStream::edits)
+                .map(|(path, title)| (path, title.map_or_else(String::new, |t| t.to_string())))
+                .collect(),
             outline: &self.items,
             ..Plan::default()
         };

@@ -4,7 +4,18 @@
 //! it must clear; and which tags an image keeps when its metadata is reduced.
 
 #[cfg(all(feature = "codec", feature = "_internal"))]
+use std::fmt;
+#[cfg(all(feature = "codec", feature = "_internal"))]
+use std::str::FromStr;
+
+#[cfg(all(feature = "codec", feature = "_internal"))]
+use elide_codec::extract::typed::{
+    FieldKind, FieldValue, InvalidIsoDateTime, IsoDateTime, OffsetRule, Precision, Precisions,
+    TimestampForm,
+};
+#[cfg(all(feature = "codec", feature = "_internal"))]
 use elide_core::entity::{LabelRef, builtins};
+#[cfg(all(feature = "codec", feature = "_internal"))]
 use elide_core::modality::text::TextReplacement;
 use exifkit::ifd::IfdKind;
 use exifkit::tag::{Category, Tag};
@@ -111,34 +122,6 @@ impl Field {
             }
         }
     }
-
-    /// Whether the field holds arbitrary ASCII text, so a redaction can write a
-    /// replacement: not a coordinate, a timestamp in its fixed format, or a
-    /// user comment with its character-code prefix. Such a field is removed
-    /// instead of overwritten.
-    const fn takes_text(self) -> bool {
-        !matches!(
-            self,
-            Self::GpsLatitude | Self::GpsLongitude | Self::DateTimeOriginal | Self::UserComment
-        )
-    }
-
-    /// The text that holds `value` as the field's new value, or `None` when the
-    /// field cannot hold arbitrary text ([`takes_text`]) or `value` is blank,
-    /// which is no field at all.
-    ///
-    /// The fields hold ASCII (EXIF 2.32, 4.6.2), so a covered value's marks are
-    /// written as `X`, and a value that is still not ASCII, which the field
-    /// can't hold as written, removes it too.
-    ///
-    /// [`takes_text`]: Self::takes_text
-    pub(crate) fn written(self, value: &str) -> Option<String> {
-        let value: String = value
-            .chars()
-            .map(|c| if c == TextReplacement::MARK { 'X' } else { c })
-            .collect();
-        (self.takes_text() && !value.trim().is_empty() && value.is_ascii()).then_some(value)
-    }
 }
 
 #[cfg(all(feature = "codec", feature = "_internal"))]
@@ -177,6 +160,105 @@ impl Field {
         };
         LabelRef::from(&**label)
     }
+
+    /// What kind of value the field holds: a capture time in EXIF's syntax,
+    /// nothing but what it held for a coordinate or a user comment (whose
+    /// character-code prefix cannot be rewritten), and text for the rest.
+    pub(crate) const fn kind(self) -> FieldKind {
+        match self {
+            Self::DateTimeOriginal => FieldKind::Timestamp(EXIF_TIMESTAMP),
+            Self::GpsLatitude | Self::GpsLongitude | Self::UserComment => FieldKind::Fixed,
+            _ => FieldKind::Text,
+        }
+    }
+
+    /// The field's value `rendered` as it is surfaced: a capture time in ISO
+    /// 8601, so detection reads it as it reads any date, and as it is
+    /// otherwise.
+    pub(crate) fn surfaced(self, rendered: String) -> String {
+        match self {
+            Self::DateTimeOriginal => rendered
+                .parse::<ExifTimestamp>()
+                .map_or(rendered, |at| at.0.to_string()),
+            _ => rendered,
+        }
+    }
+
+    /// The text the field is written as for `value`, a value its kind took,
+    /// or `None` when it cannot be written and the field is removed.
+    ///
+    /// A capture time is written in EXIF's syntax. Text is written in ASCII,
+    /// which the fields hold (EXIF 2.32, 4.6.2): a covered value's marks as
+    /// `X`, and a value still not ASCII, or blank, removes the field.
+    pub(crate) fn written(self, value: &FieldValue) -> Option<String> {
+        match value {
+            FieldValue::Timestamp(at) => Some(ExifTimestamp(*at).to_string()),
+            FieldValue::Text(text) => {
+                let text: String = text
+                    .chars()
+                    .map(|c| if c == TextReplacement::MARK { 'X' } else { c })
+                    .collect();
+                (!text.trim().is_empty() && text.is_ascii()).then_some(text)
+            }
+            FieldValue::Number(_) => None,
+        }
+    }
+}
+
+/// The form EXIF writes a capture time in (EXIF 2.32, 4.6.5),
+/// `1987:03:14 09:32:15`: a time to the second, local, with no offset.
+#[cfg(all(feature = "codec", feature = "_internal"))]
+const EXIF_TIMESTAMP: TimestampForm =
+    TimestampForm::new(Precisions::only(Precision::Second), OffsetRule::Forbidden);
+
+/// A capture time in EXIF's syntax, `1987:03:14 09:32:15`.
+///
+/// It reads one by rearranging it into ISO 8601 and reading that
+/// ([`IsoDateTime`]), so every field is checked as a typed field checks a date,
+/// and writes one from any time an [`EXIF_TIMESTAMP`] holds.
+#[cfg(all(feature = "codec", feature = "_internal"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ExifTimestamp(IsoDateTime);
+
+#[cfg(all(feature = "codec", feature = "_internal"))]
+impl FromStr for ExifTimestamp {
+    type Err = InvalidIsoDateTime;
+
+    fn from_str(raw: &str) -> Result<Self, Self::Err> {
+        let bytes = raw.as_bytes();
+        let separated = raw.is_ascii()
+            && bytes.len() == 19
+            && [4, 7, 13, 16].iter().all(|&at| bytes[at] == b':')
+            && bytes[10] == b' ';
+        if !separated {
+            return Err(InvalidIsoDateTime);
+        }
+        let iso = format!(
+            "{}-{}-{}T{}",
+            &raw[..4],
+            &raw[5..7],
+            &raw[8..10],
+            &raw[11..]
+        );
+        iso.parse().map(Self)
+    }
+}
+
+#[cfg(all(feature = "codec", feature = "_internal"))]
+impl fmt::Display for ExifTimestamp {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (date, time) = (self.0.date(), self.0.time().unwrap_or_default());
+        write!(
+            f,
+            "{:04}:{:02}:{:02} {:02}:{:02}:{:02}",
+            date.year(),
+            date.month(),
+            date.day(),
+            time.hour(),
+            time.minute(),
+            time.second()
+        )
+    }
 }
 
 /// Whether `tag` stays when an image's metadata is reduced: it lays out,
@@ -201,12 +283,12 @@ fn is_home(ifd: IfdKind, tag: Tag) -> bool {
     tag.info().is_some_and(|info| info.ifd() == ifd)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "codec", feature = "_internal"))]
 mod tests {
     use super::*;
 
     fn artist(value: &str) -> Option<String> {
-        Field::Artist.written(value)
+        Field::Artist.written(&FieldValue::Text(value.to_owned()))
     }
 
     /// A field holds ASCII: a cover's marks are written as `X`, and a value
@@ -219,10 +301,35 @@ mod tests {
         assert_eq!(artist("  "), None);
     }
 
-    /// A field that cannot hold arbitrary text is never written.
+    /// A coordinate and a user comment take no new value at all.
     #[test]
-    fn a_fixed_format_field_is_not_written() {
-        assert_eq!(Field::DateTimeOriginal.written("[DATE]"), None);
-        assert_eq!(Field::UserComment.written("[NOTE]"), None);
+    fn a_fixed_field_takes_no_value() {
+        assert_eq!(Field::GpsLatitude.kind().read("51.5 N"), None);
+        assert_eq!(Field::UserComment.kind().read("[NOTE]"), None);
+    }
+
+    /// A capture time is surfaced in ISO 8601 and written back in EXIF's
+    /// syntax, which holds only a full date and time.
+    #[test]
+    fn a_capture_time_reads_in_iso_and_writes_in_exif_syntax() {
+        let field = Field::DateTimeOriginal;
+        assert_eq!(
+            field.surfaced("2024:01:02 03:04:05".to_owned()),
+            "2024-01-02T03:04:05"
+        );
+        assert_eq!(field.surfaced("sometime".to_owned()), "sometime");
+        let written = |text: &str| {
+            field
+                .kind()
+                .read(text)
+                .and_then(|value| field.written(&value))
+        };
+        assert_eq!(
+            written("2024-01-02T03:04:05").as_deref(),
+            Some("2024:01:02 03:04:05")
+        );
+        for text in ["2024", "2024-01-02", "2024-01-02T03:04:05Z", "[DATE]"] {
+            assert_eq!(written(text), None, "{text}");
+        }
     }
 }

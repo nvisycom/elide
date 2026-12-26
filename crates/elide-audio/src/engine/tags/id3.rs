@@ -397,6 +397,12 @@ fn to_v2_4(version: u8, fields: Vec<TagField>, unread: &mut usize) -> Vec<TagFie
     out
 }
 
+/// Whether the ID3v2.4 frame `id` holds a timestamp: a recording, release,
+/// original release, encoding, or tagging time.
+pub(super) fn is_timestamp(id: &[u8; 4]) -> bool {
+    matches!(id, b"TDRC" | b"TDRL" | b"TDOR" | b"TDEN" | b"TDTG")
+}
+
 /// What the ID3v2.4 frame `id` holds, when its id says.
 pub(super) fn label(id: &[u8; 4]) -> Option<&'static Label> {
     let label = match id {
@@ -404,8 +410,7 @@ pub(super) fn label(id: &[u8; 4]) -> Option<&'static Label> {
         // artist and lyricist, file owner, involved people, musicians.
         b"TPE1" | b"TPE2" | b"TPE3" | b"TPE4" | b"TCOM" | b"TEXT" | b"TOPE" | b"TOLY" | b"TOWN"
         | b"TIPL" | b"TMCL" => &builtins::PERSON_NAME,
-        // Recording, release, original release, encoding, and tagging times.
-        b"TDRC" | b"TDRL" | b"TDOR" | b"TDEN" | b"TDTG" => &builtins::DATE_TIME,
+        _ if is_timestamp(id) => &builtins::DATE_TIME,
         // Titles, album, original album, set subtitle, comment, lyrics.
         b"TIT1" | b"TIT2" | b"TIT3" | b"TALB" | b"TOAL" | b"TSST" | b"COMM" | b"USLT" => {
             &builtins::COMMUNICATIONS_CONTENT

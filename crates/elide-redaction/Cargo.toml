@@ -100,6 +100,9 @@ getrandom = { version = "0.4", features = ["wasm_js"], optional = true }
 [dev-dependencies]
 # Internal crates
 elide-core = { workspace = true, features = ["test-util"] }
+# The typed fields a format writes a date into, which must read every ISO
+# 8601 date `GeneralizeDate` writes.
+elide-codec = { workspace = true, features = ["extract"] }
 elide-image = { workspace = true, features = ["test-util", "png"] }
 elide-audio = { workspace = true, features = ["test-util", "wav"] }
 

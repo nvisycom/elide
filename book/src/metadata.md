@@ -83,9 +83,15 @@ let orchestrator = Orchestrator::new()
 The same analyzer reads the document's body: properties are text, so one text
 pipeline serves both.
 
-A field that cannot hold arbitrary text, such as a timestamp, a coordinate, a
-typed custom property, or an EXIF user comment (whose character-code prefix
-cannot be rewritten), is removed rather than partly rewritten.
+A field takes back only a value of the kind it holds, written in its format's
+own syntax. A date is surfaced in ISO 8601 whatever its format writes (EXIF's
+`1987:03:14 09:32:15`, a PDF's `D:19870314093215`), and a new value is
+written back in that format's syntax when the format can hold it: a year in a
+document's `created`, but not in an EXIF capture time, which holds only a full
+date and time. A value the field cannot hold, such as a label in a timestamp,
+removes the field rather than partly rewriting it, as does any change to a
+coordinate or an EXIF user comment (whose character-code prefix cannot be
+rewritten).
 
 ## Flagging every field
 
@@ -135,9 +141,9 @@ let orchestrator = Orchestrator::new()
 ```
 
 A label rule applies to the body as well as to the properties, since both are
-text. A field that cannot hold arbitrary text, such as a GPS coordinate or a
-timestamp in its fixed format, is removed instead of overwritten. A field
-redacted whole is removed from the file. A flagged field no rule covers is
+text. A field given a value it cannot hold, such as a label in a timestamp, is
+removed instead of overwritten. A field redacted whole is removed from the
+file. A flagged field no rule covers is
 erased: it is hidden content the policy chose to redact, so it is not kept for
 want of a rule. Only an entity a text analyzer adds is kept when no rule
 covers it, as in every other modality.

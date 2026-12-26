@@ -97,12 +97,12 @@ pub fn jpeg_with_description(description: &str) -> Bytes {
 
 /// A tiny solid-colour JPEG carrying the EXIF text `tags`, and GPS when `gps`.
 ///
-/// Each tag is a tag name (`Artist`, `Make`, `Model`, or `ImageDescription`)
-/// and its value; `gps` adds a GPS latitude.
+/// Each tag is a tag name (`Artist`, `Make`, `Model`, `ImageDescription`, or
+/// `DateTimeOriginal`) and its value; `gps` adds a GPS latitude.
 ///
 /// # Panics
 ///
-/// Panics on a tag name other than those four.
+/// Panics on a tag name other than those five.
 #[cfg(all(feature = "jpeg", feature = "exif"))]
 #[must_use]
 pub fn jpeg_with_tags(gps: bool, tags: &[(&str, &str)]) -> Bytes {
@@ -199,6 +199,7 @@ fn text_tag_named(name: &str) -> Tag {
         "Make" => Tag::MAKE,
         "Model" => Tag::MODEL,
         "ImageDescription" => Tag::IMAGE_DESCRIPTION,
+        "DateTimeOriginal" => Tag::DATE_TIME_ORIGINAL,
         other => panic!("no text EXIF tag fixture named `{other}`"),
     }
 }

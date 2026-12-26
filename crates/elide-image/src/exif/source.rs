@@ -148,7 +148,7 @@ impl<'a> Source<'a> {
     /// before the edit, is not carried, `thumbnail` is.
     pub(crate) fn write(
         &self,
-        edits: &[(Field, String)],
+        edits: &[(Field, Option<String>)],
         thumbnail: Option<&[u8]>,
         pixels: Option<Bytes>,
     ) -> Result<Option<Bytes>> {
@@ -327,11 +327,10 @@ impl Source<'_> {
 /// whether anything changed.
 ///
 /// - A field is cleared with its whole group ([`Field::clear`]), then its new
-///   value is written back alone; one its tag cannot hold ([`Field::written`])
-///   stays removed.
+///   text is written back alone; one given none stays removed.
 /// - A field `exif` does not carry is skipped: it neither clears a group nor
 ///   is written.
-fn edit(exif: &mut Exif, edits: &[(Field, String)], thumbnail: Option<&[u8]>) -> bool {
+fn edit(exif: &mut Exif, edits: &[(Field, Option<String>)], thumbnail: Option<&[u8]>) -> bool {
     let edits: Vec<_> = edits
         .iter()
         .filter(|(field, _)| field.reads().any(|tag| exif.copies(tag).next().is_some()))
@@ -340,8 +339,9 @@ fn edit(exif: &mut Exif, edits: &[(Field, String)], thumbnail: Option<&[u8]>) ->
         field.clear(exif);
     }
     for (field, value) in &edits {
-        if let Some(value) = field.written(value) {
-            exif.set(TagOf::<String>::new(field.tag()), value).ok();
+        if let Some(value) = value {
+            exif.set(TagOf::<String>::new(field.tag()), value.as_str())
+                .ok();
         }
     }
     if let Some(jpeg) = thumbnail {
@@ -462,7 +462,7 @@ mod tests {
     fn edit(bytes: &[u8], edits: &[(Field, &str)]) -> Vec<u8> {
         let edits: Vec<_> = edits
             .iter()
-            .map(|&(field, value)| (field, value.to_owned()))
+            .map(|&(field, value)| (field, (!value.is_empty()).then(|| value.to_owned())))
             .collect();
         source(bytes)
             .write(&edits, None, None)
@@ -1094,7 +1094,7 @@ mod tests {
         assert!(!carries(&edited, Tag::MAKER_NOTE));
         assert!(!contains(&edited, b"VENDOR NOTE"));
         // Onto fresh pixels too.
-        let edits = [(Field::Artist, String::new())];
+        let edits = [(Field::Artist, None)];
         let moved = source(&bytes)
             .write(&edits, None, Some(bare_jpeg().into()))
             .expect("transfer")
