@@ -33,9 +33,9 @@ use quick_xml::escape::escape;
 pub(crate) use self::coord::CellCoord;
 pub(crate) use self::sanitize::CommentNotes;
 use self::serial::{Epoch, SERIAL_DATE};
-use self::sheet::{CellValue, parse_cells, shared_formula_uses};
+use self::sheet::{CellValue, SheetCell, parse_cells, shared_formula_uses};
 use self::strings::{parse_shared_strings, shared_string_items};
-use self::styles::DateStyles;
+use self::styles::{CellStyle, DateStyles};
 use self::workbook::{Sheet, resolve_sheets};
 use crate::opc::package::index::text;
 use crate::opc::xml::edit::{Cut, Spliced};
@@ -128,14 +128,9 @@ pub(crate) enum CellKind {
     Text,
     /// A number, read as written.
     Number,
-    /// A date: a serial number counted from `epoch`, which its cell format
-    /// `style` shows as a date, read as its ISO 8601 date.
-    Date {
-        /// The day the workbook's serials count from.
-        epoch: Epoch,
-        /// The index of the cell's format in `cellXfs`.
-        style: u32,
-    },
+    /// A date: a serial number counted from `epoch`, read as its ISO 8601
+    /// date.
+    Date(Epoch),
 }
 
 impl CellKind {
@@ -145,29 +140,28 @@ impl CellKind {
         match self {
             Self::Text => FieldKind::Text,
             Self::Number => FieldKind::Number(NumberForm::Float64),
-            Self::Date { .. } => FieldKind::Timestamp(SERIAL_DATE),
+            Self::Date(_) => FieldKind::Timestamp(SERIAL_DATE),
         }
     }
 
     /// The number a cell of this kind holds for `text` written back, or `None`
     /// when it is to be written as text: a value its kind takes
-    /// ([`FieldKind::read`]), a date as its serial number while its style
-    /// (`dates`) still shows that serial as a date. A coarser date, a label, or
-    /// a mask is no number, and a cell can hold text.
-    fn number(self, text: &str, dates: &DateStyles) -> Option<String> {
-        match (self.field_kind().read(text.trim())?, self) {
-            (FieldValue::Number(number), _) => Some(number.to_string()),
-            (FieldValue::Timestamp(at), Self::Date { epoch, style }) => {
-                let serial = epoch.serial(&at)?;
-                // A conditional format can show the new serial in a section
-                // that is no date, where it would read as a bare number.
-                let shown = serial
-                    .parse()
-                    .is_ok_and(|value| dates.is_date(style, value));
-                shown.then_some(serial)
-            }
-            _ => None,
-        }
+    /// ([`FieldKind::read`]) that the cell's `style` (`dates`) still shows as
+    /// that kind: a number in a section that is no date, a date as its serial
+    /// number in a date section. A coarser date, a label, or a mask is no
+    /// number, and a cell can hold text.
+    fn number(self, text: &str, style: CellStyle, dates: &DateStyles) -> Option<String> {
+        // A conditional format can show the new value in a section of the
+        // other kind, where it would read as something else.
+        let (written, date) = match (self.field_kind().read(text.trim())?, self) {
+            (FieldValue::Number(number), Self::Number) => (number.to_string(), false),
+            (FieldValue::Timestamp(at), Self::Date(epoch)) => (epoch.serial(&at)?, true),
+            _ => return None,
+        };
+        let shown = written
+            .parse()
+            .is_ok_and(|value| dates.is_date(style, value) == date);
+        shown.then_some(written)
     }
 }
 
@@ -200,12 +194,13 @@ impl CellEdit {
         }
     }
 
-    /// The cell element the edit writes, with the cell's other `attributes`:
+    /// The element the edit writes over `cell`, keeping its other attributes:
     /// a number when the cell held one and the text still reads as one, a date
     /// only while its style (`dates`) shows it as one, else a single-run inline
     /// string.
-    fn element(&self, attributes: &str, dates: &DateStyles) -> String {
-        match self.kind.number(&self.text, dates) {
+    fn element(&self, cell: &SheetCell, dates: &DateStyles) -> String {
+        let attributes = &cell.attributes;
+        match self.kind.number(&self.text, cell.style, dates) {
             Some(number) => format!(r#"<c{attributes}><v>{number}</v></c>"#),
             None => {
                 let safe = escape(self.text.as_str());
@@ -316,18 +311,16 @@ impl Xlsx {
                     // Inline and formula cells carry their already-decoded text.
                     CellValue::Inline(text) => (CellKind::Text, text),
                     CellValue::Number(number) => {
-                        // A cell without `s` has the workbook's first style.
-                        let style = cell.style.unwrap_or(0);
                         let dated = number
                             .trim()
                             .parse()
-                            .is_ok_and(|value| dates.is_date(style, value));
+                            .is_ok_and(|value| dates.is_date(cell.style, value));
                         match dated
                             .then(|| epoch.iso(&number))
                             .flatten()
                             .map(|at| at.to_string())
                         {
-                            Some(date) => (CellKind::Date { epoch, style }, date),
+                            Some(date) => (CellKind::Date(epoch), date),
                             None => (CellKind::Number, number),
                         }
                     }
@@ -631,10 +624,7 @@ fn splice_sheet(
         // cell keeps its number when the redacted text is still one. A cached
         // formula cell drops its `<f>` too, so the formula cannot recompute
         // the redacted value.
-        splices.push(Cut::new(
-            cell.span.clone(),
-            edit.element(&cell.attributes, dates),
-        ));
+        splices.push(Cut::new(cell.span.clone(), edit.element(cell, dates)));
     }
 
     // A rewritten cell that was a shared formula's master takes the formula

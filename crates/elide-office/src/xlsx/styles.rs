@@ -9,7 +9,9 @@
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::num::ParseIntError;
 use std::ops::RangeInclusive;
+use std::str::FromStr;
 
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
@@ -21,6 +23,26 @@ use super::serial::Epoch;
 /// ones (14 to 22, 45, 47) and the East Asian locale ones (27 to 36, 50 to
 /// 58). Format 46, `[h]:mm:ss`, is an elapsed time, not a date.
 const DATE_FORMATS: [RangeInclusive<u32>; 5] = [14..=22, 27..=36, 45..=45, 47..=47, 50..=58];
+
+/// A cell's style: its `s`, an index into the `cellXfs` of `xl/styles.xml`.
+/// A cell without `s` has the first style, the default.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct CellStyle(u32);
+
+impl From<u32> for CellStyle {
+    fn from(index: u32) -> Self {
+        Self(index)
+    }
+}
+
+impl FromStr for CellStyle {
+    type Err = ParseIntError;
+
+    /// The style an `s` attribute's decoded value names.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        s.trim().parse().map(Self)
+    }
+}
 
 /// The cell styles of a workbook, and the number formats it defines, enough
 /// to tell which numbers a style shows as dates.
@@ -76,11 +98,11 @@ impl DateStyles {
         }
     }
 
-    /// Whether the cell style `index` shows `value` as a date: a format's
-    /// conditions pick the section that shows a value, so one style can show
-    /// one number as a date and another as a number.
-    pub(crate) fn is_date(&self, index: u32, value: f64) -> bool {
-        let Some(&id) = usize::try_from(index)
+    /// Whether the cell `style` shows `value` as a date: a format's conditions
+    /// pick the section that shows a value, so one style can show one number
+    /// as a date and another as a number.
+    pub(crate) fn is_date(&self, style: CellStyle, value: f64) -> bool {
+        let Some(&id) = usize::try_from(style.0)
             .ok()
             .and_then(|index| self.cell_formats.get(index))
         else {
@@ -343,7 +365,7 @@ mod tests {
         );
         assert_eq!(
             (0..6)
-                .map(|index| styles.is_date(index, 31850.0))
+                .map(|index| styles.is_date(CellStyle::from(index), 31850.0))
                 .collect::<Vec<_>>(),
             [false, true, true, false, false, false]
         );

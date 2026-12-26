@@ -542,12 +542,10 @@ fn a_date_cell_reads_as_its_iso_date_and_a_number_as_written() {
             .unwrap();
         let date = cell(&cells, "People", 0, 0).unwrap();
         assert_eq!(date.text, "1987-03-14", "1904: {date1904}");
-        assert!(matches!(date.kind, CellKind::Date { .. }));
+        assert!(matches!(date.kind, CellKind::Date(_)));
         let number = cell(&cells, "People", 0, 1).unwrap();
-        assert_eq!(
-            (number.kind, number.text.as_str()),
-            (CellKind::Number, "94")
-        );
+        assert!(matches!(number.kind, CellKind::Number));
+        assert_eq!(number.text, "94");
     }
 }
 
@@ -575,7 +573,7 @@ fn a_cell_without_a_style_takes_the_first_cell_format() {
     let cells = Xlsx::open(&package).unwrap().cells().unwrap();
     let date = cell(&cells, "People", 0, 0).unwrap();
     assert_eq!(date.text, "1987-03-14");
-    assert!(matches!(date.kind, CellKind::Date { .. }));
+    assert!(matches!(date.kind, CellKind::Date(_)));
 }
 
 /// The sheet `edit` leaves a cell of `dated_workbook` as.
@@ -684,5 +682,20 @@ fn a_date_is_written_as_a_serial_only_where_its_style_shows_one() {
     assert!(
         earlier.contains(r#"<c r="A1" s="1" t="inlineStr"><is><t>1987-03-01</t></is></c>"#),
         "{earlier}"
+    );
+}
+
+#[test]
+fn a_number_is_written_as_one_only_where_its_style_shows_no_date() {
+    let styles = format!(
+        r#"<?xml version="1.0"?><styleSheet xmlns="{X}"><numFmts count="1"><numFmt numFmtId="164" formatCode="[&gt;=31845]yyyy-mm-dd;0"/></numFmts><cellXfs count="1"><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>"#
+    );
+    let workbook = styled_workbook(false, &styles);
+    let small = written_in(&workbook, 0, 1, "90");
+    assert!(small.contains(r#"<c r="B1"><v>90</v></c>"#), "{small}");
+    let large = written_in(&workbook, 0, 1, "31850");
+    assert!(
+        large.contains(r#"<c r="B1" t="inlineStr"><is><t>31850</t></is></c>"#),
+        "{large}"
     );
 }

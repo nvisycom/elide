@@ -40,7 +40,7 @@ fn a_boolean_or_an_error_is_skipped_and_a_style_is_read() {
     );
     let cells = parse_cells(sheet).unwrap();
     assert_eq!(cells.len(), 1);
-    assert_eq!(cells[0].style, Some(2));
+    assert_eq!(cells[0].style, CellStyle::from(2));
 }
 
 #[test]

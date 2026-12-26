@@ -21,6 +21,7 @@ use quick_xml::events::{BytesStart, Event};
 
 use super::coord::CellCoord;
 use super::decoded_attribute;
+use super::styles::CellStyle;
 use crate::opc::unescape;
 use crate::opc::xml::edit::SpannedReader;
 
@@ -41,9 +42,8 @@ pub(crate) struct SheetCell {
     /// The cell's attributes other than `t` (e.g. `r`, `s`), verbatim, so a
     /// rewrite preserves them and only swaps the type and body.
     pub(crate) attributes: String,
-    /// The cell's style, an index into the workbook's cell formats, when it
-    /// has one.
-    pub(crate) style: Option<u32>,
+    /// The cell's style.
+    pub(crate) style: CellStyle,
     /// The group (`si`) of the shared formula the cell defines, when it is
     /// one's master: the cells that share it name the group and hold no
     /// formula of their own, so rewriting the master strands them.
@@ -195,8 +195,8 @@ struct OpenCell {
     cell_type: CellType,
     /// Byte offset where the `<c …>` element begins.
     start: usize,
-    /// The cell's style index (`s`), when it has one.
-    style: Option<u32>,
+    /// The cell's style (`s`).
+    style: CellStyle,
     /// The group of the shared formula the cell is the master of.
     shared_formula: Option<u32>,
     /// Attributes other than `t`, verbatim (values `"`-escaped), for the
@@ -235,7 +235,7 @@ impl OpenCell {
     /// column after the previous cell).
     fn parse(e: &BytesStart<'_>, start: usize, default: CellCoord) -> Result<Self> {
         let mut reference = None;
-        let mut style = None;
+        let mut style = CellStyle::default();
         let mut cell_type = CellType::Number;
         let mut attributes = String::new();
         for attr in e.attributes() {
@@ -258,7 +258,7 @@ impl OpenCell {
                 reference = Some(decoded_attribute(&attr.value)?);
             }
             if local.as_ref() == "s" {
-                style = decoded_attribute(&attr.value)?.trim().parse().ok();
+                style = decoded_attribute(&attr.value)?.parse().unwrap_or_default();
             }
             // Every non-`t` attribute (including `r` and any style `s`) is carried
             // verbatim, using the full qualified name so a namespaced attribute
