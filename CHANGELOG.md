@@ -336,6 +336,12 @@ and this project adheres to
   declares the leakier of its two. `Operator::anonymize` returns a
   `Treatment`, what to write with how much it leaks: the side of a fallback
   that ran, and for `Clamp`, exposed in range and partial when bucketed
+- `GeneralizeDate` (feature `operator-datetime`) reduces a date to a
+  `DateGranularity` (`Year` down to `Second`), read in the first of its
+  `DateSyntax`es that reads it (ISO 8601 by default, with any time separator,
+  offset, or `Z`; month-first and day-first slash dates when named,
+  `with_syntaxes`) and written back in that syntax's form, never filling in a
+  part the date does not have
 - Coreference-aware pseudonymization with a vault for stable replacements, and
   a `Deanonymizer` for reversible operators
 - Every pipeline's anonymizer erases a flagged entity no rule covers, so

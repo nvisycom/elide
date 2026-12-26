@@ -26,7 +26,7 @@ export type {
   ClampBound,
   ClampConfig,
   DateGranularity,
-  DateStyle,
+  DateSyntax,
   FakeConfig,
   GeneralizeDateConfig,
   HashConfig,
@@ -73,8 +73,9 @@ export const Operator: {
   clamp(config: ClampConfig): Operator<Text | Tabular>;
   /**
    * Reduce a date to a coarser granularity, like `1987-03-14` to `1987`
-   * (text, tabular). A value that is not a date in the configured style is
-   * removed. Without `config`, keeps the year of an ISO 8601 date.
+   * (text, tabular), written back in the syntax it was read in. A value no
+   * syntax in `config.syntaxes` reads is removed. Without `config`, keeps the
+   * year of an ISO 8601 date.
    */
   generalizeDate(config?: GeneralizeDateConfig): Operator<Text | Tabular>;
   /**
