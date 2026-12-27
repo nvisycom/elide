@@ -1134,6 +1134,7 @@ dependencies = [
  "elide-image",
  "elide-lingua",
  "elide-llm",
+ "elide-mail",
  "elide-markup",
  "elide-ner",
  "elide-office",
@@ -1279,6 +1280,7 @@ dependencies = [
  "elide-codec",
  "elide-core",
  "elide-image",
+ "elide-mail",
  "elide-markup",
  "elide-office",
  "elide-pdf",
@@ -1365,6 +1367,7 @@ dependencies = [
  "encodify",
  "encoding_rs",
  "mail-parser",
+ "tokio",
  "winnow",
 ]
 

@@ -81,6 +81,8 @@ impl FormatRegistry {
         registry.add_format(elide_markup::html_format());
         #[cfg(feature = "xml")]
         registry.add_format(elide_markup::xml_format());
+        #[cfg(feature = "eml")]
+        registry.add_format(elide_mail::eml_format());
         #[cfg(feature = "wav")]
         registry.add_format(elide_audio::codec::wav_format());
         #[cfg(feature = "mp3")]
@@ -203,12 +205,12 @@ impl FormatRegistry {
     }
 
     /// Decode `content` with the format registered for `extension`, else for
-    /// the content type `content` declares, handling its hidden content under
-    /// `policy`.
+    /// the content type `content` declares, else for the extension of the
+    /// filename it carries, handling its hidden content under `policy`.
     ///
     /// # Errors
     ///
-    /// [`CapabilityUnavailable`] if no format is registered for either;
+    /// [`CapabilityUnavailable`] if no format is registered for any;
     /// otherwise the loader's decode error.
     ///
     /// [`CapabilityUnavailable`]: elide_core::ErrorKind::CapabilityUnavailable
@@ -226,6 +228,7 @@ impl FormatRegistry {
                     .content_type()
                     .and_then(|ct| self.by_content_type(ct))
             })
+            .or_else(|| content.extension().and_then(|ext| self.by_extension(&ext)))
             .ok_or_else(|| {
                 let content_type = content
                     .content_type()
@@ -383,6 +386,23 @@ mod tests {
         reg.replace_format(original());
         assert_eq!(reg.iter().count(), 1);
         assert!(reg.by_extension("mock").is_some());
+    }
+
+    /// Content with no extension hint resolves by its content type, then by
+    /// the extension of the filename it carries.
+    #[tokio::test]
+    async fn decode_falls_back_to_the_type_then_the_filename() {
+        let reg = FormatRegistry::new().with_format(original());
+        let policy = HiddenContentPolicy::default();
+        let typed = ContentData::from(&b"x"[..]).with_content_type("application/x-mock");
+        assert!(reg.decode(typed, "", &policy).await.is_ok());
+        let named = ContentData::from(&b"x"[..])
+            .with_content_type("application/x-other")
+            .with_filename("report.mock");
+        assert!(reg.decode(named, "", &policy).await.is_ok());
+        let neither = ContentData::from(&b"x"[..]).with_content_type("application/x-other");
+        let error = reg.decode(neither, "", &policy).await.unwrap_err();
+        assert_eq!(error.kind(), elide_core::ErrorKind::CapabilityUnavailable);
     }
 
     #[test]
