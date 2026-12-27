@@ -141,3 +141,23 @@ fn a_bare_id_is_what_its_brackets_hold() {
     // The last pair, as mail-parser reads it, past one a comment holds.
     assert_eq!(bare_id("(see <decoy@x>) <real@x>"), "real@x");
 }
+
+/// A field the parser skips past its limits would be written out unread.
+#[test]
+fn a_message_with_more_fields_than_are_read_is_refused() {
+    let mut raw = "X:\r\n".repeat(70_000);
+    raw.push_str("X-Secret: Jane Doe\r\n\r\nbody");
+    let err = Outline::read(raw.as_bytes()).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::ResourceLimit);
+}
+
+/// Of a field repeated, the last is the one the part's type is read from.
+#[test]
+fn a_repeated_field_is_found_as_its_last() {
+    let outline = outline(
+        "Content-Type: text/plain\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Hi</p>",
+    );
+    assert_eq!(outline.root.mime_type, "text/html");
+    let field = outline.root.field("content-type").unwrap();
+    assert_eq!(field.range, outline.root.fields[1].range);
+}

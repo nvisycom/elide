@@ -182,9 +182,10 @@ impl Field {
 }
 
 impl Node {
-    /// Its first field `name` (compared case-insensitively).
+    /// Its last field `name` (compared case-insensitively): of a field
+    /// repeated, the one its type and parameters are read from.
     pub(crate) fn field(&self, name: &str) -> Option<&Field> {
-        self.fields.iter().find(|field| field.is(name))
+        self.fields.iter().rfind(|field| field.is(name))
     }
 
     /// Whether it is a leaf, with a body rather than parts.
@@ -260,19 +261,23 @@ impl Outline {
     /// - [`MalformedInput`](elide_core::ErrorKind::MalformedInput) if `raw`
     ///   is no message, or a part's structure is damaged.
     /// - [`ResourceLimit`](elide_core::ErrorKind::ResourceLimit) if it has
-    ///   more parts than are read.
+    ///   more parts, or header fields, than are read.
     pub(crate) fn read(raw: &[u8]) -> Result<Self> {
         let message = MessageParser::new()
             .max_encoded_nesting(0)
             .parse(raw)
             .ok_or_else(|| Error::malformed("the content is not an email message"))?;
-        // A limit reached anywhere leaves the parts after it unread.
-        if message
-            .parts()
-            .any(|part| part.flags().contains(PartFlags::LIMIT_REACHED))
-        {
+        // A limit reached anywhere leaves the parts, or the header fields,
+        // after it unread, and so written out as they are.
+        let reached = |limit| message.parts().any(|part| part.flags().contains(limit));
+        if reached(PartFlags::LIMIT_REACHED) {
             return Err(Error::resource_limit(
                 "the message has more MIME parts than are read",
+            ));
+        }
+        if reached(PartFlags::HEADER_LIMIT) {
+            return Err(Error::resource_limit(
+                "the message has more header fields than are read",
             ));
         }
         // A forwarded message is a blob of its own, its damage its own.

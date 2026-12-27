@@ -114,7 +114,10 @@ impl Fields {
         Self {
             promoted: Some(Promotion {
                 attachment: signed.attachment || above.is_some_and(|above| above.attachment),
-                located: signed.field(CONTENT_LOCATION).is_some()
+                // Only a location that stays places it: one hidden goes.
+                located: signed
+                    .field(CONTENT_LOCATION)
+                    .is_some_and(|field| !matches!(field.role, FieldRole::Hidden(_)))
                     || above.is_some_and(|above| above.located),
             }),
             ..self

@@ -187,6 +187,37 @@ fn a_start_naming_no_part_is_taken_out() {
     assert!(stripped.is_empty());
 }
 
+/// Of two `Content-Type` fields, the start is taken out of the one the
+/// type is read from.
+#[test]
+fn a_start_naming_no_part_in_a_repeated_type_is_taken_out() {
+    let raw = "Content-Type: multipart/related; boundary=r\r\n\
+Content-Type: multipart/related; boundary=r; start=\"<jane@example.com>\"\r\n\r\n\
+--r\r\nContent-Type: text/html\r\nContent-ID: <page@x>\r\n\r\n<p>Hi</p>\r\n--r--\r\n";
+    let (out, stripped) = sanitize(raw);
+    assert!(!out.contains("jane@example.com"), "{out}");
+    assert_eq!(stripped, [(ContentKind::Identifier, 1)]);
+}
+
+/// A signed wrapper's location, outside a related part, goes, so the base
+/// of the related part it signs stays.
+#[test]
+fn a_hidden_wrapper_location_leaves_the_signed_base() {
+    let raw = "Content-Type: multipart/signed; boundary=s\r\n\
+Content-Location: https://example.org/wrapper/\r\n\r\n\
+--s\r\nContent-Type: multipart/related; boundary=r\r\n\
+Content-Location: https://example.org/mail/\r\n\r\n\
+--r\r\nContent-Type: text/html\r\n\r\n<img src=\"logo.png\">\r\n\
+--r\r\nContent-Type: image/png\r\nContent-Location: logo.png\r\n\r\nPNG\r\n--r--\r\n\
+--s\r\nContent-Type: application/pgp-signature\r\n\r\nc2ln\r\n--s--\r\n";
+    let (out, _) = sanitize(raw);
+    assert!(!out.contains("wrapper"), "{out}");
+    assert!(
+        out.contains("Content-Location: https://example.org/mail/\r\n"),
+        "{out}"
+    );
+}
+
 #[test]
 fn a_sectioned_start_naming_no_part_is_taken_out_whole() {
     let raw = "Content-Type: multipart/related; boundary=r;\r\n start*0=\"<jane\"; start*1=\"@example.com>\"\r\n\r\n\
