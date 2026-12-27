@@ -6,5 +6,6 @@ The email format handlers: single messages (EML) and mailboxes (mbox).
 
 The crate is being built up: it holds the header field readers and writers
 (RFC 5322 addresses and text, RFC 2047 encoded words, RFC 2045/2231 MIME
-parameters) and the transfer encodings, which the EML format will be built
+parameters) and the transfer encodings, a message's outline of parts, and the sanitizer
+that takes a message's hidden content out, which the EML format will be built
 on. No format is registered yet.

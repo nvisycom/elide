@@ -155,6 +155,7 @@ hayro-cmap = { version = "0.1", default-features = false }
 read-fonts = { version = "0.47", default-features = false }
 
 # Email parsing
+mail-parser = { version = "1.0", default-features = false, features = [] }
 encodify = { version = "1.0", features = [] }
 winnow = { version = "1.0", default-features = false, features = ["alloc", "parser"] }
 
