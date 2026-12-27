@@ -555,6 +555,29 @@ Content-Disposition: attachment; filename=report.txt\r\n\r\nx\r\n\
     assert_eq!(doc.blobs[0].content.extension().as_deref(), Some("txt"));
 }
 
+/// An attachment but text sent as written stays so while its new bytes can
+/// be: 7-bit, no line opening with `--`, its line breaks the message's.
+#[test]
+fn a_binary_body_sent_as_written_keeps_that_while_it_can() {
+    let raw = "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\nContent-Type: application/octet-stream\r\n\
+Content-Disposition: attachment; filename=notes.txt\r\n\r\nJane\r\nDoe\r\n\
+--b--\r\n";
+    let written = |bytes: &[u8]| {
+        let mut doc = Doc::load(raw);
+        let id = doc.ids()[0].to_owned();
+        doc.replace(&id, bytes);
+        doc.encoded()
+    };
+    let out = written(b"[NAME]\r\nDoe");
+    assert!(!out.contains("Content-Transfer-Encoding"), "{out}");
+    assert!(out.contains("\r\n\r\n[NAME]\r\nDoe\r\n--b--"), "{out}");
+    for moved in [&b"[NAME]\nDoe"[..], b"--NAME\r\nDoe", b"N\xC3\xA4me"] {
+        let out = written(moved);
+        assert!(out.contains("Content-Transfer-Encoding: base64"), "{out}");
+    }
+}
+
 #[test]
 fn a_body_with_a_wide_byte_order_mark_is_written_in_base64() {
     let mut doc = Doc::load("MIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nHi\r\n");

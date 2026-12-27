@@ -618,8 +618,9 @@ impl Body {
     /// under it: then text is written in quoted-printable, and anything else,
     /// or text in a charset whose bytes are not lines (UTF-16, UTF-32, by its
     /// label or its byte-order mark), in base64. Only text has its line
-    /// breaks written as the message's; in quoted-printable anything else
-    /// keeps its every byte. No line of a body written as it is or in
+    /// breaks written as the message's, so anything else stays as written
+    /// only while its line breaks already are; in quoted-printable it keeps
+    /// its every byte. No line of a body written as it is or in
     /// quoted-printable opens with `--`, which could read as a multipart
     /// delimiter.
     fn rewritten(&self, blob: &Blob, le: LineEnding) -> (Vec<u8>, Transfer) {
@@ -637,6 +638,15 @@ impl Body {
             }
             (LeafKind::Message, transfer)
             | (_, transfer @ (Transfer::Base64 | Transfer::QuotedPrintable)) => transfer,
+            // Written as it is, its every byte stays: so too its line breaks,
+            // which must already be the message's.
+            (LeafKind::Binary, Transfer::Identity)
+                if encoding::is_seven_bit(bytes)
+                    && !encoding::opens_dashes(bytes)
+                    && encoding::with_line_ending(bytes, le) == bytes =>
+            {
+                Transfer::Identity
+            }
             _ if !text => Transfer::Base64,
             (_, Transfer::Identity)
                 if encoding::is_seven_bit(bytes) && !encoding::opens_dashes(bytes) =>

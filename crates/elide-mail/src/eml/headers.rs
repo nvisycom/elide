@@ -19,7 +19,6 @@ use crate::encoding::{self, LineEnding};
 use crate::header::{self, Item, Params, Slot, is_token};
 use crate::message::{FieldRole, Outline, Shape};
 
-/// A header [`ExtractedItem`].
 pub(super) type HeaderItem = ExtractedItem<HeaderSpan>;
 
 /// Where a header item was read from, and how a new value is written back.
@@ -326,7 +325,6 @@ impl Headers {
             .collect()
     }
 
-    /// The field at `index`.
     pub(super) fn at(&self, index: usize) -> &HeaderField {
         &self.fields[index]
     }
@@ -635,6 +633,7 @@ fn drop_nested(mut edits: Vec<Edit>) -> Vec<Edit> {
 
 #[cfg(test)]
 mod tests {
+    use elide_core::ErrorKind;
     use elide_core::content::ContentKind;
 
     use super::*;
@@ -1052,7 +1051,7 @@ filename*0=\"old\"; filename*1=\".pdf\"\r\n\r\nx";
         let (_, mut items) = Headers::read(raw.as_bytes(), &outline);
         items[0].value = "\u{e9}".repeat(170);
         let error = edits(raw.as_bytes(), &items, LineEnding::Crlf).unwrap_err();
-        assert_eq!(error.kind(), elide_core::ErrorKind::Redaction);
+        assert_eq!(error.kind(), ErrorKind::Redaction);
     }
 
     #[test]
