@@ -42,7 +42,6 @@ pub(crate) struct SheetCell {
     /// The cell's attributes other than `t` (e.g. `r`, `s`), verbatim, so a
     /// rewrite preserves them and only swaps the type and body.
     pub(crate) attributes: String,
-    /// The cell's style.
     pub(crate) style: CellStyle,
     /// The group (`si`) of the shared formula the cell defines, when it is
     /// one's master: the cells that share it name the group and hold no
