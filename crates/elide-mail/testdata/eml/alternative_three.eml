@@ -1,0 +1,15 @@
+Content-Type: multipart/alternative; boundary=a
+
+--a
+Content-Type: text/plain
+
+one
+--a
+Content-Type: text/enriched
+
+two
+--a
+Content-Type: text/html
+
+three
+--a--

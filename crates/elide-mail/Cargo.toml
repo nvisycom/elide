@@ -27,9 +27,11 @@ default = []
 ## Single messages (`.eml`, `message/rfc822`).
 eml = [
     "elide-codec/extract",
+    "dep:mail-parser",
     "dep:encodify",
     "dep:encoding_rs",
     "dep:winnow",
+    "dep:bytes",
 ]
 
 [dependencies]
@@ -38,8 +40,12 @@ elide-core = { workspace = true, features = [] }
 elide-codec = { workspace = true, features = [] }
 
 # Email parsing
+mail-parser = { workspace = true, features = ["full_encoding"], optional = true }
 encodify = { workspace = true, features = [], optional = true }
 winnow = { workspace = true, features = [], optional = true }
 
 # Character encodings
 encoding_rs = { workspace = true, features = [], optional = true }
+
+# Primitive datatypes
+bytes = { workspace = true, features = [], optional = true }
