@@ -2,16 +2,14 @@ use elide_core::ErrorKind;
 use elide_core::content::HiddenContentPolicy;
 
 use super::*;
-use crate::encoding;
+use crate::{eml, encoding};
 
 fn sanitize(raw: &str) -> (String, Vec<(ContentKind, usize)>) {
     sanitize_under(raw, HiddenContentPolicy::default())
 }
 
 fn sanitize_under(raw: &str, policy: HiddenContentPolicy) -> (String, Vec<(ContentKind, usize)>) {
-    // What a message surfaces: its transport trace and its properties.
-    let surfaces = |kind| matches!(kind, ContentKind::Transport | ContentKind::Properties);
-    let sanitizer = MailSanitizer::new(policy.resolve(surfaces));
+    let sanitizer = MailSanitizer::new(eml::format().resolve(&policy));
     let (out, stripped) = sanitizer.sanitize(raw.as_bytes()).unwrap();
     let out = out.bytes;
     sanitizer.check(&out).unwrap();

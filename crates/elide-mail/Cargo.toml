@@ -30,8 +30,8 @@ eml = [
     "dep:mail-parser",
     "dep:encodify",
     "dep:encoding_rs",
-    "dep:winnow",
     "dep:bytes",
+    "dep:winnow",
 ]
 
 [dependencies]
@@ -49,3 +49,7 @@ encoding_rs = { workspace = true, features = [], optional = true }
 
 # Primitive datatypes
 bytes = { workspace = true, features = [], optional = true }
+
+[dev-dependencies]
+# Async runtime & parallelism
+tokio = { workspace = true, features = ["macros", "rt"] }

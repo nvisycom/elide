@@ -1,0 +1,17 @@
+From: Support <support@example.org>
+To: Ops <ops@example.org>
+Subject: Export
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain; charset=us-ascii
+
+The export is attached.
+--b
+Content-Type: application/json; name="export.dat"
+Content-Disposition: attachment; filename="export.dat"
+Content-Transfer-Encoding: base64
+
+eyJvd25lciI6ICJkYW5hLnJlZWRAZXhhbXBsZS5jb20ifQ==
+--b--
