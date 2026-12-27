@@ -58,9 +58,11 @@ json = ["dep:elide-plain", "elide-plain/json"]
 xml = ["dep:elide-markup", "elide-markup/xml"]
 html = ["dep:elide-markup", "elide-markup/html"]
 
-## The email format (handlers live in the `elide-mail` crate). A message's
-## bodies and attachments are read by the formats the registry also holds.
+## The email formats (handlers live in the `elide-mail` crate). A message's
+## bodies and attachments are read by the formats the registry also holds,
+## and an mbox message as an EML, which `mbox` turns on.
 eml = ["dep:elide-mail", "elide-mail/eml"]
+mbox = ["eml", "elide-mail/mbox"]
 
 ## The audio formats: the `elide-audio` engine reads and re-writes samples.
 wav = ["dep:elide-audio", "elide-audio/codec", "elide-audio/wav"]

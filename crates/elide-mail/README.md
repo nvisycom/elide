@@ -2,7 +2,7 @@
 
 [![Build](https://img.shields.io/github/actions/workflow/status/nvisycom/elide/build.yml?branch=main&label=build%20%26%20test&style=flat-square)](https://github.com/nvisycom/elide/actions/workflows/build.yml)
 
-The email format handlers: single messages (EML).
+The email format handlers: single messages (EML) and mailboxes (mbox).
 
 ## Overview
 
@@ -27,7 +27,7 @@ string or RFC 2047 encoded words. The rest of the field stays as written. An
 address a redaction left unreadable is written as a stand-in that stays a valid
 address, derived from the replacement alone: `[EMAIL_ADDRESS]` is written
 `EMAIL_ADDRESS@redacted.invalid`, so a stand-in is as consistent across messages
-as the operator that wrote it.
+as the operator that wrote it. An mbox envelope sender takes the same stand-in.
 A text body is handed to its format in the charset it declares, and written back
 in the one it comes back in: its own, unless a redaction wrote a character it
 lacks, when its `Content-Type` is written again to declare the new one. A
@@ -63,10 +63,13 @@ Before a message is read, it is sanitized under the caller's
   `Content-Location` is stripped too, but in a `multipart/related`, where it
   places the part as a `Content-ID` does and is read as one.
 
-Every encoded message must pass the same sanitizer unchanged.
+Every encoded message must pass the same sanitizer unchanged. An mbox is read
+as a blob per message, its `>From ` quoting taken off and put back; its
+envelope lines are its `transport` trace, written neutral unless the policy
+keeps `transport`.
 
-`eml_format()` is behind the `eml` feature; `elide-format`'s
-`FormatRegistry::with_builtin` wires it in when enabled. A
+`eml_format()` and `mbox_format()` are behind the `eml` and `mbox` features;
+`elide-format`'s `FormatRegistry::with_builtin` wires the enabled ones in. A
 message's bodies are read by the other formats the registry holds, so register
 HTML and TXT alongside.
 

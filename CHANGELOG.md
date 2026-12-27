@@ -91,9 +91,9 @@ and this project adheres to
 
 #### Formats
 
-- Codecs for TXT, JSON, CSV, HTML, XML, DOCX, XLSX, PPTX, PDF, EML, PNG, JPEG,
-  TIFF, WAV, and MP3, each behind its `codec-*` feature (`codec-eml`,
-  `codec-pdf`, and so on), registered in a `FormatRegistry` resolved by
+- Codecs for TXT, JSON, CSV, HTML, XML, DOCX, XLSX, PPTX, PDF, EML, mbox, PNG,
+  JPEG, TIFF, WAV, and MP3, each behind its `codec-*` feature (`codec-eml`,
+  `codec-mbox`, and so on), registered in a `FormatRegistry` resolved by
   extension, MIME type (matched by its essence, its parameters aside), or
   content sniffing; `FormatRegistry::decode` falls back to the content type
   when no format is registered for the extension, then to the extension of
@@ -141,7 +141,7 @@ and this project adheres to
   the format reads: past the byte-order mark, a character read from several
   bytes addressed whole (`Charset::offsets`, `extract::ReadFrom`,
   `SourceAddresser::in_source`)
-- Email (EML): a message's header fields a reader shows are text
+- Email (EML and mbox): a message's header fields a reader shows are text
   (but for `Date` and `Resent-Date`, kept as written until #469), each body
   and attachment is an embedded document redacted by its format, and a
   forwarded message is read as a message again. Header items are read from the
@@ -161,7 +161,8 @@ and this project adheres to
   always stripped, but for those MIME needs: a part's type and transfer
   encoding, the `Content-ID` its `cid:` links resolve to, and in a
   `multipart/related` the `Content-Location` its HTML places a part by, and
-  a `start` naming its root (one naming none is stripped).
+  a `start` naming its root (one naming none is stripped). Each mbox message
+  is read as an EML, its envelope written neutral unless metadata is kept.
 
 #### Detection
 
@@ -541,7 +542,7 @@ and this project adheres to
 - **elide-plain:** TXT, JSON, and CSV handlers
 - **elide-markup:** HTML and XML handlers, the markup sanitizer, and character
   reference decoding
-- **elide-mail:** the EML handler and the email sanitizer
+- **elide-mail:** EML and mbox handlers and the email sanitizer
 - **elide-office:** DOCX, XLSX, and PPTX extraction and byte-faithful redaction
 - **elide-pdf:** PDF glyph-deletion and raster redaction of text, images, and
   attachments

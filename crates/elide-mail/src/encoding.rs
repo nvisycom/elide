@@ -4,6 +4,7 @@
 //! transfer-encoded bodies (base64, quoted-printable), and the check that an
 //! address is one a reader accepts.
 
+use std::borrow::Cow;
 use std::iter;
 
 use elide_core::{Error, Result};
@@ -361,6 +362,16 @@ pub(crate) fn is_address(address: &str) -> bool {
             && (is_dotted(local, is_atext) || is_quoted(local))
             && (is_domain(domain) || is_literal(domain))
     })
+}
+
+/// `value`, written where an address stands, as one: as it is when it is
+/// one, else the [stand-in](stand_in) it derives.
+pub(crate) fn as_address(value: &str) -> Cow<'_, str> {
+    if is_address(value) {
+        Cow::Borrowed(value)
+    } else {
+        Cow::Owned(stand_in(value))
+    }
 }
 
 /// Whether `id` is a message identifier a reader accepts as written (RFC 5322

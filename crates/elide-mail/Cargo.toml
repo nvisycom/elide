@@ -33,6 +33,8 @@ eml = [
     "dep:bytes",
     "dep:winnow",
 ]
+## Mailboxes of messages (`.mbox`), each read as an `.eml`.
+mbox = ["eml"]
 
 [dependencies]
 # Internal crates
