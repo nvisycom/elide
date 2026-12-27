@@ -186,8 +186,20 @@ pub(crate) fn mime(raw: &[u8], range: Range<usize>) -> Mime {
             Some(base) => (base.to_owned(), true),
             None => (attribute, false),
         };
+        // A suffix but a section's number (`filename*backup`) makes another
+        // parameter, which a reader does not read as its base.
         let (base, index) = match attribute.split_once('*') {
-            Some((base, index)) => (base.to_owned(), index.parse::<u32>().ok()),
+            Some((base, index)) => {
+                let Some(index) = index
+                    .bytes()
+                    .all(|b| b.is_ascii_digit())
+                    .then(|| index.parse::<u32>().ok())
+                    .flatten()
+                else {
+                    continue;
+                };
+                (base.to_owned(), Some(index))
+            }
             None => (attribute, None),
         };
         // A reader joins `start*0`, `start*1`, ... (or reads `start*`) into
@@ -759,6 +771,15 @@ mod tests {
         };
         assert_eq!(&raw[whole.clone()], "; start=\"<a@x>\"");
         assert_eq!(&raw[params.charset.unwrap()], "x");
+    }
+
+    #[test]
+    fn a_suffix_but_a_sections_number_is_another_parameter() {
+        let raw = "attachment; filename*backup=private; filename*+1=x; filename=public.pdf";
+        let (_, items) = read(raw);
+        assert_eq!(items, [("public.pdf".into(), "filename=public.pdf")]);
+        let raw = "multipart/related; start*backup*=x; start*+0=y";
+        assert!(mime(raw.as_bytes(), 0..raw.len()).params.start.is_none());
     }
 
     #[test]

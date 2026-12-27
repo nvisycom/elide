@@ -152,7 +152,7 @@ impl Item {
                     name: self.param.as_deref().unwrap_or("name"),
                     taken: &self.taken,
                 };
-                encoding::parameter(&naming, value, le)?
+                encoding::parameter(&naming, value, column, le)?
             }
         };
         Ok(iter::once(Edit::new(self.extent.clone(), text))

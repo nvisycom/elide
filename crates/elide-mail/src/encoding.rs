@@ -197,13 +197,16 @@ pub(crate) fn comment(text: &str, column: usize, le: LineEnding) -> String {
     }
 }
 
-/// The parameter `naming` with `value` (a filename), quoted when it is ASCII
-/// that reads as itself, else in RFC 2231's extended form: a reader decodes
-/// an encoded word in a quoted value, but not in an extended one.
+/// The parameter `naming` with `value` (a filename), from `column` of its
+/// line: quoted when it is ASCII that reads as itself, else in RFC 2231's
+/// extended form: a reader decodes an encoded word in a quoted value, but not
+/// in an extended one.
 ///
 /// A value longer than [`SECTION`] characters as written is continued in
 /// numbered sections (RFC 2231 §3), one a line, each holding whole
-/// characters, so no line nears the limit on a header line's length.
+/// characters, so no line nears the limit on a header line's length. When
+/// its first line would not fit the rest of the line it starts on, it starts
+/// on a line of its own.
 ///
 /// It takes no form another parameter of its name in its field is written
 /// in: two read as one name, a reader would read them together or take
@@ -214,71 +217,88 @@ pub(crate) fn comment(text: &str, column: usize, le: LineEnding) -> String {
 ///
 /// [`Redaction`](elide_core::ErrorKind::Redaction) if no form left to it
 /// fits the value.
-pub(crate) fn parameter(naming: &Naming<'_>, value: &str, le: LineEnding) -> Result<String> {
+pub(crate) fn parameter(
+    naming: &Naming<'_>,
+    value: &str,
+    column: usize,
+    le: LineEnding,
+) -> Result<String> {
     let name = naming.name;
     let value = single_line(value);
     let quotable = value.is_ascii() && !holds_encoded_word(&value);
-    let mut quoted = quotable;
-    let mut sections = split(&value, quoted);
+    let mut natural_quoted = quotable;
+    let mut sections = split(&value, natural_quoted);
     // Split, quoted text can open an encoded word at a section's start,
     // which a reader would decode: then it is written extended instead.
-    if quoted && sections.iter().any(|section| holds_encoded_word(section)) {
-        quoted = false;
-        sections = split(&value, quoted);
+    if natural_quoted && sections.iter().any(|section| holds_encoded_word(section)) {
+        natural_quoted = false;
+        sections = split(&value, natural_quoted);
     }
-    let natural = match (sections.as_slice(), quoted) {
+    let natural = match (sections.as_slice(), natural_quoted) {
         ([_], true) => Form::Plain,
         ([_], false) => Form::Extended,
         _ => Form::Continued,
     };
-    // Written whole, from the space after a fold.
-    let fits = |form: Form| match form {
-        Form::Continued => true,
-        Form::Plain | Form::Extended => {
-            let quoted = form == Form::Plain;
-            let written: usize = split(&value, quoted).iter().map(String::len).sum();
-            1 + name.len() + "*=utf-8''".len() + written + 2 <= HEADER_LINE
+    let written = |form: Form| {
+        // Continued in place of another form, it is written extended.
+        let quoted = match form {
+            Form::Plain => true,
+            Form::Extended => false,
+            Form::Continued => natural == Form::Continued && natural_quoted,
+        };
+        let sections = if quoted == natural_quoted {
+            sections.clone()
+        } else {
+            split(&value, quoted)
+        };
+        let charset = if quoted { "" } else { "utf-8''" };
+        let assigned = |section: &str| {
+            if quoted {
+                format!("=\"{section}\"")
+            } else {
+                format!("*={section}")
+            }
+        };
+        match form {
+            Form::Plain | Form::Extended => {
+                format!(
+                    "{name}{}",
+                    assigned(&format!("{charset}{}", sections.concat()))
+                )
+            }
+            Form::Continued => sections
+                .iter()
+                .enumerate()
+                .map(|(at, section)| {
+                    let charset = if at == 0 { charset } else { "" };
+                    format!("{name}*{at}{}", assigned(&format!("{charset}{section}")))
+                })
+                .collect::<Vec<_>>()
+                .join(&format!(";{} ", le.as_str())),
         }
     };
-    let form = [natural, Form::Extended, Form::Plain, Form::Continued]
+    // Its first line, and the `;` that may follow it, ends its line from
+    // `column`.
+    let fits = |text: &str, from: usize| {
+        let first = text.split(le.as_str()).next().unwrap_or(text);
+        fits_line(first, from + 1)
+    };
+    let text = [natural, Form::Extended, Form::Plain, Form::Continued]
         .into_iter()
-        .find(|&form| {
-            !naming.taken.contains(&form) && (form != Form::Plain || quotable) && fits(form)
-        })
+        .filter(|&form| !naming.taken.contains(&form) && (form != Form::Plain || quotable))
+        .map(written)
+        // Written whole, from the space after a fold.
+        .find(|text| fits(text, 1))
         .ok_or_else(|| {
             Error::redaction(format!(
                 "a redaction would write a `{name}` parameter too long for any form the others \
                  of its name leave it"
             ))
         })?;
-    if form != natural {
-        quoted = form == Form::Plain;
-        sections = split(&value, quoted);
-    }
-    let written = |section: &str| {
-        if quoted {
-            format!("=\"{section}\"")
-        } else {
-            format!("*={section}")
-        }
-    };
-    let charset = if quoted { "" } else { "utf-8''" };
-    Ok(match form {
-        Form::Plain | Form::Extended => {
-            format!(
-                "{name}{}",
-                written(&format!("{charset}{}", sections.concat()))
-            )
-        }
-        Form::Continued => sections
-            .iter()
-            .enumerate()
-            .map(|(at, section)| {
-                let charset = if at == 0 { charset } else { "" };
-                format!("{name}*{at}{}", written(&format!("{charset}{section}")))
-            })
-            .collect::<Vec<_>>()
-            .join(&format!(";{} ", le.as_str())),
+    Ok(if fits(&text, column) {
+        text
+    } else {
+        format!("{} {text}", le.as_str())
     })
 }
 
@@ -666,28 +686,69 @@ mod tests {
     #[test]
     fn parameter_extends_non_ascii() {
         assert_eq!(
-            parameter(&FILENAME, "a \"b\".pdf", LineEnding::Crlf).unwrap(),
+            parameter(&FILENAME, "a \"b\".pdf", 1, LineEnding::Crlf).unwrap(),
             "filename=\"a \\\"b\\\".pdf\""
         );
         assert_eq!(
-            parameter(&FILENAME, "é.pdf", LineEnding::Crlf).unwrap(),
+            parameter(&FILENAME, "é.pdf", 1, LineEnding::Crlf).unwrap(),
             "filename*=utf-8''%C3%A9.pdf"
         );
         // Quoted, a reader would decode it.
         assert_eq!(
-            parameter(&FILENAME, "=?UTF-8?B?SmFuZQ==?=", LineEnding::Crlf).unwrap(),
+            parameter(&FILENAME, "=?UTF-8?B?SmFuZQ==?=", 1, LineEnding::Crlf).unwrap(),
             "filename*=utf-8''%3D%3FUTF-8%3FB%3FSmFuZQ%3D%3D%3F%3D"
         );
         // A long value is continued, an escape never split from its
         // character.
         let long = "a\"".repeat(30);
         assert_eq!(
-            parameter(&FILENAME, &long, LineEnding::Lf).unwrap(),
+            parameter(&FILENAME, &long, 1, LineEnding::Lf).unwrap(),
             format!(
                 "filename*0=\"{}a\";\n filename*1=\"{}\\\"\"",
                 "a\\\"".repeat(21),
                 "\\\"a".repeat(8)
             )
+        );
+    }
+
+    #[test]
+    fn a_parameter_left_only_its_plain_form_is_measured_as_written() {
+        let plain_only = Naming {
+            name: "filename",
+            taken: &[Form::Extended, Form::Continued],
+        };
+        // ` filename="…"` and its `;`: 993 characters, within a line.
+        let fits = "a".repeat(980);
+        assert_eq!(
+            parameter(&plain_only, &fits, 1, LineEnding::Crlf).unwrap(),
+            format!("filename=\"{fits}\"")
+        );
+        let over = "a".repeat(986);
+        assert!(parameter(&plain_only, &over, 1, LineEnding::Crlf).is_err());
+    }
+
+    #[test]
+    fn a_parameter_continued_in_place_of_another_form_is_extended() {
+        let continued_only = Naming {
+            name: "filename",
+            taken: &[Form::Plain, Form::Extended],
+        };
+        assert_eq!(
+            parameter(&continued_only, "a.pdf", 1, LineEnding::Crlf).unwrap(),
+            "filename*0*=utf-8''a.pdf"
+        );
+    }
+
+    #[test]
+    fn a_parameter_past_the_rest_of_its_line_starts_a_line_of_its_own() {
+        let name = "a".repeat(40);
+        assert_eq!(
+            parameter(&FILENAME, &name, 900, LineEnding::Crlf).unwrap(),
+            format!("filename=\"{name}\"")
+        );
+        assert_eq!(
+            parameter(&FILENAME, &name, 950, LineEnding::Crlf).unwrap(),
+            format!("\r\n filename=\"{name}\"")
         );
     }
 
