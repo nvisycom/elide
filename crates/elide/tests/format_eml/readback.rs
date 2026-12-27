@@ -33,10 +33,10 @@ async fn read_back(content: ContentData, extension: &str) -> Option<String> {
         .decode(content, extension, &HiddenContentPolicy::default())
         .await
         .unwrap_or_else(|error| panic!("the output reads back as `{extension}`: {error}"));
-    // What the loader would strip would not be read here, so a message must
+    // What the loader would strip would not be read here, so the output must
     // come out with nothing left to strip. A mailbox's envelopes are written
-    // neutral, not stripped from its output.
-    if extension == "eml" {
+    // neutral, not stripped from its output, so it alone is not checked.
+    if extension != "mbox" {
         assert!(
             document.stripped().is_empty(),
             "the output still holds hidden content: {:?}",

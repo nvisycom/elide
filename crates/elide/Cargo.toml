@@ -247,7 +247,7 @@ required-features = ["codec-xml", "mocks"]
 
 [[test]]
 name = "format_eml"
-required-features = ["codec-mbox", "codec-html", "codec-json", "codec-txt", "mocks"]
+required-features = ["codec-eml", "codec-html", "codec-json", "codec-txt", "mocks"]
 
 [[test]]
 name = "format_csv"
