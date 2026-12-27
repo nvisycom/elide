@@ -96,8 +96,6 @@ impl Epoch {
 
 #[cfg(test)]
 mod tests {
-    use elide_codec::extract::typed::{FieldKind, FieldValue};
-
     use super::*;
 
     /// The date `number` names, as text.
@@ -108,10 +106,7 @@ mod tests {
     /// The serial number of the date `text`, read as a serial date cell reads
     /// it.
     fn number(epoch: Epoch, text: &str) -> Option<String> {
-        match FieldKind::Timestamp(SERIAL_DATE).read(text)? {
-            FieldValue::Timestamp(at) => epoch.serial(&at),
-            _ => None,
-        }
+        epoch.serial(&SERIAL_DATE.read(text)?)
     }
 
     #[test]

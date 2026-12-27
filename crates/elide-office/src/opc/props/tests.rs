@@ -1,21 +1,23 @@
 use std::str::from_utf8;
 
+use elide_codec::extract::typed::FieldKind;
 use elide_core::entity::builtins;
 
 use super::*;
 
 /// `xml` with each field `edits` names given its new text, read as the field's
-/// kind reads it ([`FieldKind::read`]), as a field stream reads a redaction.
+/// kind reads it ([`FieldKind::read`]), as a field stream reads a redaction:
+/// blank text removes the field.
 fn rewrite(xml: &[u8], edits: &[(&str, &str)]) -> Bytes {
     let fields = fields(xml);
-    let typed: Vec<(&str, Option<FieldValue>)> = edits
+    let typed: Vec<(&str, Option<String>)> = edits
         .iter()
         .map(|&(key, text)| {
             let kind = fields
                 .iter()
                 .find(|field| field.key == key)
-                .map_or(FieldKind::Text, |field| field.kind);
-            (key, kind.read(text))
+                .map_or(StandardKind::Text, |field| field.kind);
+            (key, (!text.is_empty()).then(|| kind.read(text)).flatten())
         })
         .collect();
     super::rewrite(xml, &typed)
@@ -527,9 +529,9 @@ fn a_typed_custom_property_keeps_only_a_value_of_its_type() {
     assert_eq!(
         kinds,
         [
-            FieldKind::Number(NumberForm::integer(32, true)),
-            FieldKind::Timestamp(VARIANT_FILETIME),
-            FieldKind::Fixed,
+            StandardKind::Number(NumberForm::integer(32, true)),
+            StandardKind::Timestamp(VARIANT_FILETIME),
+            StandardKind::Fixed,
         ]
     );
 

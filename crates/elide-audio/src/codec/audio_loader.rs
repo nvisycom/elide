@@ -1,7 +1,7 @@
 //! [`AudioDocumentLoader`]: decode a clip into an audio document.
 
 use elide_codec::content::ContentData;
-use elide_codec::extract::typed::{FieldKind, OffsetRule, Precision, Precisions, TimestampForm};
+use elide_codec::extract::typed::{OffsetRule, Precision, Precisions, StandardKind, TimestampForm};
 use elide_codec::extract::{Field, FieldIds, FieldStream};
 use elide_codec::{Decoded, DocumentLoader, FormatId, StrippedContent};
 use elide_core::Result;
@@ -103,13 +103,13 @@ fn tag_stream(format_id: FormatId, fields: Vec<TagField>) -> Tags {
                 id: format!("{id}/description").into(),
                 value: description.to_owned(),
                 label: Some(LabelRef::from(&*builtins::COMMUNICATIONS_CONTENT)),
-                kind: FieldKind::Text,
+                kind: StandardKind::Text,
             });
         }
         let kind = match (field.key.holds_date(), field.key.block) {
-            (true, Block::Id3) => FieldKind::Timestamp(ID3_TIMESTAMP),
-            (true, Block::Info) => FieldKind::Timestamp(INFO_DATE),
-            (false, _) => FieldKind::Text,
+            (true, Block::Id3) => StandardKind::Timestamp(ID3_TIMESTAMP),
+            (true, Block::Info) => StandardKind::Timestamp(INFO_DATE),
+            (false, _) => StandardKind::Text,
         };
         for (n, value) in field.values.iter().enumerate() {
             items.push(Field {

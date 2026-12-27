@@ -12,19 +12,19 @@ use exifkit::Exif;
 use super::tags::Field;
 use super::value::surfaced;
 
-/// Each field `exif` surfaces, as a stream field: keyed by the field, named
-/// by its key, labelled with what it is, with its value rendered as the text
-/// a reader would see.
-pub(crate) fn stream_fields(exif: &Exif) -> Vec<extract::Field<Field>> {
+/// Each field `exif` surfaces, as a stream field: keyed by the field and of
+/// its kind, named by its key, labelled with what it is, with its value
+/// rendered as EXIF stores it, which its kind surfaces.
+pub(crate) fn stream_fields(exif: &Exif) -> Vec<extract::Field<Field, Field>> {
     Field::ALL
         .into_iter()
         .filter_map(|field| {
             Some(extract::Field {
                 key: field,
                 id: field.key().into(),
-                value: field.surfaced(field.render(exif)?),
+                value: field.render(exif)?,
                 label: Some(field.label()),
-                kind: field.kind(),
+                kind: field,
             })
         })
         .collect()

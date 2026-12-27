@@ -3,10 +3,10 @@
 //!
 //! Document properties, EXIF tags, outline titles: each field is an item of
 //! its own, named by its id and labelled by what it holds, so a detection or a
-//! flag covers one field. Each field says what it holds ([`FieldKind`]), so
-//! encode writes back only the fields a redaction changed, each by its key
-//! with the value its kind takes, or none when it is removed ([`edits`]).
-//! [`FieldIds`] names fields that share a name apart.
+//! flag covers one field. Each field says what it holds ([`FieldKind`]), which
+//! surfaces its stored text, so encode writes back only the fields a redaction
+//! changed, each by its key with the value its kind reads, or none when it is
+//! removed ([`edits`]). [`FieldIds`] names fields that share a name apart.
 //!
 //! [`edits`]: FieldStream::edits
 
@@ -20,7 +20,7 @@ use elide_core::redaction::Redactions;
 use elide_core::{Component, Result};
 use hipstr::HipStr;
 
-use super::typed::{FieldKind, FieldValue};
+use super::typed::{FieldKind, StandardKind};
 use super::{ExtractStream, ExtractedItem, Unaddressed};
 use crate::{FormatId, Stream};
 
@@ -28,18 +28,18 @@ use crate::{FormatId, Stream};
 ///
 /// The format keeps it at `key`; the stream names it by `id`.
 #[derive(Debug, Clone)]
-pub struct Field<K> {
+pub struct Field<K, T = StandardKind> {
     /// Where the format keeps the field, which encode writes it back by.
     pub key: K,
     /// The segment id the field is named by, unique in its stream.
     pub id: HipStr<'static>,
-    /// The field's text.
+    /// The field's text as its format stores it, which its kind surfaces.
     pub value: String,
     /// What the field holds, when its format knows.
     pub label: Option<LabelRef>,
-    /// What kind of value the field holds, which decides the new values it
-    /// takes.
-    pub kind: FieldKind,
+    /// What kind of value the field holds, which decides the text it is
+    /// surfaced as and the values it takes.
+    pub kind: T,
 }
 
 /// A format's named fields as one text stream of a kind.
@@ -47,38 +47,43 @@ pub struct Field<K> {
 /// Each field's text is kept as read, so encode writes back only what a
 /// redaction changed.
 #[derive(Component)]
-pub struct FieldStream<K> {
+pub struct FieldStream<K, T = StandardKind> {
     /// The fields, an item each.
     #[component(delegate)]
     stream: ExtractStream<K>,
-    /// Each field as read, in item order.
-    read: Vec<ReadField>,
+    /// Each field as surfaced, in item order.
+    read: Vec<ReadField<T>>,
 }
 
-/// A field as it was read: its text, and the kind of value it holds.
-struct ReadField {
+/// A field as it was surfaced: its text, and the kind of value it holds.
+struct ReadField<T> {
     text: String,
-    kind: FieldKind,
+    kind: T,
 }
 
-impl<K: Clone + Send + Sync + 'static> FieldStream<K> {
-    /// The stream of `fields`, content of `kind`, named after the format
-    /// `format_id`.
+impl<K, T> FieldStream<K, T>
+where
+    K: Clone + Send + Sync + 'static,
+    T: FieldKind + Send + Sync + 'static,
+{
+    /// The stream of `fields`, each surfaced by its kind, content of `kind`,
+    /// named after the format `format_id`.
     pub fn new(
         format_id: FormatId,
         kind: ContentKind,
-        fields: impl IntoIterator<Item = Field<K>>,
+        fields: impl IntoIterator<Item = Field<K, T>>,
     ) -> Self {
         let (items, read) = fields
             .into_iter()
             .map(|field| {
+                let text = field.kind.surfaced(field.value);
                 let item = ExtractedItem {
                     id: Some(field.id),
                     label: field.label,
-                    ..ExtractedItem::new(field.key, field.value.clone())
+                    ..ExtractedItem::new(field.key, text.clone())
                 };
                 let read = ReadField {
-                    text: field.value,
+                    text,
                     kind: field.kind,
                 };
                 (item, read)
@@ -90,16 +95,21 @@ impl<K: Clone + Send + Sync + 'static> FieldStream<K> {
         }
     }
 
-    /// Each field a redaction changed, by its key, with the new value its
-    /// kind takes ([`FieldKind::read`]), or `None` for a field to remove: one
+    /// Each field a redaction changed, by its key, with the value its kind
+    /// reads ([`FieldKind::read`]), or `None` for a field to remove: one
     /// redacted away, or given a value its kind cannot hold.
-    pub fn edits(&self) -> Vec<(K, Option<FieldValue>)> {
+    pub fn edits(&self) -> Vec<(K, Option<T::Value>)> {
         self.stream
             .items()
             .iter()
             .zip(&self.read)
             .filter(|(item, read)| item.value != read.text)
-            .map(|(item, read)| (item.address.clone(), read.kind.read(&item.value)))
+            .map(|(item, read)| {
+                let value = (!item.value.is_empty())
+                    .then(|| read.kind.read(&item.value))
+                    .flatten();
+                (item.address.clone(), value)
+            })
             .collect()
     }
 
@@ -109,7 +119,11 @@ impl<K: Clone + Send + Sync + 'static> FieldStream<K> {
     }
 }
 
-impl<K: Clone + Send + Sync + 'static> Stream<Text> for FieldStream<K> {
+impl<K, T> Stream<Text> for FieldStream<K, T>
+where
+    K: Clone + Send + Sync + 'static,
+    T: FieldKind + Send + Sync + 'static,
+{
     fn chunks(&self) -> Result<Vec<Chunk<Text>>> {
         self.stream.chunks()
     }
@@ -127,13 +141,21 @@ impl<K: Clone + Send + Sync + 'static> Stream<Text> for FieldStream<K> {
     }
 }
 
-impl<K: Clone + Send + Sync + 'static> DataReader<Text> for FieldStream<K> {
+impl<K, T> DataReader<Text> for FieldStream<K, T>
+where
+    K: Clone + Send + Sync + 'static,
+    T: FieldKind + Send + Sync + 'static,
+{
     async fn read_at(&self, location: &TextLocation) -> Result<TextData> {
         self.stream.read_at(location).await
     }
 }
 
-impl<K: Clone + Send + Sync + 'static> DataWriter<Text> for FieldStream<K> {
+impl<K, T> DataWriter<Text> for FieldStream<K, T>
+where
+    K: Clone + Send + Sync + 'static,
+    T: FieldKind + Send + Sync + 'static,
+{
     async fn write_at(&mut self, redactions: Redactions<Text>) -> Result<()> {
         self.stream.write_at(redactions).await
     }
@@ -182,7 +204,7 @@ mod tests {
             id: key.into(),
             value: value.to_owned(),
             label: None,
-            kind: FieldKind::Text,
+            kind: StandardKind::Text,
         }
     }
 
@@ -224,7 +246,7 @@ mod tests {
     #[tokio::test]
     async fn a_field_takes_only_a_value_of_its_kind() {
         let created = || Field {
-            kind: FieldKind::Timestamp(TimestampForm::new(
+            kind: StandardKind::Timestamp(TimestampForm::new(
                 Precisions::through(Precision::Year, Precision::Day),
                 OffsetRule::Forbidden,
             )),
@@ -233,16 +255,53 @@ mod tests {
         let mut stream =
             FieldStream::new(FormatId::new("test"), ContentKind::Properties, [created()]);
         rewrite_first(&mut stream, "2024").await;
-        let edits = stream.edits();
-        let [("created", Some(FieldValue::Timestamp(year)))] = edits.as_slice() else {
-            panic!("{edits:?}");
-        };
-        assert_eq!(year.to_string(), "2024");
+        assert_eq!(stream.edits(), [("created", Some("2024".to_owned()))]);
 
         let mut stream =
             FieldStream::new(FormatId::new("test"), ContentKind::Properties, [created()]);
         rewrite_first(&mut stream, "[DATE]").await;
         assert_eq!(stream.edits(), [("created", None)]);
+    }
+
+    /// A kind whose format stores text in lower case and surfaces it in
+    /// upper case.
+    struct Shouted;
+
+    impl FieldKind for Shouted {
+        type Value = String;
+
+        fn surfaced(&self, stored: String) -> String {
+            stored.to_uppercase()
+        }
+
+        fn read(&self, text: &str) -> Option<String> {
+            Some(text.to_lowercase())
+        }
+    }
+
+    /// A field is surfaced by its kind, and a redacted one written back as
+    /// its kind reads it.
+    #[tokio::test]
+    async fn a_field_is_surfaced_and_read_by_its_kind() {
+        let author = Field {
+            key: "author",
+            id: "author".into(),
+            value: "jane roe".to_owned(),
+            label: None,
+            kind: Shouted,
+        };
+        let mut stream = FieldStream::new(FormatId::new("test"), ContentKind::Properties, [author]);
+        let chunk = stream.chunks().unwrap().remove(0);
+        assert_eq!(chunk.data.as_str(), "JANE ROE");
+        assert!(stream.edits().is_empty());
+        stream
+            .write_at(Redactions::from([(
+                chunk.location,
+                TextReplacement::Replaced("[NAME]".to_owned()),
+            )]))
+            .await
+            .unwrap();
+        assert_eq!(stream.edits(), [("author", Some("[name]".to_owned()))]);
     }
 
     #[test]

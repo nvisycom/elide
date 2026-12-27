@@ -12,7 +12,7 @@
 use std::borrow::Cow;
 
 use elide_codec::extract::FieldIds;
-use elide_codec::extract::typed::FieldKind;
+use elide_codec::extract::typed::StandardKind;
 use elide_core::entity::{LabelRef, builtins};
 use quick_xml::events::BytesStart;
 
@@ -58,7 +58,7 @@ pub(super) struct Entered {
     pub(super) label: LabelRef,
     /// What its value holds; for a custom property, until its typed child says
     /// which, nothing but what it held.
-    pub(super) kind: FieldKind,
+    pub(super) kind: StandardKind,
     pub(super) name: Option<String>,
 }
 
@@ -66,9 +66,9 @@ impl Entered {
     /// The field `key` in `place`, held by the element `local`.
     fn new(key: String, place: Place, local: &str) -> Self {
         let kind = match place {
-            Place::Element if TIMESTAMPS.contains(&local) => FieldKind::Timestamp(W3CDTF),
-            Place::Element | Place::Entry => FieldKind::Text,
-            Place::Custom => FieldKind::Fixed,
+            Place::Element if TIMESTAMPS.contains(&local) => StandardKind::Timestamp(W3CDTF),
+            Place::Element | Place::Entry => StandardKind::Text,
+            Place::Custom => StandardKind::Fixed,
         };
         Self {
             key,

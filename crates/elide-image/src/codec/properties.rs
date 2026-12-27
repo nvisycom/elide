@@ -10,9 +10,9 @@
 //! device tags for a camera's make), so a redaction of one field removes the
 //! fields of its group too: the stream reflects that, leaving each of them
 //! blank, read as removed, as the encoded image will have them. So does a
-//! field given a value it cannot hold ([`Field::kind`], [`Field::written`]):
-//! a coordinate given anything, a capture time given less than a full date and
-//! time. It is removed, and reads so.
+//! field given a value it cannot hold ([`Field::read`]): a coordinate given
+//! anything, a capture time given less than a full date and time. It is
+//! removed, and reads so.
 
 use elide_codec::extract::FieldStream;
 use elide_codec::{FormatId, Stream};
@@ -31,7 +31,7 @@ use crate::exif::{Field, groups, stream_fields};
 pub(super) struct PropertiesStream {
     /// The fields, an item each.
     #[component(delegate)]
-    fields: FieldStream<Field>,
+    fields: FieldStream<Field, Field>,
     /// For each field, the others a redaction of it removes with its group.
     groups: Vec<(Field, Vec<Field>)>,
 }
@@ -52,11 +52,7 @@ impl PropertiesStream {
     /// `None` for a field to remove: one redacted away, or given a value it
     /// cannot hold.
     pub(super) fn edits(&self) -> Vec<(Field, Option<String>)> {
-        self.fields
-            .edits()
-            .into_iter()
-            .map(|(field, value)| (field, value.and_then(|value| field.written(&value))))
-            .collect()
+        self.fields.edits()
     }
 }
 

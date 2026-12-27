@@ -132,6 +132,15 @@ impl TimestampForm {
         }
     }
 
+    /// `text` as a date or time of this form, or `None` when it is none: not
+    /// ISO 8601 ([`IsoDateTime`]), or not one this form holds ([`admits`]).
+    ///
+    /// [`admits`]: Self::admits
+    #[must_use]
+    pub fn read(&self, text: &str) -> Option<IsoDateTime> {
+        text.parse().ok().filter(|value| self.admits(value))
+    }
+
     /// Whether a field of this form can hold `value` as it is.
     #[must_use]
     pub fn admits(&self, value: &IsoDateTime) -> bool {

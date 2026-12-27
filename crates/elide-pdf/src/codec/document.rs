@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use bytes::Bytes;
 use elide_codec::content::ContentData;
-use elide_codec::extract::typed::FieldKind;
+use elide_codec::extract::typed::StandardKind;
 use elide_codec::extract::{Field, FieldStream};
 use elide_codec::{Blob, Decoded, EncodeContext, LocalId, Native, StreamMut};
 use elide_core::Result;
@@ -30,7 +30,7 @@ use crate::content::attachment::AttachmentReplacement;
 use crate::content::image::ImageReplacement;
 use crate::content::outline::{self, Outline, OutlinePath};
 use crate::content::properties::xmp::Packet;
-use crate::content::properties::{Property, PropertyKey};
+use crate::content::properties::{Property, PropertyKey, PropertyKind};
 use crate::pdf::Pdf;
 use crate::sanitize::{Check, Kept};
 
@@ -42,7 +42,7 @@ pub(super) struct PdfDocument {
     /// The page-text body.
     pub(super) body: PdfStream,
     /// The document properties, when the policy keeps them.
-    pub(super) properties: Option<FieldStream<PropertyKey>>,
+    pub(super) properties: Option<FieldStream<PropertyKey, PropertyKind>>,
     /// The outline titles, when the policy keeps navigation.
     pub(super) outline: Option<FieldStream<OutlinePath>>,
     /// The XMP packet the rebuild wrote, which property redactions edit.
@@ -120,7 +120,7 @@ impl PdfDocument {
                     key: path,
                     value: title,
                     label: None,
-                    kind: FieldKind::Text,
+                    kind: StandardKind::Text,
                 });
             FieldStream::new(FORMAT_ID, ContentKind::Navigation, fields)
         });
@@ -175,17 +175,13 @@ impl Native for PdfDocument {
                 .properties
                 .iter()
                 .flat_map(FieldStream::edits)
-                .map(|(key, value)| {
-                    let written = value.map(|value| key.written(&value));
-                    (key, written)
-                })
                 .collect(),
             packet: self.packet.as_ref(),
             titles: self
                 .outline
                 .iter()
                 .flat_map(FieldStream::edits)
-                .map(|(path, title)| (path, title.map_or_else(String::new, |t| t.to_string())))
+                .map(|(path, title)| (path, title.unwrap_or_default()))
                 .collect(),
             outline: &self.items,
             ..Plan::default()

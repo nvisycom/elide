@@ -10,8 +10,7 @@ use std::str::FromStr;
 
 #[cfg(all(feature = "codec", feature = "_internal"))]
 use elide_codec::extract::typed::{
-    FieldKind, FieldValue, InvalidIsoDateTime, IsoDateTime, OffsetRule, Precision, Precisions,
-    TimestampForm,
+    FieldKind, InvalidIsoDateTime, IsoDateTime, OffsetRule, Precision, Precisions, TimestampForm,
 };
 #[cfg(all(feature = "codec", feature = "_internal"))]
 use elide_core::entity::{LabelRef, builtins};
@@ -160,47 +159,42 @@ impl Field {
         };
         LabelRef::from(&**label)
     }
+}
 
-    /// What kind of value the field holds: a capture time in EXIF's syntax,
-    /// nothing but what it held for a coordinate or a user comment (whose
-    /// character-code prefix cannot be rewritten), and text for the rest.
-    pub(crate) const fn kind(self) -> FieldKind {
-        match self {
-            Self::DateTimeOriginal => FieldKind::Timestamp(EXIF_TIMESTAMP),
-            Self::GpsLatitude | Self::GpsLongitude | Self::UserComment => FieldKind::Fixed,
-            _ => FieldKind::Text,
-        }
-    }
+/// A field holds a capture time in EXIF's syntax, nothing but what it held for
+/// a coordinate or a user comment (whose character-code prefix cannot be
+/// rewritten), and ASCII text for the rest (EXIF 2.32, 4.6.2).
+#[cfg(all(feature = "codec", feature = "_internal"))]
+impl FieldKind for Field {
+    type Value = String;
 
-    /// The field's value `rendered` as it is surfaced: a capture time in ISO
-    /// 8601, so detection reads it as it reads any date, and as it is
-    /// otherwise.
-    pub(crate) fn surfaced(self, rendered: String) -> String {
+    /// A capture time surfaced in ISO 8601, so detection reads it as it reads
+    /// any date.
+    fn surfaced(&self, stored: String) -> String {
         match self {
-            Self::DateTimeOriginal => rendered
+            Self::DateTimeOriginal => stored
                 .parse::<ExifTimestamp>()
-                .map_or(rendered, |at| at.0.to_string()),
-            _ => rendered,
+                .map_or(stored, |at| at.0.to_string()),
+            _ => stored,
         }
     }
 
-    /// The text the field is written as for `value`, a value its kind took,
-    /// or `None` when it cannot be written and the field is removed.
-    ///
-    /// A capture time is written in EXIF's syntax. Text is written in ASCII,
-    /// which the fields hold (EXIF 2.32, 4.6.2): a covered value's marks as
-    /// `X`, and a value still not ASCII, or blank, removes the field.
-    pub(crate) fn written(self, value: &FieldValue) -> Option<String> {
-        match value {
-            FieldValue::Timestamp(at) => Some(ExifTimestamp(*at).to_string()),
-            FieldValue::Text(text) => {
+    /// A capture time written in EXIF's syntax, and text in ASCII: a covered
+    /// value's marks as `X`, and a value still not ASCII, or blank, removes
+    /// the field.
+    fn read(&self, text: &str) -> Option<String> {
+        match self {
+            Self::DateTimeOriginal => EXIF_TIMESTAMP
+                .read(text)
+                .map(|at| ExifTimestamp(at).to_string()),
+            Self::GpsLatitude | Self::GpsLongitude | Self::UserComment => None,
+            _ => {
                 let text: String = text
                     .chars()
                     .map(|c| if c == TextReplacement::MARK { 'X' } else { c })
                     .collect();
                 (!text.trim().is_empty() && text.is_ascii()).then_some(text)
             }
-            FieldValue::Number(_) => None,
         }
     }
 }
@@ -288,7 +282,7 @@ mod tests {
     use super::*;
 
     fn artist(value: &str) -> Option<String> {
-        Field::Artist.written(&FieldValue::Text(value.to_owned()))
+        Field::Artist.read(value)
     }
 
     /// A field holds ASCII: a cover's marks are written as `X`, and a value
@@ -304,8 +298,8 @@ mod tests {
     /// A coordinate and a user comment take no new value at all.
     #[test]
     fn a_fixed_field_takes_no_value() {
-        assert_eq!(Field::GpsLatitude.kind().read("51.5 N"), None);
-        assert_eq!(Field::UserComment.kind().read("[NOTE]"), None);
+        assert_eq!(Field::GpsLatitude.read("51.5 N"), None);
+        assert_eq!(Field::UserComment.read("[NOTE]"), None);
     }
 
     /// A capture time is surfaced in ISO 8601 and written back in EXIF's
@@ -318,18 +312,12 @@ mod tests {
             "2024-01-02T03:04:05"
         );
         assert_eq!(field.surfaced("sometime".to_owned()), "sometime");
-        let written = |text: &str| {
-            field
-                .kind()
-                .read(text)
-                .and_then(|value| field.written(&value))
-        };
         assert_eq!(
-            written("2024-01-02T03:04:05").as_deref(),
+            field.read("2024-01-02T03:04:05").as_deref(),
             Some("2024:01:02 03:04:05")
         );
         for text in ["2024", "2024-01-02", "2024-01-02T03:04:05Z", "[DATE]"] {
-            assert_eq!(written(text), None, "{text}");
+            assert_eq!(field.read(text), None, "{text}");
         }
     }
 }
