@@ -57,7 +57,7 @@ impl AudioDocument {
         for (part, value) in tags.stream.edits() {
             // A value given none is emptied, which a field drops as it is
             // written.
-            let text = value.map_or_else(String::new, |value| value.to_string());
+            let text = value.unwrap_or_default();
             match part {
                 TagPart::Value(at, n) => fields[at].values[n] = text,
                 TagPart::Description(at) => fields[at].description = Some(text),
@@ -109,7 +109,7 @@ impl Native for AudioDocument {
 #[cfg(all(test, feature = "wav"))]
 mod tests {
     use elide_codec::content::ContentData;
-    use elide_codec::extract::typed::FieldKind;
+    use elide_codec::extract::typed::StandardKind;
     use elide_codec::extract::{Field, FieldStream};
     use elide_codec::{FormatId, Native};
     use elide_core::ErrorKind;
@@ -174,7 +174,7 @@ mod tests {
             id: "IART".into(),
             value: value.to_owned(),
             label: None,
-            kind: FieldKind::Text,
+            kind: StandardKind::Text,
         };
         AudioDocument {
             tags: Some(Tags {

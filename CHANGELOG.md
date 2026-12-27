@@ -349,10 +349,13 @@ and this project adheres to
   offset, or `Z`; month-first and day-first slash dates when named,
   `with_syntaxes`) and written back in that syntax's form, never filling in a
   part the date does not have
-- A format's named fields say what kind of value each holds (`FieldKind`: text,
-  a date or time in the forms its syntax writes, a number, or fixed, such as a
-  coordinate), and a redacted field takes back only a value of its kind, written
-  in the format's own syntax, or is removed: Office `created`/`modified` in
+- A format's named fields say what kind of value each holds (`FieldKind`),
+  which surfaces the field's stored text and reads a redacted text back as what
+  the format writes, or as nothing, when the field is removed. A format defines
+  its own kinds or takes a `StandardKind` (text, a date or time in the forms its
+  syntax writes, a number, or fixed, such as a coordinate), each built from
+  `TimestampForm` and `NumberForm`. A redacted field takes back only a value of
+  its kind, written in the format's own syntax, or is removed: Office `created`/`modified` in
   W3CDTF, a typed custom property as its `vt:` type (an integer or float within
   its range, a decimal without an exponent, a `date` or `filetime` within the
   years its type counts and 14:00 of UTC), an EXIF `DateTimeOriginal` as a full

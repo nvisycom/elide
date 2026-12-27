@@ -30,7 +30,7 @@ use std::{io, mem};
 
 use bytes::Bytes;
 use elide_codec::extract::typed::{
-    FieldKind, FieldValue, NumberForm, OffsetRule, Precision, Precisions, TimestampForm,
+    NumberForm, OffsetRule, Precision, Precisions, StandardKind, TimestampForm,
 };
 use elide_core::entity::LabelRef;
 use quick_xml::NsReader;
@@ -100,10 +100,10 @@ const VARIANT_FILETIME: TimestampForm = VARIANT_DATE.with_min_year(1601);
 /// The kind of value a custom property's typed child `local` (`vt:lpwstr`,
 /// `vt:i4`, …) holds: text, a number within its type, or a time. Any other
 /// type (a flag, a currency, a code, a list) holds nothing but what it held.
-fn variant_kind(local: &str) -> FieldKind {
-    let integer = |bits, signed| FieldKind::Number(NumberForm::integer(bits, signed));
+fn variant_kind(local: &str) -> StandardKind {
+    let integer = |bits, signed| StandardKind::Number(NumberForm::integer(bits, signed));
     match local {
-        _ if TEXT_TYPES.contains(&local) => FieldKind::Text,
+        _ if TEXT_TYPES.contains(&local) => StandardKind::Text,
         "i1" => integer(8, true),
         "i2" => integer(16, true),
         "i4" | "int" => integer(32, true),
@@ -112,12 +112,12 @@ fn variant_kind(local: &str) -> FieldKind {
         "ui2" => integer(16, false),
         "ui4" | "uint" => integer(32, false),
         "ui8" => integer(64, false),
-        "r4" => FieldKind::Number(NumberForm::Float32),
-        "r8" => FieldKind::Number(NumberForm::Float64),
-        "decimal" => FieldKind::Number(NumberForm::Decimal),
-        "date" => FieldKind::Timestamp(VARIANT_DATE),
-        "filetime" => FieldKind::Timestamp(VARIANT_FILETIME),
-        _ => FieldKind::Fixed,
+        "r4" => StandardKind::Number(NumberForm::Float32),
+        "r8" => StandardKind::Number(NumberForm::Float64),
+        "decimal" => StandardKind::Number(NumberForm::Decimal),
+        "date" => StandardKind::Timestamp(VARIANT_DATE),
+        "filetime" => StandardKind::Timestamp(VARIANT_FILETIME),
+        _ => StandardKind::Fixed,
     }
 }
 
@@ -150,7 +150,7 @@ pub(crate) struct Field {
     /// What the field is.
     pub(crate) label: LabelRef,
     /// What kind of value the field holds.
-    pub(crate) kind: FieldKind,
+    pub(crate) kind: StandardKind,
 }
 
 /// A field being read: where it opened and what has been read of it.
@@ -212,7 +212,7 @@ pub(crate) fn fields(xml: &[u8]) -> Vec<Field> {
                             key: field.name_key(),
                             value: name.to_owned(),
                             label: field.label.clone(),
-                            kind: FieldKind::Text,
+                            kind: StandardKind::Text,
                         });
                     }
                     reading = field.map(|field| Reading {
@@ -283,7 +283,7 @@ pub(crate) fn fields(xml: &[u8]) -> Vec<Field> {
 }
 
 /// Write each field's new value (by key), returning the edited XML: a value
-/// its kind took ([`FieldKind::read`]), or `None` to remove the field.
+/// its kind took ([`StandardKind::read`]), or `None` to remove the field.
 ///
 /// An element field keeps its element, its new value its only text, and goes
 /// whole given none; a timestamp's value is written in W3CDTF. A list entry
@@ -298,7 +298,7 @@ pub(crate) fn fields(xml: &[u8]) -> Vec<Field> {
 /// bytes are returned unchanged rather than a blank or truncated part, since a
 /// metadata part that cannot be rewritten is better left intact than corrupted.
 #[must_use]
-pub(crate) fn rewrite(xml: &[u8], fields: &[(&str, Option<FieldValue>)]) -> Bytes {
+pub(crate) fn rewrite(xml: &[u8], fields: &[(&str, Option<String>)]) -> Bytes {
     // Not valid UTF-8: fail closed by preserving the original bytes rather than
     // emitting a blank part. A property part is always UTF-8 XML in practice.
     let Some((bom, text)) = split_bom(xml) else {
@@ -312,7 +312,7 @@ pub(crate) fn rewrite(xml: &[u8], fields: &[(&str, Option<FieldValue>)]) -> Byte
 
 /// The part `text`, after its byte-order mark `bom`, with `fields` written as
 /// [`rewrite`] writes them, or `None` when it does not read or write.
-fn rewritten(bom: &str, text: &str, fields: &[(&str, Option<FieldValue>)]) -> Option<Vec<u8>> {
+fn rewritten(bom: &str, text: &str, fields: &[(&str, Option<String>)]) -> Option<Vec<u8>> {
     let mut reader = NsReader::from_str(text);
     reader.config_mut().trim_text(false);
     let mut rewriting = Rewriting {
@@ -337,7 +337,7 @@ fn rewritten(bom: &str, text: &str, fields: &[(&str, Option<FieldValue>)]) -> Op
 /// A [`rewrite`] in progress over a part.
 struct Rewriting<'v> {
     /// The new value of each field, by key: `None` to remove it.
-    fields: &'v [(&'v str, Option<FieldValue>)],
+    fields: &'v [(&'v str, Option<String>)],
     writer: Writer<Vec<u8>>,
     walk: Walk,
     mode: Mode,
@@ -374,16 +374,6 @@ fn removes(edit: &Option<Option<String>>) -> bool {
     matches!(edit, Some(None)) || matches!(edit, Some(Some(text)) if text.is_empty())
 }
 
-/// The text `value` is written as: text trimmed, a timestamp or a number as it
-/// is.
-fn written(value: &FieldValue) -> String {
-    match value {
-        FieldValue::Text(text) => text.trim().to_owned(),
-        FieldValue::Timestamp(at) => at.to_string(),
-        FieldValue::Number(number) => number.to_string(),
-    }
-}
-
 impl<'v> Rewriting<'v> {
     /// The new value of the field `key`, if it is given one: `Some(None)` to
     /// remove it.
@@ -391,7 +381,7 @@ impl<'v> Rewriting<'v> {
         self.fields
             .iter()
             .find(|(name, _)| *name == key)
-            .map(|(_, value)| value.as_ref().map(written))
+            .map(|(_, value)| value.as_deref().map(|text| text.trim().to_owned()))
     }
 
     /// Write `event`.

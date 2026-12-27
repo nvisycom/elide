@@ -18,13 +18,14 @@ pub(crate) mod date;
 mod redact;
 pub(crate) mod xmp;
 
-use elide_codec::extract::typed::{FieldKind, FieldValue};
+use elide_codec::extract::typed::FieldKind;
 use elide_core::Result;
 use elide_core::content::ContentKind;
 use elide_core::entity::LabelRef;
 use elide_core::entity::builtins::{COMMUNICATIONS_CONTENT, DATE_TIME, PERSON_NAME, PRODUCT};
 use lopdf::{Stream, dictionary};
 
+use self::date::PdfDate;
 use self::xmp::{
     DC, Leaf, Name, PDF, PDFA_ID, PDFUA_ID, PDFX, PDFX_ID, PHOTOSHOP, Packet, ST_EVT, ST_JOB,
     ST_REF, XMP, XMP_DM, XMP_MM, XMP_RIGHTS,
@@ -53,39 +54,65 @@ impl PropertyKey {
     }
 }
 
-/// One document property: where it is, its text, what it holds, and the
-/// kind of value it takes.
+/// One document property: where it is, its text as written, what it holds,
+/// and the kind of value it takes.
 #[derive(Debug, Clone)]
 pub(crate) struct Property {
     pub(crate) key: PropertyKey,
     pub(crate) value: String,
     pub(crate) label: Option<LabelRef>,
-    pub(crate) kind: FieldKind,
+    pub(crate) kind: PropertyKind,
 }
 
-impl PropertyKey {
-    /// The text the property is written as for `value`, a value its kind
-    /// took: a date in its document information as a PDF date, any other value
-    /// as its canonical text.
-    pub(crate) fn written(&self, value: &FieldValue) -> String {
-        match (self, value) {
-            (Self::Info(_), FieldValue::Timestamp(at)) => date::PdfDate(*at).to_string(),
-            _ => value.to_string(),
+/// What a document property holds, each written in the syntax of where it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PropertyKind {
+    /// Any text.
+    Text,
+    /// A date in the document information, written as a PDF date
+    /// ([`PDF_DATE`]).
+    ///
+    /// [`PDF_DATE`]: date::PDF_DATE
+    InfoDate,
+    /// A date in the XMP packet, written in ISO 8601 ([`XMP_DATE`]).
+    ///
+    /// [`XMP_DATE`]: date::XMP_DATE
+    XmpDate,
+}
+
+impl FieldKind for PropertyKind {
+    type Value = String;
+
+    /// A PDF date surfaced as the ISO 8601 date it names.
+    fn surfaced(&self, stored: String) -> String {
+        match self {
+            Self::InfoDate => stored
+                .parse::<PdfDate>()
+                .map_or(stored, |date| date.0.to_string()),
+            Self::Text | Self::XmpDate => stored,
+        }
+    }
+
+    fn read(&self, text: &str) -> Option<String> {
+        match self {
+            Self::Text => Some(text.to_owned()),
+            Self::InfoDate => date::PDF_DATE.read(text).map(|at| PdfDate(at).to_string()),
+            Self::XmpDate => date::XMP_DATE.read(text).map(|at| at.to_string()),
         }
     }
 }
 
 /// The kind of value the document information entry `key` takes.
-pub(crate) fn info_kind(key: &str) -> FieldKind {
+pub(crate) fn info_kind(key: &str) -> PropertyKind {
     match key {
-        "CreationDate" | "ModDate" => FieldKind::Timestamp(date::PDF_DATE),
-        _ => FieldKind::Text,
+        "CreationDate" | "ModDate" => PropertyKind::InfoDate,
+        _ => PropertyKind::Text,
     }
 }
 
 /// The kind of value the XMP field `name` takes: a date where it holds one,
 /// text for any other.
-pub(crate) fn xmp_field_kind(name: &Name) -> FieldKind {
+pub(crate) fn xmp_field_kind(name: &Name) -> PropertyKind {
     let date = matches!(
         (name.ns.as_str(), name.local.as_str()),
         (DC, "date")
@@ -94,9 +121,9 @@ pub(crate) fn xmp_field_kind(name: &Name) -> FieldKind {
             | (PHOTOSHOP, "DateCreated")
     );
     if date {
-        FieldKind::Timestamp(date::XMP_DATE)
+        PropertyKind::XmpDate
     } else {
-        FieldKind::Text
+        PropertyKind::Text
     }
 }
 

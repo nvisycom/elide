@@ -25,7 +25,7 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use bytes::Bytes;
-use elide_codec::extract::typed::{FieldKind, FieldValue, NumberForm};
+use elide_codec::extract::typed::NumberForm;
 use elide_core::{Error, Result};
 use hipstr::HipStr;
 use quick_xml::escape::escape;
@@ -134,29 +134,21 @@ pub(crate) enum CellKind {
 }
 
 impl CellKind {
-    /// What kind of value a cell of this kind takes back: any finite number
-    /// for a number cell, a date its serial number holds for a date cell.
-    const fn field_kind(self) -> FieldKind {
-        match self {
-            Self::Text => FieldKind::Text,
-            Self::Number => FieldKind::Number(NumberForm::Float64),
-            Self::Date(_) => FieldKind::Timestamp(SERIAL_DATE),
-        }
-    }
-
     /// The number a cell of this kind holds for `text` written back, or `None`
-    /// when it is to be written as text: a value its kind takes
-    /// ([`FieldKind::read`]) that the cell's `style` (`dates`) still shows as
-    /// that kind: a number in a section that is no date, a date as its serial
-    /// number in a date section. A coarser date, a label, or a mask is no
-    /// number, and a cell can hold text.
+    /// when it is to be written as text: any finite number for a number cell
+    /// ([`NumberForm::Float64`]), a date its serial number holds for a date
+    /// cell ([`SERIAL_DATE`]), while the cell's `style` (`dates`) still shows
+    /// it as that kind: a number in a section that is no date, a date in a date
+    /// section. A coarser date, a label, or a mask is no number, and a cell can
+    /// hold text.
     fn number(self, text: &str, style: CellStyle, dates: &DateStyles) -> Option<String> {
+        let text = text.trim();
         // A conditional format can show the new value in a section of the
         // other kind, where it would read as something else.
-        let (written, date) = match (self.field_kind().read(text.trim())?, self) {
-            (FieldValue::Number(number), Self::Number) => (number.to_string(), false),
-            (FieldValue::Timestamp(at), Self::Date(epoch)) => (epoch.serial(&at)?, true),
-            _ => return None,
+        let (written, date) = match self {
+            Self::Text => return None,
+            Self::Number => (NumberForm::Float64.read(text)?.to_string(), false),
+            Self::Date(epoch) => (epoch.serial(&SERIAL_DATE.read(text)?)?, true),
         };
         let shown = written
             .parse()
