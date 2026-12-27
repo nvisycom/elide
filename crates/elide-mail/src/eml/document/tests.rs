@@ -84,15 +84,19 @@ impl Doc {
     }
 
     fn encoded(&self) -> String {
+        self.try_encoded().unwrap()
+    }
+
+    fn try_encoded(&self) -> Result<String> {
         let utf8 = Charset::utf8();
         let context = EncodeContext {
             blobs: &self.blobs,
             removed: &self.removed,
             charset: utf8,
         };
-        let out = self.doc.encode(context).unwrap();
+        let out = self.doc.encode(context)?;
         self.doc.validate(&out).unwrap();
-        String::from_utf8(out.as_bytes().to_vec()).unwrap()
+        Ok(String::from_utf8(out.as_bytes().to_vec()).unwrap())
     }
 }
 
@@ -147,6 +151,48 @@ async fn a_filename_is_redacted_in_its_parameter() {
         doc.encoded()
             .contains("Content-Disposition: attachment; filename=\"[PERSON_NAME].pdf\"\r\n")
     );
+}
+
+/// A charset a body comes to declare is folded into its field with the
+/// rest of the line, never past what a header line may hold.
+#[test]
+fn a_declared_charset_keeps_its_line_within_a_header_line() {
+    let raw = |separator: &str| {
+        format!(
+            "MIME-Version: 1.0\r\nContent-Type:{separator}text/plain;{separator}x-pad={}\r\n\r\nHi\r\n",
+            "a".repeat(961)
+        )
+    };
+    let mut doc = Doc::load(&raw(" "));
+    doc.replace_as("part-1.txt", "Hi Zo\u{eb}", "text/plain; charset=UTF-8");
+    let out = doc.encoded();
+    assert!(out.contains("text/plain;\r\n x-pad=a"), "{out}");
+    assert!(out.contains("; charset=UTF-8\r\n"), "{out}");
+    assert!(out.lines().all(|line| line.len() <= 998), "{out}");
+    // With nowhere to fold, it is refused.
+    let mut doc = Doc::load(&raw(""));
+    doc.replace_as("part-1.txt", "Hi Zo\u{eb}", "text/plain; charset=UTF-8");
+    let error = doc.try_encoded().unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::Redaction);
+}
+
+/// A transfer encoding declared anew over a shorter one is folded with the
+/// comments on its line.
+#[test]
+fn a_redeclared_transfer_keeps_its_line_within_a_header_line() {
+    let raw = format!(
+        "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\
+Content-Transfer-Encoding: 7bit ({})\r\n\r\nHi\r\n",
+        "a".repeat(955)
+    );
+    let mut doc = Doc::load(&raw);
+    doc.replace("part-1.txt", "Hi Zo\u{eb}");
+    let out = doc.encoded();
+    assert!(
+        out.contains("Content-Transfer-Encoding:\r\n quoted-printable (a"),
+        "{out}"
+    );
+    assert!(out.lines().all(|line| line.len() <= 998), "{out}");
 }
 
 #[test]

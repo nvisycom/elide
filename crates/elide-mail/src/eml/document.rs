@@ -36,7 +36,8 @@ use crate::sanitize::MailSanitizer;
 /// The id of a message's header stream.
 const HEADERS_ID: &str = "headers";
 
-/// The extension each type of body is read as, when its filename has none.
+/// The extension each type of body is read as: a type here outranks the
+/// extension of its filename.
 const HINTS: [(&str, &str); 18] = [
     ("text/html", "html"),
     ("text/csv", "csv"),
@@ -345,19 +346,29 @@ impl EmlDocument {
     }
 
     /// The edits writing each body's new content, as `blobs` hold it, into
-    /// the message, but those of the bodies `removed`.
-    fn body_edits(&self, blobs: &[Blob], removed: &HashSet<usize>) -> Result<Vec<Edit>> {
+    /// the message, but those of the bodies `removed`: those to the fields
+    /// that declare it, then those to the bodies themselves.
+    fn body_edits(
+        &self,
+        blobs: &[Blob],
+        removed: &HashSet<usize>,
+    ) -> Result<(Vec<Edit>, Vec<Edit>)> {
         let by_id: HashMap<&LocalId, &Blob> = blobs.iter().map(|blob| (&blob.id, blob)).collect();
-        let mut edits = Vec::new();
+        let (mut fields, mut contents) = (Vec::new(), Vec::new());
         for (i, body) in self.bodies.iter().enumerate() {
             if removed.contains(&i) {
                 continue;
             }
             if let Some(blob) = by_id.get(&body.id) {
-                edits.extend(body.edits(self, blob)?);
+                let (before, within): (Vec<_>, Vec<_>) = body
+                    .edits(self, blob)?
+                    .into_iter()
+                    .partition(|edit| edit.range.start < body.range.start);
+                fields.extend(before);
+                contents.extend(within);
             }
         }
-        Ok(edits)
+        Ok((fields, contents))
     }
 
     /// The edits that remove the bodies `removed` with the parts that hold
@@ -785,18 +796,23 @@ impl Native for EmlDocument {
         let removed_bodies: HashSet<usize> = (0..self.bodies.len())
             .filter(|&i| context.removed.contains(&self.bodies[i].id))
             .collect();
-        let mut edits = headers::edits(&self.raw, self.stream.items(), self.le)?;
+        let mut fields = headers::edits(&self.raw, self.stream.items(), self.le)?;
         let removals = self.removals(&removed_bodies);
-        let roots = self.related_edits(&edits, &removals)?;
+        let roots = self.related_edits(&fields, &removals)?;
         // A root's `Content-ID` written again takes the place of its edits.
-        edits.retain(|edit| {
+        fields.retain(|edit| {
             !roots
                 .iter()
                 .any(|root| edit::covers(&root.range, &edit.range))
         });
-        edits.extend(roots);
-        edits.extend(self.body_edits(context.blobs, &removed_bodies)?);
+        fields.extend(roots);
+        let (declared, mut edits) = self.body_edits(context.blobs, &removed_bodies)?;
+        fields.extend(declared);
+        retain_outside(&mut fields, &removals);
         retain_outside(&mut edits, &removals);
+        // Every edit to a header line, folded together where a line they
+        // share outgrows a header line.
+        edits.extend(headers::folded(&self.raw, fields, self.le)?);
         edits.extend(removals);
         let out = edit::apply(&self.raw, edits)?;
         Ok(ContentData::new(out.into()))

@@ -510,16 +510,18 @@ fn comments_apart(raw: &[u8], read: &Item) -> Vec<(Range<usize>, Range<usize>)> 
         .collect()
 }
 
-/// `edits` of the message `raw`, sorted and apart, with a fold added on each
-/// line they would leave longer than a header line may be, though each fits
-/// it alone: a line break before a space or tab they leave as written,
-/// which a reader unfolds away.
+/// `edits` to the header lines of the message `raw`, apart, with a fold
+/// added on each line they would leave longer than a header line may be,
+/// though each fits it alone: a line break before a space or tab they leave
+/// as written, which a reader unfolds away.
 ///
 /// # Errors
 ///
 /// [`Redaction`](elide_core::ErrorKind::Redaction) if no fold keeps a line
 /// within a header line.
-fn folded(raw: &[u8], mut edits: Vec<Edit>, le: LineEnding) -> Result<Vec<Edit>> {
+pub(super) fn folded(raw: &[u8], mut edits: Vec<Edit>, le: LineEnding) -> Result<Vec<Edit>> {
+    // Fields inserted at one place keep their order.
+    edits.sort_by_key(|edit| (edit.range.start, Reverse(edit.range.end)));
     let mut folds = Vec::new();
     for (line, at) in lines(raw, &edits) {
         let Some(within) = folds_within(raw, line, &edits[at]) else {
