@@ -96,6 +96,13 @@ and this project adheres to
   type (matched by its essence, its parameters aside), or content sniffing;
   `FormatRegistry::decode` falls back to the content type when no format is
   registered for the extension
+- An XLSX workbook's number cells are surfaced beside its text cells: a number
+  as written, and a date (a number its cell's style shows as a date, counted
+  from the workbook's 1900 or 1904 epoch) as its ISO 8601 date, so a date
+  pattern finds it. A redacted cell is written back as a number while its new
+  text still reads as one (a date to the day or finer as its serial number,
+  keeping its style), and as text otherwise, so a date generalized to its year
+  reads `1987`
 - Embedded documents (an image in a DOCX, a file in a PDF) are decoded as
   parts of their container, under their parent's policy, and analyzed and
   redacted through the pipeline registered for their modality; an embedded
