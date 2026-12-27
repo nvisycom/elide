@@ -897,6 +897,7 @@ Cc: tok_1@redacted.invalid\r\n\r\nx"
                 taken: &[],
             },
             &value,
+            1,
             LineEnding::Crlf,
         )
         .unwrap();
