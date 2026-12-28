@@ -23,6 +23,7 @@ async fn mbox_redacts_every_message() -> Result<()> {
     assert!(raw.contains("\n>From the desk of Alice.\n"), "{raw}");
 
     let text = decoded_text(&outcome.redacted, "mbox").await;
+    assert!(text.contains("My IP is "), "{text}");
     for value in ["alice.johnson@example.com", "555-0142", "192.168.1.42"] {
         assert!(!text.contains(value), "`{value}` survived:\n{text}");
     }
