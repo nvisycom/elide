@@ -17,7 +17,7 @@
     "@types/node": "^26.6.12",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vite-plugin-wasm": "^3.3.0"
   }
 }
