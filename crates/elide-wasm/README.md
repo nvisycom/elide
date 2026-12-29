@@ -22,7 +22,7 @@ metadata is scrubbed, and with an OCR enricher its rendered text is read and
 matched regions blacked out), and audio (with an STT enricher its transcript is
 scanned and matched spans silenced). Documents decode into those modalities:
 DOCX, PPTX and XLSX into their text, cells and images, PDF into its page text
-and images, and EML email into their header fields and the documents
+and images, and EML and mbox email into their header fields and the documents
 their bodies and attachments are. Hidden content (document properties,
 comments, EXIF, a message's transport trace) is stripped under the browser
 build's default policy and reported in `Report.stripped`. A blob with no format

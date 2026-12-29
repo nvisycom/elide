@@ -399,7 +399,7 @@ plain text, JSON, HTML, and XML; the tabular modality covers CSV and the cells
 of an XLSX workbook; DOCX, PPTX, and XLSX are containers of text, tables,
 embedded images, and properties. PDF covers born-digital text layers, attached
 files, and embedded images; rendering scanned pages for OCR needs the native
-PDFium library. Email covers EML messages: the header fields
+PDFium library. Email covers EML messages and mbox mailboxes: the header fields
 a reader shows are text (a `Date` or `Resent-Date` stays as written, its
 comments aside), and each body and attachment is a document of its own,
 redacted by its format; encrypted mail is refused, and Outlook's MSG is not yet
