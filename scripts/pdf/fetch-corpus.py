@@ -1,4 +1,8 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["urllib3==2.8.1"]
+# ///
 """Fetch the real documents elide-pdf's placement test reads.
 
 `crates/elide-pdf/testdata/corpus/fetched.tsv` lists each document: its name,
@@ -12,20 +16,41 @@ Usage:
 
     scripts/pdf/fetch-corpus.py [DIR]
 
-where `DIR` defaults to `target/pdf-corpus`.
+where `DIR` defaults to `target/pdf-corpus`. It runs through uv, which reads
+the dependencies above.
 """
 
 import hashlib
 import io
 import sys
-import urllib.request
 import zipfile
 from pathlib import Path
+
+import urllib3
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "crates/elide-pdf/testdata/corpus/fetched.tsv"
 # Bytes read past each request, so a member's local header and data share one.
 READ_AHEAD = 1 << 16
+# One pool for every request, retrying those a busy server refuses; the
+# last refusal is returned, for the caller to report.
+HTTP = urllib3.PoolManager(
+    retries=urllib3.Retry(
+        total=5,
+        backoff_factor=1,
+        status_forcelist=[429, 500, 502, 503, 504],
+        raise_on_status=False,
+    ),
+    timeout=urllib3.Timeout(connect=10, read=60),
+)
+
+
+def fetch(method, url, headers=None):
+    """The response to a request, refused unless it succeeded."""
+    response = HTTP.request(method, url, headers=headers)
+    if response.status >= 400:
+        sys.exit(f"{url}: HTTP {response.status}")
+    return response
 
 
 class Remote(io.RawIOBase):
@@ -33,9 +58,7 @@ class Remote(io.RawIOBase):
 
     def __init__(self, url):
         self.url = url
-        request = urllib.request.Request(url, method="HEAD")
-        with urllib.request.urlopen(request) as response:
-            self.size = int(response.headers["Content-Length"])
+        self.size = int(fetch("HEAD", url).headers["Content-Length"])
         self.position = 0
         self.start = 0
         self.buffer = b""
@@ -60,11 +83,8 @@ class Remote(io.RawIOBase):
             return b""
         if not (self.start <= self.position and end <= self.start + len(self.buffer)):
             last = min(self.size, end + READ_AHEAD) - 1
-            request = urllib.request.Request(
-                self.url, headers={"Range": f"bytes={self.position}-{last}"}
-            )
-            with urllib.request.urlopen(request) as response:
-                self.buffer = response.read()
+            span = {"Range": f"bytes={self.position}-{last}"}
+            self.buffer = fetch("GET", self.url, span).data
             self.start = self.position
         data = self.buffer[self.position - self.start : end - self.start]
         self.position += len(data)
@@ -91,8 +111,7 @@ def main():
                 zips[url] = zipfile.ZipFile(Remote(url))
             data = zips[url].read(member)
         else:
-            with urllib.request.urlopen(url) as response:
-                data = response.read()
+            data = fetch("GET", url).data
         digest = hashlib.sha256(data).hexdigest()
         if digest != sha256:
             sys.exit(f"{name}: SHA-256 {digest}, pinned {sha256}")

@@ -15,7 +15,7 @@ Real documents the PDFium placement test (`src/pdf/render/differential/corpus.rs
 
 ## Fetched (not committed)
 
-`scripts/pdf/fetch-corpus.py` fetches the documents `fetched.tsv` lists into `target/pdf-corpus`, checking each against its pinned SHA-256. The test reads them from the directory `ELIDE_PDF_CORPUS` names; `make test-pdf-placement` fetches them and runs it. They stay out of the repository under their own licences:
+`scripts/pdf/fetch-corpus.py`, run through uv, fetches the documents `fetched.tsv` lists into `target/pdf-corpus`, checking each against its pinned SHA-256. The test reads them from the directory `ELIDE_PDF_CORPUS` names; `make test-pdf-placement` fetches them and runs it. They stay out of the repository under their own licences:
 
 - **govdocs1** (46 documents, chosen one per producer): Acrobat Distiller and PDFWriter on Windows, Mac and Solaris; Word; Access; Quartz; Ghostscript; iText; QuarkXPress; Corel; and others. US government works, in the public domain, from [Digital Corpora](https://digitalcorpora.org/corpora/file-corpora/files/), each read from its bundle by range requests.
 - **py-pdf/sample-files** (29 documents): pdfTeX, LibreOffice, Google Docs, ReportLab, WeasyPrint, Ghostscript, Qt and FPDF2. [py-pdf/sample-files](https://github.com/py-pdf/sample-files), licensed CC BY-SA 4.0, pinned to a commit.
