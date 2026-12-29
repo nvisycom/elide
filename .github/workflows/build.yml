@@ -208,7 +208,7 @@ jobs:
         run: echo "count=$(find "$RUNNER_TEMP/pdf-corpus" -type f 2>/dev/null | wc -l)" >> "$GITHUB_OUTPUT"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: false
 
