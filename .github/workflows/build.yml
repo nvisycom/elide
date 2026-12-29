@@ -192,15 +192,40 @@ jobs:
 
       # The placement test compares real documents too: the ones
       # testdata/corpus/fetched.tsv pins, fetched once and cached, and the
-      # generated ones committed beside it.
-      - name: Cache the PDF corpus
-        uses: actions/cache@v6
+      # generated ones committed beside it. A run that fetched any is saved
+      # under a key of its own, even when it fails, so the next run keeps
+      # them: the fetch script keeps every document its pinned hash matches.
+      - name: Restore the PDF corpus
+        id: corpus
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/pdf-corpus
-          key: pdf-corpus-${{ hashFiles('crates/elide-pdf/testdata/corpus/fetched.tsv') }}
+          key: pdf-corpus-${{ hashFiles('crates/elide-pdf/testdata/corpus/fetched.tsv') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: pdf-corpus-${{ hashFiles('crates/elide-pdf/testdata/corpus/fetched.tsv') }}
+
+      - name: Count the restored PDF corpus
+        id: restored
+        run: echo "count=$(find "$RUNNER_TEMP/pdf-corpus" -type f 2>/dev/null | wc -l)" >> "$GITHUB_OUTPUT"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: false
 
       - name: Run the glyph placement tests against PDFium (ignored, need PDFium)
         run: make test-pdf-placement PDF_CORPUS=${{ runner.temp }}/pdf-corpus
+
+      - name: Count the fetched PDF corpus
+        id: fetched
+        if: always() && steps.corpus.outcome == 'success'
+        run: echo "count=$(find "$RUNNER_TEMP/pdf-corpus" -type f 2>/dev/null | wc -l)" >> "$GITHUB_OUTPUT"
+
+      - name: Save the PDF corpus
+        if: always() && steps.corpus.outcome == 'success' && steps.fetched.outputs.count != steps.restored.outputs.count
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/pdf-corpus
+          key: pdf-corpus-${{ hashFiles('crates/elide-pdf/testdata/corpus/fetched.tsv') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   build:
     name: Build

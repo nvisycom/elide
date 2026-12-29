@@ -1,4 +1,8 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["urllib3==2.8.1"]
+# ///
 """Fetch the OOXML schemas `scripts/office/gen-ooxml-schema.py` reads.
 
 Usage:
@@ -23,17 +27,18 @@ Every source is fetched and checked before anything is written; the two
 directories are then replaced whole, so no schema an earlier run left
 behind reaches the generator.
 
-Python's standard library only.
+It runs through uv, which reads the dependencies above.
 """
 
 import hashlib
 import io
 import shutil
 import sys
-import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
+
+import urllib3
 
 ECMA = (
     "https://ecma-international.org/wp-content/uploads/ECMA-376-4_5th_edition_december_2016.zip",
@@ -102,12 +107,26 @@ MICROSOFT = [
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
+# One pool for every request, retrying those a busy server refuses; the
+# last refusal is returned, for the caller to report.
+HTTP = urllib3.PoolManager(
+    headers={"User-Agent": "fetch-ooxml-schemas"},
+    retries=urllib3.Retry(
+        total=5,
+        backoff_factor=1,
+        status_forcelist=[429, 500, 502, 503, 504],
+        raise_on_status=False,
+    ),
+    timeout=urllib3.Timeout(connect=10, read=60),
+)
+
 
 def fetch(url, sha256):
     """The bytes at `url`, refused unless they hash to `sha256`."""
-    request = urllib.request.Request(url, headers={"User-Agent": "fetch-ooxml-schemas"})
-    with urllib.request.urlopen(request) as response:
-        data = response.read()
+    response = HTTP.request("GET", url)
+    if response.status >= 400:
+        sys.exit(f"{url}: HTTP {response.status}")
+    data = response.data
     digest = hashlib.sha256(data).hexdigest()
     if digest != sha256:
         sys.exit(f"{url}: SHA-256 {digest}, expected {sha256}")

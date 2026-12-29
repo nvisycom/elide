@@ -107,7 +107,7 @@ PDF_CORPUS ?= $(CURDIR)/target/pdf-corpus
 .PHONY: test-pdf-placement
 test-pdf-placement: ## Compares elide-pdf's glyph placement with PDFium's (needs PDFium).
 	@$(call log,Fetching the PDF corpus into $(PDF_CORPUS)...)
-	@python3 scripts/pdf/fetch-corpus.py "$(PDF_CORPUS)"
+	@uv run --quiet --script scripts/pdf/fetch-corpus.py "$(PDF_CORPUS)"
 	@$(call log,Comparing glyph placement with PDFium...)
 	@ELIDE_PDF_CORPUS="$(PDF_CORPUS)" cargo test -p elide-pdf --features render --lib render::differential -- --ignored
 	@$(call log,Glyph placement matches PDFium.)
@@ -125,7 +125,7 @@ OOXML_SCHEMAS ?= $(CURDIR)/target/ooxml-schemas
 .PHONY: gen-office-schema
 gen-office-schema: ## Regenerates elide-office's schema allowlist from the pinned OOXML schemas.
 	@$(call log,Fetching the OOXML schemas into $(OOXML_SCHEMAS)...)
-	@python3 scripts/office/fetch-ooxml-schemas.py "$(OOXML_SCHEMAS)"
+	@uv run --quiet --script scripts/office/fetch-ooxml-schemas.py "$(OOXML_SCHEMAS)"
 	@$(call log,Generating the schema allowlist...)
 	@python3 scripts/office/gen-ooxml-schema.py "$(OOXML_SCHEMAS)"
 	@$(call log,Schema allowlist generated.)
