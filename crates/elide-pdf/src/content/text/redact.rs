@@ -1335,11 +1335,18 @@ fn swallowed(
         };
         // The space is a glyph, the gap before the line after it, or both: a
         // space glyph and the stretch past it to the next word, as justified
-        // text draws it.
-        let space: Vec<GlyphBytes> = block
-            .offsets
-            .glyph_bytes(range.end..range.end + 1)
-            .collect();
+        // text draws it. A glyph drawing text past the space keeps it.
+        let mut space: Vec<GlyphBytes> = Vec::new();
+        let mut spaced = true;
+        for (drawn, glyph) in block.offsets.glyphs(range.end..range.end + 1) {
+            spaced &= chars
+                .get(drawn)
+                .is_some_and(|drawn| drawn.iter().all(|c| c.is_whitespace()));
+            space.push(glyph);
+        }
+        if !spaced {
+            continue;
+        }
         let (mut on, mut at) = (last, range.end - 1);
         if !space.is_empty() {
             match along.line_at(range.end) {

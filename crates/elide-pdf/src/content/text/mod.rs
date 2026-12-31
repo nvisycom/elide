@@ -443,6 +443,17 @@ impl OffsetMap {
     /// [`GlyphBytes`] once per covered character, callers coalesce by address +
     /// byte range (a byte span drained twice would corrupt the string).
     pub(crate) fn glyph_bytes(&self, chars: Range<usize>) -> impl Iterator<Item = GlyphBytes> + '_ {
+        self.glyphs(chars).map(|(_, glyph)| glyph)
+    }
+
+    /// As [`glyph_bytes`], each glyph with every character it draws, past
+    /// `chars` too.
+    ///
+    /// [`glyph_bytes`]: Self::glyph_bytes
+    pub(crate) fn glyphs(
+        &self,
+        chars: Range<usize>,
+    ) -> impl Iterator<Item = (Range<usize>, GlyphBytes)> + '_ {
         // The runs are sorted and apart, each at least one character long, so
         // the first overlapping `chars` is found by search, not by a scan of
         // the page for every detection on it.
@@ -452,7 +463,7 @@ impl OffsetMap {
         self.runs[first..]
             .iter()
             .take_while(move |run| chars.start < chars.end && run.chars.start < chars.end)
-            .filter_map(|run| run.source.clone())
+            .filter_map(|run| Some((run.chars.clone(), run.source.clone()?)))
     }
 }
 

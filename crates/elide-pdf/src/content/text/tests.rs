@@ -388,7 +388,8 @@ fn same_origins(a: &[Point], b: &[Point]) -> bool {
 }
 
 /// The cover boxes the page `number` of `pdf` draws, as corners: the `re`
-/// rectangles after the first `rg`, which only the covers set.
+/// rectangles after the first `cs` selecting a cover's color space, which
+/// only the covers select.
 fn boxes(pdf: &Pdf, number: u32) -> Vec<[f64; 4]> {
     let id = pdf.doc().get_pages()[&number];
     let content = Content::decode(&pdf.doc().get_page_content(id)).unwrap();
@@ -2499,4 +2500,41 @@ fn a_form_stretched_in_one_drawing_only_is_refused() {
         error.to_string().contains("stretching differently"),
         "{error}"
     );
+}
+
+/// A glyph that draws a space and text past it, as a `/ToUnicode` CMap may
+/// map one, isn't taken as the space after a removal: the text it draws
+/// stays.
+#[test]
+fn a_glyph_drawing_a_space_and_more_keeps_its_text() {
+    let mut pdf = DocBuilder::with_version("1.5");
+    let cmap = pdf.add(Stream::new(
+        dictionary! {},
+        to_unicode_cmap(&["<00> <FF>"], &["<7E> <00200074>"], &[]),
+    ));
+    let mut font = type1("Helvetica");
+    font.set("ToUnicode", cmap);
+    let font = pdf.add(font);
+    pdf.page(
+        Page::new()
+            .font("F1", font)
+            .content(b"BT /F1 12 Tf 10 50 Td (Call Jane~oday) Tj ET".to_vec())
+            .size(300, 100),
+    );
+    let pdf = Pdf::open(&pdf.bytes())
+        .unwrap()
+        .read(Rebuild::default())
+        .unwrap()
+        .pdf;
+    let before = pdf.read(Text).unwrap();
+    assert_eq!(before[0].text, "Call Jane today");
+    let mut edit = pdf.edit();
+    edit.redact(TextRedaction {
+        source: &pdf,
+        blocks: &before,
+        detections: &[Detection::new(1, 5..9)],
+    })
+    .unwrap();
+    let after = edit.finish().unwrap().read(Text).unwrap();
+    assert_eq!(after[0].text, "Call  today");
 }
