@@ -59,6 +59,13 @@ pub(crate) trait DocumentExt {
     /// `object` as a number, following a reference; `None` when it is not one.
     fn resolve_number(&self, object: &Object) -> Option<f64>;
 
+    /// `object` as an integer, following a reference; `None` when it is not
+    /// one.
+    fn resolve_integer(&self, object: &Object) -> Option<i64>;
+
+    /// `object` as a name, following a reference; `None` when it is not one.
+    fn resolve_name<'a>(&'a self, object: &'a Object) -> Option<&'a [u8]>;
+
     /// `object` as an array of `N` numbers (a rectangle, a matrix), following
     /// references to it and its items; `None` when it is not one.
     fn resolve_numbers<const N: usize>(&self, object: &Object) -> Option<[f64; N]>;
@@ -123,6 +130,14 @@ impl DocumentExt for Document {
 
     fn resolve_number(&self, object: &Object) -> Option<f64> {
         self.resolve(object)?.as_number()
+    }
+
+    fn resolve_integer(&self, object: &Object) -> Option<i64> {
+        self.resolve(object)?.as_i64().ok()
+    }
+
+    fn resolve_name<'a>(&'a self, object: &'a Object) -> Option<&'a [u8]> {
+        self.resolve(object)?.as_name().ok()
     }
 
     fn resolve_numbers<const N: usize>(&self, object: &Object) -> Option<[f64; N]> {
@@ -312,6 +327,10 @@ pub(crate) trait DictionaryExt {
     /// `doc`.
     fn resolved_number(&self, doc: &Document, key: &[u8]) -> Option<f64>;
 
+    /// The integer the dictionary holds under `key`, following a reference
+    /// into `doc`.
+    fn resolved_integer(&self, doc: &Document, key: &[u8]) -> Option<i64>;
+
     /// The `N` numbers the dictionary holds under `key` (a rectangle, a
     /// matrix), following references into `doc`.
     fn resolved_numbers<const N: usize>(&self, doc: &Document, key: &[u8]) -> Option<[f64; N]>;
@@ -358,6 +377,10 @@ impl DictionaryExt for Dictionary {
         doc.resolve_number(self.get(key).ok()?)
     }
 
+    fn resolved_integer(&self, doc: &Document, key: &[u8]) -> Option<i64> {
+        doc.resolve_integer(self.get(key).ok()?)
+    }
+
     fn resolved_numbers<const N: usize>(&self, doc: &Document, key: &[u8]) -> Option<[f64; N]> {
         doc.resolve_numbers(self.get(key).ok()?)
     }
@@ -367,8 +390,7 @@ impl DictionaryExt for Dictionary {
     }
 
     fn name<'a>(&'a self, doc: &'a Document, key: &[u8]) -> Option<&'a [u8]> {
-        let value = self.resolved(doc, key)?;
-        value.as_name().ok()
+        doc.resolve_name(self.get(key).ok()?)
     }
 
     fn is_type(&self, doc: &Document, kind: &[u8]) -> bool {
