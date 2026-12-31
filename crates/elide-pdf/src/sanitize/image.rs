@@ -94,8 +94,7 @@ impl<'a> Builder<'a> {
         .filter(|p| !matches!(p, Object::Null));
         let transform = parameters
             .and_then(|p| p.as_dict().ok())
-            .and_then(|p| p.resolved(source, b"ColorTransform"))
-            .and_then(|t| t.as_i64().ok())
+            .and_then(|p| p.resolved_integer(source, b"ColorTransform"))
             .filter(|t| filter == b"DCTDecode" && matches!(t, 0 | 1));
         match parameters.map(Object::as_dict) {
             None => {}

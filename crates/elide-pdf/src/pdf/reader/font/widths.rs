@@ -175,7 +175,7 @@ impl WidthSource {
 
 /// The `/FirstChar` and `/Widths` the simple `font` gives, when it gives both.
 fn own_widths<'a>(doc: &'a Document, font: &'a Dictionary) -> Option<(i64, &'a [Object])> {
-    let first_char = font.resolved(doc, b"FirstChar")?.as_i64().ok()?;
+    let first_char = font.resolved_integer(doc, b"FirstChar")?;
     let widths = font.resolved_array(doc, b"Widths")?;
     Some((first_char, widths))
 }

@@ -282,7 +282,7 @@ fn intents(doc: &Document, dict: &Dictionary) -> Vec<Vec<u8>> {
         Some(Object::Name(name)) => vec![name.clone()],
         Some(Object::Array(names)) => names
             .iter()
-            .filter_map(|name| doc.resolve(name)?.as_name().ok().map(<[u8]>::to_vec))
+            .filter_map(|name| doc.resolve_name(name).map(<[u8]>::to_vec))
             .collect(),
         _ => vec![b"View".to_vec()],
     }

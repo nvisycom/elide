@@ -143,7 +143,7 @@ pub(super) fn destinations(source: &Document) -> HashMap<&[u8], &Object> {
 /// Where the action `action` goes, when it is a `/GoTo` that chains no further
 /// action (a `/Next` can run script after the jump).
 pub(super) fn go_to<'d>(source: &Document, action: &'d Dictionary) -> Option<&'d Object> {
-    let go_to = action.resolved(source, b"S").and_then(|s| s.as_name().ok()) == Some(b"GoTo");
+    let go_to = action.name(source, b"S") == Some(b"GoTo");
     if !go_to || action.get(b"Next").is_ok() {
         return None;
     }

@@ -316,9 +316,7 @@ pub(crate) fn page_boxes(doc: &Document, page_id: ObjectId) -> Option<PageBoxes>
         (None, None) => return None,
     };
     let rotate = doc
-        .inherited(page_id, b"Rotate", |value| {
-            doc.resolve(value)?.as_i64().ok()
-        })
+        .inherited(page_id, b"Rotate", |value| doc.resolve_integer(value))
         .unwrap_or(0);
     // Normalize rotation to 0/90/180/270 (PDF requires a multiple of 90, but be
     // defensive against junk).

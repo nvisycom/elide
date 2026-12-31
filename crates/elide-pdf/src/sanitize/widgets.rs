@@ -53,10 +53,7 @@ impl<'a> Builder<'a> {
         rotate: u32,
     ) -> Result<Option<Flattened>> {
         let source = self.source;
-        let flags = dict
-            .resolved(source, b"F")
-            .and_then(|f| f.as_i64().ok())
-            .unwrap_or(0);
+        let flags = dict.resolved_integer(source, b"F").unwrap_or(0);
         if self.layers.hides(dict) {
             self.record(ContentKind::Undisplayed);
             return Ok(None);
@@ -68,7 +65,7 @@ impl<'a> Builder<'a> {
             .and_then(|appearance| {
                 Some((appearance, source.resolve(appearance)?.as_stream().ok()?))
             });
-        let rect = dict.get(b"Rect").ok().and_then(|r| self.rect(r));
+        let rect = dict.resolved_numbers(source, b"Rect").map(normalize_rect);
         let (Some((appearance, stream)), Some(rect)) = (appearance, rect) else {
             self.record(ContentKind::FormField);
             return Ok(None);
@@ -80,7 +77,11 @@ impl<'a> Builder<'a> {
             self.cut.extend(appearance.as_reference().ok());
             return Ok(None);
         }
-        let Some(bbox) = stream.dict.get(b"BBox").ok().and_then(|b| self.rect(b)) else {
+        let Some(bbox) = stream
+            .dict
+            .resolved_numbers(source, b"BBox")
+            .map(normalize_rect)
+        else {
             self.record(ContentKind::FormField);
             return Ok(None);
         };
@@ -196,16 +197,11 @@ impl<'a> Builder<'a> {
         match source.resolve(normal)? {
             Object::Stream(_) => Some(normal),
             Object::Dictionary(states) => {
-                let state = dict.resolved(source, b"AS")?.as_name().ok()?;
+                let state = dict.name(source, b"AS")?;
                 states.get(state).ok()
             }
             _ => None,
         }
-    }
-
-    /// `value` as a rectangle, `[x0, y0, x1, y1]` with low corners first.
-    fn rect(&self, value: &Object) -> Option<[f64; 4]> {
-        self.source.resolve_numbers(value).map(normalize_rect)
     }
 }
 

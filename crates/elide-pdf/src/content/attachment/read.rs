@@ -10,7 +10,7 @@ use elide_core::{Error, Result};
 use lopdf::{DecompressError, Document, Error as PdfError, Object, ObjectId, decode_text_string};
 
 use super::{Attachment, AttachmentId};
-use crate::pdf::reader::{DictionaryExt, NameTree, Node, ObjectExt};
+use crate::pdf::reader::{DictionaryExt, DocumentExt, NameTree, Node, ObjectExt};
 
 /// The most the attached files may decompress to, together. A stream may claim
 /// any size, so each decode is bounded by what is left, to refuse a
@@ -148,9 +148,5 @@ pub(crate) fn associated(doc: &Document) -> Vec<Entry<'_>> {
 /// The file specifications of an `/AF` value: an inline array, or a reference
 /// to one.
 pub(super) fn associations<'a>(doc: &'a Document, af: &'a Object) -> Option<&'a Vec<Object>> {
-    match af {
-        Object::Array(specs) => Some(specs),
-        Object::Reference(id) => doc.get_object(*id).and_then(Object::as_array).ok(),
-        _ => None,
-    }
+    doc.resolve_array(af)
 }

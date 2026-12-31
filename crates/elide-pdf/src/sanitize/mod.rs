@@ -479,8 +479,7 @@ fn version(source: &Document) -> String {
     let catalog = source
         .catalog()
         .ok()
-        .and_then(|catalog| catalog.resolved(source, b"Version"))
-        .and_then(|version| version.as_name().ok())
+        .and_then(|catalog| catalog.name(source, b"Version"))
         .and_then(|version| str::from_utf8(version).ok())
         .and_then(|version| Some((version, parse_version(version)?)));
     match (catalog, parse_version(&source.version)) {

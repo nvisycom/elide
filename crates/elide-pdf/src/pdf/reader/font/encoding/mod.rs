@@ -95,9 +95,7 @@ impl<'a> Encoding<'a> {
                 differences: None,
             },
             Some(Object::Dictionary(dict)) => Self {
-                base: dict
-                    .resolved(doc, b"BaseEncoding")
-                    .and_then(|base| base.as_name().ok()),
+                base: dict.name(doc, b"BaseEncoding"),
                 differences: dict.resolved_array(doc, b"Differences").map(Vec::as_slice),
             },
             _ => Self {

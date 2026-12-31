@@ -122,8 +122,8 @@ pub(crate) fn is_supported(doc: &Document, dict: &Dictionary) -> bool {
 /// module does not decode, or they or their pixels take more than
 /// [`MAX_SAMPLE_BYTES`].
 fn layout(doc: &Document, dict: &Dictionary) -> Option<Layout> {
-    let width = u32::try_from(integer(doc, dict, b"Width")?).ok()?;
-    let height = u32::try_from(integer(doc, dict, b"Height")?).ok()?;
+    let width = u32::try_from(dict.resolved_integer(doc, b"Width")?).ok()?;
+    let height = u32::try_from(dict.resolved_integer(doc, b"Height")?).ok()?;
     if width == 0 || height == 0 {
         return None;
     }
@@ -143,16 +143,11 @@ fn layout(doc: &Document, dict: &Dictionary) -> Option<Layout> {
     (samples <= MAX_SAMPLE_BYTES && pixels <= MAX_SAMPLE_BYTES).then_some(layout)
 }
 
-/// The integer `dict` holds under `key`.
-fn integer(doc: &Document, dict: &Dictionary, key: &[u8]) -> Option<i64> {
-    dict.resolved(doc, key)?.as_i64().ok()
-}
-
 /// The bits and space of the stencil mask `dict`'s samples: 1 bit each, a 0
 /// painting under the default decode array (8.9.6.2), so as gray the painted
 /// samples are black.
 fn stencil_samples(doc: &Document, dict: &Dictionary) -> Option<(usize, Space)> {
-    if integer(doc, dict, b"BitsPerComponent").unwrap_or(1) != 1 {
+    if dict.resolved_integer(doc, b"BitsPerComponent").unwrap_or(1) != 1 {
         return None;
     }
     let inverted = decode_array(doc, dict)?;
@@ -163,7 +158,7 @@ fn stencil_samples(doc: &Document, dict: &Dictionary) -> Option<(usize, Space)> 
 /// array is `[0 2^bits-1]` unless it says otherwise (8.9.5.2), not a colour's
 /// `[0 1]`; one that maps indexes elsewhere is not read.
 fn colour_samples(doc: &Document, dict: &Dictionary) -> Option<(usize, Space)> {
-    let bits = integer(doc, dict, b"BitsPerComponent")?;
+    let bits = dict.resolved_integer(doc, b"BitsPerComponent")?;
     if ![1, 2, 4, 8].contains(&bits) {
         return None;
     }
@@ -171,7 +166,7 @@ fn colour_samples(doc: &Document, dict: &Dictionary) -> Option<(usize, Space)> {
     let indexed = colours.as_array().is_ok_and(|array| {
         array
             .first()
-            .and_then(|family| doc.resolve(family)?.as_name().ok())
+            .and_then(|family| doc.resolve_name(family))
             .is_some_and(|family| matches!(family, b"Indexed" | b"I"))
     });
     let inverted = if indexed {
@@ -392,7 +387,7 @@ fn space(doc: &Document, object: &Object, inverted: Option<bool>) -> Option<Spac
                         Space::Rgb => true,
                         _ => return None,
                     };
-                    let hival = usize::try_from(doc.resolve(array.get(2)?)?.as_i64().ok()?)
+                    let hival = usize::try_from(doc.resolve_integer(array.get(2)?)?)
                         .ok()
                         .filter(|&hival| hival <= 255)?;
                     let needed = (hival + 1) * if rgb { 3 } else { 1 };

@@ -386,9 +386,9 @@ impl<'a> Builder<'a> {
             .resolved(source, b"Filter")
             .is_some_and(|filter| match filter {
                 Object::Name(name) => name == b"Crypt",
-                Object::Array(names) => names.iter().any(|name| {
-                    source.resolve(name).and_then(|n| n.as_name().ok()) == Some(b"Crypt")
-                }),
+                Object::Array(names) => names
+                    .iter()
+                    .any(|name| source.resolve_name(name) == Some(b"Crypt")),
                 _ => false,
             });
         crypt || dict.get(b"F").is_ok()

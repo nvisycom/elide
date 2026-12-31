@@ -181,8 +181,7 @@ impl Builder<'_> {
             }
         }
         let open = dict
-            .resolved(source, b"Count")
-            .and_then(|count| count.as_i64().ok())
+            .resolved_integer(source, b"Count")
             .is_some_and(|count| count > 0);
         Ok(Some(Outline {
             title,
