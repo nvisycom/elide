@@ -11,6 +11,7 @@
 pub(crate) mod reader;
 #[cfg(feature = "render")]
 pub(crate) mod render;
+mod tags;
 pub(crate) mod writer;
 
 use bytes::Bytes;
@@ -20,6 +21,7 @@ use lopdf::xref::XrefEntry;
 use lopdf::{Dictionary, Document, Object};
 
 use self::reader::{DictionaryExt, DocumentExt};
+pub(crate) use self::tags::{Block, Tags};
 pub(crate) use self::writer::Edit;
 
 /// A read of a [`Pdf`]: what a modality takes from a document.
@@ -55,6 +57,13 @@ pub(crate) struct Pdf {
     /// The bytes `doc` was parsed from or saved as: what PDFium renders, and
     /// what ships when nothing is redacted.
     bytes: Bytes,
+    /// What its source's structure tree said of where its text belongs, when
+    /// it is a rebuild.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "only the tests read the tags so far")
+    )]
+    tags: Tags,
 }
 
 impl Pdf {
@@ -104,6 +113,7 @@ impl Pdf {
         Ok(Self {
             doc,
             bytes: Bytes::copy_from_slice(document),
+            tags: Tags::default(),
         })
     }
 
@@ -114,7 +124,27 @@ impl Pdf {
 
     /// The document `doc` as saved to `bytes`.
     fn from_parts(doc: Document, bytes: Bytes) -> Self {
-        Self { doc, bytes }
+        Self {
+            doc,
+            bytes,
+            tags: Tags::default(),
+        }
+    }
+
+    /// The document with `tags`, what its source's structure tree said of
+    /// where its text belongs.
+    pub(crate) fn with_tags(self, tags: Tags) -> Self {
+        Self { tags, ..self }
+    }
+
+    /// What its source's structure tree said of where its text belongs: empty
+    /// unless it is a rebuild of a tagged document.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "only the tests read the tags so far")
+    )]
+    pub(crate) fn tags(&self) -> &Tags {
+        &self.tags
     }
 
     /// The bytes the document was parsed from or saved as.

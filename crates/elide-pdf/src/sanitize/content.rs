@@ -27,6 +27,7 @@ use lopdf::{Dictionary, Object, ObjectId};
 use super::copy::At;
 use super::keys::Kind;
 use super::{Builder, MAX_NESTING};
+use crate::pdf::Block;
 use crate::pdf::reader::{DictionaryExt, DocumentExt, parse_content};
 use crate::pdf::writer::encoded;
 
@@ -138,6 +139,28 @@ impl<'a> Builder<'a> {
     where
         'a: 's,
     {
+        Ok(self.tagged_content(bytes, at, resources, None)?.0)
+    }
+
+    /// As [`content`], for content whose `/StructParents` is `parents`: with
+    /// the block the structure tree places each marked-content sequence
+    /// written in, in the order they begin.
+    ///
+    /// # Errors
+    ///
+    /// As [`content`].
+    ///
+    /// [`content`]: Self::content
+    pub(super) fn tagged_content<'s>(
+        &mut self,
+        bytes: &[u8],
+        at: At<'_, 's>,
+        resources: &mut Dictionary,
+        parents: Option<i64>,
+    ) -> Result<(Vec<u8>, Vec<Option<Block>>)>
+    where
+        'a: 's,
+    {
         if at.depth > MAX_NESTING {
             return Err(Error::resource_limit(format!(
                 "content nests deeper than {MAX_NESTING} levels"
@@ -153,6 +176,8 @@ impl<'a> Builder<'a> {
             resources,
             kept: Vec::with_capacity(content.operations.len()),
             open: Vec::new(),
+            parents,
+            blocks: Vec::new(),
             hiding: 0,
             font_lost: at.no_font,
             font_saves: Vec::new(),
@@ -189,6 +214,11 @@ struct ContentCopy<'c, 'a, 's> {
     kept: Vec<Operation>,
     /// One entry per open marked-content sequence.
     open: Vec<Open>,
+    /// The content's `/StructParents`, which ties its marked content to the
+    /// structure tree.
+    parents: Option<i64>,
+    /// The block of each sequence written, in the order they begin.
+    blocks: Vec<Option<Block>>,
     /// How many of the open sequences hide, so whether content is hidden is
     /// known at once.
     hiding: usize,
@@ -260,10 +290,7 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
         }
         match operator {
             "BDC" | "DP" => self.marked(&operation),
-            "BMC" => {
-                self.push(Marked::Written);
-                self.kept.push(operation);
-            }
+            "BMC" => self.begin(operation, None),
             "EMC" => {
                 if self.pop().is_some() {
                     self.kept.push(operation);
@@ -342,6 +369,13 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
         Ok(())
     }
 
+    /// Write `bmc`, beginning a marked-content sequence in `block`.
+    fn begin(&mut self, bmc: Operation, block: Option<Block>) {
+        self.push(Marked::Written);
+        self.kept.push(bmc);
+        self.blocks.push(block);
+    }
+
     /// Open a marked-content sequence of kind `marked`.
     fn push(&mut self, marked: Marked) {
         self.hiding += usize::from(marked == Marked::Hiding);
@@ -392,9 +426,7 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
         let [Object::Name(tag), properties] = operation.operands.as_slice() else {
             builder.residue += 1;
             if is_sequence {
-                self.push(Marked::Written);
-                self.kept
-                    .push(Operation::new("BMC", vec![Object::from("Span")]));
+                self.begin(Operation::new("BMC", vec![Object::from("Span")]), None);
             }
             return;
         };
@@ -407,16 +439,20 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
             self.push(Marked::Hiding);
             return;
         }
-        if properties
-            .and_then(|p| builder.source.resolve_dict(p))
-            .is_some_and(|p| ALTERNATE_TEXT_KEYS.iter().any(|k| p.get(k).is_ok()))
-        {
+        let properties = properties.and_then(|p| builder.source.resolve_dict(p));
+        if properties.is_some_and(|p| ALTERNATE_TEXT_KEYS.iter().any(|k| p.get(k).is_ok())) {
             builder.record(ContentKind::AltText);
         }
         let tag = Object::Name(tag.clone());
         if is_sequence {
-            self.push(Marked::Written);
-            self.kept.push(Operation::new("BMC", vec![tag]));
+            let mcid = properties
+                .and_then(|p| p.get(b"MCID").ok())
+                .and_then(|mcid| mcid.as_i64().ok());
+            let block = self
+                .parents
+                .zip(mcid)
+                .and_then(|(parents, mcid)| builder.structure.block(parents, mcid));
+            self.begin(Operation::new("BMC", vec![tag]), block);
         } else {
             self.kept.push(Operation::new("MP", vec![tag]));
         }
@@ -620,8 +656,9 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
         )))
     }
 
-    /// The content written: what is open closed, inside out, and a default
-    /// colour space the content's device spaces are remapped by copied.
+    /// The content written, with the block of each sequence it begins: what
+    /// is open closed, inside out, and a default colour space the content's
+    /// device spaces are remapped by copied.
     ///
     /// # Errors
     ///
@@ -629,7 +666,7 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
     /// [`Builder::copy`].
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-    fn finish(mut self) -> Result<Vec<u8>> {
+    fn finish(mut self) -> Result<(Vec<u8>, Vec<Option<Block>>)> {
         // Only the sequences written are closed: one hidden to the end, and
         // any inside it, wrote no opener. Those begun in the open text object
         // close inside it.
@@ -660,9 +697,10 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
                 insert(self.resources, b"ColorSpace", name, space);
             }
         }
-        encoded(&Content {
+        let bytes = encoded(&Content {
             operations: self.kept,
-        })
+        })?;
+        Ok((bytes, self.blocks))
     }
 }
 
