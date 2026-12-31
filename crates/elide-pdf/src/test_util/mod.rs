@@ -8,6 +8,8 @@
 
 mod builder;
 #[cfg(test)]
+pub(crate) mod corpus;
+#[cfg(test)]
 mod font;
 
 use std::io::Cursor;
@@ -17,9 +19,9 @@ use bytes::Bytes;
 use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 
-pub(crate) use self::builder::{DocBuilder, Page};
+pub(crate) use self::builder::{DocBuilder, Page, type1};
 #[cfg(test)]
-pub(crate) use self::builder::{blank, encoded, shown, text, tm, to_unicode_cmap, type1};
+pub(crate) use self::builder::{blank, encoded, shown, text, tm, to_unicode_cmap};
 #[cfg(test)]
 pub(crate) use self::font::{Cff, FontFile, Sfnt, Type1, embedding};
 use crate::pdf::reader::DictionaryExt;
@@ -99,6 +101,41 @@ pub fn metadata_and_attachment() -> Bytes {
             },
         )
         .trailer("Info", info);
+    Bytes::from(pdf.bytes())
+}
+
+/// A one-page US Letter PDF whose text is placed as producers place it, in
+/// Helvetica at 12 points, each line holding a value with text after it.
+///
+/// - `Reach alice.johnson@example.com with any questions.`: each word its own
+///   text object, a word space after the last, as Chrome and Skia draw text.
+/// - `Staging API runs at 192.168.1.42 for verification.`: one `TJ` array,
+///   each word space a number, with no space glyph, as Word draws text.
+/// - `The card 4111 1111 1111 1111 is on file.`: one `TJ` array justified, a
+///   number stretching each space glyph.
+/// - `Mail bob.stone@example.org today.`: text objects each flush after the
+///   last, splitting the address in two.
+#[must_use]
+pub fn placed_text() -> Bytes {
+    let content = b"BT /F1 12 Tf 72 700 Td (Reach) Tj ET \
+        BT /F1 12 Tf 110.016 700 Td (alice.johnson@example.com) Tj ET \
+        BT /F1 12 Tf 266.916 700 Td (with) Tj ET \
+        BT /F1 12 Tf 291.588 700 Td (any) Tj ET \
+        BT /F1 12 Tf 314.268 700 Td (questions.) Tj ET \
+        BT /F1 12 Tf 72 680 Td [(Staging) -278 (API) -278 (runs) -278 (at) -278 \
+            (192.168.1.42) -278 (for) -278 (verification.)] TJ ET \
+        BT /F1 12 Tf 72 660 Td [(The ) -40 (card ) -40 (4111 1111 1111 1111 ) -40 (is ) \
+            -40 (on ) -40 (file.)] TJ ET \
+        BT /F1 12 Tf 72 640 Td (Mail ) Tj ET \
+        BT /F1 12 Tf 97.332 640 Td (bob.stone@) Tj ET \
+        BT /F1 12 Tf 162.216 640 Td (example.org) Tj ET \
+        BT /F1 12 Tf 228.24 640 Td ( today.) Tj ET";
+    let mut pdf = DocBuilder::new();
+    let page = Page::new()
+        .size(612, 792)
+        .font("F1", type1("Helvetica"))
+        .content(content.to_vec());
+    pdf.page(page);
     Bytes::from(pdf.bytes())
 }
 

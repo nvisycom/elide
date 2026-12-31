@@ -44,7 +44,7 @@ fn extract_block_in(ops: Vec<Operation>, font: Dictionary) -> super::TextBlock {
     let font = pdf.add(font);
     pdf.page(Page::new().font("F1", font).ops(ops).size(100, 200));
     let (doc, pages) = pdf.finish();
-    text_block_for_page(&doc, 1, pages[0]).unwrap()
+    text_block_for_page(&doc, 1, pages[0], &[]).unwrap()
 }
 
 /// The extracted page text for `ops`.
@@ -124,6 +124,22 @@ fn a_positional_td_gap_reads_as_a_space() {
         Operation::new("Td", vec![72.into(), 720.into()]),
         show("Email"),
         // A wide horizontal jump to the next word, no space glyph drawn.
+        Operation::new("Td", vec![80.into(), 0.into()]),
+        show("alice@example.com"),
+        Operation::new("ET", vec![]),
+    ]);
+    assert_eq!(text, "Email alice@example.com");
+}
+
+/// Lines on a baseline too far off for its key to hold it are judged
+/// against one another as any are.
+#[test]
+fn lines_on_a_baseline_past_the_last_key_are_read() {
+    let text = extract_text(vec![
+        Operation::new("BT", vec![]),
+        Operation::new("Tf", vec!["F1".into(), 12.into()]),
+        Operation::new("Td", vec![72.into(), Object::Real(1e16)]),
+        show("Email"),
         Operation::new("Td", vec![80.into(), 0.into()]),
         show("alice@example.com"),
         Operation::new("ET", vec![]),
@@ -212,7 +228,7 @@ fn a_font_drawn_through_a_form_many_times_is_read_once() {
             .size(100, 200),
     );
     let (doc, pages) = pdf.finish();
-    let block = text_block_for_page(&doc, 1, pages[0]).unwrap();
+    let block = text_block_for_page(&doc, 1, pages[0], &[]).unwrap();
     assert_eq!(block.fonts.len(), 1);
     assert_eq!(block.text.matches("Hi").count(), 200);
 }
@@ -391,7 +407,7 @@ fn form_xobject_text_inherits_the_transform() {
     );
     let (doc, pages) = pdf.finish();
 
-    let block = text_block_for_page(&doc, 1, pages[0]).unwrap();
+    let block = text_block_for_page(&doc, 1, pages[0], &[]).unwrap();
     // The form's text is extracted (inheritance did not drop it).
     assert_eq!(block.text, "Hi");
     // And it is positioned by the inherited transform: the glyph box sits
@@ -506,7 +522,7 @@ fn form_xobject_inherits_font_widths() {
     );
     let (doc, pages) = pdf.finish();
 
-    let block = text_block_for_page(&doc, 1, pages[0]).unwrap();
+    let block = text_block_for_page(&doc, 1, pages[0], &[]).unwrap();
     assert_eq!(block.text, "Hi");
     let geometry = block.geometry();
     let rects = geometry.rects_for(0..block.text.chars().count());
@@ -549,7 +565,7 @@ fn pen_is_shared_across_the_form_boundary() {
     let (doc, pages) = pdf.finish();
     let page_id = pages[0];
 
-    let block = text_block_for_page(&doc, 1, page_id).unwrap();
+    let block = text_block_for_page(&doc, 1, page_id, &[]).unwrap();
     // A gap entering the form (Alpha→Beta) and leaving it (Beta→Gamma) are
     // both seen: the three words are space-separated.
     assert_eq!(block.text, "Alpha Beta Gamma");
@@ -588,7 +604,7 @@ fn q_restore_brings_back_the_selected_font() {
     let (doc, pages) = pdf.finish();
     let page_id = pages[0];
 
-    let block = text_block_for_page(&doc, 1, page_id).unwrap();
+    let block = text_block_for_page(&doc, 1, page_id, &[]).unwrap();
     let geometry = block.geometry();
     let rects = geometry.rects_for(0..block.text.chars().count());
     assert_eq!(rects.len(), 1, "one line: {rects:?}");
@@ -635,7 +651,7 @@ fn text_shown_before_a_font_is_an_error() {
         Operation::new("ET", vec![]),
     ];
     let (doc, page_id) = page_drawing(ops, |_| Vec::new());
-    let err = text_block_for_page(&doc, 1, page_id).unwrap_err();
+    let err = text_block_for_page(&doc, 1, page_id, &[]).unwrap_err();
     assert_eq!(err.kind(), ErrorKind::Redaction);
 }
 
@@ -658,7 +674,7 @@ fn a_form_nested_too_deep_is_an_error() {
         }
         vec![inner]
     });
-    let err = text_block_for_page(&doc, 1, page_id).unwrap_err();
+    let err = text_block_for_page(&doc, 1, page_id, &[]).unwrap_err();
     assert_eq!(err.kind(), ErrorKind::ResourceLimit);
 }
 
@@ -667,5 +683,5 @@ fn a_missing_content_stream_is_an_error() {
     let (mut doc, page_id) = page_drawing(shown("Hello"), |_| Vec::new());
     let content = doc.get_page_contents(page_id)[0];
     doc.objects.remove(&content);
-    assert!(text_block_for_page(&doc, 1, page_id).is_err());
+    assert!(text_block_for_page(&doc, 1, page_id, &[]).is_err());
 }

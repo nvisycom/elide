@@ -1,28 +1,20 @@
 //! Real documents, each page compared as [`super`] compares a case's.
 //!
-//! The documents are those `testdata/corpus/fetched.tsv` lists, which
-//! `scripts/pdf/fetch-corpus.py` fetches into the directory `ELIDE_PDF_CORPUS`
-//! names, and those generated into `testdata/corpus`.
+//! The documents are those [`corpus`] gives. A document or page the codec
+//! doesn't read from its text layer (one it can't open or rebuild, or whose
+//! text it refuses or can't place, which it redacts from its render instead)
+//! is passed over and counted, as is a glyph placed alike but read unlike. One
+//! PDFium can't read fails, and so does a fetched corpus none of whose pages is
+//! compared.
 //!
-//! A document or page the codec doesn't read from its text layer (one it can't
-//! open or rebuild, or whose text it refuses or can't place, which it redacts
-//! from its render instead) is passed over and counted, as is a glyph placed
-//! alike but read unlike. One PDFium can't read fails, and so does a fetched
-//! corpus none of whose pages is compared.
+//! [`corpus`]: crate::test_util::corpus
 
-use std::path::{Path, PathBuf};
-use std::{env, fs};
+use std::fs;
 
 use super::{Comparison, hidden, placed, reads_programs, rebuilt, theirs, widths_alike};
 use crate::content::text::Text;
 use crate::pdf::Pdf;
-
-/// The variable naming the directory the fetched corpus is in.
-const CORPUS: &str = "ELIDE_PDF_CORPUS";
-
-/// The fetched corpus's manifest: a line per document, its name first, and `#`
-/// lines of comment.
-const FETCHED: &str = include_str!("../../../../testdata/corpus/fetched.tsv");
+use crate::test_util::corpus;
 
 /// The most disagreements reported of one page.
 const MAX_REPORTED: usize = 5;
@@ -123,68 +115,13 @@ fn document(bytes: &[u8]) -> Result<Reading, String> {
     Ok(Reading::Compared(outcome))
 }
 
-/// The documents [`FETCHED`] lists, in `dir`.
-///
-/// # Panics
-///
-/// If one isn't there: the fetch script fetches them.
-fn fetched(dir: &Path) -> Vec<PathBuf> {
-    let listed: Vec<PathBuf> = FETCHED
-        .lines()
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .filter_map(|line| line.split('\t').next())
-        .map(|name| dir.join(name))
-        .collect();
-    let missing: Vec<String> = listed
-        .iter()
-        .filter(|path| !path.is_file())
-        .map(|path| path.display().to_string())
-        .collect();
-    assert!(
-        missing.is_empty(),
-        "run scripts/pdf/fetch-corpus.py: {CORPUS} lacks {} of the {} documents, {} among them",
-        missing.len(),
-        listed.len(),
-        missing[..missing.len().min(3)].join(", ")
-    );
-    listed
-}
-
-/// The PDF files under `dir`, by path.
-fn files(dir: &Path) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    let mut dirs = vec![dir.to_path_buf()];
-    while let Some(dir) = dirs.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for path in entries.flatten().map(|entry| entry.path()) {
-            if path.is_dir() {
-                dirs.push(path);
-            } else if path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
-            {
-                found.push(path);
-            }
-        }
-    }
-    found.sort();
-    found
-}
-
 /// The reader places every glyph of every page of the corpus the codec reads
 /// from its text layer where PDFium does.
 #[test]
 #[ignore = "requires the native PDFium library and the corpus scripts/pdf/fetch-corpus.py fetches"]
 fn documents_are_placed_as_pdfium_places_them() {
-    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    // A relative path is the workspace's, where the fetch script writes.
-    let Some(dir) = env::var_os(CORPUS) else {
-        panic!("{CORPUS} names no directory: run scripts/pdf/fetch-corpus.py");
-    };
-    let fetched = fetched(&crate_dir.join("../..").join(dir));
-    let generated = files(&crate_dir.join("testdata/corpus"));
+    let fetched = corpus::fetched();
+    let generated = corpus::generated();
     let fetched_count = fetched.len();
     let (mut documents, mut compared, mut passed_over, mut read_unlike) = (0, 0, 0, 0);
     let mut fetched_compared = 0;

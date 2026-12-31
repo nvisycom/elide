@@ -15,9 +15,26 @@
 //! place, so the text after them stays where it was, and a black box is drawn
 //! over them wherever they showed.
 //!
+//! Text closes up along its line of text, not only its string: running text
+//! drawn by several text objects or `Td`s moves back by what closed up before
+//! it, as a `TJ` number before its first string, up to the first table cell,
+//! column or tab stop, or another line. No gap is left that measures a removed
+//! value's width, and no cell moves. A removal that leaves a space either side
+//! of it takes the one after it too, so one space is left where the value was.
+//!
+//! Nor does a line's end measure it. A run of text that ends level with the
+//! runs of the lines around it, as justified and right-aligned text does,
+//! ends where the layout put it: what closes up in it is shared out over the
+//! word spaces it has left, each stretched alike by a `TJ` number, so it ends
+//! where its last ink did. A run with a dot leader shares it out over the
+//! spaces between the leader's glyphs instead, so the leader still reaches
+//! its tab stop. Each space then grows by the removal's width over how many
+//! are left, which a run with one space left shows whole; one with none left
+//! ends short.
+//!
+//! [`OffsetMap`]: super::OffsetMap
 //! [`rebuild`]: crate::sanitize
 
-use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::ops::Range;
@@ -28,15 +45,13 @@ use foldhash::fast::RandomState;
 use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Document, Object, ObjectId, StringFormat, dictionary};
 
-#[cfg(doc)]
-use super::OffsetMap;
 use super::{
-    Address, Detection, GlyphBytes, GlyphSite, Mover, OperandAt, StreamTarget, TextBlock,
-    TextRedaction,
+    Address, Detection, GlyphBytes, GlyphSite, LineStart, Mover, OperandAt, PenStep, StreamTarget,
+    TextBlock, TextRedaction,
 };
 use crate::pdf::Edit;
 use crate::pdf::reader::{
-    DeviceRect, DocumentExt, GlyphRect, PageGeometry, StreamExt, parse_content,
+    DeviceRect, DocumentExt, GlyphRect, ObjectExt, PageGeometry, StreamExt, Vector, parse_content,
 };
 use crate::pdf::writer::{encoded, scrub};
 
@@ -86,11 +101,16 @@ struct Cover {
     number: f64,
 }
 
-/// The covers one string takes back.
-struct StringCovers {
-    address: Address,
+/// What one string takes back: the `TJ` number that goes before it as the
+/// line it starts closes up, if it does, and its covers.
+#[derive(Default)]
+struct TakenBack {
+    lead: Option<f64>,
     covers: Vec<Cover>,
 }
+
+/// What each string of one stream takes back, by its address.
+type TakesBack = BTreeMap<Address, TakenBack>;
 
 /// A string `Tj`, `'` or `"` showed, split around its covers into the elements
 /// of the `TJ` array that shows it instead.
@@ -128,6 +148,318 @@ type Emptied = BTreeMap<ObjectId, BTreeSet<usize>>;
 /// its address there.
 type Zeroed = BTreeSet<(ObjectId, Address)>;
 
+/// How each line of one page moves as the text before it closes up, by its
+/// number, as [`Deleting::line_shifts`] gives them.
+type Shifts = BTreeMap<u64, Shift>;
+
+/// How one line moves as the text before it closes up, along the line in its
+/// text space.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Shift {
+    /// How far back its first glyph moves.
+    moved: f64,
+    /// How far back the `TJ` number before its first glyph moves it: as far
+    /// as it moves, less, on a [carried] line, how far the text matrix carries
+    /// it back with the text before it.
+    ///
+    /// [carried]: LineStart::carried
+    lead: f64,
+}
+
+/// A line that runs on, as [`Deleting::line_shifts`] meets its first glyph.
+#[derive(Debug, Clone, Copy)]
+struct Entering {
+    /// How far the text before it closed up.
+    before: f64,
+    /// How far the numbers zeroed within its gap moved the pen, after the
+    /// last glyph of the line it continues and before its own first: they no
+    /// longer do, so they are no part of the gap, and the text before it
+    /// closed up by them already.
+    unmoving: f64,
+    /// How far the text matrix moves it already, as it is [carried].
+    ///
+    /// [carried]: LineStart::carried
+    carried: f64,
+    /// Whether the last glyph of the line it continues was removed.
+    removed: bool,
+}
+
+/// Where a line has left off so far, as [`Deleting::line_shifts`] walks it.
+#[derive(Debug, Clone, Copy)]
+struct End {
+    /// How far it has closed up, along it in its text space.
+    closed: f64,
+    /// How much of that the numbers zeroed since its last glyph closed.
+    trailing: f64,
+    /// One unit along it in text space, in device space.
+    basis: Vector,
+    /// Whether its last glyph so far was removed.
+    removed: bool,
+}
+
+/// The lines of one page as [`Deleting::line_shifts`] walks them, each closing
+/// up as far as the line it continues: where each has left off, and how each
+/// moves.
+#[derive(Default)]
+struct Lines {
+    ends: HashMap<u64, End>,
+    /// How far the numbers zeroed before its first glyph closed up each line
+    /// still to draw one.
+    opening: HashMap<u64, f64>,
+    shifts: Shifts,
+}
+
+impl Lines {
+    /// Record a number zeroed on `line`, which moved the pen `closed` along it.
+    fn kern(&mut self, line: u64, closed: f64) {
+        match self.ends.get_mut(&line) {
+            Some(end) => {
+                end.closed += closed;
+                end.trailing += closed;
+            }
+            None => *self.opening.entry(line).or_default() += closed,
+        }
+    }
+
+    /// Start `line`, starting at `start`, as its first glyph is drawn, closed
+    /// up by the numbers zeroed before that glyph. A line that continues
+    /// another closes up as far as that line has so far, in its own text
+    /// space, and is [`Entering`]; one that doesn't closes up no further, a
+    /// [carried] one taking the number that holds it in place. A line already
+    /// started gives nothing.
+    ///
+    /// [carried]: LineStart::carried
+    fn enter(&mut self, line: u64, start: &LineStart) -> Option<Entering> {
+        if self.ends.contains_key(&line) {
+            return None;
+        }
+        let unmoving = self.opening.remove(&line).unwrap_or(0.0);
+        let carried = start
+            .carried
+            .and_then(|line| self.ends.get(&line))
+            .map_or(0.0, |end| end.closed);
+        let entering = start
+            .after
+            .filter(|_| start.continues)
+            .and_then(|line| self.ends.get(&line))
+            .filter(|before| parallel(before.basis, start.basis))
+            .map(|before| {
+                let ratio = before.basis.length() / start.basis.length();
+                Entering {
+                    before: before.closed * ratio,
+                    unmoving: unmoving + before.trailing * ratio,
+                    carried,
+                    removed: before.removed,
+                }
+            });
+        if entering.is_none() && carried != 0.0 {
+            let shift = Shift {
+                moved: 0.0,
+                lead: -carried,
+            };
+            self.shifts.insert(line, shift);
+        }
+        let end = End {
+            closed: entering.map_or(0.0, |at| at.before) + unmoving,
+            trailing: 0.0,
+            basis: start.basis,
+            removed: false,
+        };
+        self.ends.insert(line, end);
+        entering
+    }
+
+    /// How far `line` has closed up so far.
+    fn closed(&self, line: u64) -> f64 {
+        self.ends.get(&line).map_or(0.0, |end| end.closed)
+    }
+
+    /// Draw a glyph on `line`, one that closed it up by `closed`, and was
+    /// removed if `gone`.
+    fn glyph(&mut self, line: u64, closed: f64, gone: bool) {
+        if let Some(end) = self.ends.get_mut(&line) {
+            end.closed += closed;
+            end.trailing = 0.0;
+            end.removed = gone;
+        }
+    }
+}
+
+/// A glyph the space before which may stretch: its index among its page's
+/// steps, and one unit along its line in text space, in device units.
+type Spot = (usize, f64);
+
+/// How far each glyph of one page stretches the space before it, along its
+/// line in its text space, by its index among the page's steps.
+type Stretches = BTreeMap<usize, f64>;
+
+/// The characters a run of repeated glyphs leads the eye along, as a table of
+/// contents' dot leaders do.
+pub(super) const LEADERS: &[char] = &['.', '\u{b7}', '\u{2026}', '_', '-', '\u{2022}'];
+
+/// The fewest glyphs repeated in a row that are a leader.
+pub(super) const LEADER_GLYPHS: usize = 4;
+
+/// How far short, in device units, a run must end to stretch: less is the
+/// rounding of the numbers a deletion writes.
+const SHORT: f64 = 1e-3;
+
+/// How one page's text closes up: how each line moves, and how far each glyph
+/// within a line stretches the space before it.
+#[derive(Default)]
+struct Moves {
+    shifts: Shifts,
+    stretches: Stretches,
+}
+
+/// A run of lines along one baseline as [`Deleting::line_shifts`] walks it,
+/// each continuing the one before: how far short of where its last ink ended
+/// it ends, and where the space before a glyph may stretch.
+#[derive(Default)]
+struct Run {
+    /// How far back its last kept glyph that draws more than a space moved,
+    /// in device units.
+    moved: f64,
+    /// How far on the pen went past where that glyph's ink ends, as drawn
+    /// before the deletion, in device units.
+    since: f64,
+    /// How far short of where its last ink ended it ends, in device units.
+    short: f64,
+    /// Whether it has kept a glyph that draws more than a space.
+    inked: bool,
+    /// The kept glyphs that start a word after a space, past its first.
+    words: Vec<Spot>,
+    /// The kept glyphs of its leaders, past each one's first.
+    leaders: Vec<Spot>,
+    /// The leader being drawn: the character it repeats, and its glyphs.
+    leader: Option<(char, Vec<Option<Spot>>)>,
+}
+
+/// A glyph a [`Run`] keeps that draws more than a space.
+struct Inked<'a> {
+    /// Where it is, if it may take a number.
+    spot: Option<Spot>,
+    /// What it reads as.
+    read: &'a [char],
+    /// Whether a space is read before it.
+    spaced: bool,
+    /// How far past where its ink ends it leaves the pen, in device units:
+    /// the spacing `Tc` and `Tw` add.
+    spacing: f64,
+}
+
+impl Run {
+    /// Keep `glyph`, one that moved back by `moved`.
+    fn keep(&mut self, glyph: &Inked<'_>, moved: f64) {
+        if let Some(spot) = glyph.spot
+            && self.inked
+            && glyph.spaced
+        {
+            self.words.push(spot);
+        }
+        match (glyph.read, &mut self.leader) {
+            ([c], Some((repeated, glyphs))) if c == repeated => glyphs.push(glyph.spot),
+            ([c], _) if LEADERS.contains(c) => {
+                self.end_leader();
+                self.leader = Some((*c, vec![glyph.spot]));
+            }
+            _ => self.end_leader(),
+        }
+        self.moved = moved;
+        self.since = glyph.spacing;
+        self.short = moved;
+        self.inked = true;
+    }
+
+    /// Pass a move of the pen `advance` long that keeps no ink: a space, a
+    /// kern, or a removed glyph that draws more than a space, spaced past
+    /// where its ink ends by `spacing`.
+    fn pass(&mut self, advance: f64, spacing: Option<f64>) {
+        self.since += advance;
+        if let Some(spacing) = spacing {
+            self.end_leader();
+            if self.inked {
+                self.short = self.moved + self.since - spacing;
+            }
+        }
+    }
+
+    /// End the leader being drawn: its glyphs past the first may stretch the
+    /// space before them, if it is one, and each may take a number.
+    fn end_leader(&mut self) {
+        if let Some((_, glyphs)) = self.leader.take()
+            && glyphs.len() >= LEADER_GLYPHS
+            && let Some(spots) = glyphs[1..].iter().copied().collect::<Option<Vec<_>>>()
+        {
+            self.leaders.extend(spots);
+        }
+    }
+
+    /// Where its spaces stretch as it ends short: between its leaders'
+    /// glyphs, if it has a leader, or, if it ends `level` with the runs near
+    /// it, between its words.
+    fn spots(&self, level: bool) -> &[Spot] {
+        if !self.leaders.is_empty() {
+            &self.leaders
+        } else if level {
+            &self.words
+        } else {
+            &[]
+        }
+    }
+}
+
+/// How far the spaces of `block` stretch, each run of `runs` that ends short
+/// [stretching] the spaces it may by an equal share of how far short it ends,
+/// so it ends where its last ink did: a leader still reaches the tab stop it
+/// led to, and a justified line the margin.
+///
+/// [stretching]: Run::spots
+fn stretched(block: &TextBlock, runs: BTreeMap<u64, Run>) -> Stretches {
+    let mut stretches = Stretches::new();
+    for (root, run) in runs {
+        let spots = run.spots(block.level.contains(&root));
+        if spots.is_empty() || run.short <= SHORT {
+            continue;
+        }
+        let share = run.short / spots.len() as f64;
+        for &(index, unit) in spots {
+            stretches.insert(index, share / unit);
+        }
+    }
+    stretches
+}
+
+/// The `TJ` numbers that stretch a space within a line, by the stream and
+/// string they go in, as [`Deleting::stretching`] gives them.
+type Stretching = BTreeMap<ObjectId, BTreeMap<Address, Vec<Cover>>>;
+
+/// The lines of each page, by its number, whose gap before them a removal
+/// takes with it, as [`swallowed`] finds them.
+type Swallowed = BTreeMap<u32, BTreeSet<u64>>;
+
+/// What the `TJ` arrays of one stream keep of the space beside a removal, by
+/// where each is, as [`Deleting::spacing`] gives it.
+type Spacing = BTreeMap<(StreamTarget, OperandAt), Kept>;
+
+/// The `TJ` number, in thousandths of the font size, at or beyond which one
+/// moves the pen on by a word space: as far as the text's reading takes a
+/// space to be.
+const WORD_GAP: f64 = -200.0;
+
+/// How far apart, in thousandths of the font size, the `TJ` numbers two
+/// drawings of one string take before it may be and still be one number, and
+/// how near 0 one may be and be none: the gaps they close are measured on the
+/// page, so drawings scaled apart differ in the last bits.
+const LEAD_TOLERANCE: f64 = 1e-6;
+
+/// How a deletion closed text up: the kerns it zeroed, and each page's
+/// [`Moves`], in the order of its blocks.
+struct Closing {
+    zeroed: Zeroed,
+    moves: Vec<Moves>,
+}
+
 /// Glyph codes, keyed by the object id of the `/ToUnicode` CMap that maps them.
 type Codes = BTreeMap<ObjectId, BTreeSet<Vec<u8>>>;
 
@@ -160,18 +492,20 @@ type Code = (ObjectId, usize, u32);
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 pub(super) fn delete(redaction: &TextRedaction<'_>, edit: &mut Edit) -> Result<()> {
     let pristine = redaction.source.doc();
-    let to_delete = deletions(pristine, redaction.blocks, redaction.detections)?;
+    let (to_delete, swallowed) = deletions(pristine, redaction.blocks, redaction.detections)?;
     let deleting = Deleting {
         pristine,
         blocks: redaction.blocks,
         deleted: located_set(&to_delete, |_| true),
+        removed: located_set(&to_delete, |cut| cut.cover.is_none()),
         to_delete,
+        swallowed,
     };
     let (deleted, surviving) = deleting.codes()?;
     let doc = edit.doc_mut();
     let emptied = deleting.emptied_clips()?;
-    let zeroed = deleting.rewrite(doc, &emptied)?;
-    deleting.draw_covers(doc, &zeroed)?;
+    let closing = deleting.rewrite(doc, &emptied)?;
+    deleting.draw_covers(doc, &closing)?;
     // The deleted codes are scrubbed from each font's `/ToUnicode` CMap,
     // sparing any code surviving text still draws, so the removed text can't
     // be recovered through the code-to-Unicode table.
@@ -186,13 +520,10 @@ struct Deleting<'a> {
     to_delete: Deletions,
     /// Every glyph `to_delete` cuts, looked up once per glyph of each page.
     deleted: HashSet<Located>,
-}
-
-/// The glyphs a deletion marks: those covered, with their color, and those
-/// removed outright.
-struct Marks {
-    covered: HashMap<Located, Color>,
+    /// Every glyph `to_delete` removes outright, its text closing up.
     removed: HashSet<Located>,
+    /// The lines whose gap before them a removal takes with it, by page.
+    swallowed: Swallowed,
 }
 
 impl Deleting<'_> {
@@ -267,40 +598,465 @@ impl Deleting<'_> {
     }
 
     /// Write each stream of `to_delete` in `doc` once, from its `pristine`
-    /// bytes, with every deletion in it and an empty clip after each `ET`
-    /// `emptied` names, and return the kerns zeroed.
+    /// bytes, with every deletion in it, an empty clip after each `ET`
+    /// `emptied` names, and the [`leads`] that close up the lines after it, and
+    /// return how it closed text up. A stream a lead goes in is written though
+    /// nothing is deleted from it.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::Redaction`] for a stream changed since it was read; as
-    /// [`apply_deletions`]; and [`ErrorKind::MalformedInput`] if one can't be
-    /// decoded or encoded.
+    /// As [`pristine_content`], [`apply_deletions`], [`line_shifts`],
+    /// [`leads`] and [`put_covers`], and [`ErrorKind::MalformedInput`] if a
+    /// stream can't be encoded.
+    ///
+    /// [`leads`]: Self::leads
+    /// [`line_shifts`]: Self::line_shifts
+    /// [`pristine_content`]: Self::pristine_content
+    /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
+    fn rewrite(&self, doc: &mut Document, emptied: &Emptied) -> Result<Closing> {
+        let mut zeroed = Zeroed::new();
+        // Each stream drained, with the covers its strings take back, held
+        // until every kern zeroed is known: the lines after them close up by
+        // those too.
+        let mut drained = BTreeMap::new();
+        let mut spacing = self.spacing()?;
+        for (id, sites) in &self.to_delete {
+            let mut content = self.pristine_content(doc, *id)?;
+            let spacing = spacing.remove(id).unwrap_or_default();
+            let (kerns, covers) = apply_deletions(&mut content, sites, &spacing)?;
+            zeroed.extend(kerns.into_iter().map(|address| (*id, address)));
+            drained.insert(*id, (content, covers));
+        }
+        let moves = self
+            .blocks
+            .iter()
+            .map(|block| self.moves(block, &zeroed))
+            .collect::<Result<Vec<_>>>()?;
+        let mut leads = self.leads(&moves)?;
+        let stretching = self.stretching(&moves)?;
+        for id in leads.keys().chain(stretching.keys()) {
+            if !drained.contains_key(id) {
+                drained.insert(*id, (self.pristine_content(doc, *id)?, TakesBack::new()));
+            }
+        }
+        for (id, strings) in stretching {
+            let (_, taken) = drained
+                .get_mut(&id)
+                .expect("every stream stretched is drained");
+            for (address, stretches) in strings {
+                let covers = &mut taken.entry(address).or_default().covers;
+                covers.extend(stretches);
+                covers.sort_by_key(|cover| cover.offset);
+            }
+        }
+        let none = BTreeSet::new();
+        for (id, (mut content, covers)) in drained {
+            let leads = leads.remove(&id).unwrap_or_default();
+            put_covers(
+                &mut content,
+                covers,
+                leads,
+                emptied.get(&id).unwrap_or(&none),
+            )?;
+            doc.set_stream_content(id, encoded(&content)?)?;
+        }
+        Ok(Closing { zeroed, moves })
+    }
+
+    /// What the `TJ` arrays of `blocks` keep of the space beside a removal, by
+    /// the stream they are in: the arrays whose first glyph follows a removed
+    /// glyph along its line, and the numbers between a kept space glyph and a
+    /// removed one in an array. One a form draws counts if any drawing of it
+    /// does.
+    ///
+    /// # Errors
+    ///
+    /// As [`Streams::of`].
+    fn spacing(&self) -> Result<BTreeMap<ObjectId, Spacing>> {
+        let mut spacing: BTreeMap<ObjectId, Spacing> = BTreeMap::new();
+        for block in self.blocks {
+            let mut stream = Streams::new(self.pristine, block.page_id);
+            let text: Vec<char> = block.text.chars().collect();
+            // The array each line's last glyph so far is in, whether it was
+            // removed, and whether it is a space.
+            let mut last: HashMap<u64, ((StreamTarget, OperandAt), bool, bool)> =
+                HashMap::default();
+            // The numbers each line drew since its last glyph.
+            let mut numbers: HashMap<u64, Vec<Address>> = HashMap::default();
+            for step in &block.steps {
+                let (glyph, chars) = match &step.mover {
+                    Mover::Glyph { glyph, chars, .. } => (glyph, chars),
+                    Mover::Kern(address) => {
+                        numbers.entry(step.line).or_default().push(*address);
+                        continue;
+                    }
+                };
+                let array = (glyph.address.stream, glyph.address.at);
+                let removed = self.removed.contains(&stream.locate(glyph)?);
+                let space = !chars.is_empty()
+                    && text
+                        .get(chars.clone())
+                        .is_some_and(|chars| chars.iter().all(|c| c.is_whitespace()));
+                let between = numbers.remove(&step.line).unwrap_or_default();
+                // The glyph before it along its line: the line's last, or
+                // that of the line it continues.
+                let before = last.get(&step.line).copied().or_else(|| {
+                    let start = block.starts.get(&step.line)?;
+                    last.get(&start.after.filter(|_| start.continues)?).copied()
+                });
+                let after_removal = matches!(before, Some((previous, true, _))
+                    if previous != array && glyph.address.item.is_some());
+                let stretched = matches!(before, Some((previous, false, true))
+                    if previous == array && removed);
+                if after_removal || stretched {
+                    let kept = spacing
+                        .entry(stream.of(glyph)?)
+                        .or_default()
+                        .entry(array)
+                        .or_default();
+                    kept.after_removal |= after_removal;
+                    if stretched {
+                        kept.stretching
+                            .extend(between.iter().filter_map(|address| address.item));
+                    }
+                }
+                last.insert(step.line, (array, removed, space));
+            }
+        }
+        Ok(spacing)
+    }
+
+    /// The content of the stream `id`, read from its `pristine` bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::Redaction`] for a stream `doc` changed since it was read,
+    /// and [`ErrorKind::MalformedInput`] if it can't be decoded.
     ///
     /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-    fn rewrite(&self, doc: &mut Document, emptied: &Emptied) -> Result<Zeroed> {
-        let mut zeroed = Zeroed::new();
-        let none = BTreeSet::new();
-        for (id, sites) in &self.to_delete {
-            let bytes = stream_content(self.pristine, *id)?;
-            // The edit starts as a copy, so a stream nothing has written is the
-            // same object in both, and is not decoded a second time.
-            let unchanged = self.pristine.get_object(*id).ok() == doc.get_object(*id).ok()
-                || stream_content(doc, *id)? == bytes;
-            if !unchanged {
-                return Err(Error::redaction(format!(
-                    "content stream {id:?} changed after its text was read, so its glyphs \
-                     cannot be located"
-                )));
-            }
-            let mut content = parse_content(&bytes)?;
-            let ends = emptied.get(id).unwrap_or(&none);
-            let kerns = apply_deletions(&mut content, sites, ends)?;
-            zeroed.extend(kerns.into_iter().map(|address| (*id, address)));
-            let new_content = encoded(&content)?;
-            doc.set_stream_content(*id, new_content)?;
+    fn pristine_content(&self, doc: &Document, id: ObjectId) -> Result<Content> {
+        let bytes = stream_content(self.pristine, id)?;
+        // The edit starts as a copy, so a stream nothing has written is the
+        // same object in both, and is not decoded a second time.
+        let unchanged = self.pristine.get_object(id).ok() == doc.get_object(id).ok()
+            || stream_content(doc, id)? == bytes;
+        if !unchanged {
+            return Err(Error::redaction(format!(
+                "content stream {id:?} changed after its text was read, so its glyphs \
+                 cannot be located"
+            )));
         }
-        Ok(zeroed)
+        parse_content(&bytes)
+    }
+
+    /// How `block`'s text closes up, as [`line_shifts`] gives it, each run
+    /// that ends short of where a layout put it [stretched] to end there
+    /// again.
+    ///
+    /// # Errors
+    ///
+    /// As [`line_shifts`].
+    ///
+    /// [`line_shifts`]: Self::line_shifts
+    fn moves(&self, block: &TextBlock, zeroed: &Zeroed) -> Result<Moves> {
+        let (moves, runs) = self.line_shifts(block, zeroed, &Stretches::new())?;
+        let stretches = stretched(block, runs);
+        if stretches.is_empty() {
+            return Ok(moves);
+        }
+        let (moves, _) = self.line_shifts(block, zeroed, &stretches)?;
+        Ok(moves)
+    }
+
+    /// How far back each line of `block` moves, along the line in text space,
+    /// as the text before it closes up: each glyph removed and each kern
+    /// `zeroed` on the lines it continues, and the gap before each such line
+    /// that a removal takes with it, holds within it, or abuts with less than
+    /// a space between them, by its number, less how far `stretches` stretch
+    /// the spaces before it. Each line takes up where the line it [continues]
+    /// left off, whatever was drawn in between; one that doesn't continue a
+    /// line, or runs another way, starts a run of its own, and moves nothing;
+    /// nor does one with nothing closed before it. A [carried] line, which the
+    /// text matrix moves as far as the line it carries on from closed up,
+    /// takes a number for the rest, or one that holds it in place.
+    ///
+    /// What has closed up is carried along the line in the text space of the
+    /// line it is on, so a run of lines drawn alike, as a form drawn twice
+    /// draws them, closes up by exactly the same numbers each time, however
+    /// each drawing is scaled. A stretch before a line's first glyph moves the
+    /// line; one within a line is a number of the [`Moves`] given. Each run of
+    /// lines, by the line that starts it, comes with how far short it ends
+    /// and where its spaces may stretch.
+    ///
+    /// # Errors
+    ///
+    /// As [`Streams::of`].
+    ///
+    /// [carried]: LineStart::carried
+    /// [continues]: LineStart::continues
+    fn line_shifts(
+        &self,
+        block: &TextBlock,
+        zeroed: &Zeroed,
+        stretches: &Stretches,
+    ) -> Result<(Moves, BTreeMap<u64, Run>)> {
+        let mut stream = Streams::new(self.pristine, block.page_id);
+        let none = BTreeSet::new();
+        let swallowed = self.swallowed.get(&block.page).unwrap_or(&none);
+        let text: Vec<char> = block.text.chars().collect();
+        let mut lines = Lines::default();
+        let mut moves = Moves::default();
+        // The line that starts the run each line is in, and each run.
+        let mut roots: HashMap<u64, u64> = HashMap::default();
+        let mut runs: BTreeMap<u64, Run> = BTreeMap::new();
+        for (index, step) in block.steps.iter().enumerate() {
+            // A line that draws no glyph places nothing.
+            let Some(start) = block.starts.get(&step.line) else {
+                continue;
+            };
+            let unit = start.basis.length();
+            let (gone, drawn, width) = match &step.mover {
+                Mover::Glyph {
+                    glyph,
+                    chars,
+                    width,
+                    ..
+                } => (self.removed.contains(&stream.locate(glyph)?), chars, *width),
+                Mover::Kern(address) => {
+                    if zeroed.contains(&(stream.target(address.stream)?, *address)) {
+                        lines.kern(step.line, step.advance);
+                    }
+                    if let Some(run) = roots.get(&step.line).and_then(|root| runs.get_mut(root)) {
+                        run.since += step.advance * unit;
+                    }
+                    continue;
+                }
+            };
+            let stretch = stretches.get(&index).copied().unwrap_or(0.0);
+            let new = !lines.ends.contains_key(&step.line);
+            let mut closed = if gone { step.advance } else { 0.0 };
+            let entering = lines.enter(step.line, start);
+            if let Some(at) = entering {
+                // The gap before the line goes where a removal takes the space
+                // after it, where it lies within a removal, and where it is
+                // less than a space beside one, as a kern is.
+                let taken = swallowed.contains(&step.line)
+                    || (gone && at.removed)
+                    || ((gone || at.removed) && start.touches);
+                let gap = if taken {
+                    start.gap - at.unmoving
+                } else {
+                    -at.unmoving
+                } - stretch;
+                let moved = at.before + gap;
+                let lead = moved - at.carried;
+                if moved != 0.0 || lead != 0.0 {
+                    lines.shifts.insert(step.line, Shift { moved, lead });
+                }
+                closed += gap;
+            } else if !new && stretch != 0.0 {
+                closed -= stretch;
+                moves.stretches.insert(index, stretch);
+            }
+            lines.glyph(step.line, closed, gone);
+            if new {
+                let root = start
+                    .after
+                    .filter(|_| entering.is_some())
+                    .and_then(|after| roots.get(&after).copied())
+                    .unwrap_or(step.line);
+                roots.insert(step.line, root);
+            }
+            let run = runs.entry(roots[&step.line]).or_default();
+            if entering.is_some() {
+                run.since += start.gap * unit;
+            }
+            let read = text.get(drawn.clone()).unwrap_or_default();
+            let spacing = (step.advance - width) * unit;
+            if read.iter().all(|c| c.is_whitespace()) {
+                run.pass(step.advance * unit, None);
+            } else if gone {
+                run.pass(step.advance * unit, Some(spacing));
+            } else {
+                let inked = Inked {
+                    // A glyph drawn at font size 0 takes no number.
+                    spot: (step.scale != 0.0 && unit > 0.0).then_some((index, unit)),
+                    read,
+                    spaced: drawn
+                        .start
+                        .checked_sub(1)
+                        .and_then(|at| text.get(at))
+                        .is_some_and(|c| c.is_whitespace()),
+                    spacing,
+                };
+                run.keep(&inked, lines.closed(step.line) * unit);
+            }
+        }
+        for run in runs.values_mut() {
+            run.end_leader();
+        }
+        moves.shifts = lines.shifts;
+        Ok((moves, runs))
+    }
+
+    /// The `TJ` number each string that starts a line takes before it, as the
+    /// line moves back by its page's [`Moves`], by the stream it is in: a
+    /// positive number moves the pen back, by `n / 1000 × Tfs × Th`. A string
+    /// starts a line where its glyph is the line's first.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::Redaction`] for a line that moves back but is drawn at font
+    /// size 0, where no number moves it, or for a string that starts lines
+    /// moving back differently, as a form drawn twice might: a number is
+    /// written once into its stream, so it must move every drawing of it. And
+    /// as [`Streams::of`].
+    ///
+    /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
+    fn leads(&self, moves: &[Moves]) -> Result<BTreeMap<ObjectId, BTreeMap<Address, f64>>> {
+        let mut leads: BTreeMap<ObjectId, BTreeMap<Address, f64>> = BTreeMap::new();
+        for (block, moves) in self.blocks.iter().zip(moves) {
+            let mut stream = Streams::new(self.pristine, block.page_id);
+            // A line drawn on after text elsewhere is not started again.
+            let mut started = HashSet::<u64>::default();
+            for step in &block.steps {
+                let Mover::Glyph { glyph, .. } = &step.mover else {
+                    continue;
+                };
+                if !started.insert(step.line) {
+                    continue;
+                }
+                let number = match moves.shifts.get(&step.line).map(|shift| shift.lead) {
+                    Some(lead) if lead != 0.0 => {
+                        let scale = block.starts.get(&step.line).map_or(0.0, |s| s.scale);
+                        if scale == 0.0 {
+                            return Err(Error::redaction(format!(
+                                "the text at operation {} of {:?} closes up but is drawn at \
+                                 font size 0, where no `TJ` number moves it",
+                                glyph.address.at.op, glyph.address.stream
+                            )));
+                        }
+                        lead * 1000.0 / scale
+                    }
+                    _ => 0.0,
+                };
+                let at = leads.entry(stream.of(glyph)?).or_default();
+                match at.get(&glyph.address) {
+                    Some(&drawn) if (drawn - number).abs() > LEAD_TOLERANCE => {
+                        return Err(Error::redaction(format!(
+                            "the text at operation {} of {:?} is drawn more than once, \
+                             closing up differently, so it can't close up",
+                            glyph.address.at.op, glyph.address.stream
+                        )));
+                    }
+                    _ => {
+                        at.insert(glyph.address, number);
+                    }
+                }
+            }
+        }
+        for at in leads.values_mut() {
+            at.retain(|_, number| number.abs() > LEAD_TOLERANCE);
+        }
+        leads.retain(|_, at| !at.is_empty());
+        Ok(leads)
+    }
+
+    /// The `TJ` numbers that stretch the space before a glyph within a line,
+    /// as each page's [`Moves`] stretch it, by the stream and string the glyph
+    /// is in: each in thousandths of the font size, negative to move the pen
+    /// on, at the glyph's offset in its string once the cuts before it are
+    /// drained.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::Redaction`] for a glyph drawn more than once, stretching
+    /// differently, as a form drawn twice might: a number is written once
+    /// into its stream, so it must move every drawing of it. And as
+    /// [`Streams::of`].
+    ///
+    /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
+    fn stretching(&self, moves: &[Moves]) -> Result<Stretching> {
+        let differently = |glyph: &GlyphBytes| {
+            Error::redaction(format!(
+                "the text at operation {} of {:?} is drawn more than once, \
+                 stretching differently, so it can't close up",
+                glyph.address.at.op, glyph.address.stream
+            ))
+        };
+        // Each number by where its glyph's code starts in the string.
+        let mut numbers: BTreeMap<(ObjectId, Address), BTreeMap<usize, f64>> = BTreeMap::new();
+        for (block, moves) in self.blocks.iter().zip(moves) {
+            let mut stream = Streams::new(self.pristine, block.page_id);
+            for (&index, &stretch) in &moves.stretches {
+                let Some(PenStep {
+                    mover: Mover::Glyph { glyph, .. },
+                    scale,
+                    ..
+                }) = block.steps.get(index)
+                else {
+                    continue;
+                };
+                let number = -stretch * 1000.0 / scale;
+                let at = numbers
+                    .entry((stream.of(glyph)?, glyph.address))
+                    .or_default();
+                match at.get(&glyph.bytes.start) {
+                    Some(&drawn) if (drawn - number).abs() > LEAD_TOLERANCE => {
+                        return Err(differently(glyph));
+                    }
+                    _ => {
+                        at.insert(glyph.bytes.start, number);
+                    }
+                }
+            }
+        }
+        // A drawing that doesn't stretch a glyph another does would be
+        // stretched by its number too.
+        if !numbers.is_empty() {
+            for (block, moves) in self.blocks.iter().zip(moves) {
+                let mut stream = Streams::new(self.pristine, block.page_id);
+                for (index, step) in block.steps.iter().enumerate() {
+                    let Mover::Glyph { glyph, .. } = &step.mover else {
+                        continue;
+                    };
+                    if moves.stretches.contains_key(&index) {
+                        continue;
+                    }
+                    let drawn = numbers
+                        .get(&(stream.of(glyph)?, glyph.address))
+                        .and_then(|at| at.get(&glyph.bytes.start));
+                    if drawn.is_some_and(|drawn| drawn.abs() > LEAD_TOLERANCE) {
+                        return Err(differently(glyph));
+                    }
+                }
+            }
+        }
+        let mut stretching = Stretching::new();
+        for ((id, address), numbers) in numbers {
+            let cuts = self
+                .to_delete
+                .get(&id)
+                .and_then(|sites| sites.get(&address))
+                .map_or(&[][..], Vec::as_slice);
+            let covers = numbers.into_iter().map(|(start, number)| {
+                let drained: usize = cuts
+                    .iter()
+                    .filter(|cut| cut.bytes.end <= start)
+                    .map(|cut| cut.bytes.len())
+                    .sum();
+                Cover {
+                    offset: start - drained,
+                    number,
+                }
+            });
+            stretching
+                .entry(id)
+                .or_default()
+                .insert(address, covers.collect());
+        }
+        Ok(stretching)
     }
 
     /// Draw a box of its color over the covered glyphs of `to_delete` on every
@@ -318,18 +1074,14 @@ impl Deleting<'_> {
     /// the boxes encoded.
     ///
     /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
-    fn draw_covers(&self, doc: &mut Document, zeroed: &Zeroed) -> Result<()> {
+    fn draw_covers(&self, doc: &mut Document, closing: &Closing) -> Result<()> {
         let covered = located(&self.to_delete, |cut| cut.cover.map(|cover| cover.color));
         if covered.is_empty() {
             return Ok(());
         }
-        let marks = Marks {
-            covered,
-            removed: located_set(&self.to_delete, |cut| cut.cover.is_none()),
-        };
-        for block in self.blocks {
-            let runs = self.box_runs(block, &marks.covered)?;
-            let rects = self.moved_rects(block, &marks, zeroed)?;
+        for (block, moves) in self.blocks.iter().zip(&closing.moves) {
+            let runs = self.box_runs(block, &covered)?;
+            let rects = self.moved_rects(block, &covered, moves, &closing.zeroed)?;
             let geometry = PageGeometry {
                 rects: &rects,
                 frame: &block.frame,
@@ -357,10 +1109,12 @@ impl Deleting<'_> {
     }
 
     /// The glyph boxes of `block`, read from `pristine`, each `covered` glyph's
-    /// moved as far as the text before it on its line moves: back by each glyph
-    /// `removed` and each kern `zeroed` there, as they close up, through the
-    /// transform each copy of it is drawn with. A copy its clip hid stays put,
-    /// hidden: a box marks only text that showed.
+    /// moved as far as the text before it on its line moves: back by its
+    /// line's shift in `moves`, then by each glyph `removed` and each kern
+    /// `zeroed` before it there, as they close up, and on by each space they
+    /// stretch there and before it, through the transform each
+    /// copy of it is drawn with. A copy its clip hid stays put, hidden: a box
+    /// marks only text that showed.
     ///
     /// # Errors
     ///
@@ -368,23 +1122,30 @@ impl Deleting<'_> {
     fn moved_rects(
         &self,
         block: &TextBlock,
-        marks: &Marks,
+        covered: &HashMap<Located, Color>,
+        moves: &Moves,
         zeroed: &Zeroed,
     ) -> Result<Vec<GlyphRect>> {
         let mut stream = Streams::new(self.pristine, block.page_id);
         // How far each line has closed up so far, and each covered glyph's move,
         // by its first character: both along the line in text space.
         let mut closed: BTreeMap<u64, f64> = BTreeMap::new();
-        let mut moves: BTreeMap<usize, f64> = BTreeMap::new();
-        for step in &block.steps {
-            let line = closed.entry(step.line).or_default();
+        let mut moved: BTreeMap<usize, f64> = BTreeMap::new();
+        for (index, step) in block.steps.iter().enumerate() {
+            let line = closed.entry(step.line).or_insert_with(|| {
+                moves
+                    .shifts
+                    .get(&step.line)
+                    .map_or(0.0, |shift| shift.moved)
+            });
+            *line -= moves.stretches.get(&index).copied().unwrap_or(0.0);
             let gone = match &step.mover {
                 Mover::Glyph { glyph, chars, .. } => {
                     let glyph = stream.locate(glyph)?;
-                    if marks.covered.contains_key(&glyph) && *line != 0.0 && !chars.is_empty() {
-                        moves.insert(chars.start, -*line);
+                    if covered.contains_key(&glyph) && *line != 0.0 && !chars.is_empty() {
+                        moved.insert(chars.start, -*line);
                     }
-                    marks.removed.contains(&glyph)
+                    self.removed.contains(&glyph)
                 }
                 Mover::Kern(address) => {
                     zeroed.contains(&(stream.target(address.stream)?, *address))
@@ -397,7 +1158,7 @@ impl Deleting<'_> {
         Ok(block
             .rects
             .iter()
-            .map(|rect| match moves.get(&rect.chars.start) {
+            .map(|rect| match moved.get(&rect.chars.start) {
                 Some(&advance) if rect.visible().is_some() => rect.moved(advance),
                 _ => rect.clone(),
             })
@@ -451,7 +1212,7 @@ fn deletions(
     pristine: &Document,
     blocks: &[TextBlock],
     detections: &[Detection],
-) -> Result<Deletions> {
+) -> Result<(Deletions, Swallowed)> {
     // Each glyph a detection asks to delete, with the color of the cover it
     // asks for, resolved per string before any cover needs its number: a
     // glyph both removed and covered is removed, and needs none.
@@ -460,21 +1221,38 @@ fn deletions(
         on_pages.entry(detection.page).or_default().push(detection);
     }
     let mut requested: HashMap<(ObjectId, Address), Vec<Cut<Color>>> = HashMap::default();
+    let mut swallowed_lines = Swallowed::new();
     for block in blocks {
         let Some(on_page) = on_pages.get(&block.page) else {
             continue;
         };
         let mut stream = Streams::new(pristine, block.page_id);
+        let mut request = |glyph: GlyphBytes, cover: Option<Color>| -> Result<()> {
+            requested
+                .entry((stream.of(&glyph)?, glyph.address))
+                .or_default()
+                .push(Cut {
+                    bytes: glyph.bytes,
+                    cover,
+                });
+            Ok(())
+        };
         for detection in on_page {
             for glyph in block.offsets.glyph_bytes(detection.chars.clone()) {
-                requested
-                    .entry((stream.of(&glyph)?, glyph.address))
-                    .or_default()
-                    .push(Cut {
-                        bytes: glyph.bytes,
-                        cover: detection.cover,
-                    });
+                request(glyph, detection.cover)?;
             }
+        }
+        let removed = on_page
+            .iter()
+            .filter(|detection| detection.cover.is_none())
+            .map(|detection| detection.chars.clone())
+            .collect();
+        let (spaces, lines) = swallowed(block, removed);
+        for glyph in spaces {
+            request(glyph, None)?;
+        }
+        if !lines.is_empty() {
+            swallowed_lines.insert(block.page, lines);
         }
     }
     // Ordered once, so a string that can't be cut is reported the same way
@@ -518,7 +1296,166 @@ fn deletions(
         to_delete.entry(stream).or_default().insert(address, cuts);
     }
     check_boundaries(pristine, blocks, &to_delete)?;
-    Ok(to_delete)
+    Ok((to_delete, swallowed_lines))
+}
+
+/// The spaces the `removed` character ranges of `block` take with them: where
+/// a removal leaves a space either side of it along its line (or starts the
+/// line, or the page's text, and leaves one after it), the one after it goes,
+/// so one is left. A space a glyph draws, on the removal's line or the one
+/// that runs on from it, is deleted; a gap before the line that runs on, after
+/// the removal or after that glyph, is closed up; a gap a `TJ` number makes is
+/// zeroed with the removal before it already. Returns the space glyphs to
+/// delete, and the lines whose gap before them closes up.
+fn swallowed(
+    block: &TextBlock,
+    mut removed: Vec<Range<usize>>,
+) -> (Vec<GlyphBytes>, BTreeSet<u64>) {
+    let mut glyphs = Vec::new();
+    let mut lines = BTreeSet::new();
+    if removed.is_empty() {
+        return (glyphs, lines);
+    }
+    removed.sort_by_key(|range| (range.start, range.end));
+    let mut merged: Vec<Range<usize>> = Vec::with_capacity(removed.len());
+    for range in removed.into_iter().filter(|range| !range.is_empty()) {
+        match merged.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => merged.push(range),
+        }
+    }
+    let chars: Vec<char> = block.text.chars().collect();
+    let along = Along::of(block);
+    for range in merged {
+        if !along.spaced_before(&chars, range.start) || chars.get(range.end) != Some(&' ') {
+            continue;
+        }
+        let Some(last) = along.line_at(range.end - 1) else {
+            continue;
+        };
+        // The space is a glyph, the gap before the line after it, or both: a
+        // space glyph and the stretch past it to the next word, as justified
+        // text draws it.
+        let space: Vec<GlyphBytes> = block
+            .offsets
+            .glyph_bytes(range.end..range.end + 1)
+            .collect();
+        let (mut on, mut at) = (last, range.end - 1);
+        if !space.is_empty() {
+            match along.line_at(range.end) {
+                Some(line) if line == last || along.after(line) == Some(last) => {
+                    (on, at) = (line, range.end);
+                }
+                _ => continue,
+            }
+            glyphs.extend(space);
+        }
+        if let Some(next) = along.next(on, at) {
+            lines.insert(next);
+        }
+    }
+    (glyphs, lines)
+}
+
+/// The lines of a page's text, as [`swallowed`] follows them along: the line
+/// each glyph is on, the glyphs each line draws, and the lines that run on
+/// from each.
+struct Along<'a> {
+    block: &'a TextBlock,
+    /// The line each glyph drawing characters is on, by its first character.
+    line_of: BTreeMap<usize, u64>,
+    /// The first character of each glyph each line draws.
+    drawn: HashMap<u64, BTreeSet<usize>>,
+    /// The lines that continue each line, in the order they are drawn.
+    continued: HashMap<u64, Vec<u64>>,
+}
+
+impl<'a> Along<'a> {
+    /// The lines of `block`'s text.
+    fn of(block: &'a TextBlock) -> Self {
+        let mut line_of = BTreeMap::new();
+        let mut drawn: HashMap<u64, BTreeSet<usize>> = HashMap::default();
+        for step in &block.steps {
+            if let Mover::Glyph { chars, .. } = &step.mover
+                && !chars.is_empty()
+            {
+                line_of.insert(chars.start, step.line);
+                drawn.entry(step.line).or_default().insert(chars.start);
+            }
+        }
+        let mut continued: HashMap<u64, Vec<u64>> = HashMap::default();
+        for (&line, start) in &block.starts {
+            if let Some(after) = start.after.filter(|_| start.continues) {
+                continued.entry(after).or_default().push(line);
+            }
+        }
+        Self {
+            block,
+            line_of,
+            drawn,
+            continued,
+        }
+    }
+
+    /// The line the glyph drawing the character `at` is on.
+    fn line_at(&self, at: usize) -> Option<u64> {
+        self.line_of.range(..=at).next_back().map(|(_, &line)| line)
+    }
+
+    /// The line `line` continues, if it continues one.
+    fn after(&self, line: u64) -> Option<u64> {
+        let start = self.block.starts.get(&line)?;
+        start.after.filter(|_| start.continues)
+    }
+
+    /// The first character `line` draws.
+    fn first(&self, line: u64) -> Option<usize> {
+        self.drawn.get(&line)?.first().copied()
+    }
+
+    /// Whether a space, or the start of its line or of the page's text, comes
+    /// before the character `at` of `chars` along its line: where `at` starts
+    /// a line that continues another, the glyph that line ended on before it
+    /// is a space, or the gap between them is one; elsewhere the character
+    /// before it is.
+    fn spaced_before(&self, chars: &[char], at: usize) -> bool {
+        if at == 0 {
+            return true;
+        }
+        let line = self.line_of.get(&at).copied();
+        let Some(line) = line.filter(|&line| self.first(line) == Some(at)) else {
+            return chars.get(at - 1) == Some(&' ');
+        };
+        let Some(start) = self.block.starts.get(&line) else {
+            return true;
+        };
+        let Some(after) = start.after.filter(|_| start.continues) else {
+            return true;
+        };
+        let ended = self
+            .drawn
+            .get(&after)
+            .and_then(|drawn| drawn.range(..at).next_back());
+        ended.is_some_and(|&ended| chars.get(ended) == Some(&' '))
+            || start.gap >= -WORD_GAP / 1000.0 * start.scale.abs()
+    }
+
+    /// The line that runs on from `on` after its character `at`, if nothing
+    /// more of `on` is drawn before it.
+    fn next(&self, on: u64, at: usize) -> Option<u64> {
+        let next = self
+            .continued
+            .get(&on)?
+            .iter()
+            .copied()
+            .find(|&line| self.first(line).is_some_and(|first| first > at))?;
+        let first = self.first(next)?;
+        let more = self
+            .drawn
+            .get(&on)
+            .and_then(|drawn| drawn.range(at + 1..).next());
+        more.is_none_or(|&more| more > first).then_some(next)
+    }
 }
 
 /// Check that every drawing of a string `to_delete` cuts, on every page of
@@ -743,6 +1680,12 @@ fn covered_spans(runs: &[BoxRun]) -> Vec<(Color, Range<usize>)> {
     spans
 }
 
+/// Whether the moves `a` and `b` run the same way, to within rounding.
+fn parallel(a: Vector, b: Vector) -> bool {
+    let lengths = a.length() * b.length();
+    a.dot(b) > 0.0 && a.cross(b).abs() <= lengths * 1e-9
+}
+
 /// Each glyph `to_delete` cuts that `keep` keeps, where it is drawn.
 fn located_set(to_delete: &Deletions, keep: impl Fn(&Cut) -> bool) -> HashSet<Located> {
     located(to_delete, |cut| keep(cut).then_some(()))
@@ -897,8 +1840,9 @@ fn missing_glyph(address: &Address) -> Error {
 }
 
 /// Delete the glyphs `sites` cuts from each exact string, high-to-low so
-/// earlier offsets stay valid, and put each covered run of them back as one
-/// `TJ` number of exactly its advance.
+/// earlier offsets stay valid, and return the kerns zeroed and the covers the
+/// strings take back, each covered run of glyphs as one `TJ` number of exactly
+/// its advance, for [`put_covers`].
 ///
 /// Deleting a removed glyph's bytes alone is not enough to redact text: a `TJ`
 /// array interleaves strings with numeric position adjustments (kerns, in
@@ -910,17 +1854,20 @@ fn missing_glyph(address: &Address) -> Error {
 /// last, destroying the positional residue. The surviving text reflows (there
 /// are no font metrics here to preserve exact layout); a caller needing
 /// pixel-faithful layout uses the raster path instead. A covered glyph keeps
-/// its place on purpose, so the adjustments beside it stay.
+/// its place on purpose, so the adjustments beside it stay. A word space
+/// before an array's first glyph is part of the removal, and the numbers
+/// stretching a space glyph before a removal stay, as `spacing` says of the
+/// array.
 fn apply_deletions(
     content: &mut Content,
     sites: &BTreeMap<Address, Vec<Cut>>,
-    emptied: &BTreeSet<usize>,
-) -> Result<BTreeSet<Address>> {
+    spacing: &Spacing,
+) -> Result<(BTreeSet<Address>, TakesBack)> {
     // Each `TJ` array's strings that lose their first or last glyph, by
     // index, for each array: its kerns are zeroed once every string is
     // drained, in one pass however many lost glyphs.
     let mut edges: BTreeMap<(StreamTarget, OperandAt), Edges> = BTreeMap::new();
-    let mut covers: Vec<StringCovers> = Vec::new();
+    let mut covers = TakesBack::new();
     for (address, cuts) in sites {
         let bytes = string_at(content, address).ok_or_else(|| missing_glyph(address))?;
         let drained = drain(bytes, cuts).ok_or_else(|| missing_glyph(address))?;
@@ -936,49 +1883,62 @@ fn apply_deletions(
             edge.last |= drained.lost.last;
         }
         if !drained.covers.is_empty() {
-            covers.push(StringCovers {
-                address: *address,
-                covers: drained.covers,
-            });
+            covers.insert(
+                *address,
+                TakenBack {
+                    lead: None,
+                    covers: drained.covers,
+                },
+            );
         }
     }
     let mut zeroed = BTreeSet::new();
+    let none = Kept::default();
     for (&(stream, at), edges) in &edges {
         if let Some(Object::Array(items)) = content.operations[at.op].operands.get_mut(at.operand) {
-            zeroed.extend(zero_kerns(items, edges).into_iter().map(|item| Address {
-                stream,
-                at,
-                item: Some(item),
-            }));
+            let kept = spacing.get(&(stream, at)).unwrap_or(&none);
+            zeroed.extend(
+                zero_kerns(items, edges, kept)
+                    .into_iter()
+                    .map(|item| Address {
+                        stream,
+                        at,
+                        item: Some(item),
+                    }),
+            );
         }
     }
-    put_covers(content, covers, emptied)?;
-    Ok(zeroed)
+    Ok((zeroed, covers))
 }
 
 /// Put each covered run back where it was drained from, as the `TJ` number
-/// `covers` gives it at its offset in its drained string: each `TJ` array with
-/// covered elements is rebuilt once, its elements split around their numbers; a
-/// string shown by `Tj`, `'` or `"` becomes a `TJ` array, the line move and
-/// spacing `'` and `"` make written as their own operators, last operation
-/// first so earlier addresses stay valid.
+/// `strings` gives it at its offset in its drained string, and each of `leads`
+/// before the string it names: each `TJ` array with such elements is rebuilt
+/// once, its elements split around their numbers; a string shown by `Tj`, `'`
+/// or `"` becomes a `TJ` array, the line move and spacing `'` and `"` make
+/// written as their own operators, last operation first so earlier addresses
+/// stay valid. An empty clip follows each `ET` `emptied` names.
 ///
 /// # Errors
 ///
-/// [`ErrorKind::Redaction`] for an address that no longer names a string.
+/// [`ErrorKind::Redaction`] for an address that no longer names a string, or
+/// an `emptied` operation that is not an `ET`.
 ///
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
 fn put_covers(
     content: &mut Content,
-    mut strings: Vec<StringCovers>,
+    mut strings: TakesBack,
+    leads: BTreeMap<Address, f64>,
     emptied: &BTreeSet<usize>,
 ) -> Result<()> {
-    strings.sort_by_key(|string| Reverse(string.address));
+    for (address, number) in leads {
+        strings.entry(address).or_default().lead = Some(number);
+    }
     // Each `TJ` array's covered elements, by index, split once every string
     // is known, so the array is rebuilt in one pass.
     let mut arrays: BTreeMap<OperandAt, BTreeMap<usize, Vec<Object>>> = BTreeMap::new();
     let mut shown = Vec::new();
-    for StringCovers { address, covers } in strings {
+    for (address, TakenBack { lead, covers }) in strings.into_iter().rev() {
         let operand = content
             .operations
             .get_mut(address.at.op)
@@ -992,12 +1952,12 @@ fn put_covers(
                 arrays
                     .entry(address.at)
                     .or_default()
-                    .insert(k, split(bytes, *format, &covers));
+                    .insert(k, split(bytes, *format, lead, &covers));
             }
             (Object::String(bytes, format), None) => {
                 shown.push(ShownString {
                     op: address.at.op,
-                    pieces: split(bytes, *format, &covers),
+                    pieces: split(bytes, *format, lead, &covers),
                 });
             }
             _ => return Err(missing_glyph(&address)),
@@ -1062,9 +2022,10 @@ fn put_covers(
 }
 
 /// The string `bytes`, of `format`, split around each of `covers`' numbers at
-/// its offset, as the elements of a `TJ` array: no empty string.
-fn split(bytes: &[u8], format: StringFormat, covers: &[Cover]) -> Vec<Object> {
-    let mut pieces = Vec::new();
+/// its offset, as the elements of a `TJ` array, after `lead` if there is one:
+/// no empty string.
+fn split(bytes: &[u8], format: StringFormat, lead: Option<f64>, covers: &[Cover]) -> Vec<Object> {
+    let mut pieces: Vec<Object> = lead.map(Object::Real).into_iter().collect();
     let mut at = 0;
     let string = |range: Range<usize>, pieces: &mut Vec<Object>| {
         if !range.is_empty() {
@@ -1190,57 +2151,125 @@ struct Lost {
 /// What each string of one `TJ` array lost, by its index in the array.
 type Edges = BTreeMap<usize, Lost>;
 
+/// What one `TJ` array keeps of the space beside a removal, as [`zero_kerns`]
+/// takes it.
+#[derive(Debug, Default)]
+struct Kept {
+    /// Whether its first glyph follows a removed one: a word space before that
+    /// glyph is part of the removal.
+    after_removal: bool,
+    /// The numbers, by index, after a kept space glyph and before a removed
+    /// one: they stretch the word space left where the removal was, however
+    /// small.
+    stretching: BTreeSet<usize>,
+}
+
 /// Zero the numeric position adjustments of the `TJ` array `items` beside a
 /// deleted glyph: those after a string that lost its last glyph, and those
 /// before one that lost its first, each up to the nearest string that drew a
 /// glyph before any deletion (one empty all along sets nothing apart). `edges`
-/// gives what each string lost. One pass each way, so every element is visited
-/// twice however many strings lost glyphs.
+/// gives what each string lost. Numbers before a deletion that together move
+/// the pen on by a word space ([`WORD_GAP`]) are kept: they space the words of
+/// the line, not the glyph after them, and are the one space left where the
+/// removed text was; but not those before every string that drew a glyph
+/// where `kept` says the array follows a removal, as the glyph before them was
+/// removed too. Those `kept` says stretch a space glyph before a deletion stay
+/// however small. One pass each way, so every element is visited twice
+/// however many strings lost glyphs.
 ///
 /// The numbers are zeroed in place rather than removed: other [`Deletions`]
 /// entries for the same operation address array elements by index, so removing
 /// an element would invalidate those indices. A zero adjustment draws nothing
 /// and carries no position information. Returns the index of each number
 /// zeroed.
-fn zero_kerns(items: &mut [Object], edges: &Edges) -> BTreeSet<usize> {
+fn zero_kerns(items: &mut [Object], edges: &Edges, kept: &Kept) -> BTreeSet<usize> {
     let mut zeroed = BTreeSet::new();
+    let first = items
+        .iter()
+        .enumerate()
+        .position(|(index, item)| drew(index, item, edges))
+        .unwrap_or(items.len());
     let forward = items.iter_mut().enumerate();
-    zero_beyond(forward, edges, |lost| lost.last, &mut zeroed);
+    zero_beyond(forward, edges, |lost| lost.last, |_| false, &mut zeroed);
+    let gaps = gaps(items, edges);
     let backward = items.iter_mut().enumerate().rev();
-    zero_beyond(backward, edges, |lost| lost.first, &mut zeroed);
+    let word_gap = |index: usize| {
+        kept.stretching.contains(&index)
+            || gaps.get(&index).is_some_and(|&gap| gap <= WORD_GAP)
+                && !(kept.after_removal && index < first)
+    };
+    zero_beyond(backward, edges, |lost| lost.first, word_gap, &mut zeroed);
     zeroed
 }
 
 /// One pass of [`zero_kerns`] over `items` in the order given: the numbers
 /// following a string whose glyph at the `end` facing them was deleted are
-/// zeroed, up to the next string that drew a glyph before any deletion.
+/// zeroed, up to the next string that drew a glyph before any deletion, but
+/// those `kept`, by their index.
 fn zero_beyond<'a>(
     items: impl Iterator<Item = (usize, &'a mut Object)>,
     edges: &Edges,
     end: impl Fn(&Lost) -> bool,
+    kept: impl Fn(usize) -> bool,
     zeroed: &mut BTreeSet<usize>,
 ) {
     let mut zeroing = false;
     for (index, item) in items {
         match item {
-            Object::Integer(_) if zeroing => {
+            Object::Integer(_) if zeroing && !kept(index) => {
                 *item = Object::Integer(0);
                 zeroed.insert(index);
             }
-            Object::Real(_) if zeroing => {
+            Object::Real(_) if zeroing && !kept(index) => {
                 *item = Object::Real(0.0);
                 zeroed.insert(index);
             }
             Object::Integer(_) | Object::Real(_) => {}
-            // A string drew a glyph before any deletion if it lost one or
-            // still has bytes.
-            Object::String(bytes, _) if edges.contains_key(&index) || !bytes.is_empty() => {
+            Object::String(..) if drew(index, item, edges) => {
                 zeroing = edges.get(&index).is_some_and(&end);
             }
             Object::String(..) => {}
             _ => zeroing = false,
         }
     }
+}
+
+/// The gap each number of the `TJ` array `items` is part of, by its index: the
+/// sum of the numbers between the strings either side of it that drew a glyph
+/// before any deletion, as `edges` gives them, so `-150 -150` is the word space
+/// `-300` is.
+fn gaps(items: &[Object], edges: &Edges) -> BTreeMap<usize, f64> {
+    let mut gaps = BTreeMap::new();
+    let mut run: Vec<usize> = Vec::new();
+    let mut sum = 0.0;
+    for (index, item) in items
+        .iter()
+        .enumerate()
+        .chain([(items.len(), &Object::Null)])
+    {
+        if matches!(item, Object::String(..)) && !drew(index, item, edges) {
+            continue;
+        }
+        let number = item.as_number();
+        match number {
+            Some(number) => {
+                run.push(index);
+                sum += number;
+            }
+            None => {
+                gaps.extend(run.drain(..).map(|at| (at, sum)));
+                sum = 0.0;
+            }
+        }
+    }
+    gaps
+}
+
+/// Whether `item`, at `index` of a `TJ` array whose strings lost what `edges`
+/// gives, is a string that drew a glyph before any deletion: one that lost one
+/// or still has bytes.
+fn drew(index: usize, item: &Object, edges: &Edges) -> bool {
+    matches!(item, Object::String(bytes, _) if edges.contains_key(&index) || !bytes.is_empty())
 }
 
 #[cfg(test)]
@@ -1256,6 +2285,12 @@ mod tests {
         Content {
             operations: vec![Operation::new("TJ", vec![Object::Array(elems)])],
         }
+    }
+
+    /// Delete `sites` from `content` and put back what they cover.
+    fn covered(content: &mut Content, sites: &BTreeMap<Address, Vec<Cut>>) {
+        let (_, covers) = apply_deletions(content, sites, &Spacing::new()).unwrap();
+        put_covers(content, covers, BTreeMap::new(), &BTreeSet::new()).unwrap();
     }
 
     /// The array of the first `TJ` operation.
@@ -1306,7 +2341,7 @@ mod tests {
             Object::string_literal(" Agent"),
         ]);
         let to_delete = deletions([(2, vec![(0, 3)])]);
-        apply_deletions(&mut content, &to_delete, &BTreeSet::new()).unwrap();
+        apply_deletions(&mut content, &to_delete, &Spacing::new()).unwrap();
 
         let arr = tj_array(&content);
         // "ret" is now empty; both adjacent kerns (-40 before, -55 after) zeroed.
@@ -1383,7 +2418,7 @@ mod tests {
             (address(0), vec![cover(1, 2, -500.0)]),
             (address(2), vec![cover(0, 1, -700.0)]),
         ]);
-        apply_deletions(&mut content, &sites, &BTreeSet::new()).unwrap();
+        covered(&mut content, &sites);
         assert_eq!(
             tj_array(&content),
             [
@@ -1429,7 +2464,7 @@ mod tests {
                 vec![cover(0, 1, -700.0)],
             ),
         ]);
-        apply_deletions(&mut content, &sites, &BTreeSet::new()).unwrap();
+        covered(&mut content, &sites);
         assert_eq!(
             tj_array(&content),
             [
@@ -1454,7 +2489,7 @@ mod tests {
             Object::string_literal("Agent"),
         ]);
         let to_delete = deletions([(0, vec![(0, 3)])]);
-        apply_deletions(&mut content, &to_delete, &BTreeSet::new()).unwrap();
+        apply_deletions(&mut content, &to_delete, &Spacing::new()).unwrap();
 
         let arr = tj_array(&content);
         assert_eq!(arr[0], Object::string_literal("ret"), "survivors mangled");
@@ -1473,7 +2508,7 @@ mod tests {
             Object::string_literal("ne Roe"),
         ]);
         let to_delete = deletions([(0, vec![(4, 6)]), (2, vec![(0, 2)])]);
-        apply_deletions(&mut content, &to_delete, &BTreeSet::new()).unwrap();
+        apply_deletions(&mut content, &to_delete, &Spacing::new()).unwrap();
 
         let arr = tj_array(&content);
         assert_eq!(arr[0], Object::string_literal("Mr. "));
@@ -1495,7 +2530,7 @@ mod tests {
         apply_deletions(
             &mut content,
             &deletions([(0, vec![(4, 8)])]),
-            &BTreeSet::new(),
+            &Spacing::new(),
         )
         .unwrap();
         let arr = tj_array(&content);
@@ -1519,7 +2554,7 @@ mod tests {
         }
         let mut content = tj(elements);
         let to_delete = deletions((0..count).map(|item| (2 * item, vec![(0, 1)])));
-        apply_deletions(&mut content, &to_delete, &BTreeSet::new()).unwrap();
+        apply_deletions(&mut content, &to_delete, &Spacing::new()).unwrap();
         assert!(
             tj_array(&content)
                 .iter()
@@ -1542,7 +2577,7 @@ mod tests {
             Object::string_literal("c"),
         ]);
         let to_delete = deletions([(2, vec![(0, 2)])]);
-        apply_deletions(&mut content, &to_delete, &BTreeSet::new()).unwrap();
+        apply_deletions(&mut content, &to_delete, &Spacing::new()).unwrap();
 
         let arr = tj_array(&content);
         assert_eq!(arr[0], Object::string_literal("a"));

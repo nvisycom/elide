@@ -13,16 +13,19 @@
 //!
 //! [`pdf::reader::font`]: crate::pdf::reader::font
 
+#[cfg(test)]
+mod corpus;
 mod read;
 mod redact;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use elide_core::Result;
 use elide_core::primitive::Color;
 use lopdf::ObjectId;
 
-use crate::pdf::reader::{GlyphRect, PageFrame, PageGeometry};
+use crate::pdf::reader::{GlyphRect, PageFrame, PageGeometry, Vector};
 use crate::pdf::{Edit, Pdf, Read, Redact};
 
 /// Every page's text, with the map from each character back to the glyph that
@@ -109,6 +112,18 @@ pub(crate) struct TextBlock {
     /// each glyph and `TJ` kern moved it, so a deletion can tell how far the
     /// text after it moves.
     pub(crate) steps: Vec<PenStep>,
+    /// Where each line that draws a glyph starts, by its number: whether it
+    /// continues the run of text before it, so text a deletion closes up
+    /// carries on into it.
+    pub(crate) starts: BTreeMap<u64, LineStart>,
+    /// The lines that start a run of text, the line and those that
+    /// [continue] it, ending level with the runs of other lines near it, as
+    /// justified and right-aligned text does: text closing up in it ends
+    /// short of where the layout put it, so its word spaces stretch to end it
+    /// there again.
+    ///
+    /// [continue]: LineStart::continues
+    pub(crate) level: BTreeSet<u64>,
     /// Each text object that draws glyphs in a clipping render mode, whose `ET`
     /// clips what follows to their outlines.
     pub(crate) clipping: Vec<ClippingText>,
@@ -308,6 +323,60 @@ pub(crate) struct PenStep {
     pub(crate) line: u64,
     pub(crate) mover: Mover,
     pub(crate) advance: f64,
+    /// The font size times the horizontal scaling it is drawn with, which
+    /// scales a `TJ` number there: `Tfs × Th`.
+    pub(crate) scale: f64,
+}
+
+/// Where a line starts, as its first glyph is drawn.
+///
+/// A line [`continues`] the line [`after`] it, the one ending nearest before
+/// it on its baseline, when it is running text after it: in the paragraph the
+/// document's tags place that line in, or, untagged, no further on than
+/// spacing stretches a word space, and starting nowhere a column's lines
+/// start. Text a deletion closes up on that line moves it back too, up to the
+/// first line that doesn't continue: a table cell, column or tab stop is
+/// placed by the layout, not by the text before it. Text drawn elsewhere in
+/// between, on another baseline or in a form, breaks no run.
+///
+/// [`after`]: Self::after
+///
+/// [`continues`]: Self::continues
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct LineStart {
+    /// Whether the line continues the line [`after`] it.
+    ///
+    /// [`after`]: Self::after
+    pub(crate) continues: bool,
+    /// The line it is judged against, and continues if it [continues]: the
+    /// one ending nearest before it on its baseline, if one does, whatever was
+    /// drawn elsewhere in between.
+    ///
+    /// [continues]: Self::continues
+    pub(crate) after: Option<u64>,
+    /// The line whose text matrix it carries on with, where the CTM changed
+    /// between them, as ISO 32000-2 allows only outside a text object but
+    /// readers draw within one: what closes up on that line moves this one
+    /// too, through its own transform.
+    pub(crate) carried: Option<u64>,
+    /// One unit along the line in text space, in device space: the x-basis of
+    /// the text matrix and CTM it is drawn with.
+    pub(crate) basis: Vector,
+    /// The font size times the horizontal scaling its first glyph is drawn
+    /// with, which scales a `TJ` number before it: `Tfs × Th`.
+    pub(crate) scale: f64,
+    /// How far along the line, in its text space, its first glyph is drawn
+    /// past where the line [`after`] left the pen: the gap a space between
+    /// them is, when one is read there; 0 where it is after none.
+    ///
+    /// [`after`]: Self::after
+    pub(crate) gap: f64,
+    /// Whether its first glyph runs on from the line [`after`] with no space
+    /// between them, drawn or read: that line ends with a glyph that drew
+    /// more than a space, and what lies between them is a kern.
+    ///
+    /// [`after`]: Self::after
+    pub(crate) touches: bool,
 }
 
 /// What moved the pen in a [`PenStep`].
@@ -317,11 +386,14 @@ pub(crate) enum Mover {
     /// `chars` (none for a glyph that reads as nothing), and the `TJ` number
     /// that moves the pen as this drawing of it does, the number that, put in
     /// its place, leaves the text after it where it was: `None` at font size 0,
-    /// where no number does.
+    /// where no number does. `width` is how far its own width moves the pen
+    /// along the line in text space, short of the spacing `Tc` and `Tw` add,
+    /// so where its ink ends.
     Glyph {
         glyph: GlyphBytes,
         chars: Range<usize>,
         number: Option<f64>,
+        width: f64,
     },
     /// The `TJ` kern at this address.
     Kern(Address),

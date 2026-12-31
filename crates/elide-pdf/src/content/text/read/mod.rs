@@ -19,7 +19,7 @@ mod paint;
 mod run;
 mod stream;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::mem;
 use std::rc::Rc;
 
@@ -27,15 +27,16 @@ use elide_core::{Error, Result};
 use lopdf::content::Content;
 use lopdf::{Document, ObjectId};
 
+use self::geometry::{Baselines, RunStart};
 use self::nested::{Cell, Mask, Nested};
 use self::paint::Painted;
-use self::run::TextRun;
+use self::run::{Pen, TextRun};
 use self::stream::{Frame, Graphics, ScopeFont};
-use super::{ClippingText, FontEntry, OffsetMap, OffsetRun, PenStep, StreamTarget, TextBlock};
-use crate::pdf::Pdf;
-use crate::pdf::reader::{
-    DocumentExt, GlyphRect, MAX_CONTENT_BYTES, PageFrame, Point, Scope, page_frame,
+use super::{
+    ClippingText, FontEntry, LineStart, OffsetMap, OffsetRun, PenStep, StreamTarget, TextBlock,
 };
+use crate::pdf::reader::{DocumentExt, GlyphRect, MAX_CONTENT_BYTES, PageFrame, Scope, page_frame};
+use crate::pdf::{Block, Pdf};
 
 /// Deepest Form-XObject nesting the walker follows, a guard against
 /// pathological or cyclic documents (the cycle guard already stops re-entry;
@@ -72,14 +73,21 @@ pub(super) fn text_blocks(source: &Pdf) -> Result<Vec<TextBlock>> {
     let pages = doc.get_pages();
     let mut out = Vec::with_capacity(pages.len());
     for (&page, &page_id) in &pages {
-        out.push(text_block_for_page(doc, page, page_id)?);
+        out.push(text_block_for_page(
+            doc,
+            page,
+            page_id,
+            source.tags().page(page_id),
+        )?);
     }
     Ok(out)
 }
 
 /// Build the [`TextBlock`] for one page by walking its content (and the Form
 /// XObjects it draws) in operator order, so a character offset maps to the
-/// glyph that drew it.
+/// glyph that drew it. `tags` is the block of each marked-content sequence the
+/// page's content begins, in order, as the document's structure tree places
+/// it.
 ///
 /// # Errors
 ///
@@ -89,7 +97,12 @@ pub(super) fn text_blocks(source: &Pdf) -> Result<Vec<TextBlock>> {
 ///
 /// [`ErrorKind::MalformedInput`]: elide_core::ErrorKind::MalformedInput
 /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
-fn text_block_for_page(doc: &Document, page: u32, page_id: ObjectId) -> Result<TextBlock> {
+fn text_block_for_page(
+    doc: &Document,
+    page: u32,
+    page_id: ObjectId,
+    tags: &[Option<Block>],
+) -> Result<TextBlock> {
     let content_data = doc.page_content(page_id)?;
     let content = Content::decode(&content_data)
         .map_err(|e| Error::malformed(format!("page {page} content: {e}")))?;
@@ -99,6 +112,9 @@ fn text_block_for_page(doc: &Document, page: u32, page_id: ObjectId) -> Result<T
     let mut next_char = 0usize;
     let mut rects: Vec<GlyphRect> = Vec::new();
     let mut steps: Vec<PenStep> = Vec::new();
+    let mut starts: BTreeMap<u64, LineStart> = BTreeMap::new();
+    let mut run_starts: Vec<RunStart> = Vec::new();
+    let mut baselines = Baselines::default();
     let mut clipping: Vec<ClippingText> = Vec::new();
     let mut lines = 0u64;
     let mut fonts: Vec<FontEntry> = Vec::new();
@@ -108,11 +124,14 @@ fn text_block_for_page(doc: &Document, page: u32, page_id: ObjectId) -> Result<T
         next_char: &mut next_char,
         rects: &mut rects,
         steps: &mut steps,
+        starts: &mut starts,
+        run_starts: &mut run_starts,
+        baselines: &mut baselines,
         clipping: &mut clipping,
         lines: &mut lines,
         fonts: &mut fonts,
     };
-    let mut walk = Walk::new(doc, page, accum);
+    let mut walk = Walk::new(doc, page, accum, tags);
 
     let scope = Scope::page(doc, page_id);
     walk.walk_stream(
@@ -127,6 +146,13 @@ fn text_block_for_page(doc: &Document, page: u32, page_id: ObjectId) -> Result<T
     walk.walk_selected()?;
     walk.place_tiles()?;
     let unplaced = walk.unplaced;
+    let continuing: HashSet<u64> = geometry::continuing(&run_starts).into_iter().collect();
+    for line in &continuing {
+        if let Some(start) = starts.get_mut(line) {
+            start.continues = true;
+        }
+    }
+    let level = geometry::level(&run_starts, &continuing, &baselines);
 
     // The page's visible rectangle and rotation, for normalizing glyph device
     // boxes to page fractions. A page missing its boxes falls back to a unit
@@ -140,6 +166,8 @@ fn text_block_for_page(doc: &Document, page: u32, page_id: ObjectId) -> Result<T
         offsets: OffsetMap::new(runs),
         rects,
         steps,
+        starts,
+        level,
         clipping,
         frame,
         fonts,
@@ -155,6 +183,9 @@ struct TextAccum<'a> {
     next_char: &'a mut usize,
     rects: &'a mut Vec<GlyphRect>,
     steps: &'a mut Vec<PenStep>,
+    starts: &'a mut BTreeMap<u64, LineStart>,
+    run_starts: &'a mut Vec<RunStart>,
+    baselines: &'a mut Baselines,
     clipping: &'a mut Vec<ClippingText>,
     /// The lines numbered so far, across the page and every form it draws.
     lines: &'a mut u64,
@@ -180,7 +211,7 @@ struct Walk<'a, 'd> {
     accum: TextAccum<'a>,
     /// Where the last shown glyph left the pen, in device space, shared across
     /// every stream of the page (`None` before the first glyph).
-    pen: Option<Point>,
+    pen: Option<Pen>,
     active: BTreeSet<ObjectId>,
     /// The tiling patterns already selected on this page: a pattern's walk does
     /// not depend on where it is selected, so each is walked once.
@@ -214,12 +245,21 @@ struct Walk<'a, 'd> {
     /// Whether a glyph was drawn that can't be placed: in a font whose advances
     /// can't be known, or written vertically.
     unplaced: bool,
+    /// The block of each marked-content sequence the page's content begins,
+    /// in order.
+    tags: &'d [Option<Block>],
+    /// How many sequences the page's content has begun.
+    sequences: usize,
+    /// The block of each marked-content sequence open, innermost last: `None`
+    /// for one in no block, or begun outside the page's content.
+    marked: Vec<Option<Block>>,
 }
 
 impl<'a, 'd> Walk<'a, 'd> {
-    /// A walk of page `page` of `doc`, appending to `accum`, with nothing
-    /// walked yet and the page's whole budget left.
-    fn new(doc: &'d Document, page: u32, accum: TextAccum<'a>) -> Self {
+    /// A walk of page `page` of `doc`, appending to `accum`, its content's
+    /// marked-content sequences in the blocks `tags` gives, with nothing walked
+    /// yet and the page's whole budget left.
+    fn new(doc: &'d Document, page: u32, accum: TextAccum<'a>, tags: &'d [Option<Block>]) -> Self {
         Self {
             doc,
             accum,
@@ -236,6 +276,9 @@ impl<'a, 'd> Walk<'a, 'd> {
             decoded_remaining: MAX_WALKED_BYTES,
             read_fonts: HashMap::new(),
             unplaced: false,
+            tags,
+            sequences: 0,
+            marked: Vec::new(),
         }
     }
 

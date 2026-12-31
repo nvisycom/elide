@@ -39,10 +39,6 @@ impl Tags {
 
     /// The block of each sequence the content of `page` begins, in order:
     /// empty for a page of no tagged text.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "only the tests read the tags so far")
-    )]
     pub(crate) fn page(&self, page: ObjectId) -> &[Option<Block>] {
         self.pages.get(&page).map_or(&[], Vec::as_slice)
     }
