@@ -56,10 +56,7 @@ impl<'a> Builder<'a> {
         let scope = Scope::page(source, id);
         let bytes = source.page_content(id)?;
         let mut resources = Dictionary::new();
-        let parents = dict
-            .get(b"StructParents")
-            .ok()
-            .and_then(|p| p.as_i64().ok());
+        let parents = dict.resolved_integer(source, b"StructParents");
         let (mut content, blocks) =
             self.tagged_content(&bytes, At::top(&scope), &mut resources, parents)?;
         self.tags.insert(copy, blocks);

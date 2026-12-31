@@ -3285,7 +3285,8 @@ fn the_language_is_copied_when_it_is_a_tag() {
 
 /// A tagged document's rebuild carries, for each marked-content sequence of a
 /// page, the block its structure tree places it in: a paragraph, then two
-/// cells of a row, each a block of its own.
+/// cells of a row, each a block of its own. The page's `/StructParents` and
+/// the first cell's `/MCID`, in a named property list, are indirect.
 #[test]
 fn a_rebuild_carries_the_blocks_its_text_is_tagged_in() {
     let mut pdf = DocBuilder::new();
@@ -3317,14 +3318,17 @@ fn a_rebuild_carries_the_blocks_its_text_is_tagged_in() {
         .into(),
     );
     pdf.catalog("StructTreeRoot", root);
+    let mcid = pdf.add(1);
+    let parents = pdf.add(0);
     let content = b"/P <</MCID 0>> BDC BT /F1 12 Tf 10 80 Td (Total) Tj ET EMC \
-        /TD <</MCID 1>> BDC BT /F1 12 Tf 10 50 Td (Jane) Tj ET EMC \
+        /TD /Cell BDC BT /F1 12 Tf 10 50 Td (Jane) Tj ET EMC \
         /TD <</MCID 2>> BDC BT /F1 12 Tf 80 50 Td (Roe) Tj ET EMC";
     pdf.page(
         Page::new()
             .font("F1", type1("Helvetica"))
             .content(content.to_vec())
-            .set("StructParents", 0)
+            .resource("Properties", "Cell", dictionary! { "MCID" => mcid })
+            .set("StructParents", parents)
             .size(200, 100),
     );
     let rebuilt = Pdf::open(&pdf.bytes())

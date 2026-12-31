@@ -5,9 +5,7 @@
 //! into elements: paragraphs, headings, list items, table cells. The rebuild
 //! reads the tree as it copies a page's content and keeps, for each sequence it
 //! writes, the element the sequence's text is part of; the tree itself is not
-//! copied. Text is read from the rebuild, so this is how its reading knows
-//! which text runs on within one paragraph and which is a table cell of its
-//! own.
+//! copied.
 
 use std::collections::BTreeMap;
 

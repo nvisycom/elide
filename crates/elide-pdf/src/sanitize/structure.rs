@@ -100,9 +100,9 @@ pub(super) struct Structure<'a> {
     blocks: HashMap<ObjectId, Option<Block>>,
     /// The number each block element is given, in the order first met.
     numbers: HashMap<ObjectId, u32>,
-    /// The value the parent tree keys to each `/StructParents` key looked up,
-    /// `None` for one it has none for.
-    parents: HashMap<i64, Option<&'a Object>>,
+    /// The value the parent tree keys to each `/StructParents` key, indexed
+    /// on the first lookup.
+    parents: Option<HashMap<i64, &'a Object>>,
 }
 
 impl<'a> Structure<'a> {
@@ -121,22 +121,19 @@ impl<'a> Structure<'a> {
                 .and_then(|map| source.resolve_dict(map)),
             blocks: HashMap::new(),
             numbers: HashMap::new(),
-            parents: HashMap::new(),
+            parents: None,
         }
     }
 
     /// The block the marked content `mcid` of the content whose
     /// `/StructParents` is `parents` is part of, if the tree places it in one.
     pub(super) fn block(&mut self, parents: i64, mcid: i64) -> Option<Block> {
-        let parent = match self.parents.get(&parents) {
-            Some(&parent) => parent,
-            None => {
-                let parent = self.parent(parents);
-                self.parents.insert(parents, parent);
-                parent
-            }
-        };
-        let elements = self.source.resolve_array(parent?)?;
+        let (source, tree) = (self.source, self.parent_tree);
+        let parent = *self
+            .parents
+            .get_or_insert_with(|| tree.map(|tree| index(source, tree)).unwrap_or_default())
+            .get(&parents)?;
+        let elements = self.source.resolve_array(parent)?;
         let element = usize::try_from(mcid)
             .ok()
             .and_then(|index| elements.get(index))?
@@ -150,61 +147,17 @@ impl<'a> Structure<'a> {
         block
     }
 
-    /// The value the parent tree keys to `key` (7.9.7), found by descending
-    /// the kids whose `/Limits` hold it.
-    fn parent(&self, key: i64) -> Option<&'a Object> {
-        let mut nodes = vec![(self.parent_tree?, 0)];
-        let mut visited = HashSet::new();
-        while let Some((node, depth)) = nodes.pop() {
-            if depth > MAX_DEPTH || node.as_reference().is_ok_and(|id| !visited.insert(id)) {
-                continue;
-            }
-            let Some(dict) = self.source.resolve_dict(node) else {
-                continue;
-            };
-            if let Some(nums) = dict.resolved_array(self.source, b"Nums") {
-                let (pairs, _) = nums.as_chunks::<2>();
-                if let Some([_, value]) = pairs.iter().find(|[k, _]| k.as_i64().ok() == Some(key)) {
-                    return Some(value);
-                }
-            }
-            if let Some(kids) = dict.resolved_array(self.source, b"Kids") {
-                nodes.extend(
-                    kids.iter()
-                        .filter(|kid| self.holds(kid, key))
-                        .map(|kid| (kid, depth + 1)),
-                );
-            }
-        }
-        None
-    }
-
-    /// Whether the number-tree node `kid` may hold `key`: its `/Limits` do, or
-    /// it has none to say.
-    fn holds(&self, kid: &Object, key: i64) -> bool {
-        let limits = self
-            .source
-            .resolve_dict(kid)
-            .and_then(|kid| kid.resolved_array(self.source, b"Limits"));
-        match limits.map(Vec::as_slice) {
-            Some([low, high]) => match (low.as_i64(), high.as_i64()) {
-                (Ok(low), Ok(high)) => (low..=high).contains(&key),
-                _ => true,
-            },
-            _ => true,
-        }
-    }
-
     /// The block the content of `element` is part of: the nearest block or
     /// cell from it up, through inline elements, a cell when it or an element
-    /// above it is one.
+    /// above it is one. `None` for an ancestry deeper than [`MAX_DEPTH`],
+    /// which can't say whether a cell holds it.
     fn ancestry(&mut self, element: ObjectId) -> Option<Block> {
         let mut block = None;
         let mut cell = false;
         let mut at = element;
         let mut visited = HashSet::new();
-        for _ in 0..MAX_DEPTH {
-            if !visited.insert(at) {
+        loop {
+            if visited.len() == MAX_DEPTH || !visited.insert(at) {
                 return None;
             }
             let dict = self.source.get_dictionary(at).ok()?;
@@ -255,12 +208,39 @@ impl<'a> Structure<'a> {
             }
             name = self
                 .role_map
-                .and_then(|map| map.get(current).ok())
-                .and_then(|mapped| mapped.as_name().ok())
+                .and_then(|map| map.name(self.source, current))
                 .filter(|&mapped| mapped != current);
         }
         Role::Grouping
     }
+}
+
+/// Every value the number tree `tree` keys (7.9.7), by its key: the first
+/// found where a malformed tree keys one twice.
+fn index<'a>(source: &'a Document, tree: &'a Object) -> HashMap<i64, &'a Object> {
+    let mut values = HashMap::new();
+    let mut nodes = vec![(tree, 0)];
+    let mut visited = HashSet::new();
+    while let Some((node, depth)) = nodes.pop() {
+        if depth > MAX_DEPTH || node.as_reference().is_ok_and(|id| !visited.insert(id)) {
+            continue;
+        }
+        let Some(dict) = source.resolve_dict(node) else {
+            continue;
+        };
+        if let Some(nums) = dict.resolved_array(source, b"Nums") {
+            let (pairs, _) = nums.as_chunks::<2>();
+            for [key, value] in pairs {
+                if let Ok(key) = key.as_i64() {
+                    values.entry(key).or_insert(value);
+                }
+            }
+        }
+        if let Some(kids) = dict.resolved_array(source, b"Kids") {
+            nodes.extend(kids.iter().rev().map(|kid| (kid, depth + 1)));
+        }
+    }
+    values
 }
 
 #[cfg(test)]
@@ -268,13 +248,12 @@ mod tests {
     use lopdf::{Document, Object, ObjectId, dictionary};
 
     use super::Structure;
-    use crate::pdf::Block;
 
     /// A document whose structure tree holds, under its root, a `Sect` of a
-    /// table row of two `Cell`s (role-mapped to `TD`) and a `P` holding a
-    /// `Span`, its parent tree split into two kids by their `/Limits`.
-    /// Marked content 0 and 1 are the cells', 2 the span's and 3 the
-    /// section's own.
+    /// table row of two `Cell`s (role-mapped, through an indirect name, to
+    /// `TD`) and a `P` holding a `Span`, its parent tree split into two kids
+    /// by their `/Limits`. Marked content 0 and 1 are the cells', 2 the
+    /// span's, 3 the section's own and 4 the paragraph's own.
     fn tagged() -> Document {
         let mut doc = Document::with_version("1.7");
         let root = doc.new_object_id();
@@ -287,12 +266,14 @@ mod tests {
         let second = element(&mut doc, "Cell", row);
         let paragraph = element(&mut doc, "P", sect);
         let span = element(&mut doc, "Span", paragraph);
+        let cell = doc.add_object(Object::Name(b"TableCell".to_vec()));
         let empty = doc.add_object(dictionary! { "Limits" => vec![0.into(), 0.into()], "Nums" => vec![0.into(), Object::Array(vec![])] });
         let page = doc.add_object(dictionary! {
             "Limits" => vec![4.into(), 4.into()],
             "Nums" => vec![
                 4.into(),
-                vec![first.into(), second.into(), span.into(), sect.into()].into(),
+                vec![first.into(), second.into(), span.into(), sect.into(), paragraph.into()]
+                    .into(),
             ],
         });
         doc.objects.insert(
@@ -301,7 +282,7 @@ mod tests {
                 "Type" => "StructTreeRoot",
                 "K" => sect,
                 "ParentTree" => dictionary! { "Kids" => vec![empty.into(), page.into()] },
-                "RoleMap" => dictionary! { "Cell" => "TableCell", "TableCell" => "TD" },
+                "RoleMap" => dictionary! { "Cell" => cell, "TableCell" => "TD" },
             }
             .into(),
         );
@@ -321,13 +302,8 @@ mod tests {
         let span = structure.block(4, 2).unwrap();
         assert!(first.cell && second.cell);
         assert_ne!(first, second);
-        assert_eq!(
-            span,
-            Block {
-                id: span.id,
-                cell: false
-            }
-        );
+        assert!(!span.cell);
+        assert_eq!(structure.block(4, 4), Some(span));
         assert_ne!(span, first);
         assert_eq!(structure.block(4, 2), Some(span));
     }
@@ -343,5 +319,38 @@ mod tests {
         assert_eq!(structure.block(7, 0), None);
         let untagged = Document::with_version("1.7");
         assert_eq!(Structure::read(&untagged).block(4, 0), None);
+    }
+
+    /// Content under more inline elements than [`MAX_DEPTH`] is in no block,
+    /// as whether a cell holds it is past where the walk stops; the
+    /// paragraph's own content, the cell in reach, is in the cell.
+    ///
+    /// [`MAX_DEPTH`]: super::MAX_DEPTH
+    #[test]
+    fn content_too_deep_to_place_is_in_none() {
+        let mut doc = Document::with_version("1.7");
+        let root = doc.new_object_id();
+        let element = |doc: &mut Document, role: &str, parent: ObjectId| {
+            doc.add_object(dictionary! { "Type" => "StructElem", "S" => role, "P" => parent })
+        };
+        let cell = element(&mut doc, "TD", root);
+        let paragraph = element(&mut doc, "P", cell);
+        let leaf =
+            (1..super::MAX_DEPTH).fold(paragraph, |parent, _| element(&mut doc, "Span", parent));
+        doc.objects.insert(
+            root,
+            dictionary! {
+                "Type" => "StructTreeRoot",
+                "ParentTree" => dictionary! {
+                    "Nums" => vec![0.into(), vec![leaf.into(), paragraph.into()].into()],
+                },
+            }
+            .into(),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "StructTreeRoot" => root });
+        doc.trailer.set("Root", catalog);
+        let mut structure = Structure::read(&doc);
+        assert_eq!(structure.block(0, 0), None);
+        assert!(structure.block(0, 1).is_some_and(|block| block.cell));
     }
 }

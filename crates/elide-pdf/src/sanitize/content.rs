@@ -445,9 +445,7 @@ impl<'a: 's, 's> ContentCopy<'_, 'a, 's> {
         }
         let tag = Object::Name(tag.clone());
         if is_sequence {
-            let mcid = properties
-                .and_then(|p| p.get(b"MCID").ok())
-                .and_then(|mcid| mcid.as_i64().ok());
+            let mcid = properties.and_then(|p| p.resolved_integer(builder.source, b"MCID"));
             let block = self
                 .parents
                 .zip(mcid)
