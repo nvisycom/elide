@@ -56,7 +56,10 @@ impl<'a> Builder<'a> {
         let scope = Scope::page(source, id);
         let bytes = source.page_content(id)?;
         let mut resources = Dictionary::new();
-        let mut content = self.content(&bytes, At::top(&scope), &mut resources)?;
+        let parents = dict.resolved_integer(source, b"StructParents");
+        let (mut content, blocks) =
+            self.tagged_content(&bytes, At::top(&scope), &mut resources, parents)?;
+        self.tags.insert(copy, blocks);
 
         // A form field is flattened into the page, drawn after its content in
         // the initial graphics state (the content is balanced, so a `q … Q`

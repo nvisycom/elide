@@ -31,6 +31,10 @@
 //!   them ([`properties`]): the document information dictionary's text, the
 //!   XMP packet's properties, and a `/Lang` that is no language tag.
 //!
+//! A tagged document's structure tree is read, not copied: what it says of the
+//! paragraph or table cell each page's text is part of goes with the rebuild,
+//! for reading its text ([`structure`]).
+//!
 //! Everything else stays behind. What it held is recorded as its
 //! [`ContentKind`] ([`record`]), so the audit names it; an entry that holds no
 //! content of its own is dropped unrecorded. Every value copied is resolved to
@@ -60,6 +64,7 @@ mod outline;
 mod pages;
 mod properties;
 mod record;
+mod structure;
 mod widgets;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -75,11 +80,12 @@ use self::files::Files;
 use self::keys::Kind;
 use self::layers::Layers;
 use self::links::destinations;
+use self::structure::Structure;
 use crate::content::outline::Outline;
 use crate::content::properties::Property;
 use crate::content::properties::xmp::Packet;
 use crate::pdf::reader::{DictionaryExt, DocumentExt, MAX_CONTENT_BYTES, ObjectExt, Scope};
-use crate::pdf::{Edit, Pdf, Read};
+use crate::pdf::{Edit, Pdf, Read, Tags};
 
 /// How deep forms, patterns, glyph procedures, and outline items may nest in
 /// one another.
@@ -130,10 +136,11 @@ impl Read for Rebuild {
             out,
             stripped,
             kept,
+            tags,
             ..
         } = rebuild(pdf.doc(), self.policy)?;
         Ok(Rebuilt {
-            pdf: Edit::of(out).finish()?,
+            pdf: Edit::of(out).finish()?.with_tags(tags),
             stripped,
             kept,
         })
@@ -252,6 +259,10 @@ struct Builder<'a> {
     /// Each form a widget shows grouped, by its copy: the copy of it that
     /// carries the transparency group.
     grouped: HashMap<ObjectId, ObjectId>,
+    /// The source's structure tree.
+    structure: Structure<'a>,
+    /// What the structure tree says of where each copied page's text belongs.
+    tags: Tags,
 }
 
 impl<'a> Builder<'a> {
@@ -278,6 +289,8 @@ impl<'a> Builder<'a> {
             cmap_budget: MAX_CONTENT_BYTES,
             copy_budget: MAX_COPIED_BYTES,
             grouped: HashMap::new(),
+            structure: Structure::read(source),
+            tags: Tags::default(),
         }
     }
 

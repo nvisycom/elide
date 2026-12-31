@@ -11,6 +11,7 @@ use super::*;
 use crate::content::attachment::Tree;
 use crate::content::outline::Outline;
 use crate::content::text::{Detection, Text, TextBlock, TextRedaction};
+use crate::pdf::Block;
 use crate::pdf::reader::DictionaryExt;
 use crate::test_util::{
     DocBuilder, FontFile, Page, Sfnt, Type1, blank, embedding, encoded, shown, to_unicode_cmap,
@@ -3280,4 +3281,71 @@ fn the_language_is_copied_when_it_is_a_tag() {
         );
         check(&out, EffectiveContentPolicy::strip_all()).unwrap();
     }
+}
+
+/// A tagged document's rebuild carries, for each marked-content sequence of a
+/// page, the block its structure tree places it in: a paragraph, then two
+/// cells of a row, each a block of its own. The page's `/StructParents` and
+/// the first cell's `/MCID`, in a named property list, are indirect.
+#[test]
+fn a_rebuild_carries_the_blocks_its_text_is_tagged_in() {
+    let mut pdf = DocBuilder::new();
+    let root = pdf.doc().new_object_id();
+    let row = pdf.doc().new_object_id();
+    let paragraph = pdf
+        .doc()
+        .add_object(dictionary! { "Type" => "StructElem", "S" => "P", "P" => root, "K" => 0 });
+    let cells: Vec<Object> = (1..=2)
+        .map(|mcid| {
+            let cell = dictionary! { "Type" => "StructElem", "S" => "TD", "P" => row, "K" => mcid };
+            Object::Reference(pdf.doc().add_object(cell))
+        })
+        .collect();
+    pdf.doc().objects.insert(
+        row,
+        dictionary! { "Type" => "StructElem", "S" => "TR", "P" => root, "K" => cells.clone() }
+            .into(),
+    );
+    let mut parents = vec![Object::Reference(paragraph)];
+    parents.extend(cells);
+    pdf.doc().objects.insert(
+        root,
+        dictionary! {
+            "Type" => "StructTreeRoot",
+            "K" => vec![paragraph.into(), row.into()],
+            "ParentTree" => dictionary! { "Nums" => vec![0.into(), parents.into()] },
+        }
+        .into(),
+    );
+    pdf.catalog("StructTreeRoot", root);
+    let mcid = pdf.add(1);
+    let parents = pdf.add(0);
+    let content = b"/P <</MCID 0>> BDC BT /F1 12 Tf 10 80 Td (Total) Tj ET EMC \
+        /TD /Cell BDC BT /F1 12 Tf 10 50 Td (Jane) Tj ET EMC \
+        /TD <</MCID 2>> BDC BT /F1 12 Tf 80 50 Td (Roe) Tj ET EMC";
+    pdf.page(
+        Page::new()
+            .font("F1", type1("Helvetica"))
+            .content(content.to_vec())
+            .resource("Properties", "Cell", dictionary! { "MCID" => mcid })
+            .set("StructParents", parents)
+            .size(200, 100),
+    );
+    let rebuilt = Pdf::open(&pdf.bytes())
+        .unwrap()
+        .read(Rebuild::default())
+        .unwrap()
+        .pdf;
+    let page = *rebuilt.doc().get_pages().values().next().unwrap();
+    let blocks: Vec<Block> = rebuilt
+        .tags()
+        .page(page)
+        .iter()
+        .map(|block| block.expect("each sequence is in a block"))
+        .collect();
+    let [text, first, second] = blocks[..] else {
+        panic!("three sequences: {blocks:?}");
+    };
+    assert!(!text.cell && first.cell && second.cell);
+    assert!(text != first && first != second && text != second);
 }
