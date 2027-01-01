@@ -112,6 +112,14 @@ test-pdf-placement: ## Compares elide-pdf's glyph placement with PDFium's (needs
 	@ELIDE_PDF_CORPUS="$(PDF_CORPUS)" cargo test -p elide-pdf --features render --lib render::differential -- --ignored
 	@$(call log,Glyph placement matches PDFium.)
 
+.PHONY: test-pdf-closing
+test-pdf-closing: ## Removes values from the PDF corpus and checks the text closes up after each.
+	@$(call log,Fetching the PDF corpus into $(PDF_CORPUS)...)
+	@uv run --quiet --script scripts/pdf/fetch-corpus.py "$(PDF_CORPUS)"
+	@$(call log,Removing values from the PDF corpus...)
+	@ELIDE_PDF_CORPUS="$(PDF_CORPUS)" cargo test -p elide-pdf --lib content::text::corpus -- --ignored
+	@$(call log,Every removal closes up.)
+
 .PHONY: test-pdf-e2e
 test-pdf-e2e: export ELIDE_E2E_PDF := $(ELIDE_E2E_PDF)
 test-pdf-e2e: ## Redacts the PDF ELIDE_E2E_PDF names end to end (outputs in testdata/pdf).

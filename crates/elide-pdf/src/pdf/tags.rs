@@ -5,7 +5,9 @@
 //! into elements: paragraphs, headings, list items, table cells. The rebuild
 //! reads the tree as it copies a page's content and keeps, for each sequence it
 //! writes, the element the sequence's text is part of; the tree itself is not
-//! copied.
+//! copied. Text is read from the rebuild, so this is how its reading knows
+//! which text runs on within one paragraph and which is a table cell of its
+//! own.
 
 use std::collections::BTreeMap;
 
@@ -39,10 +41,6 @@ impl Tags {
 
     /// The block of each sequence the content of `page` begins, in order:
     /// empty for a page of no tagged text.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "only the tests read the tags so far")
-    )]
     pub(crate) fn page(&self, page: ObjectId) -> &[Option<Block>] {
         self.pages.get(&page).map_or(&[], Vec::as_slice)
     }

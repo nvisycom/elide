@@ -59,10 +59,6 @@ pub(crate) struct Pdf {
     bytes: Bytes,
     /// What its source's structure tree said of where its text belongs, when
     /// it is a rebuild.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "only the tests read the tags so far")
-    )]
     tags: Tags,
 }
 
@@ -139,10 +135,6 @@ impl Pdf {
 
     /// What its source's structure tree said of where its text belongs: empty
     /// unless it is a rebuild of a tagged document.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "only the tests read the tags so far")
-    )]
     pub(crate) fn tags(&self) -> &Tags {
         &self.tags
     }

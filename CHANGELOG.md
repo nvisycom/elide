@@ -545,7 +545,14 @@ and this project adheres to
 - **elide-mail:** EML and mbox handlers and the email sanitizer
 - **elide-office:** DOCX, XLSX, and PPTX extraction and byte-faithful redaction
 - **elide-pdf:** PDF glyph-deletion and raster redaction of text, images, and
-  attachments
+  attachments; the text after a removed value closes up along its line,
+  through each separately drawn run of running text, to leave one space where
+  the value was, so no gap measures it, while table cells, columns, and tab
+  stops keep their places (read from a tagged document's structure tree, else
+  from the layout); a line ending level with the lines around it, as
+  justified or right-aligned text does, stretches its remaining word spaces
+  alike to end where it did, and a dot leader stretches between its dots to
+  still reach its tab stop
 - **elide-image:** Raster image decode and encode, EXIF read and strip, and
   pixel-region redaction, with OCR enrichment
 - **elide-audio:** Audio decode and encode and time-span redaction, with

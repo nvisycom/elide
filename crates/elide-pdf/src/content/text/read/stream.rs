@@ -229,6 +229,8 @@ impl<'d> Walk<'_, 'd> {
         let mut clipping: Vec<GlyphBytes> = Vec::new();
         // The space a pattern this stream selects is laid out in (8.7.3.1).
         let pattern_space = graphics.state.ctm;
+        // The sequences open where this stream begins, which it leaves open.
+        let marked = self.marked.len();
 
         for (op_idx, op) in content.operations.iter().enumerate() {
             if let Some(painted) = graphics.painting.path(op, graphics.state.ctm) {
@@ -241,6 +243,9 @@ impl<'d> Walk<'_, 'd> {
                 "q" => saved.push(graphics),
                 "Q" => {
                     if let Some(restored) = saved.pop() {
+                        if restored.state.ctm != graphics.state.ctm {
+                            self.break_line(&mut cursor);
+                        }
                         graphics.state = restored.state;
                         graphics.painting.restore(restored.painting);
                         graphics.font = restored.font;
@@ -249,6 +254,7 @@ impl<'d> Walk<'_, 'd> {
                 "cm" => {
                     if let Some(m) = read_matrix(&op.operands, 0) {
                         graphics.state.ctm = m.then(graphics.state.ctm);
+                        self.break_line(&mut cursor);
                     }
                 }
 
@@ -372,9 +378,27 @@ impl<'d> Walk<'_, 'd> {
                 }
                 "sc" | "g" | "rg" | "k" | "cs" => graphics.painting.fill = None,
                 "SC" | "G" | "RG" | "K" | "CS" => graphics.painting.stroke = None,
+
+                // Marked content: a sequence the page's content begins is in
+                // the block the structure tree places it in; one a form or
+                // pattern begins is in the block of the sequence it is drawn
+                // in.
+                "BMC" | "BDC" => {
+                    let block = if stream == StreamTarget::PageContent {
+                        self.sequences += 1;
+                        self.tags.get(self.sequences - 1).copied().flatten()
+                    } else {
+                        None
+                    };
+                    self.marked.push(block);
+                }
+                "EMC" if self.marked.len() > marked => {
+                    self.marked.pop();
+                }
                 _ => {}
             }
         }
+        self.marked.truncate(marked);
         Ok(())
     }
 
@@ -436,13 +460,21 @@ impl<'d> Walk<'_, 'd> {
             next_char: self.accum.next_char,
             rects: self.accum.rects,
             steps: self.accum.steps,
+            starts: self.accum.starts,
+            run_starts: self.accum.run_starts,
+            baselines: self.accum.baselines,
             cursor,
             pen: &mut self.pen,
+            space: text
+                .space_key()
+                .and_then(|key| selected.widths.advance(key))
+                .map(|width| width / 1000.0),
             state: graphics.state,
             widths: selected.widths,
             metrics: selected.metrics,
             stream,
             font: selected.slot,
+            block: self.marked.iter().rev().find_map(|block| *block),
         };
         run.show(text, operands, index, base)?;
         if self.accum.rects.len() > shown && matches!(selected.widths, WidthSource::Unknown) {
@@ -450,6 +482,15 @@ impl<'d> Walk<'_, 'd> {
         }
         self.clip_shown(shown, graphics, selected.outlines);
         Ok(())
+    }
+
+    /// Break `cursor`'s line where the CTM changes, if a glyph is drawn on it:
+    /// the text after the change is drawn at another scale. A line that has
+    /// drawn none is drawn at the new scale alone.
+    fn break_line(&mut self, cursor: &mut Cursor) {
+        if self.accum.starts.contains_key(&cursor.line()) {
+            cursor.break_line(self.accum.new_line());
+        }
     }
 
     /// Give the glyphs placed from the `from`th on `graphics`' clip, a form's

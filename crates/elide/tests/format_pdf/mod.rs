@@ -6,6 +6,7 @@
 //! decode).
 #![allow(dead_code)]
 
+mod closing;
 mod external;
 mod images;
 mod marked;

@@ -1,6 +1,9 @@
-# Placement test corpus
+# Test corpus
 
-Real documents the PDFium placement test (`src/pdf/render/differential/corpus.rs`) compares page by page: every glyph the reader places must be drawn from where PDFium draws it.
+Real documents two tests read:
+
+- The PDFium placement test (`src/pdf/render/differential/corpus.rs`) compares them page by page: every glyph the reader places must be drawn from where PDFium draws it.
+- The close-up test (`src/content/text/corpus.rs`) removes values picked from their text: the text after each must close up to where the value started, unless a layout placed it, and nothing else may move. A line ending level with the lines around it, as justified text does, must still end where it did, its word spaces stretched. Covered instead, nothing may move at all.
 
 ## Generated (committed)
 
@@ -15,7 +18,7 @@ Real documents the PDFium placement test (`src/pdf/render/differential/corpus.rs
 
 ## Fetched (not committed)
 
-`scripts/pdf/fetch-corpus.py`, run through uv, fetches the documents `fetched.tsv` lists into `target/pdf-corpus`, checking each against its pinned SHA-256. The test reads them from the directory `ELIDE_PDF_CORPUS` names; `make test-pdf-placement` fetches them and runs it. They stay out of the repository under their own licences:
+`scripts/pdf/fetch-corpus.py`, run through uv, fetches the documents `fetched.tsv` lists into `target/pdf-corpus`, checking each against its pinned SHA-256. The tests read them from the directory `ELIDE_PDF_CORPUS` names; `make test-pdf-placement` and `make test-pdf-closing` fetch them and run each. The close-up test reads the generated documents in every run. They stay out of the repository under their own licences:
 
 - **govdocs1** (46 documents, chosen one per producer): Acrobat Distiller and PDFWriter on Windows, Mac and Solaris; Word; Access; Quartz; Ghostscript; iText; QuarkXPress; Corel; and others. US government works, in the public domain, from [Digital Corpora](https://digitalcorpora.org/corpora/file-corpora/files/), each read from its bundle by range requests.
 - **py-pdf/sample-files** (29 documents): pdfTeX, LibreOffice, Google Docs, ReportLab, WeasyPrint, Ghostscript, Qt and FPDF2. [py-pdf/sample-files](https://github.com/py-pdf/sample-files), licensed CC BY-SA 4.0, pinned to a commit.

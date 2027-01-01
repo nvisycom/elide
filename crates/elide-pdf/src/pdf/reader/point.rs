@@ -3,7 +3,7 @@
 //!
 //! [`Matrix`]: super::Matrix
 
-use std::ops::{Add, Neg, Sub};
+use std::ops::{Add, Mul, Neg, Sub};
 
 /// A position in a 2-D space: on the page, or in a space a matrix maps from.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -42,6 +42,12 @@ impl Vector {
     pub(crate) fn dot(self, other: Self) -> f64 {
         self.x * other.x + self.y * other.y
     }
+
+    /// How far the move turns from `other`, scaled by both lengths: the sine
+    /// of the angle between them, times each length.
+    pub(crate) fn cross(self, other: Self) -> f64 {
+        self.x * other.y - self.y * other.x
+    }
 }
 
 impl Sub for Point {
@@ -60,11 +66,27 @@ impl Add<Vector> for Point {
     }
 }
 
+impl Add for Vector {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self::new(self.x + other.x, self.y + other.y)
+    }
+}
+
 impl Sub for Vector {
     type Output = Self;
 
     fn sub(self, other: Self) -> Self {
         Self::new(self.x - other.x, self.y - other.y)
+    }
+}
+
+impl Mul<f64> for Vector {
+    type Output = Self;
+
+    fn mul(self, by: f64) -> Self {
+        Self::new(self.x * by, self.y * by)
     }
 }
 

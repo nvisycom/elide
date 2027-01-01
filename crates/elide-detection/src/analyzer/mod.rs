@@ -29,8 +29,6 @@ mod analysis;
 use std::iter;
 use std::sync::Arc;
 
-#[cfg(doc)]
-use elide_core::audit::detection::Dropped;
 use elide_core::enrichment::{DynEnricher, Enricher};
 use elide_core::entity::Entity;
 use elide_core::modality::{Chunk, ChunkReader, Modality};
@@ -66,6 +64,7 @@ use crate::layer::{self, Layer};
 /// let found = analysis.entities.iter().filter(|entity| !entity.is_dropped());
 /// ```
 ///
+/// [`Dropped`]: elide_core::audit::detection::Dropped
 /// [`DiscardLayer`]: crate::filter::DiscardLayer
 /// [`with_enricher`]: Analyzer::with_enricher
 /// [`with_recognizer`]: Analyzer::with_recognizer
@@ -341,6 +340,7 @@ impl<M: Modality> Analyzer<M> {
     /// The catalog runs last, so the layers settle every finding, whatever its
     /// label, before the output is restricted to what the request declares.
     ///
+    /// [`Dropped`]: elide_core::audit::detection::Dropped
     /// [`DiscardLayer`]: crate::filter::DiscardLayer
     fn reduce(&self, entities: Vec<Entity<M>>, ctx: &Context<'_>) -> Vec<Entity<M>> {
         let before = entities.len();

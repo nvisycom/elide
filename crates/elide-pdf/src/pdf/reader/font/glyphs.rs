@@ -251,6 +251,38 @@ impl FontText {
                 if composite.encoding.metadata().writing_mode == Some(WritingMode::Vertical)
         )
     }
+
+    /// What keys the width of the glyph that reads as a space (U+0020), as
+    /// [`Glyph::width_key`] does: the shortest code its `/ToUnicode` maps to a
+    /// space, else the code its encoding reads as one; `None` when no code
+    /// reads as a space.
+    pub(crate) fn space_key(&self) -> Option<u32> {
+        let mapped = |to_unicode: &Option<Encoding<'static>>| match to_unicode {
+            Some(Encoding::UnicodeMapEncoding(cmap)) => cmap
+                .get_source_codes_for_unicode(&[0x20])?
+                .iter()
+                .min_by_key(|entry| (entry.code_len, entry.source_code))
+                .map(|entry| (entry.source_code, entry.code_len)),
+            _ => None,
+        };
+        match self {
+            Self::Simple(simple) => mapped(&simple.to_unicode)
+                .filter(|&(_, len)| len == 1)
+                .map(|(code, _)| code)
+                .or_else(|| {
+                    let code = simple
+                        .codes
+                        .iter()
+                        .position(|text| text.as_deref() == Some(" "))?;
+                    u32::try_from(code).ok()
+                }),
+            Self::Composite(composite) => {
+                let (code, len) = mapped(&composite.to_unicode)
+                    .or_else(|| composite.unicode.then_some((0x20, 2)))?;
+                composite.encoding.lookup_cid_code(code, len)
+            }
+        }
+    }
 }
 
 /// The encoding CMap of the composite `font`: `Identity-H`/`-V`, a predefined

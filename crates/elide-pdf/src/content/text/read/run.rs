@@ -3,17 +3,19 @@
 //! It holds each glyph's characters and box, and the spaces positioning
 //! implies.
 
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use elide_core::Result;
 use lopdf::Object;
 
-use super::geometry::{Cursor, SpaceRule, TextState};
+use super::geometry::{Baselines, Cursor, Gap, RunStart, Tagged, TextState};
 use crate::content::text::{
-    Address, GlyphBytes, Mover, OffsetRun, OperandAt, PenStep, StreamTarget,
+    Address, GlyphBytes, LineStart, Mover, OffsetRun, OperandAt, PenStep, StreamTarget,
 };
+use crate::pdf::Block;
 use crate::pdf::reader::font::{FontText, Glyph, GlyphMetrics, WidthSource, decode_glyphs};
-use crate::pdf::reader::{Clip, DeviceRect, GlyphRect, Matrix, ObjectExt, Point};
+use crate::pdf::reader::{Clip, DeviceRect, GlyphRect, Matrix, ObjectExt, Point, Vector};
 
 /// The character code of the single-byte space, the only code `Tw` word spacing
 /// applies to (9.3.3).
@@ -33,6 +35,21 @@ pub(super) fn gap(text: &mut String, next_char: &mut usize, runs: &mut Vec<Offse
         chars: start..*next_char,
         source: None,
     });
+}
+
+/// Where the last shown glyph left the pen, in device space, how far a space
+/// in its font would have moved it, if the font has one, and the block the
+/// document's tags place it in, if any.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Pen {
+    pub(super) at: Point,
+    /// Where the last glyph that drew more than a space left it: `at`, or,
+    /// after spaces drawn on from there, where they started.
+    pub(super) ink: Point,
+    /// The line it was left on.
+    line: u64,
+    pub(super) space: Option<f64>,
+    pub(super) block: Option<Block>,
 }
 
 /// A page's text and glyph map under construction, driven by the text geometry.
@@ -58,12 +75,23 @@ pub(super) struct TextRun<'a> {
     /// `None` before any glyph: the reference the next glyph's position is
     /// compared against to decide a word space. Carried across show-ops so a
     /// gap between two separate `Tj`s is seen.
-    pub(super) pen: &'a mut Option<Point>,
+    pub(super) pen: &'a mut Option<Pen>,
+    /// The width of the selected font's space glyph, in em, if it has one.
+    pub(super) space: Option<f64>,
     /// Per-glyph device-space boxes (char range → box), parallel to `runs`, for
     /// building each entity's rendered geometry. A synthetic gap records none.
     pub(super) rects: &'a mut Vec<GlyphRect>,
     /// Every move of the pen, in draw order.
     pub(super) steps: &'a mut Vec<PenStep>,
+    /// Where each line drawing a glyph starts, by its number.
+    pub(super) starts: &'a mut BTreeMap<u64, LineStart>,
+    /// Where each line drawing a glyph starts, in draw order, for
+    /// [`continuing`] to read.
+    ///
+    /// [`continuing`]: super::geometry::continuing
+    pub(super) run_starts: &'a mut Vec<RunStart>,
+    /// Where each line ends so far, by its baseline.
+    pub(super) baselines: &'a mut Baselines,
     /// The current parametric text state (font size, spacings, scaling, CTM).
     pub(super) state: TextState,
     /// The selected font's width table, for the per-glyph advance.
@@ -76,6 +104,8 @@ pub(super) struct TextRun<'a> {
     /// The font-table index of the currently selected font, stamped onto every
     /// glyph pushed so a deletion can later reach that font's `/ToUnicode`.
     pub(super) font: u16,
+    /// The block the document's tags place the text in, if any.
+    pub(super) block: Option<Block>,
 }
 
 impl TextRun<'_> {
@@ -183,7 +213,7 @@ impl TextRun<'_> {
     ) -> Result<()> {
         for glyph in decode_glyphs(enc, bytes)? {
             let w0 = self.widths.advance(glyph.width_key).unwrap_or(0.0) / 1000.0;
-            self.space_before(w0);
+            self.arrive(w0);
             let start = *self.next_char;
             self.push_glyph(address, &glyph);
             let chars = start..*self.next_char;
@@ -198,11 +228,13 @@ impl TextRun<'_> {
             }
             let word = self.word_spacing(&glyph);
             let number = self.number(w0, word);
-            let tx = self.advance(advance, word);
+            let blank = !glyph.text.is_empty() && glyph.text.chars().all(char::is_whitespace);
+            let tx = self.advance(advance, word, blank);
             let mover = Mover::Glyph {
                 glyph: self.glyph_bytes(address, &glyph),
                 chars: drawn,
                 number,
+                width: advance,
             };
             self.step(mover, tx);
         }
@@ -216,6 +248,7 @@ impl TextRun<'_> {
             line: self.cursor.line(),
             mover,
             advance,
+            scale: self.state.font_size * self.state.h_scale,
         });
     }
 
@@ -238,29 +271,77 @@ impl TextRun<'_> {
         (size != 0.0).then(|| -(w0 * 1000.0 + 1000.0 * (self.state.char_spacing + word) / size))
     }
 
-    /// Push a word space before a glyph `w0` em wide when it lands past the gap
-    /// threshold from where the previous glyph left the pen; before the first
-    /// glyph there is nothing to compare against. The threshold is a fraction
-    /// of the font size in device units, measured along the advance, so it
-    /// holds under rotation and shear. The advance runs backwards along the
-    /// matrix's x-basis when `font_size · h_scale` is negative (mirrored text,
-    /// a negative `Tz`) or the glyph's own advance is (a Type3 font whose
-    /// `/FontMatrix` mirrors it), so the axis flips then, and `em` is kept
-    /// positive for a degenerate transform.
-    fn space_before(&mut self, w0: f64) {
-        let Some(pen) = *self.pen else {
-            return;
-        };
-        let origin = self.cursor.transform(self.state.ctm).origin();
+    /// Read the gap before a glyph `w0` em wide from where the previous glyph
+    /// left the pen, pushing a word space where it reads as one, and record
+    /// where the glyph's line starts if it is the line's first. Before the
+    /// first glyph there is nothing to compare against. The gap is judged
+    /// against fractions of the font size in device units, measured along the
+    /// advance, so it holds under rotation and shear. The advance runs
+    /// backwards along the matrix's x-basis when `font_size · h_scale` is
+    /// negative (mirrored text, a negative `Tz`) or the glyph's own advance is
+    /// (a Type3 font whose `/FontMatrix` mirrors it), so the axis flips then,
+    /// and `em` is kept positive for a degenerate transform.
+    fn arrive(&mut self, w0: f64) {
+        let transform = self.cursor.transform(self.state.ctm);
+        let origin = transform.origin();
         let (mut axis, scale) = self.cursor.writing_axis(self.state.ctm);
         let signed = self.state.font_size * self.state.h_scale;
         if signed * w0.signum() < 0.0 {
             axis = -axis;
         }
         let em = (signed.abs() * scale).max(f64::MIN_POSITIVE);
-        if SpaceRule::needs_space(pen, origin, axis, em) {
+        let drawn = self.pen.map(|pen| Gap::between(pen, origin, axis));
+        if drawn.is_some_and(|gap| gap.is_space(em)) {
             self.push_gap();
         }
+        let line = self.cursor.line();
+        if self.starts.contains_key(&line) {
+            return;
+        }
+        // The line is judged against the text before it on its baseline,
+        // whatever was drawn elsewhere in between.
+        let before = self.baselines.before(origin, axis, em);
+        self.baselines.start(line, axis);
+        let after = before.map(|(_, pen)| (pen, Gap::between(pen, origin, axis)));
+        let basis = transform.vector(Vector::new(1.0, 0.0));
+        let gap = before.map_or(0.0, |(_, pen)| {
+            (origin - pen.at).dot(basis) / basis.dot(basis).max(f64::MIN_POSITIVE)
+        });
+        self.starts.insert(
+            line,
+            LineStart {
+                continues: false,
+                after: before.map(|(line, _)| line),
+                carried: self.cursor.carried(),
+                basis,
+                scale: signed,
+                gap,
+                touches: after.is_some_and(|(_, gap)| gap.touches(em)),
+            },
+        );
+        let space = self.space_advance(scale);
+        self.run_starts.push(RunStart {
+            line,
+            after: before.map(|(line, _)| line),
+            origin,
+            axis,
+            em,
+            gap: after.map(|(_, gap)| gap),
+            flush: after.is_some_and(|(pen, gap)| {
+                let spaces: Vec<f64> = pen.space.into_iter().chain(space).collect();
+                gap.is_flush(em, &spaces)
+            }),
+            tagged: after.and_then(|(pen, _)| Tagged::between(pen.block?, self.block?)),
+        });
+    }
+
+    /// How far a space in the selected font moves the pen, in device units,
+    /// where one unit of text space is `scale` long: its glyph's width and
+    /// `Tc`, scaled by `Th`; `None` for a font with no space glyph.
+    fn space_advance(&self, scale: f64) -> Option<f64> {
+        let state = &self.state;
+        self.space
+            .map(|w0| ((w0 * state.font_size + state.char_spacing) * state.h_scale * scale).abs())
     }
 
     /// The device-space box of the glyph drawing `chars`, `advance` wide, in
@@ -287,12 +368,32 @@ impl TextRun<'_> {
     }
 
     /// Move the pen past a glyph `advance` wide and spaced `word` beyond `Tc`:
-    /// `advance + (Tc + word) × Th`. `Tc` and `Tw` space the pen beyond the
-    /// glyph's own width, so they leave its box alone.
-    fn advance(&mut self, advance: f64, word: f64) -> f64 {
+    /// `advance + (Tc + word) × Th`, one that reads as a space if `blank`.
+    /// `Tc` and `Tw` space the pen beyond the glyph's own width, so they leave
+    /// its box alone.
+    fn advance(&mut self, advance: f64, word: f64, blank: bool) -> f64 {
+        let from = self.cursor.transform(self.state.ctm).origin();
         let tx = advance + (self.state.char_spacing + word) * self.state.h_scale;
         self.cursor.advance(tx);
-        *self.pen = Some(self.cursor.transform(self.state.ctm).origin());
+        let (_, scale) = self.cursor.writing_axis(self.state.ctm);
+        let at = self.cursor.transform(self.state.ctm).origin();
+        let line = self.cursor.line();
+        // A space drawn on from the pen, or on its line past a number, keeps
+        // the ink where it was.
+        let ink = match *self.pen {
+            Some(pen) if blank && (pen.at == from || pen.line == line) => pen.ink,
+            _ if blank => from,
+            _ => at,
+        };
+        let pen = Pen {
+            at,
+            ink,
+            line,
+            space: self.space_advance(scale),
+            block: self.block,
+        };
+        *self.pen = Some(pen);
+        self.baselines.end(line, pen);
         tx
     }
 }
