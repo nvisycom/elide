@@ -2538,3 +2538,114 @@ fn a_glyph_drawing_a_space_and_more_keeps_its_text() {
     let after = edit.finish().unwrap().read(Text).unwrap();
     assert_eq!(after[0].text, "Call  today");
 }
+
+/// A form stretched on one page can't take a number another page, decoding
+/// its bytes in a font of its own, would write inside a glyph.
+#[test]
+fn a_form_stretched_inside_another_pages_glyph_is_refused() {
+    let mut pdf = DocBuilder::with_version("1.5");
+    let helvetica = pdf.add(type1("Helvetica"));
+    let to_unicode = pdf.add(Stream::new(
+        Dictionary::new(),
+        to_unicode_cmap(&["<0000> <FFFF>"], &[], &["<2000> <7FFF> <4E00>"]),
+    ));
+    let wide = pdf.add(dictionary! {
+        "Type" => "Font", "Subtype" => "Type0", "BaseFont" => "X",
+        "Encoding" => "Identity-H",
+        "ToUnicode" => to_unicode,
+        "DescendantFonts" => vec![Object::Dictionary(dictionary! {
+            "Type" => "Font", "Subtype" => "CIDFontType2", "BaseFont" => "X", "DW" => 600,
+            "FontDescriptor" => dictionary! {
+                "Type" => "FontDescriptor", "FontName" => "X", "Flags" => 32,
+                "FontBBox" => vec![0.into(), (-200).into(), 1000.into(), 800.into()],
+                "ItalicAngle" => 0, "Ascent" => 800, "Descent" => -200,
+                "CapHeight" => 700, "StemV" => 80,
+            },
+            "CIDSystemInfo" => dictionary! {
+                "Registry" => Object::string_literal("Adobe"),
+                "Ordering" => Object::string_literal("Identity"),
+                "Supplement" => 0,
+            },
+        })],
+    });
+    let form = pdf.form(
+        dictionary! {
+            "BBox" => vec![0.into(), 0.into(), 300.into(), 100.into()],
+            "Resources" => dictionary! { "Font" => dictionary! { "F2" => helvetica } },
+        },
+        b"BT 0 0 Td (ab cde) Tj /F2 10 Tf ( xyz) Tj ET".to_vec(),
+    );
+    pdf.page(
+        Page::new()
+            .font("F1", helvetica)
+            .xobject("Fn", form)
+            .content(
+                b"BT /F1 10 Tf 20 80 Td (cde ab xyz) Tj ET q 1 0 0 1 20 68 cm /Fn Do Q \
+                  BT /F1 10 Tf 20 56 Td (xyz cde ab) Tj ET"
+                    .to_vec(),
+            )
+            .size(300, 100),
+    );
+    pdf.page(
+        Page::new()
+            .font("F1", wide)
+            .xobject("Fn", form)
+            .content(b"BT /F1 10 Tf ET /Fn Do".to_vec())
+            .size(300, 100),
+    );
+    let pdf = Pdf::open(&pdf.bytes())
+        .unwrap()
+        .read(Rebuild::default())
+        .unwrap()
+        .pdf;
+    let before = pdf.read(Text).unwrap();
+    let at = before[0].text.find("ab cde xyz").unwrap() + 7;
+    let mut edit = pdf.edit();
+    let refused = edit.redact(TextRedaction {
+        source: &pdf,
+        blocks: &before,
+        detections: &[Detection::new(1, at..at + 3)],
+    });
+    let error = refused.expect_err("a stretch inside another page's glyph");
+    assert!(error.to_string().contains("can't close up"), "{error}");
+}
+
+/// A line running on from a glyph that draws a space and text after it, as
+/// a `/ToUnicode` CMap may map one, has no space before it: the space after
+/// a removal at its start stays.
+#[test]
+fn a_removal_after_a_glyph_ending_in_text_keeps_its_space() {
+    let mut pdf = DocBuilder::with_version("1.5");
+    let cmap = pdf.add(Stream::new(
+        dictionary! {},
+        to_unicode_cmap(&["<00> <FF>"], &["<7E> <00200078>"], &[]),
+    ));
+    let mut font = type1("Helvetica");
+    font.set("ToUnicode", cmap);
+    let font = pdf.add(font);
+    pdf.page(
+        Page::new()
+            .font("F1", font)
+            .content(
+                b"BT /F1 12 Tf 10 50 Td (Call~) Tj ET BT /F1 12 Tf 37.672 50 Td (Jane today) Tj ET"
+                    .to_vec(),
+            )
+            .size(300, 100),
+    );
+    let pdf = Pdf::open(&pdf.bytes())
+        .unwrap()
+        .read(Rebuild::default())
+        .unwrap()
+        .pdf;
+    let before = pdf.read(Text).unwrap();
+    assert_eq!(before[0].text, "Call xJane today");
+    let mut edit = pdf.edit();
+    edit.redact(TextRedaction {
+        source: &pdf,
+        blocks: &before,
+        detections: &[Detection::new(1, 6..10)],
+    })
+    .unwrap();
+    let after = edit.finish().unwrap().read(Text).unwrap();
+    assert_eq!(after[0].text, "Call x today");
+}

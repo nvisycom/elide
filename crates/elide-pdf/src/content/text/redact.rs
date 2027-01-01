@@ -973,8 +973,9 @@ impl Deleting<'_> {
     ///
     /// [`ErrorKind::Redaction`] for a glyph drawn more than once, stretching
     /// differently, as a form drawn twice might: a number is written once
-    /// into its stream, so it must move every drawing of it. And as
-    /// [`Streams::of`].
+    /// into its stream, so it must move every drawing of it. Likewise for a
+    /// number another drawing of its string, in a font of its own, would
+    /// write inside a glyph. And as [`Streams::of`].
     ///
     /// [`ErrorKind::Redaction`]: elide_core::ErrorKind::Redaction
     fn stretching(&self, moves: &[Moves]) -> Result<Stretching> {
@@ -1013,7 +1014,8 @@ impl Deleting<'_> {
             }
         }
         // A drawing that doesn't stretch a glyph another does would be
-        // stretched by its number too.
+        // stretched by its number too, and one that decodes the string's bytes
+        // as other glyphs would have a glyph split by it.
         if !numbers.is_empty() {
             for (block, moves) in self.blocks.iter().zip(moves) {
                 let mut stream = Streams::new(self.pristine, block.page_id);
@@ -1021,13 +1023,22 @@ impl Deleting<'_> {
                     let Mover::Glyph { glyph, .. } = &step.mover else {
                         continue;
                     };
-                    if moves.stretches.contains_key(&index) {
+                    let Some(at) = numbers.get(&(stream.of(glyph)?, glyph.address)) else {
                         continue;
+                    };
+                    let drawn = &glyph.bytes;
+                    if at.range(drawn.start + 1..drawn.end).next().is_some() {
+                        return Err(Error::redaction(format!(
+                            "page {} decodes the glyphs at operation {} of {:?} unlike \
+                             another drawing of them, so they can't close up",
+                            block.page, glyph.address.at.op, glyph.address.stream
+                        )));
                     }
-                    let drawn = numbers
-                        .get(&(stream.of(glyph)?, glyph.address))
-                        .and_then(|at| at.get(&glyph.bytes.start));
-                    if drawn.is_some_and(|drawn| drawn.abs() > LEAD_TOLERANCE) {
+                    let unstretched = !moves.stretches.contains_key(&index)
+                        && at
+                            .get(&drawn.start)
+                            .is_some_and(|number| number.abs() > LEAD_TOLERANCE);
+                    if unstretched {
                         return Err(differently(glyph));
                     }
                 }
@@ -1371,8 +1382,8 @@ struct Along<'a> {
     block: &'a TextBlock,
     /// The line each glyph drawing characters is on, by its first character.
     line_of: BTreeMap<usize, u64>,
-    /// The first character of each glyph each line draws.
-    drawn: HashMap<u64, BTreeSet<usize>>,
+    /// The characters of each glyph each line draws, by the first.
+    drawn: HashMap<u64, BTreeMap<usize, usize>>,
     /// The lines that continue each line, in the order they are drawn.
     continued: HashMap<u64, Vec<u64>>,
 }
@@ -1381,13 +1392,16 @@ impl<'a> Along<'a> {
     /// The lines of `block`'s text.
     fn of(block: &'a TextBlock) -> Self {
         let mut line_of = BTreeMap::new();
-        let mut drawn: HashMap<u64, BTreeSet<usize>> = HashMap::default();
+        let mut drawn: HashMap<u64, BTreeMap<usize, usize>> = HashMap::default();
         for step in &block.steps {
             if let Mover::Glyph { chars, .. } = &step.mover
                 && !chars.is_empty()
             {
                 line_of.insert(chars.start, step.line);
-                drawn.entry(step.line).or_default().insert(chars.start);
+                drawn
+                    .entry(step.line)
+                    .or_default()
+                    .insert(chars.start, chars.end);
             }
         }
         let mut continued: HashMap<u64, Vec<u64>> = HashMap::default();
@@ -1417,13 +1431,13 @@ impl<'a> Along<'a> {
 
     /// The first character `line` draws.
     fn first(&self, line: u64) -> Option<usize> {
-        self.drawn.get(&line)?.first().copied()
+        self.drawn.get(&line)?.keys().next().copied()
     }
 
     /// Whether a space, or the start of its line or of the page's text, comes
     /// before the character `at` of `chars` along its line: where `at` starts
     /// a line that continues another, the glyph that line ended on before it
-    /// is a space, or the gap between them is one; elsewhere the character
+    /// ends in a space, or the gap between them is one; elsewhere the character
     /// before it is.
     fn spaced_before(&self, chars: &[char], at: usize) -> bool {
         if at == 0 {
@@ -1443,8 +1457,9 @@ impl<'a> Along<'a> {
             .drawn
             .get(&after)
             .and_then(|drawn| drawn.range(..at).next_back());
-        ended.is_some_and(|&ended| chars.get(ended) == Some(&' '))
-            || start.gap >= -WORD_GAP / 1000.0 * start.scale.abs()
+        ended.is_some_and(|(_, &end)| {
+            end.checked_sub(1).and_then(|last| chars.get(last)) == Some(&' ')
+        }) || start.gap >= -WORD_GAP / 1000.0 * start.scale.abs()
     }
 
     /// The line that runs on from `on` after its character `at`, if nothing
@@ -1461,7 +1476,7 @@ impl<'a> Along<'a> {
             .drawn
             .get(&on)
             .and_then(|drawn| drawn.range(at + 1..).next());
-        more.is_none_or(|&more| more > first).then_some(next)
+        more.is_none_or(|(&more, _)| more > first).then_some(next)
     }
 }
 
